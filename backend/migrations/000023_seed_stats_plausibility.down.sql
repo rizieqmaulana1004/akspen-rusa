@@ -1,0 +1,4 @@
+-- 000023_seed_stats_plausibility.down.sql
+-- Data rescale only; intentionally not reversed (the old numbers
+-- were implausible by construction). Re-running seeddev restores
+-- generated dev stats; seed novels re-derive base_likes on reseed.

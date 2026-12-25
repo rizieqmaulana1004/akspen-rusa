@@ -1,0 +1,4 @@
+-- 000026_dev_synopsis_cleanup.down.sql
+-- Data cleanup only; intentionally not reversed (the old dev-seed
+-- synopses were duplicated/broken by construction). Re-running
+-- seeddev regenerates dev synopses from the fixed generator.

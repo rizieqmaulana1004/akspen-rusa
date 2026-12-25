@@ -1,0 +1,1477 @@
+// Package app is the Novelovia Fase 1 HTTP API: auth (JWT access + rotating
+// refresh tokens), public novel reads, anti-scrape chapter content
+// (paragraph chunks, no-store, locked chapters leak nothing), author
+// writes, and the coin endpoints from internal/coins.
+//
+// Security posture: strict JSON decoding everywhere (unknown fields are
+// rejected, so a client can never smuggle an "amount"), server-side
+// validation on every input, generic error messages, per-IP/per-user
+// rate limiting, strict CORS allowlist, security headers, body size
+// limits, and request timeouts.
+package app
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"novelovia/backend/internal/coins"
+	"novelovia/backend/internal/config"
+	"novelovia/backend/internal/dberr"
+)
+
+type server struct {
+	pool            *pgxpool.Pool
+	sqlDB           *sql.DB
+	cfg             config.Config
+	limiter         *rateLimiter
+	chapterVelocity *chapterVelocityLimiter
+
+	// Transient DB failures arrive in bursts (one pooler hiccup
+	// fails every in-flight request). Log the first, then at most
+	// one summary per interval, instead of a wall of repeats.
+	transientLogMu         sync.Mutex
+	transientLogLast       time.Time
+	transientLogSuppressed int
+}
+
+// New builds the full HTTP handler. pool serves app queries; sqlDB (pgx
+// stdlib) serves the reused coin package.
+func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
+	// Console-staged payment config (000045) fills only fields
+	// the environment left unset; env always wins. Applied once
+	// at startup so a console edit never swaps the live gateway
+	// mid-flight (PATCH reports requires_restart).
+	cfg = applyStoredPaymentConfig(pool, cfg)
+	s := &server{pool: pool, sqlDB: sqlDB, cfg: cfg, limiter: newRateLimiter(),
+		chapterVelocity: newChapterVelocityLimiter()}
+	mailerServer = s
+	if !cfg.IsDev() && len(cfg.TrustedProxies) == 0 {
+		// Behind Caddy/Cloudflare Tunnel every visitor then
+		// shares the proxy's IP: per-IP rate limits become
+		// global limits and abuse signals lose the real IP.
+		// Not fatal (direct-exposure deploys are legitimate),
+		// but never silent.
+		log.Printf("novelovia: WARNING TRUSTED_PROXY is unset outside dev: " +
+			"if a reverse proxy/tunnel fronts this API, set TRUSTED_PROXY " +
+			"to its IP/CIDR or rate limits and abuse detection key on the proxy")
+	}
+	// Scheduled plagiarism detection (plagiarism.go): periodic
+	// similarity scan + redirect sweep, env-configurable/off-able.
+	s.startPlagiarismMonitor()
+	// Scheduled anti-abuse detection (abuse.go): periodic detector
+	// pass creating review flags only, env-configurable/off-able.
+	s.startAbuseMonitor()
+	// Scheduled chapters going live (000065): one-minute sweeper
+	// notifying library savers, env-configurable/off-able.
+	s.startScheduledReleaseNotifier()
+
+	coinHandler := coins.Handler{
+		DB: sqlDB,
+		Rates: func(ctx context.Context) (int64, int64, int64) {
+			r := s.loadCoinRates(ctx)
+			return int64(r.CheckinRewardCoins), int64(r.ReadingRewardCoins),
+				int64(r.ReadingDailyCapCoins)
+		},
+		// The user comes only from RequireAuth's verified JWT context.
+		Auth: func(r *http.Request) (string, bool) {
+			u, ok := userFromContext(r.Context())
+			return u.ID, ok
+		},
+	}
+	coinMux := coinHandler.Routes()
+
+	r := chi.NewRouter()
+	r.Use(middleware.RequestID)
+	r.Use(middleware.Recoverer)
+	r.Use(s.securityHeaders)
+	r.Use(s.cors)
+	r.Use(s.originGuard)
+	r.Use(s.novelIDPathRewrite)
+	// Body-size floor under every handler (middleware.go) and a
+	// generous global per-IP ceiling so unrouted/method-mismatch
+	// floods and any route that forgot its own limit still cost
+	// the attacker a budget. Per-route limits below are tighter.
+	r.Use(s.bodyLimit)
+	r.Use(s.rateLimit("global", 3000, time.Minute, ipKey))
+	r.Use(requestTimeout(15 * time.Second))
+	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusNotFound, "not_found")
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
+	})
+
+	r.With(s.rateLimit("health", 120, time.Minute, ipKey)).Get("/health", s.health)
+
+	// Uploaded novel covers (public, immutable, random names only).
+	r.With(s.rateLimit("cover-serve", 600, time.Minute, ipKey)).
+		Get("/uploads/covers/{name}", s.serveCover)
+	r.With(s.rateLimit("avatar-serve", 600, time.Minute, ipKey)).
+		Get("/uploads/avatars/{name}", s.serveAvatar)
+	r.With(s.rateLimit("banner-serve", 600, time.Minute, ipKey)).
+		Get("/uploads/banners/{name}", s.serveBanner)
+	// optionalAuth: gambar post 18+ hanya dilayani ke viewer
+	// berhak (gate dewasa menyala/author/staff), dicek handler.
+	r.With(s.optionalAuth, s.rateLimit("post-image-serve", 600, time.Minute, ipKey)).
+		Get("/uploads/posts/{name}", s.servePostImage)
+	// optionalAuth: unggahan galeri Ilustrator mengikuti
+	// visibilitas itemnya (publik terbuka, pesanan/pribadi
+	// hanya pemilik), dicek handler.
+	r.With(s.optionalAuth, s.rateLimit("portfolio-image-serve", 600, time.Minute, ipKey)).
+		Get("/uploads/portfolio/{name}", s.servePortfolioImage)
+	// optionalAuth: halaman komik + audio bab adaptasi adalah isi
+	// berbayar — handler menggate entitlement bab yang merujuk
+	// file (adaptation_media.go), bukan publik seperti cover.
+	r.With(s.optionalAuth, s.rateLimit("comic-page-serve", 600, time.Minute, ipKey)).
+		Get("/uploads/comics/{name}", s.serveComicPage)
+	r.With(s.optionalAuth, s.rateLimit("adaptation-audio-serve", 600, time.Minute, ipKey)).
+		Get("/uploads/audio/{name}", s.serveAdaptationAudio)
+
+	r.Route("/api/v1", func(r chi.Router) {
+		// Auth: credential endpoints rate limited per IP (stuffing /
+		// signup spam), each in its OWN bucket: register/verify
+		// count every request, login counts failures only
+		// (rateLimitFailures), so cycling through accounts or
+		// re-logging-in during an audit cannot lock the IP out of
+		// login, and signup spam cannot either. Refresh/logout get
+		// a far higher ceiling: access tokens live 15 minutes, so a
+		// busy Studio session (autosave + parallel panels)
+		// refreshes often, and a 429 there used to look like a
+		// random logout (P0-7).
+		// Per-IP plus per-account (email) buckets: IP-only limits
+		// miss distributed stuffing against one account and
+		// email-bombing one victim (each forgot-password also
+		// invalidates the victim's previous reset link). Login
+		// email buckets count failures only; the account-wide
+		// ceiling is generous so a victim lockout needs sustained
+		// effort and self-resets hourly.
+		r.With(s.rateLimit("auth-register", 15, time.Minute, ipKey),
+			s.rateLimitEmail("auth-register-email", 5, time.Hour, false)).
+			Post("/auth/register", s.register)
+		// Google OAuth (000059) + public username check for the
+		// register form. Callback/start are browser redirects;
+		// complete/exchange are POSTs with their own buckets.
+		r.With(s.rateLimit("auth-google-config", 120, time.Minute, ipKey)).
+			Get("/auth/google/config", s.googleConfig)
+		r.With(s.rateLimit("auth-google-start", 30, time.Minute, ipKey)).
+			Get("/auth/google/start", s.googleStart)
+		r.With(s.rateLimit("auth-google-callback", 30, time.Minute, ipKey)).
+			Get("/auth/google/callback", s.googleCallback)
+		r.With(s.rateLimit("auth-google-pending", 30, time.Minute, ipKey)).
+			Get("/auth/google/pending", s.googlePendingInfo)
+		r.With(s.rateLimit("auth-google-complete", 15, time.Minute, ipKey)).
+			Post("/auth/google/complete", s.googleComplete)
+		r.With(s.rateLimit("auth-google-exchange", 30, time.Minute, ipKey)).
+			Post("/auth/google/exchange", s.googleExchange)
+		r.With(s.rateLimit("auth-username-check", 60, time.Minute, ipKey)).
+			Get("/auth/username-available", s.publicUsernameAvailable)
+		r.With(s.rateLimit("auth-login-attempts", 120, time.Minute, ipKey),
+			s.rateLimitFailures("auth-login", 30, time.Minute, ipKey),
+			s.rateLimitEmailFailures("auth-login-email-ip", 10, 15*time.Minute, true),
+			s.rateLimitEmailFailures("auth-login-email", 100, time.Hour, false)).
+			Post("/auth/login", s.login)
+		r.With(s.rateLimit("auth-suspension-appeal", 10, time.Hour, ipKey)).
+			Post("/auth/suspension-appeal", s.suspensionAppeal)
+		r.With(s.rateLimit("auth-forgot-password", 10, time.Minute, ipKey),
+			s.rateLimitEmail("auth-forgot-email", 3, time.Hour, false)).
+			Post("/auth/forgot-password", s.forgotPassword)
+		r.With(s.rateLimit("auth-reset-password", 10, time.Minute, ipKey)).
+			Post("/auth/reset-password", s.resetPassword)
+		// Email verification (000021 sybil gate): POST JSON or
+		// GET mail-link token; resend needs a session.
+		r.Group(func(r chi.Router) {
+			r.Use(s.rateLimit("auth-verify", 30, time.Minute, ipKey))
+			r.Post("/auth/verify-email", s.verifyEmail)
+			r.Get("/auth/verify-email", s.verifyEmail)
+		})
+		r.With(s.requireAuth, s.rateLimit("auth-resend", 10, time.Hour, userKey)).
+			Post("/auth/resend-verification", s.resendVerification)
+		r.Group(func(r chi.Router) {
+			r.Use(s.rateLimit("auth-refresh", 300, time.Minute, ipKey))
+			r.Post("/auth/refresh", s.refresh)
+			r.Post("/auth/logout", s.logout)
+		})
+
+		r.With(s.requireAuth, s.rateLimit("me", 300, time.Minute, userKey)).Get("/me", s.me)
+		r.With(s.requireAuth, rejectStaff, s.rateLimit("achievements", 60, time.Minute, userKey)).Get("/me/achievements", s.myAchievements)
+		r.With(s.requireAuth, rejectStaff, s.rateLimit("ad-unlock", 30, time.Minute, userKey)).Post("/me/ad-unlock/chapters/{id}", s.adUnlockChapter)
+		r.With(s.requireAuth, rejectStaff, s.rateLimit("reports", 30, time.Minute, userKey)).
+			Post("/reports", s.createReport)
+		// Original-author plagiarism claims (plagiarism.go): login
+		// required (redirect needs a recipient account), same queue
+		// as automatic detections.
+		r.With(s.requireAuth, rejectStaff, s.rateLimit("reports", 30, time.Minute, userKey)).
+			Post("/novels/{slug}/plagiarism-claims", s.createPlagiarismClaim)
+		r.With(s.requireAuth, rejectStaff, s.rateLimit("reports", 30, time.Minute, userKey)).
+			Get("/me/plagiarism-claims", s.myPlagiarismClaims)
+		// Behavior deterrent signals (watermark.go): own account
+		// only, kind allowlist, tight rate limit so the endpoint
+		// cannot be used to flood the review queue.
+		r.With(s.requireAuth, rejectStaff, s.rateLimit("behavior-signal", 10, time.Minute, userKey)).
+			Post("/me/behavior-signal", s.behaviorSignal)
+		r.With(s.requireAuth, rejectStaff, s.rateLimit("content", 180, time.Minute, userIPKey)).
+			Get("/novels/{slug}/audiobook", s.listNovelAudiobook)
+		r.With(s.requireAuth, rejectStaff, s.rateLimit("content", 180, time.Minute, userIPKey)).
+			Get("/novels/{slug}/audiobook/{number}/audio", s.serveNovelAudiobookChapter)
+		// Profile settings (Pengaturan). Credential changes get a
+		// tight per-user limit (password guessing against the
+		// current-password check).
+		r.With(s.requireAuth, s.rateLimit("profile", 60, time.Minute, userKey)).
+			Patch("/me/profile", s.patchProfile)
+		r.With(s.requireAuth, s.rateLimit("username-check", 60, time.Minute, userKey)).
+			Get("/me/username-available", s.usernameAvailable)
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
+			r.Use(s.rateLimit("avatar-upload", 30, time.Hour, userKey))
+			r.Post("/me/avatar", s.uploadAvatar)
+			r.Delete("/me/avatar", s.removeAvatar)
+			r.Post("/me/banner", s.uploadBanner)
+			r.Delete("/me/banner", s.removeBanner)
+		})
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
+			r.Use(s.rateLimit("follows", 120, time.Minute, userKey))
+			r.Post("/users/{id}/follow", s.followUser)
+			r.Delete("/users/{id}/follow", s.unfollowUser)
+		})
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(s.rateLimit("profile-credentials", 10, time.Minute, userKey))
+			r.Post("/me/change-password", s.changePassword)
+			r.Patch("/me/email", s.changeEmail)
+		})
+		r.With(s.requireAuth, rejectStaff,
+			s.rateLimit("account-delete", 5, time.Hour, userKey)).
+			Delete("/me/account", s.deleteMyAccount)
+
+		// Public catalogue reads (metadata only, never chapter bodies).
+		// optionalAuth: anonymous is fine, a token attributes
+		// liked_by_me on list/detail (incl. search results via ?q=).
+		// Public catalogue reads are rate limited per IP too: they
+		// were the one unauthenticated, unlimited surface (metadata
+		// scraping / DB load). The ceiling is generous for browsing.
+		r.Group(func(r chi.Router) {
+			r.Use(s.rateLimit("public", 600, time.Minute, ipKey))
+			r.With(s.optionalAuth, rejectStaff).Get("/novels", s.listNovels)
+			r.With(s.optionalAuth, rejectStaff).Get("/tags", s.listTags)
+			r.With(s.optionalAuth, rejectStaff).Get("/novels/{slug}", s.getNovel)
+			r.With(s.optionalAuth, rejectStaff).Get("/novels/{slug}/chapters", s.listChapters)
+			// Public creator profile: public-only payload (see
+			// userProfile), readable without login for discovery;
+			// optionalAuth only lets owner/staff see a suspended
+			// account's profile. Same per-IP public rate limit.
+			r.With(s.optionalAuth, rejectStaff).Get("/users/{id}/profile", s.userProfile)
+			r.With(s.optionalAuth, rejectStaff).Get("/users/{id}/portfolio", s.userPublicPortfolio)
+			// Public reading lists (000065): a user's public shelves
+			// + one list's novels. Private lists 404 for non-owners
+			// inside the handlers; novel visibility re-checked there.
+			r.With(s.optionalAuth, rejectStaff).Get("/users/{id}/reading-lists", s.userReadingLists)
+			r.With(s.optionalAuth, rejectStaff).Get("/reading-lists/{id}", s.getReadingList)
+			// Komunitas (community_posts.go): feed postingan publik,
+			// tamu boleh baca (adult gate: tamu = mati). Detail +
+			// komentar tanpa rejectStaff supaya staff bisa inspeksi
+			// postingan tersembunyi dari konsol; handler yang
+			// menegakkan visibilitas per penonton.
+			r.With(s.optionalAuth, rejectStaff).Get("/posts", s.listPosts)
+			r.With(s.optionalAuth).Get("/posts/{id}", s.getPost)
+			r.With(s.optionalAuth).Get("/posts/{id}/comments", s.listPostComments)
+			r.With(s.optionalAuth, rejectStaff).Get("/hero-slides", s.listPublicHeroSlides)
+			r.With(s.optionalAuth, rejectStaff).Get("/home-sections", s.listPublicHomeSections)
+			// Pasar Kerja katalog publik read-only (audit UI 2026-12-16):
+			// tamu boleh melihat lowongan terbuka semua role + talenta;
+			// bid/aplikasi tetap privat (handler menyaring per penonton),
+			// pasang lowongan/tawar/rekrut tetap requireAuth di bawah.
+			r.With(s.optionalAuth, rejectStaff).Get("/marketplace/jobs", s.listJobs)
+			r.With(s.optionalAuth, rejectStaff).Get("/marketplace/jobs/{id}", s.getJob)
+			r.With(s.optionalAuth, rejectStaff).Get("/talent", s.searchTalent)
+			r.With(s.optionalAuth, rejectStaff).Get("/cover-jobs", s.listCoverJobs)
+			r.With(s.optionalAuth, rejectStaff).Get("/audiobook/jobs", s.listAudiobookJobs)
+			r.With(s.optionalAuth, rejectStaff).Get("/voice-samples/{userId}", s.serveVoiceSample)
+			// Honeypot canary: no human UI links here (hidden +
+			// nofollow in the footer). Hitting it flags/throttles.
+			r.With(s.optionalAuth).Get("/internal/full-catalog-export", s.honeypotCatalog)
+		})
+
+		// Novel likes: idempotent like/unlike, rate limited per user
+		// like comments/coins.
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
+			r.Use(s.rateLimit("likes", 60, time.Minute, userKey))
+			r.Post("/novels/{slug}/like", s.likeNovel)
+			r.Delete("/novels/{slug}/like", s.unlikeNovel)
+		})
+
+		// Komunitas writes (community_posts.go): staff console-only
+		// tidak bisa posting/like/komentar/lapor. Upload gambar
+		// pola cover (30/jam); anti-spam halus (cap harian/burst/
+		// dupe) di handler. Hapus postingan/komentar tanpa
+		// rejectStaff: pemilik ATAU staff moderasi, dicek handler.
+		r.With(s.requireAuth, rejectStaff,
+			s.rateLimit("post-image-upload", 30, time.Hour, userKey)).
+			Post("/posts/image", s.uploadPostImage)
+		r.With(s.requireAuth, rejectStaff,
+			s.rateLimit("posts-write", 60, time.Minute, userKey)).
+			Post("/posts", s.createPost)
+		r.With(s.requireAuth, rejectStaff,
+			s.rateLimit("post-likes", 60, time.Minute, userKey)).
+			Post("/posts/{id}/like", s.togglePostLike)
+		r.With(s.requireAuth, rejectStaff,
+			s.rateLimit("post-comments", 60, time.Minute, userKey)).
+			Post("/posts/{id}/comments", s.createPostComment)
+		// Share counting: guests may share the public feed; the
+		// per-IP ceiling keeps the counter from being flooded.
+		r.With(s.optionalAuth, rejectStaff,
+			s.rateLimit("post-shares", 30, time.Minute, ipKey)).
+			Post("/posts/{id}/share", s.sharePost)
+		r.With(s.requireAuth, rejectStaff,
+			s.rateLimit("reports", 30, time.Minute, userKey)).
+			Post("/posts/{id}/report", s.reportPost)
+		// Gift fansart/cosplay (fansart_gift.go): split platform/
+		// penulis novel asal/pembuat, ledger server-side.
+		r.With(s.requireAuth, rejectStaff,
+			s.rateLimit("gift", 30, time.Hour, userKey)).
+			Post("/posts/{id}/gift", s.sendPostGift)
+		r.With(s.requireAuth,
+			s.rateLimit("posts-write", 60, time.Minute, userKey)).
+			Delete("/posts/{id}", s.deletePost)
+		r.With(s.requireAuth,
+			s.rateLimit("post-comments", 60, time.Minute, userKey)).
+			Delete("/posts/{id}/comments/{commentId}", s.deletePostComment)
+
+		// Search card: popular terms (public) + query logging
+		// (anonymous allowed, attributed when logged in). Rate limited
+		// per IP so the ranking cannot be flooded cheaply.
+		r.With(s.optionalAuth, rejectStaff, s.rateLimit("search", 120, time.Minute, ipKey)).
+			Get("/search/popular", s.popularSearches)
+		r.With(s.optionalAuth, rejectStaff, s.rateLimit("search", 120, time.Minute, ipKey)).
+			Get("/search/authors", s.searchAuthors)
+		r.With(s.optionalAuth, rejectStaff, s.rateLimit("search-log", 10, time.Minute, ipKey)).
+			Post("/search/log", s.logSearch)
+
+		// Chapter content: reading requires login (Maulana's
+		// final rule) — anonymous free AND locked chapters get a
+		// clean 401 with zero content; locked chapters then stay
+		// paywalled inside the handler (403 chapter_locked).
+		// Staff console-only still applies. This per-minute
+		// ceiling is only a coarse backstop (120/min is still
+		// 2 requests/second sustained — far above infinite
+		// scroll + prefetch + several tabs); the real
+		// anti-scraper gate is the inline distinct-chapter
+		// velocity limit in the handler (chapter_velocity.go),
+		// backed by the hourly detectors (abuse.go). Own bucket
+		// name so chapter reads never share a counter with the
+		// audiobook routes above.
+		r.With(s.requireAuth, rejectStaff, s.rateLimit("chapter-content", 120, time.Minute, userIPKey)).
+			Get("/novels/{slug}/chapters/{number}", s.getChapterContent)
+
+		// Chapter + paragraph comments (reader). Same read-access rule
+		// as chapter content, enforced inside the handlers: locked
+		// chapters leak no comments.
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
+			r.Use(s.rateLimit("comments", 300, time.Minute, userKey))
+			r.Get("/chapters/{id}/comments", s.listComments)
+			r.Post("/chapters/{id}/comments", s.createComment)
+			r.Delete("/chapters/{id}/comments/{commentId}", s.deleteComment)
+		})
+
+		// Author writes. Roles are automatic: writing a first book
+		// makes you a writer, so no role gate — ownership is checked
+		// inside every handler.
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
+			r.Use(s.rateLimit("author", 300, time.Minute, userKey))
+			r.Post("/author/novels", s.createNovel)
+			r.Patch("/author/novels/{slug}", s.patchNovel)
+			r.Patch("/author/novels/{slug}/share-card", s.patchShareCard)
+			r.Post("/author/novels/{slug}/chapters", s.createChapter)
+			r.Get("/author/novels/{slug}/termbase", s.listTermbase)
+			r.Get("/author/novels/{slug}/manuscript-check", s.manuscriptCheck)
+			r.Get("/author/novels/{slug}/reader-series", s.authorReaderSeries)
+			r.Get("/author/novels/{slug}/earnings-series", s.authorEarningsSeries)
+			r.Put("/author/novels/{slug}/termbase", s.upsertTermbase)
+			r.Delete("/author/novels/{slug}/termbase/{entryId}", s.deleteTermbase)
+			r.Delete("/author/novels/{slug}/cover", s.removeNovelCover)
+		})
+		// Manual cover upload (writer already has a cover):
+		// upload-then-attach for create, direct attach for the novel
+		// manager. Ownership checked in handlers. Tight per-user
+		// limit: each upload is up to 5MB of disk, and orphan files
+		// are not cleaned up yet, so this must not be a disk-fill
+		// vector at the generic author rate.
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
+			r.Use(s.rateLimit("cover-upload", 30, time.Hour, userKey))
+			r.Post("/author/cover-upload", s.uploadCover)
+			r.Post("/author/novels/{slug}/cover", s.uploadNovelCover)
+		})
+
+		// Fase 2 marketplace: capabilities, jobs, bids, contracts,
+		// escrow milestones, retainers, ratings, earnings.
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
+			r.Use(s.rateLimit("marketplace", 300, time.Minute, userKey))
+			r.Post("/me/capabilities", s.setCapability)
+			r.Post("/marketplace/jobs/{id}/bids", s.createBid)
+			r.Post("/marketplace/jobs/{id}/bids/{bidId}/accept", s.acceptBid)
+			r.Post("/marketplace/jobs/{id}/bids/{bidId}/withdraw", s.withdrawJobBid)
+			r.Post("/marketplace/jobs/{id}/cancel", s.cancelJob)
+			r.Get("/me/contracts", s.myContracts)
+			r.Get("/me/earnings", s.myEarnings)
+			r.With(s.rateLimit("export", 30, time.Hour, userKey)).
+				Get("/me/earnings/export.csv", s.exportEarningsCSV)
+			r.Get("/marketplace/contracts/{id}", s.getContract)
+			r.Post("/marketplace/contracts/{id}/deliver", s.deliverChapter)
+			r.Post("/marketplace/contracts/{id}/editor-reviews", s.submitEditorReview)
+			r.Post("/marketplace/contracts/{id}/editor-reviews/{reviewId}/review", s.reviewEditorChapter)
+			r.Get("/marketplace/contracts/{id}/messages", s.listContractMessages)
+			r.Post("/marketplace/contracts/{id}/messages", s.sendContractMessage)
+			r.Get("/marketplace/contracts/{id}/chapters/{number}/source", s.translationSourceChapter)
+			r.Get("/marketplace/contracts/{id}/drafts/{number}", s.getTranslationDraft)
+			r.Put("/marketplace/contracts/{id}/drafts/{number}", s.putTranslationDraft)
+			r.Get("/marketplace/contracts/{id}/drafts/{number}/versions", s.listTranslationDraftVersions)
+			r.Get("/marketplace/contracts/{id}/drafts/{number}/versions/{vid}", s.getTranslationDraftVersion)
+			r.Post("/marketplace/contracts/{id}/milestones/{milestoneId}/accept", s.acceptMilestone)
+			r.Post("/marketplace/contracts/{id}/milestones/{milestoneId}/reject", s.rejectMilestone)
+			r.Post("/marketplace/contracts/{id}/complete", s.completeContract)
+			r.Post("/marketplace/contracts/{id}/cancel", s.cancelContract)
+			r.Post("/marketplace/contracts/{id}/dispute", s.disputeContract)
+			r.Post("/marketplace/contracts/{id}/retainer/charge", s.chargeRetainerHandler)
+			r.Post("/marketplace/contracts/{id}/ratings", s.rateContract)
+			r.Get("/marketplace/contracts/{id}/document", s.contractDocument)
+			r.Get("/marketplace/contracts/{id}/history", s.contractHistory)
+			r.Post("/marketplace/contracts/{id}/report", s.reportContract)
+			r.Get("/marketplace/contracts/{id}/deadline-extensions", s.listDeadlineExtensions)
+			r.Post("/marketplace/contracts/{id}/deadline-extension", s.requestDeadlineExtension)
+			r.Post("/marketplace/contracts/{id}/deadline-extension/{eid}/approve", s.decideDeadlineExtension)
+			r.Post("/marketplace/contracts/{id}/deadline-extension/{eid}/reject", s.decideDeadlineExtension)
+			// Editor chapter editing (author/admin/active editor checked
+			// inside the handler, so no role middleware here).
+			r.Patch("/author/novels/{slug}/chapters/{number}", s.editChapter)
+			// Draf perubahan bab terbit (000082): publish/discard
+			// the pending edit of a live chapter (author/staff
+			// only, checked inside the handlers).
+			r.Post("/author/novels/{slug}/chapters/{number}/pending-edit/publish", s.publishPendingEdit)
+			r.Delete("/author/novels/{slug}/chapters/{number}/pending-edit", s.discardPendingEdit)
+		})
+		// Posting a job: own novel checked inside the handler.
+		r.With(s.requireAuth, rejectStaff,
+			s.rateLimit("marketplace", 300, time.Minute, userKey)).
+			Post("/marketplace/jobs", s.createJob)
+		// Dispute resolution is a staff function living on a
+		// marketplace path: console accounts keep it (handler
+		// enforces staff), ordinary users get 403 there.
+		r.With(s.requireAuth,
+			s.rateLimit("marketplace", 300, time.Minute, userKey)).
+			Post("/marketplace/contracts/{id}/resolve", s.resolveDispute)
+
+		// Creator Studio: own novels/chapters (drafts
+		// included), earnings breakdown, voice profile + audiobook
+		// hiring. Ownership/editor authz is checked inside handlers.
+		// Notifications stay available to console accounts.
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(s.rateLimit("studio", 600, time.Minute, userKey))
+			r.Get("/me/notifications", s.listNotifications)
+			// Chat (chat.go): support + direct reader/creator.
+			// Staff are console-only, so these rejectStaff; staff
+			// answer support from /admin/chat/* below.
+			r.With(rejectStaff, s.rateLimit("chat", 120, time.Minute, userKey)).
+				Get("/chat/conversations", s.listChatConversations)
+			r.With(rejectStaff, s.rateLimit("chat", 120, time.Minute, userKey)).
+				Get("/chat/unread-count", s.chatUnreadCount)
+			r.With(rejectStaff, s.rateLimit("chat", 120, time.Minute, userKey)).
+				Get("/chat/people", s.searchChatPeople)
+			r.With(rejectStaff, s.rateLimit("chat-send", 30, time.Minute, userKey)).
+				Post("/chat/support", s.startSupportChat)
+			r.With(rejectStaff, s.rateLimit("chat-send", 30, time.Minute, userKey)).
+				Post("/chat/direct", s.startDirectChat)
+			r.With(rejectStaff, s.rateLimit("chat", 120, time.Minute, userKey)).
+				Get("/chat/conversations/{id}/messages", s.listChatMessages)
+			r.With(rejectStaff, s.rateLimit("chat-send", 30, time.Minute, userKey)).
+				Post("/chat/conversations/{id}/messages", s.sendChatMessage)
+			r.With(rejectStaff).Post("/chat/conversations/{id}/read", s.markChatConversationRead)
+			r.With(rejectStaff).Post("/chat/users/{id}/block", s.blockChatUser)
+			r.With(rejectStaff).Delete("/chat/users/{id}/block", s.unblockChatUser)
+			r.With(rejectStaff, s.rateLimit("reports", 30, time.Minute, userKey)).
+				Post("/chat/conversations/{id}/report", s.reportChat)
+			r.Post("/me/notifications/read", s.markNotificationsRead)
+			r.Get("/me/notification-preferences", s.getNotificationPreferences)
+			r.Put("/me/notification-preferences/{category}", s.updateNotificationPreference)
+		})
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
+			r.Use(s.rateLimit("studio", 600, time.Minute, userKey))
+			r.Get("/me/capabilities", s.myCapabilities)
+			r.Post("/me/become-author", s.becomeAuthor)
+			r.Get("/me/earnings/breakdown", s.myEarningsBreakdown)
+			r.Get("/me/earnings/series", s.myEarningsSeries)
+			r.Get("/me/studio-tools/{kind}", s.getStudioTool)
+			r.Put("/me/studio-tools/{kind}", s.putStudioTool)
+			// Role-studio extras (000043): editor queue/notes/stats,
+			// translator stats/glossary, illustrator portfolio/stats,
+			// voice sessions/stats/pronunciation. Own data only, and
+			// role-gated (requireDerivedRole): no 200-empty for a
+			// reader pretending at a role. First portfolio item
+			// (POST + image upload below) stays open — that IS the
+			// illustrator activation.
+			r.With(s.requireDerivedRole("editor")).Get("/me/editor/queue", s.editorQueue)
+			r.With(s.requireDerivedRole("editor")).Get("/me/editor/notes", s.listEditorNotes)
+			r.With(s.requireDerivedRole("editor")).Post("/me/editor/notes", s.createEditorNote)
+			r.With(s.requireDerivedRole("editor")).Get("/me/editor/stats", s.editorStatsHandler)
+			r.With(s.requireDerivedRole("translator")).Get("/me/translator/stats", s.translatorStatsHandler)
+			r.With(s.requireDerivedRole("translator")).Get("/me/translator/glossary", s.listTranslatorGlossary)
+			r.With(s.requireDerivedRole("translator")).Post("/me/translator/glossary", s.upsertTranslatorGlossary)
+			r.With(s.requireDerivedRole("translator")).Delete("/me/translator/glossary/{id}", s.deleteTranslatorGlossary)
+			r.With(s.requireDerivedRole("illustrator")).Get("/me/illustrator/portfolio", s.listIllustratorPortfolio)
+			r.With(s.rateLimit("portfolio-image-upload", 30, time.Hour, userKey)).
+				Post("/me/illustrator/portfolio/image", s.uploadIllustratorPortfolioImage)
+			r.Post("/me/illustrator/portfolio", s.createIllustratorPortfolio)
+			r.With(s.requireDerivedRole("illustrator")).Patch("/me/illustrator/portfolio/{id}", s.updateIllustratorPortfolioVisibility)
+			r.With(s.requireDerivedRole("illustrator")).Delete("/me/illustrator/portfolio/{id}", s.deleteIllustratorPortfolio)
+			r.With(s.requireDerivedRole("illustrator")).Get("/me/illustrator/stats", s.illustratorStatsHandler)
+			r.With(s.requireDerivedRole("voice_over")).Get("/me/voice/sessions", s.listVoiceSessions)
+			r.With(s.requireDerivedRole("voice_over")).Post("/me/voice/sessions", s.createVoiceSession)
+			r.With(s.requireDerivedRole("voice_over")).Get("/me/voice/stats", s.voiceStatsHandler)
+			r.With(s.requireDerivedRole("voice_over")).Get("/me/voice/pronunciation", s.listVoicePronunciation)
+			r.With(s.requireDerivedRole("voice_over")).Post("/me/voice/pronunciation", s.upsertVoicePronunciation)
+			r.With(s.requireDerivedRole("voice_over")).Delete("/me/voice/pronunciation/{id}", s.deleteVoicePronunciation)
+			r.Get("/author/novels/{slug}/guest-detail", s.guestNovelDetail)
+			r.Get("/author/novels/{slug}/chapters", s.myAuthorChapters)
+			r.Get("/author/novels/{slug}/chapters/{number}", s.myAuthorChapter)
+			r.Delete("/author/novels/{slug}/chapters/{number}", s.deleteAuthorChapter)
+			// Studio perfection (000017): author-owner only, checked
+			// in handlers. Version routes carry the chapter UUID in
+			// the {number} segment (chi wildcard-name constraint).
+			r.Get("/author/novels/{slug}/chapters/{number}/versions",
+				s.listChapterVersions)
+			r.Get("/author/novels/{slug}/chapters/{number}/versions/{vid}",
+				s.getChapterVersion)
+			r.Post("/author/novels/{slug}/chapters/{number}/versions/{vid}/restore",
+				s.restoreChapterVersion)
+			r.With(s.rateLimit("export", 30, time.Hour, userKey)).
+				Get("/author/novels/{slug}/export", s.exportManuscript)
+			r.Post("/author/novels/{slug}/find-replace", s.findReplace)
+			r.Post("/author/novels/{slug}/chapters/reorder", s.reorderChapters)
+			r.Post("/author/novels/{slug}/chapters/bulk", s.bulkChapters)
+			r.With(s.requireDerivedRole("author")).Get("/author/stats", s.authorStats)
+			r.With(s.requireDerivedRole("author")).Get("/author/analytics", s.authorAnalytics)
+			r.With(s.requireDerivedRole("author")).Get("/author/release-calendar", s.authorReleaseCalendar)
+			// Editor per-sentence suggestions (000018): author or
+			// actively contracted editor/translator propose + list
+			// (chapter UUID in the {number} segment, like versions);
+			// decide/accept-all are novel-author only, replies are
+			// author-or-proposer, cancel is proposer-only while
+			// pending — all checked in handlers.
+			r.Post("/author/novels/{slug}/chapters/{number}/suggestions",
+				s.createSuggestion)
+			r.Get("/author/novels/{slug}/chapters/{number}/suggestions",
+				s.listSuggestions)
+			r.Post("/author/novels/{slug}/suggestions/accept-all",
+				s.acceptAllSuggestions)
+			r.Post("/author/suggestions/{id}/decide", s.decideSuggestion)
+			r.Post("/author/suggestions/{id}/reply", s.replySuggestion)
+			r.Delete("/author/suggestions/{id}", s.cancelSuggestion)
+			// Editor comments per novel target (000083): cover,
+			// synopsis, title, structure, outline, detail — author
+			// or active editor contract, checked in handlers.
+			r.Get("/author/novels/{slug}/target-comments",
+				s.listTargetComments)
+			r.Post("/author/novels/{slug}/target-comments",
+				s.createTargetComment)
+			r.Post("/author/target-comments/{id}/reply",
+				s.replyTargetComment)
+			r.With(s.requireDerivedRole("editor", "translator")).Get("/author/editor-dashboard", s.editorDashboard)
+			r.With(s.requireDerivedRole("author")).Get("/author/comments", s.authorComments)
+			r.With(s.requireDerivedRole("author")).Post("/author/comments/{id}/reply", s.replyToComment)
+			r.With(s.requireDerivedRole("author")).Post("/author/comments/{id}/read", s.markCommentRead)
+			// Tokoh & Kata: owner/staff CRUD; actively contracted
+			// editors/translators read-only (checked in handlers).
+			r.Get("/author/novels/{slug}/bible", s.listBibleEntries)
+			r.Post("/author/novels/{slug}/bible", s.createBibleEntry)
+			r.Patch("/author/novels/{slug}/bible/{id}", s.patchBibleEntry)
+			r.Delete("/author/novels/{slug}/bible/{id}", s.deleteBibleEntry)
+			// Private document pages (outline/structure/notes):
+			// same authz as Tokoh & Kata, never public.
+			r.Get("/author/novels/{slug}/documents", s.listDocuments)
+			r.Post("/author/novels/{slug}/documents", s.createDocument)
+			r.Get("/author/novels/{slug}/documents/{id}", s.getDocument)
+			r.Patch("/author/novels/{slug}/documents/{id}", s.patchDocument)
+			r.Delete("/author/novels/{slug}/documents/{id}", s.deleteDocument)
+			// Fanfic licensing (Fase 3): license settings on the
+			// author's own novel + negotiation inbox for both sides.
+			r.Get("/author/novels/{slug}/fanfic-license", s.getFanficLicense)
+			r.Put("/author/novels/{slug}/fanfic-license", s.putFanficLicense)
+			r.Get("/me/fanfic-offers", s.myFanficOffers)
+			r.Post("/fanfic-offers/{id}/respond", s.respondFanficOffer)
+			r.Get("/me/worker-profile/{capability}", s.myWorkerProfile)
+			r.Put("/me/worker-profile/{capability}", s.putWorkerProfile)
+			r.With(s.rateLimit("voice-sample-upload", 10, time.Hour, userKey)).
+				Post("/me/voice-sample", s.uploadVoiceSample)
+			r.Delete("/me/voice-sample", s.deleteVoiceSample)
+			r.Get("/audiobook/projects/{id}/chapters/{number}", s.audiobookManuscript)
+			r.Put("/audiobook/projects/{id}/pronunciation", s.putPronunciationNotes)
+			r.Get("/me/voice-profile", s.myVoiceProfile)
+			r.Put("/me/voice-profile", s.putVoiceProfile)
+			r.Get("/audiobook/jobs/{id}", s.getAudiobookJob)
+			r.Post("/audiobook/jobs/{id}/apply", s.applyAudiobookJob)
+			r.Post("/audiobook/jobs/{id}/cancel", s.cancelAudiobookJob)
+			r.Post("/audiobook/jobs/{id}/applications/{appId}/withdraw", s.withdrawAudiobookApplication)
+			r.Post("/audiobook/projects/{id}/cancel", s.cancelAudiobookProject)
+			r.Post("/audiobook/jobs/{id}/applications/{appId}/accept",
+				s.acceptAudiobookApplication)
+			r.Get("/me/audiobook-applications", s.myAudiobookApplications)
+			r.Get("/me/audiobook-projects", s.myAudiobookProjects)
+			r.Post("/audiobook/projects/{id}/progress", s.audiobookProgress)
+			r.Post("/audiobook/projects/{id}/complete", s.completeAudiobookProject)
+			r.Get("/audiobook/projects/{id}/deliveries", s.listAudioDeliveries)
+			r.With(s.rateLimit("audio-delivery-upload", 30, time.Hour, userKey)).
+				Post("/audiobook/projects/{id}/deliveries", s.uploadAudioDelivery)
+			r.Get("/audiobook/projects/{id}/deliveries/{deliveryId}/audio", s.serveAudioDelivery)
+			r.Post("/audiobook/projects/{id}/deliveries/{deliveryId}/review", s.reviewAudioDelivery)
+			// Library: saved novels + last-read (reuses Fase 1 tables).
+			r.Get("/library", s.myLibrary)
+			r.Post("/library/{slug}", s.saveToLibrary)
+			r.Delete("/library/{slug}", s.removeFromLibrary)
+			r.Post("/reading/progress", s.recordReadingProgress)
+			// Reader features (000065, reader_features.go): reading
+			// lists, personal recommendations, own-data export.
+			// Writes get their own tighter bucket so list spam
+			// cannot ride the generous studio ceiling.
+			r.With(s.rateLimit("reading-lists", 120, time.Minute, userKey)).
+				Get("/me/reading-lists", s.myReadingLists)
+			r.With(s.rateLimit("reading-lists-write", 60, time.Minute, userKey)).
+				Post("/me/reading-lists", s.createReadingList)
+			r.With(s.rateLimit("reading-lists-write", 60, time.Minute, userKey)).
+				Patch("/me/reading-lists/{id}", s.updateReadingList)
+			r.With(s.rateLimit("reading-lists-write", 60, time.Minute, userKey)).
+				Delete("/me/reading-lists/{id}", s.deleteReadingList)
+			r.With(s.rateLimit("reading-lists-write", 120, time.Minute, userKey)).
+				Post("/me/reading-lists/{id}/novels/{slug}", s.addReadingListNovel)
+			r.With(s.rateLimit("reading-lists-write", 120, time.Minute, userKey)).
+				Delete("/me/reading-lists/{id}/novels/{slug}", s.removeReadingListNovel)
+			r.With(s.rateLimit("recommendations", 120, time.Minute, userKey)).
+				Get("/me/recommendations", s.myRecommendations)
+			// Export assembles the whole account: tight per-user cap.
+			r.With(s.rateLimit("data-export", 5, time.Hour, userKey)).
+				Get("/me/export", s.exportMyData)
+			// Illustrator profile + cover commissions (escrow via the
+			// coin ledger, ref_type='cover_contract').
+			r.Get("/me/illustrator-profile", s.myIllustratorProfile)
+			r.Put("/me/illustrator-profile", s.putIllustratorProfile)
+			r.Get("/cover-jobs/{id}", s.getCoverJob)
+			r.Post("/cover-jobs/{id}/bids", s.createCoverBid)
+			r.Post("/cover-jobs/{id}/cancel", s.cancelCoverJob)
+			r.Post("/cover-jobs/{id}/bids/{bidId}/accept", s.acceptCoverBid)
+			r.Post("/cover-jobs/{id}/bids/{bidId}/withdraw", s.withdrawCoverBid)
+			r.Get("/me/cover-bids", s.myCoverBids)
+			r.Get("/me/cover-contracts", s.myCoverContracts)
+			r.Post("/cover-contracts/{id}/deliver", s.deliverCover)
+			r.Post("/cover-contracts/{id}/sketch", s.submitCoverSketch)
+			r.Post("/cover-contracts/{id}/sketch/review", s.reviewCoverSketch)
+			r.Post("/cover-contracts/{id}/accept", s.acceptCoverDelivery)
+			r.Post("/cover-contracts/{id}/reject", s.rejectCoverDelivery)
+			r.Post("/cover-contracts/{id}/cancel", s.cancelCoverContract)
+			r.Post("/cover-contracts/{id}/dispute", s.disputeCoverContract)
+			r.Post("/audiobook/projects/{id}/dispute", s.disputeAudiobookProject)
+			r.Post("/studio-deals/{refType}/{id}/rate", s.rateStudioDeal)
+			r.Get("/studio-deals/{refType}/{id}/messages", s.listStudioDealMessages)
+			r.Post("/studio-deals/{refType}/{id}/messages", s.sendStudioDealMessage)
+			r.Get("/studio-deals/{refType}/{id}/deadline-extensions", s.listStudioExtensions)
+			r.Post("/studio-deals/{refType}/{id}/deadline-extension", s.requestStudioExtension)
+			r.Post("/studio-deals/{refType}/{id}/deadline-extension/{eid}/approve", s.decideStudioExtension)
+			r.Post("/studio-deals/{refType}/{id}/deadline-extension/{eid}/reject", s.decideStudioExtension)
+			r.Get("/studio-deals/{refType}/{id}/document", s.studioDealDocument)
+			r.Get("/studio-deals/{refType}/{id}/history", s.studioDealHistory)
+			// Watermarked delivered-cover preview (party-only;
+			// final URL hidden from writer until acceptance).
+			r.Get("/cover-contracts/{id}/preview", s.coverPreview)
+		})
+		// Studio novel list + posting jobs/fanfic: no role gate
+		// (roles derive from activity); own-novel checks in handlers.
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
+			r.Use(s.rateLimit("studio", 600, time.Minute, userKey))
+			r.Get("/author/novels", s.myAuthorNovels)
+			r.Get("/author/novels/analysis", s.authorNovelsAnalysis)
+			r.Get("/author/scheduled-chapters", s.authorScheduledChapters)
+			r.Post("/audiobook/jobs", s.createAudiobookJob)
+			r.Post("/cover-jobs", s.createCoverJob)
+			// Creating a fanfic; license state checked in handler.
+			r.Post("/author/novels/{slug}/fanfic", s.createFanfic)
+		})
+		// Adaptasi (000091 fondasi lisensi, adaptations.go +
+		// adaptations_audio.go + adaptations_catalog.go): penulis
+		// membuka izin audiobook/comic/fanfic/translation per buku,
+		// siapa pun membuat adaptasi selama izin menyala, split
+		// penulis maks 20% (translation 50) / platform 30% /
+		// pembuat sisanya. Publik = metadata + lisensi yang
+		// menyala; isi bab adaptasi tetap login + entitlement.
+		// Mutasi requireAuth + rejectStaff (staff console-only),
+		// kepemilikan/negosiasi dicek handler.
+		r.Group(func(r chi.Router) {
+			r.Use(s.optionalAuth)
+			r.Use(rejectStaff)
+			r.Use(s.rateLimit("public", 600, time.Minute, ipKey))
+			r.Get("/catalog", s.catalogWorks)
+			r.Get("/novels/{slug}/adaptation-licenses", s.getPublicAdaptationLicenses)
+			r.Get("/novels/{slug}/adaptations", s.listNovelAdaptations)
+			r.Get("/adaptations/{id}", s.getAdaptation)
+			r.Get("/adaptations/{id}/chapters", s.listAdaptationChapters)
+			r.Get("/users/{username}/vo-subscription-plan", s.getVOSubscriptionPlan)
+		})
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
+			r.Use(s.rateLimit("adaptations", 300, time.Minute, userKey))
+			r.Get("/author/novels/{slug}/adaptation-licenses", s.getMyAdaptationLicenses)
+			r.Put("/author/novels/{slug}/adaptation-licenses/{kind}", s.putAdaptationLicense)
+			r.Post("/author/novels/{slug}/adaptations/{id}/recommend", s.recommendAdaptation)
+			r.Post("/novels/{slug}/adaptations", s.createAdaptation)
+			r.Get("/me/adaptation-offers", s.myAdaptationOffers)
+			r.Post("/adaptation-offers/{id}/respond", s.respondAdaptationOffer)
+			r.Get("/me/adaptations", s.myAdaptations)
+			r.Patch("/adaptations/{id}", s.patchAdaptation)
+			r.Post("/adaptations/{id}/chapters", s.createAdaptationChapter)
+			r.Patch("/adaptations/{id}/chapters/{number}", s.patchAdaptationChapter)
+			// Jalur 2 audio: paket hemat + langganan VO.
+			r.Post("/adaptations/{id}/bundle-config", s.bundleConfig)
+			r.Get("/novels/{slug}/audiobook-options", s.audiobookOptions)
+			r.Put("/me/vo-subscription-plan", s.putVOSubscriptionPlan)
+			r.Post("/users/{username}/vo-subscribe", s.subscribeVO)
+			r.Get("/me/vo-subscriptions", s.myVOSubscriptions)
+		})
+		// Unlock bab adaptasi + paket hemat memindahkan koin:
+		// bucket sendiri seperti chapter-unlock.
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
+			r.Use(s.rateLimit("adaptation-unlock", 60, time.Minute, userKey))
+			r.Post("/adaptations/{id}/chapters/{number}/unlock", s.unlockAdaptationChapter)
+			r.Post("/adaptations/{id}/chapters/{number}/bundle-unlock", s.bundleUnlock)
+		})
+
+		// Retainer batch processing moves coins for many accounts at
+		// once: owner/cron only, never an employee.
+		r.With(s.requireAuth, requireRole("super_admin"),
+			s.rateLimitAdmin(),
+			s.auditStaff("retainer.process", "retainers")).
+			Post("/marketplace/retainers/process", s.processRetainers)
+
+		// Admin operations (employee admin + owner super_admin):
+		// hero slides, report/dispute/hold/flag queues, overview,
+		// audit log. Account-touching actions live in the owner-only
+		// group below — hiding them in the UI is not the guard.
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(requireRole("admin"))
+			r.Use(s.rateLimitAdmin())
+			r.Get("/admin/hero-slides", s.listAdminHeroSlides)
+			r.Get("/admin/home-sections", s.adminListHomeSections)
+			r.Post("/admin/home-sections", s.adminCreateHomeSection)
+			r.Patch("/admin/home-sections/{id}", s.adminPatchHomeSection)
+			r.Delete("/admin/home-sections/{id}", s.adminDeleteHomeSection)
+			r.Post("/admin/home-sections/{id}/move", s.adminMoveHomeSection)
+			r.Get("/admin/chat/conversations", s.adminListChatConversations)
+			r.Get("/admin/chat/unread-count", s.adminChatUnreadCount)
+			r.Post("/admin/chat/conversations/{id}/report", s.reportChat)
+			r.Get("/admin/chat/conversations/{id}/messages", s.listChatMessages)
+			r.Post("/admin/chat/conversations/{id}/messages", s.sendChatMessage)
+			r.Post("/admin/chat/conversations/{id}/status", s.adminSetChatStatus)
+			r.Get("/admin/chat/reports", s.adminListChatReports)
+			r.Post("/admin/chat/reports/{id}/resolve", s.adminResolveChatReport)
+			// Moderasi Komunitas (community_posts.go): antrean
+			// laporan postingan/komentar + daftar postingan.
+			// Permission dicek ulang di handler (reports_read/
+			// reports_resolve, content_moderation).
+			r.Get("/admin/posts/reports", s.adminListPostReports)
+			r.Post("/admin/posts/reports/{id}/resolve", s.adminResolvePostReport)
+			r.Get("/admin/posts", s.adminListPosts)
+			r.Post("/admin/posts/{id}/status", s.adminSetPostStatus)
+			r.Post("/admin/hero-slides", s.createHeroSlide)
+			r.With(s.rateLimit("hero-banner-upload", 30, time.Hour, userKey)).
+				Post("/admin/hero-slides/banner-upload", s.uploadHeroBanner)
+			r.Patch("/admin/hero-slides/{id}", s.patchHeroSlide)
+			r.Delete("/admin/hero-slides/{id}", s.deleteHeroSlide)
+			r.Post("/admin/hero-slides/{id}/move", s.moveHeroSlide)
+			r.Get("/admin/coin-abuse-flags", s.listAbuseFlags)
+			r.Post("/admin/coin-abuse-flags/{id}/resolve", s.resolveAbuseFlag)
+			r.Post("/admin/contracts/{id}/dispute-holds/release", s.releaseDisputeHolds)
+			r.With(s.auditStaff("studio_dispute.resolve", "studio_dispute")).
+				Post("/admin/studio-disputes/{refType}/{id}/resolve", s.resolveStudioDispute)
+			r.Get("/admin/overview", s.adminOverview)
+			r.Get("/admin/reports", s.listAdminReports)
+			r.Post("/admin/reports/{id}/resolve", s.resolveReport)
+			r.Get("/admin/audit-log", s.listAdminAuditLog)
+		})
+
+		// Owner only (super_admin): everything that lists accounts or
+		// touches an account's role, partner status, coin balance, or
+		// suspension. Employees get 403 here even with a direct API
+		// call. No API path creates a super_admin (see patchUserRole).
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(requireRole("super_admin"))
+			r.Use(s.rateLimitAdmin())
+			// Revenue IDR + order list: owner only (Batch B).
+			r.Get("/admin/coin-orders", s.listAdminCoinOrders)
+			r.Post("/admin/coin-orders/{id}/refund", s.refundAdminCoinOrder)
+			r.Get("/admin/coin-ledger", s.listAdminCoinLedger)
+			r.Get("/admin/finance", s.adminFinance)
+			// Money policy: package pricing, fee rate, gateway.
+			r.Post("/admin/coin-packages", s.createAdminCoinPackage)
+			r.Patch("/admin/coin-packages/{id}", s.patchAdminCoinPackage)
+			r.Delete("/admin/coin-packages/{id}", s.deleteAdminCoinPackage)
+			r.Patch("/admin/platform-settings", s.patchPlatformSettings)
+			r.Patch("/admin/rates", s.patchPlatformSettings)
+			r.Get("/admin/payment-config", s.getPaymentConfig)
+			r.Patch("/admin/payment-config", s.patchPaymentConfig)
+			// Integrations (SMTP/WhatsApp) + admin management:
+			// owner only, secrets masked/encrypted (000047).
+			r.Get("/admin/integrations", s.getIntegrations)
+			r.Patch("/admin/integrations", s.patchIntegrations)
+			r.Post("/admin/integrations/smtp/test", s.testSMTP)
+			r.Post("/admin/integrations/whatsapp/test", s.testWhatsApp)
+			r.Get("/admin/admins", s.listAdmins)
+			r.Post("/admin/admins", s.createAdmin)
+			r.Patch("/admin/admins/{id}/permissions", s.patchAdminPermissions)
+			r.Delete("/admin/admins/{id}", s.deleteAdmin)
+			r.Patch("/admin/users/{id}/role", s.patchUserRole)
+			// Partner is owner-verified only: this is its grant path.
+			r.Patch("/admin/users/{id}/partner", s.patchUserPartner)
+		})
+
+		// Economy (000042): coin packages/orders (Midtrans Snap or
+		// local sandbox), events, referral, streak/timezone. The
+		// package catalogue is public; everything else needs auth.
+		// The payment webhook is session-less by design — provider
+		// signature verification inside the handler is the auth —
+		// and rate limited per IP.
+		r.With(s.optionalAuth, rejectStaff, s.rateLimit("public", 600, time.Minute, ipKey)).
+			Get("/coins/packages", s.listCoinPackages)
+		r.With(s.rateLimit("payment-webhook", 300, time.Minute, ipKey)).
+			Post("/payments/webhook/{provider}", s.paymentWebhook)
+		r.With(s.requireAuth, s.rateLimit("coins", 120, time.Minute, userKey)).
+			Patch("/me/timezone", s.patchMyTimezone)
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
+			r.Use(s.rateLimit("coins", 120, time.Minute, userKey))
+			r.With(s.rateLimit("coin-orders", 30, time.Minute, userKey)).
+				Post("/coins/orders", s.createCoinOrder)
+			r.With(s.rateLimit("coin-orders", 30, time.Minute, userKey)).
+				Post("/coins/orders/{id}/sandbox-pay", s.sandboxPayCoinOrder)
+			r.With(s.rateLimit("coin-orders", 30, time.Minute, userKey)).
+				Post("/coins/orders/{id}/sync-status", s.syncCoinOrderStatus)
+			r.Get("/me/coin-orders", s.myCoinOrders)
+			r.With(s.rateLimit("gift", 30, time.Hour, userKey)).Post("/coins/gift", s.sendGift)
+			r.Get("/coins/events", s.listCoinEvents)
+			r.With(s.rateLimit("event-claim", 30, time.Minute, userKey)).
+				Post("/coins/events/{id}/claim", s.claimCoinEvent)
+			r.With(s.rateLimit("event-join", 30, time.Minute, userKey)).
+				Post("/coins/events/{id}/join", s.joinCoinEvent)
+			r.Get("/coins/events/{id}/contest", s.getCoinEventContest)
+			r.Get("/me/referral", s.myReferral)
+			r.With(s.rateLimit("referral-redeem", 10, time.Hour, userKey)).
+				Post("/me/referral/redeem", s.redeemReferral)
+			r.Get("/me/streak", s.myStreak)
+			r.Post("/me/streak/check-in", s.streakCheckIn)
+			r.With(s.rateLimit("payout-create", 20, time.Hour, userKey)).
+				Post("/me/payouts", s.createMyPayout)
+			r.Get("/me/payouts", s.myPayouts)
+			r.Post("/me/payouts/{id}/cancel", s.cancelMyPayout)
+			r.Put("/me/payout-destination", s.putMyPayoutDestination)
+		})
+
+		// Admin economy + dashboard (000042): employee admin +
+		// owner super_admin. Balance-touching refund and the full
+		// ledger trail are owner-only (handler-enforced, like the
+		// coin adjust group above).
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(requireRole("admin"))
+			r.Use(s.rateLimitAdmin())
+			r.Get("/admin/dashboard", s.adminDashboardConsole)
+			r.Get("/admin/coin-events", s.listAdminCoinEvents)
+			r.Post("/admin/coin-events", s.createAdminCoinEvent)
+			r.Patch("/admin/coin-events/{id}", s.patchAdminCoinEvent)
+			r.Delete("/admin/coin-events/{id}", s.deleteAdminCoinEvent)
+			r.Get("/admin/coin-events/{id}/contest", s.getCoinEventContest)
+			r.Post("/admin/coin-events/{id}/pay-winners", s.payContestWinners)
+			r.Get("/admin/coin-packages", s.listAdminCoinPackages)
+			r.Get("/admin/platform-settings", s.getPlatformSettings)
+			r.Get("/admin/achievements", s.adminAchievementConfig)
+			r.Patch("/admin/achievements", s.patchAchievementConfig)
+			r.Get("/admin/rates", s.getPlatformSettings)
+			r.Get("/admin/novels", s.listAdminNovels)
+			r.Post("/admin/novels/{slug}/takedown", s.adminNovelTakedown)
+			r.Post("/admin/novels/{slug}/restore", s.adminNovelRestore)
+			r.Get("/admin/comments", s.listAdminComments)
+			r.Delete("/admin/comments/{id}", s.deleteAdminComment)
+			// Dynamic dashboard (Maulana 2026-12-15): taxonomy,
+			// user management, ban, coin adjust, payout queue,
+			// content moderation — admin + super_admin, granular
+			// per-admin permissions enforced in handlers.
+			r.Get("/admin/taxonomy", s.listTaxonomy)
+			r.Post("/admin/taxonomy/facets", s.createFacet)
+			r.Patch("/admin/taxonomy/facets/{slug}", s.patchFacet)
+			r.Delete("/admin/taxonomy/facets/{slug}", s.deleteFacet)
+			r.Post("/admin/taxonomy/tags", s.createTag)
+			r.Patch("/admin/taxonomy/tags/{id}", s.patchTag)
+			r.Delete("/admin/taxonomy/tags/{id}", s.deleteTag)
+			r.Get("/admin/users", s.listAdminUsers)
+			r.Post("/admin/users", s.createAdminUser)
+			r.Get("/admin/users/{id}", s.adminUserDetail)
+			r.Delete("/admin/users/{id}", s.deleteAdminUser)
+			r.Patch("/admin/users/{id}/full-name", s.patchUserFullName)
+			r.Post("/admin/users/{id}/suspend", s.suspendUser)
+			r.Post("/admin/users/{id}/unsuspend", s.unsuspendUser)
+			r.Post("/admin/coins/adjust", s.adjustCoins)
+			r.Get("/admin/payouts", s.listAdminPayouts)
+			r.Post("/admin/payouts/{id}/approve", s.approvePayout)
+			r.Post("/admin/payouts/{id}/reject", s.rejectPayout)
+			r.Post("/admin/payouts/{id}/mark-paid", s.markPayoutPaid)
+			r.Post("/admin/payouts/{id}/reveal-destination", s.revealPayoutDestination)
+			r.Get("/admin/payout-settings", s.getPayoutSettings)
+			r.Patch("/admin/payout-settings", s.patchPayoutSettings)
+			r.Get("/admin/moderation/content", s.listModerationContent)
+			r.Get("/admin/moderation/novels/{slug}", s.moderationNovelDetail)
+			r.Get("/admin/moderation/chapters/{id}", s.moderationChapterDetail)
+			r.Post("/admin/moderation/users/{id}/warn", s.moderationWarnUser)
+			r.Post("/admin/moderation/{type}/{id}/takedown", s.moderationTakedown)
+			r.Post("/admin/moderation/{type}/{id}/restore", s.moderationRestore)
+			r.Post("/admin/moderation/{type}/{id}/delete", s.moderationDelete)
+			r.Get("/admin/abuse/watermark/{token}", s.adminWatermarkLookup)
+			r.Get("/admin/abuse/queue", s.listAbuseQueue)
+			r.Get("/admin/abuse/stats", s.abuseStats)
+			r.Post("/admin/abuse/flags/{id}/action", s.abuseFlagAction)
+			r.Post("/admin/abuse/scan", s.abuseScan)
+			r.Get("/admin/abuse/clusters", s.listAbuseClusters)
+			r.Post("/admin/abuse/clusters/review", s.reviewAbuseCluster)
+			r.Post("/admin/abuse/pending-claims/{id}/decide", s.decidePendingClaim)
+			r.Post("/admin/abuse/appeals/{id}/decide", s.decideSuspensionAppeal)
+			// Plagiarism cases + monitoring (plagiarism.go):
+			// detection queue, verdicts, takedown, earnings
+			// redirect, manual scan, dashboard statistics.
+			r.Get("/admin/plagiarism/cases", s.listPlagiarismCases)
+			r.Get("/admin/plagiarism/cases/{id}", s.getPlagiarismCase)
+			r.Post("/admin/plagiarism/cases/{id}/decide", s.decidePlagiarismCase)
+			r.Post("/admin/plagiarism/cases/{id}/takedown", s.takedownPlagiarismCase)
+			r.Post("/admin/plagiarism/cases/{id}/redirect-earnings", s.redirectPlagiarismCaseEarnings)
+			r.Post("/admin/plagiarism/scan", s.scanPlagiarismNow)
+			r.Get("/admin/plagiarism/stats", s.plagiarismStats)
+		})
+
+		// Reading heartbeat: own generous bucket (a heartbeat every
+		// few seconds across tabs must never share the coins
+		// ceiling and 429 a normal reader). Guests are refused:
+		// progress/rewards need an account.
+		r.With(s.requireAuth, rejectStaff, s.fanficEarningGuard,
+			s.rateLimit("reading-heartbeat", 300, time.Minute, userKey)).
+			Post("/reading/heartbeat", coinMux.ServeHTTP)
+
+		// Coin endpoints (internal/coins), authenticated + rate limited.
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
+			r.Use(s.rateLimit("coins", 120, time.Minute, userKey))
+			// One check-in path (Batch A): both check-in
+			// endpoints and /me/coins run the app core
+			// (performCheckIn / meCoins, user-timezone day),
+			// not the coins package's WIB-day handler, so the
+			// two routes can never both pay one local day.
+			r.Post("/coins/check-in", s.legacyCheckIn)
+			r.Get("/me/coins", s.meCoins)
+			// Unapproved fanfic earns nothing: guard unlock +
+			// read-reward paths (incl. the original-author
+			// preview exemption in internal/coins).
+			r.With(s.fanficEarningGuard).
+				Post("/reading/complete", coinMux.ServeHTTP)
+			r.With(s.fanficEarningGuard,
+				s.rateLimit("chapter-unlock", 60, time.Minute, userKey)).
+				Post("/chapters/{id}/unlock", coinMux.ServeHTTP)
+		})
+	})
+	return r
+}
+
+// requestTimeoutForPath: most requests get the tight default, but
+// cover uploads (up to 5MB on a slow connection) and manuscript
+// export (a whole novel assembled + streamed) legitimately run
+// longer; the flat 15s cap cancelled them mid-flight, which read
+// as a hung/failed upload. Those paths get a minute. Audio chapter
+// uploads (up to 50MiB) and audio streaming get the full audio
+// transfer window: on a phone uplink a 60s context cancelled the
+// DB insert after the body arrived / cut playback mid-stream.
+// Everything else stays tight so a stuck query cannot pin a
+// connection.
+func requestTimeoutForPath(method, path string) time.Duration {
+	if (method == http.MethodPost &&
+		(strings.HasSuffix(path, "/deliveries") ||
+			strings.HasSuffix(path, "/voice-sample"))) ||
+		(method == http.MethodGet &&
+			(strings.HasSuffix(path, "/audio") ||
+				strings.HasPrefix(path, "/uploads/audio/") ||
+				strings.Contains(path, "/voice-samples/"))) {
+		return audioTransferWindow
+	}
+	if strings.HasSuffix(path, "/export") ||
+		strings.HasSuffix(path, "/posts/image") ||
+		strings.HasSuffix(path, "/portfolio/image") ||
+		strings.HasSuffix(path, "/cover-upload") ||
+		strings.HasSuffix(path, "/banner-upload") ||
+		strings.HasSuffix(path, "/cover") ||
+		strings.HasSuffix(path, "/avatar") {
+		return 60 * time.Second
+	}
+	return 15 * time.Second
+}
+
+func requestTimeout(d time.Duration) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			timeout := d
+			if long := requestTimeoutForPath(r.Method, r.URL.Path); long > timeout {
+				timeout = long
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), timeout)
+			defer cancel()
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// errorMessagesID: human Indonesian message per error code, sent
+// alongside the machine code so every client can show something
+// clearer than a raw code ({"error": code, "message": "..."}).
+// Unknown codes fall back to a generic retry message.
+var errorMessagesID = map[string]string{
+	"not_found":                        "Data tidak ditemukan.",
+	"novel_not_found":                  "Novel tidak ditemukan.",
+	"chapter_not_found":                "Bab tidak ditemukan.",
+	"document_not_found":               "Halaman tidak ditemukan.",
+	"entry_not_found":                  "Data tidak ditemukan.",
+	"unauthorized":                     "Sesi berakhir. Masuk kembali untuk melanjutkan.",
+	"invalid_refresh_token":            "Sesi berakhir. Masuk kembali untuk melanjutkan.",
+	"invalid_credentials":              "Email atau kata sandi salah.",
+	"forbidden":                        "Akun ini tidak memiliki akses untuk tindakan tersebut.",
+	"csrf_failed":                      "Sesi keamanan kedaluwarsa. Muat ulang halaman lalu coba lagi.",
+	"forbidden_origin":                 "Permintaan dari situs lain ditolak demi keamanan akun.",
+	"staff_cannot_join_event":          "Akun staf tidak dapat mengikuti Event sebagai peserta.",
+	"watermark_not_found":              "Tanda air tidak ditemukan.",
+	"invalid_body":                     "Ada isian yang belum valid. Periksa kembali.",
+	"ad_provider_unavailable":          "Iklan belum tersedia. Bab ini belum bisa dibuka lewat iklan.",
+	"rate_above_tier_cap":              "Tarif melebihi batas gelar kamu. Naik tingkat untuk tarif lebih tinggi.",
+	"suspicious_link":                  "Tautan itu mencurigakan dan tidak bisa diposting. Periksa kembali alamatnya.",
+	"invalid_query":                    "Permintaan tidak valid.",
+	"invalid_status":                   "Status tidak dikenal.",
+	"invalid_sort":                     "Urutan Event tidak dikenal.",
+	"invalid_format":                   "Format berkas tidak didukung. Gunakan .txt atau .md.",
+	"invalid_href":                     "Tautan tujuan tidak valid.",
+	"invalid_category":                 "Kategori tidak dikenal.",
+	"invalid_kind":                     "Jenis tidak dikenal.",
+	"invalid_error_type":               "Tipe kesalahan tidak dikenal.",
+	"invalid_limit":                    "Jumlah data yang diminta tidak valid.",
+	"invalid_month":                    "Format bulan tidak valid. Gunakan format YYYY-MM.",
+	"invalid_days":                     "Rentang hari tidak valid. Pilih 14 atau 30 hari.",
+	"invalid_decision":                 "Keputusan tidak dikenal.",
+	"invalid_transition":               "Perubahan status tersebut tidak dapat dilakukan dari status saat ini.",
+	"invalid_state":                    "Tindakan tersebut tidak dapat dilakukan pada status saat ini.",
+	"invalid_action":                   "Tindakan tersebut tidak berlaku untuk laporan ini.",
+	"invalid_outcome":                  "Hasil keputusan tidak dikenal.",
+	"invalid_ref_type":                 "Jenis kontrak tidak dikenal.",
+	"invalid_capability":               "Peran Kreator tidak dikenal.",
+	"role_not_active":                  "Peran ini belum aktif di akunmu.",
+	"empty_profile":                    "Isi profil dulu sebelum menyimpan; profil kosong tidak mengaktifkan peran.",
+	"invalid_permission":               "Izin yang dipilih tidak valid.",
+	"invalid_scope":                    "Cakupan data terlalu panjang. Maksimal 200 karakter.",
+	"invalid_payload":                  "Data yang dikirim tidak valid.",
+	"invalid_tool_kind":                "Alat Studio tidak dikenal.",
+	"invalid_timezone":                 "Zona waktu tidak valid.",
+	"invalid_language":                 "Pilihan bahasa tidak valid. Pilih Bahasa Indonesia atau Inggris.",
+	"invalid_role":                     "Pilihan peran tidak valid. Pilih Pembaca atau Kreator.",
+	"invalid_account_type":             "Pilih jenis akun terlebih dahulu: Pembaca atau Kreator.",
+	"invalid_full_name":                "Nama lengkap wajib diisi sesuai nama pemilik rekening.",
+	"full_name_too_long":               "Nama lengkap terlalu panjang.",
+	"invalid_display_name":             "Nama tampilan wajib diisi.",
+	"display_name_too_long":            "Nama tampilan maksimal 80 karakter.",
+	"invalid_username":                 "Username harus 3–30 karakter: huruf kecil, angka, atau garis bawah, diawali huruf.",
+	"username_taken":                   "Username tersebut sudah digunakan. Pilih username lain.",
+	"email_taken":                      "Email tersebut sudah terdaftar. Silakan masuk.",
+	"invalid_email":                    "Format email tidak valid.",
+	"invalid_social_link":              "Tautan media sosial harus berupa alamat https yang valid.",
+	"password_too_short":               "Kata sandi minimal 8 karakter.",
+	"password_too_long":                "Kata sandi maksimal 72 karakter.",
+	"password_too_weak":                "Kata sandi terlalu mudah ditebak. Gunakan kombinasi yang lebih kuat.",
+	"password_confirmation_mismatch":   "Konfirmasi kata sandi tidak sama.",
+	"password_unchanged":               "Kata sandi baru sama dengan kata sandi lama.",
+	"payment_required":                 "Kreator wajib mengisi data pembayaran.",
+	"payment_not_allowed":              "Data pembayaran hanya untuk akun Kreator.",
+	"payment_name_mismatch":            "Nama pemilik pembayaran harus sama dengan nama lengkap. Hubungi admin untuk mengubahnya.",
+	"google_not_configured":            "Login Google belum dikonfigurasi di server ini.",
+	"google_auth_failed":               "Login Google gagal. Coba lagi.",
+	"google_account_exists":            "Akun Google tersebut sudah terdaftar. Silakan masuk.",
+	"invalid_google_token":             "Sesi Google kedaluwarsa. Ulangi login Google.",
+	"google_token_expired":             "Sesi Google kedaluwarsa. Ulangi login Google.",
+	"invalid_google_code":              "Kode login Google tidak valid. Ulangi login Google.",
+	"invalid_reset_token":              "Tautan atur ulang kata sandi tidak valid atau sudah kedaluwarsa. Minta tautan baru.",
+	"invalid_verification_token":       "Tautan verifikasi tidak valid atau sudah kedaluwarsa. Minta tautan baru.",
+	"email_verification_required":      "Verifikasi email terlebih dahulu untuk membuka Bab berbayar, atau tunggu hingga akun berusia 24 jam.",
+	"rate_limited":                     "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi.",
+	"account_suspended":                "Akun ini sedang ditangguhkan. Hubungi dukungan untuk bantuan.",
+	"staff_console_only":               "Akun staff hanya dapat menggunakan konsol admin.",
+	"cannot_suspend_self":              "Akun sendiri tidak dapat ditangguhkan.",
+	"cannot_change_own_role":           "Peran akun sendiri tidak dapat diubah.",
+	"cannot_change_own_partner":        "Status partner akun sendiri tidak dapat diubah.",
+	"cannot_delete_self":               "Akun sendiri tidak dapat dihapus.",
+	"not_an_admin":                     "Pengguna tersebut bukan admin.",
+	"user_not_found":                   "Pengguna tidak ditemukan.",
+	"author_not_found":                 "Penulis tidak ditemukan.",
+	"cannot_follow_self":               "Akun sendiri tidak dapat diikuti.",
+	"body_too_large":                   "Isian terlalu besar. Kurangi ukurannya, lalu coba lagi.",
+	"invalid_upload":                   "Berkas unggahan gagal dibaca. Coba kirim kembali.",
+	"limit_reached":                    "Batas jumlah data tercapai. Hapus data lama terlebih dahulu.",
+	"internal":                         "Server mengalami gangguan. Coba lagi beberapa saat lagi.",
+	"database_unavailable":             "Database tidak terjangkau. Coba lagi beberapa saat lagi.",
+	"method_not_allowed":               "Permintaan tidak didukung.",
+	"config_encryption_not_configured": "Enkripsi konfigurasi belum diatur di server (PLATFORM_CONFIG_ENCRYPTION_KEY).",
+	"smtp_not_configured":              "SMTP belum dikonfigurasi. Lengkapi pengaturan email terlebih dahulu.",
+	"smtp_send_failed":                 "Email gagal terkirim. Periksa host, port, dan kredensial SMTP.",
+	"whatsapp_not_configured":          "WhatsApp Business belum dikonfigurasi.",
+	"whatsapp_send_failed":             "Pesan WhatsApp gagal terkirim. Periksa konfigurasi WhatsApp Business.",
+	"title_required":                   "Judul Bab wajib diisi sebelum diterbitkan.",
+	"body_required":                    "Isi Bab masih kosong. Tulis isi Bab sebelum diterbitkan.",
+	"chapter_too_short":                "Bab belum mencapai 700 kata. Perubahan belum disimpan.",
+	"no_pending_edit":                  "Tidak ada perubahan yang belum diterbitkan.",
+	"chapter_not_live":                 "Bab ini tidak sedang terbit, jadi perubahannya tidak bisa diterbitkan.",
+	"title_too_long":                   "Judul Novel maksimal 15 kata.",
+	"synopsis_too_long":                "Sinopsis maksimal 200 kata.",
+	"invalid_title":                    "Judul Koleksi Baca wajib diisi, maksimal 80 karakter.",
+	"invalid_description":              "Deskripsi Koleksi Baca maksimal 300 karakter.",
+	"invalid_chapter_number":           "Nomor Bab tidak valid.",
+	"invalid_paragraph":                "Paragraf yang dipilih tidak valid.",
+	"chapter_exists":                   "Nomor Bab tersebut sudah digunakan. Gunakan nomor lain.",
+	"slug_taken":                       "Alamat Novel tersebut sudah digunakan. Ubah judul atau alamatnya.",
+	"conflict":                         "Isi berubah di tempat lain. Muat ulang untuk melihat versi terbaru.",
+	"chapter_has_unlocks":              "Bab ini sudah dibuka Pembaca, sehingga tidak dapat diubah atau ditarik.",
+	"chapter_quarantined":              "Bab terjemahan ini belum diterima, sehingga belum dapat diterbitkan.",
+	"chapter_locked":                   "Bab ini Terkunci.",
+	"chapter_taken_down":               "Bab ini sedang diturunkan oleh moderator dan belum dapat diterbitkan kembali.",
+	"novel_taken_down":                 "Novel ini sedang diturunkan oleh moderator dan belum dapat diterbitkan kembali.",
+	"adult_content_hidden":             "Cerita 18+ disembunyikan. Aktifkan “Tampilkan cerita dewasa (18+)” di Pengaturan Akun.",
+	"invalid_schedule":                 "Jadwal terbit tidak valid. Maksimal 5 tahun dari sekarang.",
+	"invalid_unlock_price":             "Harga Buka Bab harus 1–1.000 Koin.",
+	"price_changed":                    "Harga Bab ini baru saja berubah. Periksa harga terbarunya.",
+	"insufficient_balance":             "Saldo Koin belum mencukupi.",
+	"own_novel":                        "Tindakan tersebut tidak dapat dilakukan pada Novel sendiri.",
+	"bible_entry_not_found":            "Data Dunia Cerita tidak ditemukan.",
+	"version_not_found":                "Versi naskah tidak ditemukan.",
+	"anchor_not_found":                 "Teks yang ditandai sudah berubah atau tidak ditemukan di Bab ini.",
+	"suggestion_not_found":             "Saran tidak ditemukan.",
+	"suggestion_not_pending":           "Saran tersebut sudah diputuskan.",
+	"editor_suggestion_only":           "Mode tamu editor: naskah hanya bisa dilihat dan disarankan ubah, tidak bisa diedit langsung.",
+	"suggestion_orphaned":              "Teks yang disarankan sudah tidak ada di Bab ini. Saran ditandai tidak berlaku.",
+	"share_headline_too_long":          "Judul kartu bagikan maksimal 80 karakter.",
+	"share_quote_too_long":             "Kutipan kartu bagikan maksimal 200 karakter.",
+	"invalid_share_theme":              "Tema kartu bagikan tidak valid. Pilih tema yang tersedia.",
+	"invalid_share_layout":             "Tata letak kartu bagikan tidak valid. Pilih tata letak yang tersedia.",
+	"invalid_image_url":                "Gambar harus berasal dari unggahan Novelovia. Unggah kembali gambar tersebut.",
+	"cover_too_large":                  "Gambar terlalu besar. Ukuran maksimal 5 MB.",
+	"invalid_cover_type":               "Format gambar tidak didukung. Gunakan JPG, PNG, atau WebP.",
+	"cover_not_delivered":              "Cover belum dikirim ilustrator.",
+	"cover_preview_unavailable":        "Pratinjau cover belum tersedia. Minta ilustrator mengirimkannya melalui unggahan.",
+	"sketch_not_approved":              "Sketsa belum disetujui Penulis, sehingga cover final belum dapat dikirim.",
+	"sketch_not_found":                 "Sketsa belum dikirim ilustrator.",
+	"review_not_found":                 "Serah terima Bab editor tidak ditemukan.",
+	"already_accepted":                 "Bab ini sudah diterima, sehingga tidak dapat diubah lagi.",
+	"revisions_exhausted":              "Kuota revisi sudah habis. Terima hasil ini atau ajukan sengketa.",
+	"revision_reason_required":         "Alasan permintaan revisi wajib diisi (3–1.000 karakter).",
+	"invalid_sample":                   "Contoh karya terlalu panjang. Judul maksimal 140 karakter, isi sebelum/sesudah maksimal 2.000 karakter.",
+	"invalid_reject_category":          "Kategori penolakan tidak dikenal.",
+	"not_enough_chapters":              "Jumlah Bab terbit belum mencukupi untuk kontrak ini.",
+	"reading_list_not_found":           "Koleksi Baca tidak ditemukan.",
+	"reading_list_limit":               "Batas Koleksi Baca tercapai (maksimal 50 koleksi).",
+	"reading_list_full":                "Koleksi Baca ini sudah penuh (maksimal 200 Novel).",
+	"unknown_tags":                     "Tag tidak dikenal.",
+	"tag_not_found":                    "Tag tidak ditemukan.",
+	"tag_exists":                       "Tag dengan alamat tersebut sudah ada.",
+	"tag_in_use":                       "Tag masih digunakan Novel, sehingga tidak dapat dihapus.",
+	"facet_not_found":                  "Kategori klasifikasi tidak ditemukan.",
+	"facet_exists":                     "Kategori klasifikasi dengan alamat tersebut sudah ada.",
+	"facet_has_tags":                   "Kategori ini masih memiliki tag, sehingga tidak dapat dihapus.",
+	"facet_is_system":                  "Kategori bawaan sistem tidak dapat dihapus.",
+	"hero_slide_not_found":             "Slide banner utama tidak ditemukan.",
+	"home_section_not_found":           "Bagian beranda tidak ditemukan.",
+	"comment_not_found":                "Komentar tidak ditemukan.",
+	"invalid_comment":                  "Komentar wajib diisi, maksimal 1.000 karakter.",
+	"comment_rate_limited":             "Komentar dikirim terlalu cepat. Tunggu sebentar, lalu coba lagi.",
+	"post_not_found":                   "Postingan tidak ditemukan.",
+	"post_rate_limited":                "Postingan dikirim terlalu cepat. Tunggu sebentar, lalu coba lagi.",
+	"chat_not_found":                   "Percakapan tidak ditemukan.",
+	"chat_unavailable":                 "Pengguna ini sedang tidak dapat menerima pesan.",
+	"chat_blocked":                     "Percakapan ini diblokir.",
+	"chat_closed":                      "Percakapan ini sudah ditutup.",
+	"chat_creator_required":            "Chat hanya tersedia bila salah satu pihak adalah Kreator.",
+	"chat_rate_limited":                "Pesan dikirim terlalu cepat. Tunggu sebentar, lalu coba lagi.",
+	"self_gift":                        "Hadiah Koin tidak dapat dikirim ke akun sendiri.",
+	"job_not_found":                    "Lowongan tidak ditemukan.",
+	"bid_not_found":                    "Penawaran tidak ditemukan.",
+	"application_not_found":            "Lamaran tidak ditemukan.",
+	"already_applied":                  "Lamaran untuk lowongan ini sudah terkirim.",
+	"project_not_found":                "Proyek tidak ditemukan.",
+	"contract_not_found":               "Kontrak tidak ditemukan.",
+	"contract_not_active":              "Kontrak tidak sedang aktif.",
+	"contract_still_disputed":          "Kontrak masih dalam sengketa. Dana tahanan belum dapat dilepas.",
+	"outcome_mismatch":                 "Hasil pelepasan dana tidak sesuai dengan status kontrak.",
+	"milestone_not_found":              "Tahap pekerjaan tidak ditemukan.",
+	"offer_not_found":                  "Penawaran lisensi tidak ditemukan.",
+	"extension_not_found":              "Permintaan perpanjangan tenggat tidak ditemukan.",
+	"extension_pending":                "Masih ada permintaan perpanjangan tenggat yang menunggu keputusan.",
+	"extension_already_pending":        "Permintaan perpanjangan tenggat sebelumnya masih menunggu keputusan.",
+	"extension_already_decided":        "Permintaan perpanjangan tenggat tersebut sudah diputuskan.",
+	"invalid_extension":                "Perpanjangan harus 1–180 hari dan disertai alasan (3–1.000 karakter).",
+	"dispute_reason_required":          "Alasan sengketa wajib diisi (3–1.000 karakter).",
+	"resolver_is_party":                "Pihak yang terlibat kontrak tidak dapat memutuskan sengketa kontrak tersebut.",
+	"already_rated":                    "Penilaian untuk kontrak ini sudah dikirim.",
+	"audio_not_found":                  "Audio Bab ini tidak ditemukan.",
+	"delivery_not_found":               "Audio Bab tersebut tidak ditemukan.",
+	"sample_not_found":                 "Contoh suara tidak ditemukan.",
+	"invalid_audio_type":               "Format audio tidak dikenali. Gunakan MP3, M4A, WAV, OGG/Opus, WebM, AAC, atau AMR.",
+	"audio_too_large":                  "Berkas audio terlalu besar (maksimal 50 MB per Bab).",
+	"fanfic_not_eligible":              "Lisensi fanfic dapat dibuka setelah Novel asli memiliki 20 Bab terbit.",
+	"fanfic_of_fanfic":                 "Fanfic dari fanfic tidak dapat dilisensikan.",
+	"fanfic_license_pending":           "Fanfic ini belum memperoleh izin terbit dari Penulis aslinya.",
+	"fanfic_license_closed":            "Penulis asli tidak membuka lisensi fanfic untuk Novel ini.",
+	"invalid_license_share":            "Bagian Penulis asli melebihi batas yang diizinkan untuk jenis karya ini.",
+	"adaptation_not_found":             "Adaptasi ini tidak ditemukan.",
+	"adaptation_chapter_not_found":     "Bab adaptasi ini tidak ditemukan.",
+	"adaptation_license_closed":        "Penulis asli tidak membuka izin adaptasi jenis ini untuk Novel tersebut.",
+	"adaptation_license_pending":       "Adaptasi ini masih menunggu keputusan Penulis asli atas penawaran persennya.",
+	"adaptation_not_published":         "Adaptasi ini belum diterbitkan.",
+	"adaptation_of_fanfic":             "Fanfic tidak dapat diadaptasi lagi; izin hanya dibuka pada Novel asli.",
+	"fanfic_not_recommendable":         "Fanfic tidak dapat dijadikan rekomendasi Penulis.",
+	"chapter_number_taken":             "Nomor Bab tersebut sudah dipakai.",
+	"invalid_pages":                    "Halaman komik tidak valid.",
+	"invalid_offer_percent":            "Persen penawaran tidak valid untuk jenis adaptasi ini.",
+	"invalid_chapter":                  "Bab yang diminta tidak valid.",
+	"not_audiobook":                    "Adaptasi ini bukan audiobook.",
+	"bundle_not_enabled":               "Paket hemat untuk audiobook ini belum diaktifkan.",
+	"discount_not_yours":               "Diskon paket hemat hanya dapat diatur oleh pihak yang berhak atas bagiannya.",
+	"invalid_discount_percent":         "Persen diskon harus 0–100%.",
+	"invalid_subscription_plan":        "Rencana langganan tidak valid.",
+	"self_subscription":                "Kamu tidak dapat berlangganan ke akunmu sendiri.",
+	"subscription_plan_unavailable":    "Rencana langganan pengisi suara ini belum tersedia.",
+	"claim_already_open":               "Klaim untuk karya ini sudah diajukan dan masih ditinjau.",
+	"plagiarism_case_not_found":        "Kasus plagiarisme tidak ditemukan.",
+	"plagiarism_recipient_required":    "Penerima pengalihan Penghasilan wajib ditentukan.",
+	"plagiarism_debt":                  "Masih ada utang pengalihan Penghasilan plagiarisme yang belum lunas.",
+	"moderation_reason_required":       "Alasan tindakan wajib diisi (minimal 3 karakter).",
+	"suspend_reason_required":          "Alasan penangguhan wajib diisi.",
+	"already_suspended":                "Akun tersebut sudah ditangguhkan.",
+	"not_suspended":                    "Akun tersebut tidak sedang ditangguhkan.",
+	"flag_not_found":                   "Tanda pelanggaran tidak ditemukan.",
+	"content_not_found":                "Konten tidak ditemukan.",
+	"target_mismatch":                  "Konten tersebut bukan milik pengguna yang ditandai.",
+	"no_throttle_signal":               "Akun ini belum memiliki sinyal IP/perangkat tercatat, sehingga belum dapat dibatasi. Gunakan tindakan lain atau tunggu hingga akun aktif kembali.",
+	"invalid_report":                   "Laporan tidak valid. Periksa kembali isinya.",
+	"target_not_found":                 "Konten yang dilaporkan tidak ditemukan.",
+	"cannot_report_own_content":        "Konten sendiri tidak dapat dilaporkan.",
+	"report_already_open":              "Laporan untuk konten ini sudah diterima dan sedang ditinjau.",
+	"report_not_found":                 "Laporan tidak ditemukan.",
+	"event_not_found":                  "Event tidak ditemukan.",
+	"event_not_started":                "Event ini belum dimulai.",
+	"event_ended":                      "Event ini sudah berakhir.",
+	"event_inactive":                   "Event ini sedang tidak aktif.",
+	"event_already_claimed":            "Hadiah Event ini sudah diklaim.",
+	"event_fully_claimed":              "Kuota hadiah Event ini sudah habis.",
+	"event_not_eligible":               "Syarat Event belum terpenuhi.",
+	"event_target_not_reached":         "Target Event belum tercapai.",
+	"staff_cannot_claim_event":         "Akun staff tidak dapat mengklaim hadiah Event.",
+	"invalid_referral_code":            "Kode undangan tidak valid.",
+	"referral_not_found":               "Kode undangan tidak ditemukan.",
+	"referral_already_used":            "Akun ini sudah pernah memakai kode undangan.",
+	"delete_confirm_required":          "Ketik HAPUS untuk mengonfirmasi penghapusan akun.",
+	"username_locked":                  "Username tidak bisa diganti.",
+	"invalid_phone_number":             "Nomor telepon tidak valid.",
+	"order_not_found":                  "Pesanan tidak ditemukan.",
+	"order_not_payable":                "Pesanan ini tidak dapat dibayar lagi.",
+	"order_not_paid":                   "Pesanan ini belum lunas, sehingga belum dapat dikembalikan dananya.",
+	"package_not_found":                "Paket Koin tidak ditemukan.",
+	"package_code_taken":               "Kode paket Koin tersebut sudah digunakan.",
+	"payment_not_configured":           "Pembayaran belum dikonfigurasi. Coba lagi nanti.",
+	"payment_provider_error":           "Penyedia pembayaran sedang bermasalah. Coba lagi beberapa saat lagi.",
+	"sandbox_disabled":                 "Mode sandbox tidak aktif.",
+	"invalid_signature":                "Tanda tangan pembayaran tidak valid.",
+	"amount_mismatch":                  "Jumlah pembayaran tidak sesuai. Hubungi admin.",
+	"cannot_adjust_own_coins":          "Admin tidak dapat mengubah saldo Koin sendiri.",
+	"below_minimum":                    "Jumlah Penarikan di bawah batas minimum. Naikkan jumlah Koin.",
+	"insufficient_earned":              "Koin Penghasilan yang sudah matang belum mencukupi untuk jumlah tersebut.",
+	"payout_disabled":                  "Penarikan sedang dinonaktifkan sementara oleh admin.",
+	"payout_not_found":                 "Permintaan Penarikan tidak ditemukan.",
+	"destination_required":             "Tujuan Penarikan wajib diisi.",
+	"invalid_destination":              "Tujuan Penarikan tidak valid. Periksa metode, nama rekening, dan nomornya.",
+	"destination_unavailable":          "Tujuan Penarikan tersimpan tidak tersedia. Minta Kreator mengisinya kembali.",
+	"destination_undecryptable":        "Tujuan Penarikan tersimpan tidak dapat dibuka. Minta Kreator menyimpannya kembali.",
+	"reject_reason_required":           "Alasan penolakan Penarikan wajib diisi.",
+	"transfer_reference_required":      "Referensi transfer wajib diisi sebagai bukti pembayaran.",
+	"amount_snapshot_mismatch":         "Jumlah rupiah tidak sesuai dengan tarif pada permintaan Penarikan ini.",
+	"legacy_payout_request":            "Permintaan Penarikan lama harus ditolak dan diajukan ulang oleh Kreator.",
+	"chargeback_debt":                  "Masih ada utang chargeback/refund yang belum lunas, sehingga Penarikan ditahan atau dikurangi.",
+	"idempotency_mismatch":             "Kunci idempotensi tersebut sudah digunakan untuk permintaan yang berbeda.",
+	"auth_not_configured":              "Autentikasi belum dikonfigurasi di server ini.",
+	"session_not_found":                "Sesi baca tidak ditemukan.",
+	"session_closed":                   "Sesi baca sudah ditutup.",
+	"session_expired":                  "Sesi baca kedaluwarsa. Muat ulang Bab untuk memulai sesi baru.",
+	"heartbeat_too_fast":               "Sinyal baca dikirim terlalu cepat.",
+	"scroll_regressed":                 "Posisi baca tidak valid.",
+	"cluster_not_found":                "Kelompok akun terkait tidak ditemukan.",
+	"claim_not_found":                  "Klaim yang ditahan tidak ditemukan.",
+	"account_not_suspended":            "Akun ini tidak sedang ditangguhkan.",
+	"appeal_rate_limited":              "Terlalu banyak pengajuan banding. Tunggu sebentar, lalu coba lagi.",
+	"appeal_not_found":                 "Pengajuan banding tidak ditemukan.",
+	"adult_content_locked":             "Konten dewasa ini terkunci. Aktifkan tampilan cerita dewasa (18+) di pengaturan untuk melihatnya.",
+	"fanwork_image_required":           "Fansart/cosplay wajib menyertakan gambar.",
+	"fanwork_novel_required":           "Fansart/cosplay wajib menautkan Novel sumbernya.",
+	"invalid_audience":                 "Pilihan peserta Event tidak dikenal.",
+	"event_full":                       "Kuota peserta Event ini sudah penuh.",
+	"contest_paid_by_admin":            "Hadiah kontes ini sudah dibayar admin.",
+	"contest_novel_not_found":          "Novel kontes tidak ditemukan.",
+	"referral_disabled":                "Program undang teman sedang tidak aktif.",
+	"not_a_contest":                    "Event ini bukan kontes.",
+	"contest_not_ended":                "Kontes belum berakhir, pemenang belum bisa dibayar.",
+	"not_fanwork_post":                 "Postingan ini bukan fansart/cosplay.",
+	"gift_held_review":                 "Hadiah ini ditahan untuk ditinjau admin. Koin tetap bisa dipakai, penghasilan belum bisa ditarik.",
+	"earned_frozen":                    "Penghasilan akun ini sedang dibekukan untuk ditinjau admin, penarikan belum bisa dilakukan.",
+}
+
+// writeError sends the contract error shape:
+// {"error": "<code>", "message": "<Indonesian message>"}.
+func writeError(w http.ResponseWriter, status int, code string) {
+	writeErrorFields(w, status, code, nil)
+}
+
+// writeErrorFields is writeError plus extra machine-readable fields
+// (e.g. published_chapters/min_chapters on fanfic_not_eligible).
+func writeErrorFields(w http.ResponseWriter, status int, code string, fields map[string]any) {
+	msg, ok := errorMessagesID[code]
+	if !ok {
+		msg = "Terjadi kesalahan. Coba lagi beberapa saat lagi."
+	}
+	body := map[string]any{"error": code, "message": msg}
+	for k, v := range fields {
+		body[k] = v
+	}
+	writeJSON(w, status, body)
+}
+
+// health reports liveness plus the applied-migration state, so a
+// stale local DB (the classic "endpoint 500/404 after pull" cause)
+// is visible at a glance: latest_migration should be the newest
+// file in backend/migrations.
+func (s *server) health(w http.ResponseWriter, r *http.Request) {
+	body := map[string]any{"status": "ok"}
+	var latest *string
+	var applied int64
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT MAX(version), COUNT(*) FROM schema_migrations`).
+		Scan(&latest, &applied)
+	if err != nil {
+		body["database"] = "unavailable"
+	} else {
+		body["database"] = "ok"
+		body["migrations_applied"] = applied
+		if latest != nil {
+			body["latest_migration"] = *latest
+		}
+	}
+	writeJSON(w, http.StatusOK, body)
+}
+
+func (s *server) serverError(w http.ResponseWriter, err error) {
+	// Client disconnect / frontend abort: the peer is gone and
+	// pgx reports context.Canceled. Not a server fault — stay
+	// silent instead of spamming "internal error: context
+	// canceled" for every closed tab and superseded fetch.
+	if dberr.IsCanceled(err) {
+		w.WriteHeader(499) // client closed request; no log, no body
+		return
+	}
+	// Pooler/database outage, exhausted connections, deadline:
+	// retryable 503 so the client keeps its session and retries,
+	// logged as transient (throttled) rather than internal.
+	if dberr.IsTransient(err) {
+		s.logTransient(err)
+		w.Header().Set("Retry-After", "2")
+		writeError(w, http.StatusServiceUnavailable, "database_unavailable")
+		return
+	}
+	// Log the detail server-side; the client only ever sees "internal".
+	log.Printf("novelovia: internal error: %v", err)
+	writeError(w, http.StatusInternalServerError, "internal")
+}
+
+func (s *server) logTransient(err error) {
+	const interval = 30 * time.Second
+	now := time.Now()
+	s.transientLogMu.Lock()
+	defer s.transientLogMu.Unlock()
+	if now.Sub(s.transientLogLast) < interval {
+		s.transientLogSuppressed++
+		return
+	}
+	if s.transientLogSuppressed > 0 {
+		log.Printf("novelovia: transient database error: %v (+%d suppressed in last %s)",
+			err, s.transientLogSuppressed, interval)
+	} else {
+		log.Printf("novelovia: transient database error: %v", err)
+	}
+	s.transientLogLast = now
+	s.transientLogSuppressed = 0
+}
+
+// decodeStrict decodes one JSON object with a size cap and unknown-field
+// rejection. An empty body is allowed only when allowEmpty is true.
+func decodeStrict(w http.ResponseWriter, r *http.Request, dst any, maxBytes int64, allowEmpty bool) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		if allowEmpty && errors.Is(err, io.EOF) {
+			return true
+		}
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return false
+	}
+	if dec.More() {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return false
+	}
+	return true
+}

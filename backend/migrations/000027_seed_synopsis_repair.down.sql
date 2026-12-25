@@ -1,0 +1,5 @@
+-- 000027_seed_synopsis_repair.down.sql
+-- Data repair only; intentionally not reversed (the old seed
+-- synopses were broken/duplicated by construction). Re-running
+-- seeddev regenerates dev synopses from the fixed generator; the
+-- original seed synopses are the canonical 000002 texts.
