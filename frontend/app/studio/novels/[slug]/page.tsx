@@ -1,14 +1,7 @@
-import { pageTitle } from "@/lib/pageTitle";
+import { redirect } from "next/navigation";
 
-export const generateMetadata = () => pageTitle("tabManageNovel");
-
-import { StudioNovelManagerClient } from "@/components/StudioNovelManagerClient";
-
-interface StudioNovelPageProps {
-  params: Promise<{ slug: string }>;
-}
-
-export default async function StudioNovelPage({ params }: StudioNovelPageProps) {
-  const { slug } = await params;
-  return <StudioNovelManagerClient slug={slug} />;
+// Studio Nulis pribadi: tidak ada detail novel publik.
+// Kelola judul, bab, editor, dan export dari Studio Nulis.
+export default function StudioNovelPage() {
+  redirect("/studio/writer");
 }
