@@ -278,7 +278,7 @@ test("writer studio structure: headline kiri PC, tabs, sections, modal", () => {
   assert.ok(writer.includes("snap-x"), "reader carousel slides");
   assert.ok(writer.includes("fetchReaderSeries"), "real reader series");
   assert.ok(!writer.includes("fetchNovelEarningsSeries"), "AKSPEN tanpa seri pendapatan koin");
-  assert.ok(writer.includes("fetchNovelAnalysis"), "per-work analysis");
+  assert.ok(!writer.includes("fetchNovelAnalysis"), "AKSPEN pribadi tanpa analisis pembaca");
   assert.ok(writer.includes("CryptoCarousel"), "statistik = crypto carousel");
   assert.ok(writer.includes("AnalysisList"), "analisis = per-work list");
   assert.ok(writer.includes("RangeSelect"), "statistik range dropdown");
