@@ -2,10 +2,11 @@
 
 // Panel Admin AKSPEN RUSA di /admin (bank data): satu halaman, section bertumpuk
 // (tanpa sub-tab kecil), tabel ringkas satu baris per data yang
-// bergulir di dalam kotaknya sendiri. Seluruh isi halaman ini data
-// contoh statis berlabel contoh, belum terhubung ke backend.
+// bergulir di dalam kotaknya sendiri. Materi dan konfigurasi Beranda dinamis dari server;
+// section lain masih contoh statis berlabel contoh.
 
 import { useMemo, useState } from "react";
+import { AdminAkspenHome, AdminAkspenMateri } from "@/components/AdminAkspen";
 
 type Baris = { sel: string[]; status: string };
 type Seksi = {
@@ -17,21 +18,6 @@ type Seksi = {
 };
 
 const SEKSI: Seksi[] = [
-  {
-    id: "materi",
-    judul: "Materi",
-    keterangan: "Bahan belajar kepenulisan yang dikelola admin.",
-    kolom: ["Judul", "Tema", "Penyusun", "Terakhir diubah", "Status"],
-    baris: [
-      { sel: ["POV Ruangan", "Sudut Pandang", "Admin Utama", "25 Des 2026"], status: "Terbit" },
-      { sel: ["Dialog Natural", "Dialog", "Admin Utama", "25 Des 2026"], status: "Terbit" },
-      { sel: ["Dialog Aksi dan Dialog Tag", "Dialog", "Admin", "25 Des 2026"], status: "Terbit" },
-      { sel: ["Deskripsi", "Deskripsi", "Admin", "25 Des 2026"], status: "Terbit" },
-      { sel: ["Paragraf dan Narasi", "Fondasi", "Admin Utama", "—"], status: "Segera" },
-      { sel: ["Plot", "Fondasi", "—", "—"], status: "Segera" },
-      { sel: ["KBBI", "Fondasi", "—", "—"], status: "Segera" },
-    ],
-  },
   {
     id: "member",
     judul: "Member",
@@ -243,8 +229,8 @@ export function AdminBankData() {
         role="note"
         className="mt-5 rounded-lg border border-warning/30 bg-warning-soft px-4 py-3 text-sm font-semibold leading-6 text-warning dark:border-warning-bright/30 dark:bg-warning/10 dark:text-warning-bright"
       >
-        Data contoh statis: seluruh isi halaman ini contoh tampilan dan belum
-        terhubung ke backend.
+        Materi dan konfigurasi Beranda sudah dinamis dari server. Section
+        member, event, pengajuan, pengumuman, dan arsip di bawah masih contoh.
       </div>
 
       <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
@@ -284,6 +270,8 @@ export function AdminBankData() {
       </div>
 
       <div className="mt-6 space-y-5">
+        <AdminAkspenMateri />
+        <AdminAkspenHome />
         {SEKSI.map((s) => (
           <SeksiTabel key={s.id} seksi={s} query={query} />
         ))}

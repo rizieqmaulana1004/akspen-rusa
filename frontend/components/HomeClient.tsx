@@ -17,6 +17,7 @@
 import Link from "@/components/LocaleLink";
 import { useEffect, useState } from "react";
 import { HeroCarousel, type HeroSlide } from "@/components/HeroCarousel";
+import { AkspenHomeExtras } from "@/components/AkspenHomeExtras";
 import { NovelCard } from "@/components/NovelCard";
 import { RankingPodium, RankingRow } from "@/components/RankingList";
 import { NovelCover } from "@/components/NovelCover";
@@ -569,6 +570,7 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
       )}
 
       {heroSlides.length > 0 && <HeroCarousel slides={heroSlides} />}
+      <AkspenHomeExtras />
 
       {(() => {
         if (!user || recommendations?.userId !== user.id) return null;

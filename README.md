@@ -125,6 +125,26 @@ pekerjaan frontend dan sifatnya penghalang kasual saja: teks yang
 sudah terkirim ke browser pada dasarnya tetap bisa diambil orang yang
 ngotot, jadi jangan dijanjikan sebagai perlindungan mutlak.
 
+## Materi dan Beranda dinamis
+
+Materi adalah artikel server-side (`akspen_materials`, migrasi
+`000095`): admin menambah/edit/hapus dari `/admin` layaknya bikin
+artikel (judul, tema, ringkasan, isi paragraf, gambar infografis
+URL/upload, status draf/terbit/Segera). Publik membaca daftar +
+detail dari `GET /api/v1/akspen-materials`, cari dan filter tema
+dari server; draf tidak pernah keluar. Materi awal (POV Ruangan,
+Dialog Natural, Dialog Aksi dan Dialog Tag, Deskripsi terbit;
+Paragraf dan Narasi/Plot/KBBI Segera) masuk lewat migrasi
+idempotent.
+
+Konfigurasi Beranda juga server-side (`akspen_home_config`):
+hero sambutan + materi/novel hero, pengumuman, event yang
+ditonjolkan, materi dan novel pilihan, section yang tampil dan
+urutannya, diatur dari `/admin` (`PUT /api/v1/admin/akspen-home`)
+dan dibaca Beranda publik dari `GET /api/v1/akspen-home`. User
+biasa tidak bisa mengubah keduanya (guard role + permission
+server).
+
 ## Sisa pekerjaan (jujur, per 2026-12-25)
 
 1. **Migration `000002_seed` masih menanam 7 novel katalog Novelovia**

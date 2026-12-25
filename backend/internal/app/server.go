@@ -291,6 +291,13 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.With(s.optionalAuth).Get("/posts/{id}/comments", s.listPostComments)
 			r.With(s.optionalAuth, rejectStaff).Get("/hero-slides", s.listPublicHeroSlides)
 			r.With(s.optionalAuth, rejectStaff).Get("/home-sections", s.listPublicHomeSections)
+			// AKSPEN RUSA dynamic content: materials + homepage
+			// config are public reads (drafts never leave the
+			// server); staff may read them too, unlike the
+			// reader catalogue, so /admin previews work.
+			r.With(s.optionalAuth).Get("/akspen-materials", s.listAkspenMaterials)
+			r.With(s.optionalAuth).Get("/akspen-materials/{slug}", s.getAkspenMaterial)
+			r.With(s.optionalAuth).Get("/akspen-home", s.getAkspenHome)
 			// Pasar Kerja katalog publik read-only (audit UI 2026-12-16):
 			// tamu boleh melihat lowongan terbuka semua role + talenta;
 			// bid/aplikasi tetap privat (handler menyaring per penonton),
@@ -820,6 +827,14 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/admin/contracts/{id}/dispute-holds/release", s.releaseDisputeHolds)
 			r.With(s.auditStaff("studio_dispute.resolve", "studio_dispute")).
 				Post("/admin/studio-disputes/{refType}/{id}/resolve", s.resolveStudioDispute)
+			// AKSPEN RUSA: materi artikel + konfigurasi Beranda,
+			// dikelola dari /admin (permission dicek di handler).
+			r.Get("/admin/akspen-materials", s.adminListAkspenMaterials)
+			r.Post("/admin/akspen-materials", s.adminCreateAkspenMaterial)
+			r.Patch("/admin/akspen-materials/{id}", s.adminPatchAkspenMaterial)
+			r.Delete("/admin/akspen-materials/{id}", s.adminDeleteAkspenMaterial)
+			r.Get("/admin/akspen-home", s.getAkspenHome)
+			r.Put("/admin/akspen-home", s.adminPutAkspenHome)
 			r.Get("/admin/overview", s.adminOverview)
 			r.Get("/admin/reports", s.listAdminReports)
 			r.Post("/admin/reports/{id}/resolve", s.resolveReport)
