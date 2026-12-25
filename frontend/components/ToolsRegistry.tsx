@@ -19,6 +19,7 @@ import {
   KosakataSastraSection,
   NamaTokohSection,
   TesaurusSection,
+  TranslateSection,
 } from "@/components/ToolsExtra";
 
 export interface ToolDef {
@@ -33,7 +34,8 @@ export const TOOLS: ToolDef[] = [
   { slug: "tanya-ai", name: "Tanya AI", desc: "Tanya materi kepenulisan dan bahasa.", icon: "M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 1 1-7.6-12.7 8.38 8.38 0 0 1 3.8.9L21 3v8.5z", render: () => <TanyaAi /> },
   { slug: "kbbi", name: "Cek KBBI & Kata Baku", desc: "Makna, kelas kata, dan bentuk baku.", icon: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z", render: () => <KbbiSection /> },
   { slug: "tesaurus", name: "Tesaurus", desc: "Sinonim dan antonim satu kata.", icon: "M8 3v18M8 7l-4 4 4 4M16 21V3M16 17l4-4-4-4", render: () => <TesaurusSection /> },
-  { slug: "kamus-bahasa", name: "Kamus Bahasa Dunia", desc: "Arti kata antar bahasa dunia.", icon: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z", render: () => <KamusBahasaSection /> },
+  { slug: "kamus-bahasa", name: "Kamus Bahasa Dunia", desc: "Arti, kelas kata, contoh, padanan.", icon: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z", render: () => <KamusBahasaSection /> },
+  { slug: "translate", name: "Translate", desc: "Terjemahkan teks antar bahasa dunia.", icon: "M5 8h14M12 5v3c0 4-2.5 7.5-6 9M8 13c1.5 2.5 4 4.5 7 5.5M14 21l4-9 4 9M15.5 17.5h5", render: () => <TranslateSection /> },
   { slug: "kosakata-sastra", name: "Kosakata Sastra", desc: "Kata sastra, makna, contoh kalimat.", icon: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z", render: () => <KosakataSastraSection /> },
   { slug: "kamus-istilah", name: "Kamus Istilah Kepenulisan", desc: "POV, dialog tag, klimaks, dan lainnya.", icon: "M5 4h11l3 3v13H5zM9 9h6M9 13h4", render: () => <GlossarySection /> },
   { slug: "cek-ejaan", name: "Cek Ejaan PUEBI/EYD", desc: "Kata baku, di-/ke-, kapital, tanda baca.", icon: "M20 6L9 17l-5-5", render: () => <EjaanSection /> },

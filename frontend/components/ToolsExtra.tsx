@@ -128,42 +128,122 @@ const LANGUAGES: [string, string][] = [
   ["su", "Sunda"],
 ];
 
-export function KamusBahasaSection() {
-  const [from, setFrom] = useState("id");
-  const [to, setTo] = useState("en");
-  const [word, setWord] = useState("");
-  const [result, setResult] = useState("");
-  const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+/* ---------------- Kamus Bahasa Dunia + Translate ----------------
+   Kamus beneran (Rizieq 2026-12-25): arti, kelas kata, contoh
+   dari Wiktionary (CC BY-SA), padanan bahasa tujuan dari
+   MyMemory. Translate tetap ada, terpisah di tool sendiri. */
 
-  async function search() {
-    const q = word.trim();
+const COMMON_WORDS: Record<string, string[]> = {
+  id: ["cinta", "rumah", "buku", "air", "makan", "tidur", "jalan", "waktu", "hati", "cerita", "malam", "pagi"],
+  en: ["love", "house", "book", "water", "eat", "sleep", "road", "time", "heart", "story", "night", "morning"],
+  ms: ["cinta", "rumah", "buku", "air", "makan", "tidur", "jalan", "masa", "hati", "cerita", "malam", "pagi"],
+  ar: ["حب", "بيت", "كتاب", "ماء", "أكل", "نوم", "طريق", "وقت", "قلب", "قصة", "ليل", "صباح"],
+  ja: ["愛", "家", "本", "水", "食べる", "寝る", "道", "時間", "心", "物語", "夜", "朝"],
+  ko: ["사랑", "집", "책", "물", "먹다", "자다", "길", "시간", "마음", "이야기", "밤", "아침"],
+  "zh-CN": ["爱", "家", "书", "水", "吃", "睡觉", "路", "时间", "心", "故事", "夜", "早上"],
+  es: ["amor", "casa", "libro", "agua", "comer", "dormir", "camino", "tiempo", "corazón", "historia", "noche", "mañana"],
+  fr: ["amour", "maison", "livre", "eau", "manger", "dormir", "route", "temps", "cœur", "histoire", "nuit", "matin"],
+  de: ["Liebe", "Haus", "Buch", "Wasser", "essen", "schlafen", "Weg", "Zeit", "Herz", "Geschichte", "Nacht", "Morgen"],
+  nl: ["liefde", "huis", "boek", "water", "eten", "slapen", "weg", "tijd", "hart", "verhaal", "nacht", "ochtend"],
+  ru: ["любовь", "дом", "книга", "вода", "есть", "спать", "дорога", "время", "сердце", "история", "ночь", "утро"],
+  jv: ["tresna", "omah", "buku", "banyu", "mangan", "turu", "dalan", "wektu", "ati", "crita", "wengi", "esuk"],
+  su: ["cinta", "imah", "buku", "cai", "dahar", "sare", "jalan", "waktu", "haté", "carita", "peuting", "isuk"],
+};
+
+function stripHtmlText(html: string): string {
+  return html.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+}
+
+interface DictSense { pos: string; definitions: { text: string; examples: string[] }[] }
+
+async function fetchDictionary(word: string, from: string): Promise<DictSense[]> {
+  const code = from === "zh-CN" ? "zh" : from;
+  // 1) Wiktionary Inggris: entri semua bahasa, arti bahasa Inggris.
+  try {
+    const res = await fetch(
+      `https://en.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(word)}`,
+    );
+    if (res.ok) {
+      const data = (await res.json()) as Record<string, {
+        partOfSpeech?: string;
+        definitions?: { definition?: string; examples?: string[]; parsedExamples?: { example?: string }[] }[];
+      }[]>;
+      const sections = data[code] ?? (code === "id" ? data["ms"] : undefined) ?? [];
+      const senses = sections.map((sec) => ({
+        pos: sec.partOfSpeech ?? "",
+        definitions: (sec.definitions ?? []).slice(0, 5).map((d) => ({
+          text: stripHtmlText(d.definition ?? ""),
+          examples: [
+            ...(d.examples ?? []),
+            ...(d.parsedExamples ?? []).map((e) => stripHtmlText(e.example ?? "")),
+          ].filter(Boolean).slice(0, 2),
+        })).filter((d) => d.text),
+      })).filter((s) => s.definitions.length > 0);
+      if (senses.length > 0) return senses;
+    }
+  } catch { /* lanjut fallback */ }
+  // 2) Edisi Wiktionary bahasa asal: ringkasan teks.
+  try {
+    const edition = code === "zh" ? "zh" : code;
+    const res = await fetch(
+      `https://${edition}.wiktionary.org/w/api.php?action=query&prop=extracts&explaintext=1&format=json&origin=*&titles=${encodeURIComponent(word)}`,
+    );
+    if (res.ok) {
+      const data = (await res.json()) as { query?: { pages?: Record<string, { extract?: string }> } };
+      const extract = Object.values(data.query?.pages ?? {})[0]?.extract ?? "";
+      const lines = extract.split("\n").map((l) => l.trim())
+        .filter((l) => l && !l.startsWith("==") && l.length > 3).slice(1, 7);
+      if (lines.length > 0) {
+        return [{ pos: "", definitions: lines.map((text) => ({ text, examples: [] })) }];
+      }
+    }
+  } catch { /* tidak ada */ }
+  return [];
+}
+
+async function translateText(text: string, from: string, to: string): Promise<string> {
+  const res = await fetch(
+    `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${encodeURIComponent(from)}|${encodeURIComponent(to)}`,
+  );
+  if (!res.ok) throw new Error("http");
+  const data = (await res.json()) as { responseData?: { translatedText?: string } };
+  return data.responseData?.translatedText?.trim() ?? "";
+}
+
+export function KamusBahasaSection() {
+  const [from, setFrom] = useState("en");
+  const [to, setTo] = useState("id");
+  const [word, setWord] = useState("");
+  const [senses, setSenses] = useState<DictSense[] | null>(null);
+  const [padanan, setPadanan] = useState("");
+  const [state, setState] = useState<"idle" | "loading" | "notfound" | "error">("idle");
+
+  async function search(raw?: string) {
+    const q = (raw ?? word).trim();
     if (!q) return;
+    setWord(q);
     setState("loading");
-    setResult("");
+    setSenses(null);
+    setPadanan("");
     try {
-      const res = await fetch(
-        `https://api.mymemory.translated.net/get?q=${encodeURIComponent(q)}&langpair=${encodeURIComponent(from)}|${encodeURIComponent(to)}`,
-      );
-      if (!res.ok) throw new Error("http");
-      const data = (await res.json()) as {
-        responseData?: { translatedText?: string };
-        matches?: { translation?: string; quality?: string }[];
-      };
-      const main = data.responseData?.translatedText?.trim() ?? "";
-      const alts = [...new Set((data.matches ?? [])
-        .map((m) => m.translation?.trim() ?? "")
-        .filter((t) => t && t.toLowerCase() !== main.toLowerCase()))].slice(0, 5);
-      setResult([main, ...alts].filter(Boolean).join("\n"));
-      setState(main ? "idle" : "error");
+      const [found, trans] = await Promise.all([
+        fetchDictionary(q, from),
+        from !== to ? translateText(q, from, to).catch(() => "") : Promise.resolve(""),
+      ]);
+      setSenses(found);
+      setPadanan(trans);
+      setState(found.length > 0 || trans ? "idle" : "notfound");
     } catch {
       setState("error");
     }
   }
 
   const selectCls = "aks-input min-w-0 flex-1";
+  const fromName = LANGUAGES.find(([c]) => c === from)?.[1] ?? from;
+  const toName = LANGUAGES.find(([c]) => c === to)?.[1] ?? to;
   return (
     <section aria-labelledby="kamus-bahasa-title">
-      <Title sub="Arti kata antar bahasa dunia. API gratis, hasil bisa kurang tepat untuk kalimat panjang.">
+      <Title sub="Kamus beneran: arti, kelas kata, dan contoh. Padanan bahasa tujuan di bawahnya.">
         Kamus Bahasa Dunia
       </Title>
       <div className="aks-card aks-card-pad mt-4">
@@ -180,51 +260,154 @@ export function KamusBahasaSection() {
         </div>
         <form onSubmit={(e) => { e.preventDefault(); void search(); }} className="mt-3 flex gap-2">
           <input value={word} onChange={(e) => setWord(e.target.value)}
-            placeholder="Kata atau frasa pendek…"
-            className="aks-input min-w-0 flex-1" aria-label="Kata yang dicari artinya" />
+            placeholder="Kata yang mau dicari di kamus…"
+            className="aks-input min-w-0 flex-1" aria-label="Kata yang dicari di kamus" />
           <button type="submit" className="aks-btn-primary shrink-0" disabled={state === "loading"}>
-            {state === "loading" ? "Mencari…" : "Cari Arti"}
+            {state === "loading" ? "Mencari…" : "Cari di Kamus"}
           </button>
         </form>
-        {state === "error" && (
-          <p className="mt-4 text-sm font-semibold text-danger">
-            Kamus bahasa belum bisa dihubungi. Coba lagi sebentar.
+        {state === "notfound" && (
+          <p className="mt-4 text-sm text-ink/65 dark:text-white/65">
+            Kata itu belum ada di kamus {fromName}. Coba bentuk dasarnya.
           </p>
         )}
-        {result && (
-          <div className="mt-4 rounded-2xl bg-ink/[0.05] px-4 py-3 dark:bg-white/[0.07]">
-            {result.split("\n").map((line, i) => (
-              <p key={i} className={i === 0
-                ? "font-reader text-xl font-bold"
-                : "mt-1 text-sm text-ink/70 dark:text-white/70"}>{line}</p>
+        {state === "error" && (
+          <p className="mt-4 text-sm font-semibold text-danger">
+            Kamus belum bisa dihubungi. Coba lagi sebentar.
+          </p>
+        )}
+        {senses && senses.length > 0 && (
+          <article className="mt-5">
+            <h3 className="font-reader text-[26px] font-bold leading-tight">{word}</h3>
+            <p className="text-[13px] font-semibold text-ink/55 dark:text-white/55">
+              Bahasa {fromName}
+              {padanan ? <> · padanan {toName}: <span className="text-ice-deep dark:text-ice-bright">{padanan}</span></> : null}
+            </p>
+            {senses.map((sense, i) => (
+              <div key={i} className="mt-4">
+                {sense.pos && (
+                  <span className="rounded-md bg-ice-soft px-2 py-0.5 text-[12px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                    {sense.pos}
+                  </span>
+                )}
+                <ol className="mt-2 list-decimal space-y-2 pl-5">
+                  {sense.definitions.map((d, j) => (
+                    <li key={j} className="text-sm leading-6 text-ink/85 dark:text-white/85">
+                      {d.text}
+                      {d.examples.map((ex, k) => (
+                        <span key={k} className="mt-0.5 block font-reader italic text-ink/60 dark:text-white/60">
+                          “{ex}”
+                        </span>
+                      ))}
+                    </li>
+                  ))}
+                </ol>
+              </div>
             ))}
-          </div>
+            <p className="mt-4 border-t border-ink/10 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/10 dark:text-white/50">
+              Arti dari Wiktionary (CC BY-SA), padanan dari MyMemory.
+            </p>
+          </article>
+        )}
+        {(!senses || senses.length === 0) && padanan && state === "idle" && (
+          <p className="mt-4 text-sm leading-6 text-ink/75 dark:text-white/75">
+            Arti kamus belum ketemu, padanan {toName}-nya:{" "}
+            <strong className="text-ice-deep dark:text-ice-bright">{padanan}</strong>
+          </p>
         )}
         <div className="mt-6 border-t border-ink/10 pt-4 dark:border-white/10">
-          <h3 className="text-sm font-bold">Daftar Bahasa</h3>
+          <h3 className="text-sm font-bold">Kata Umum Bahasa {fromName}</h3>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {(COMMON_WORDS[from] ?? COMMON_WORDS.id).map((w) => (
+              <button key={w} type="button" className={chip}
+                onClick={() => void search(w)}>
+                {w}
+              </button>
+            ))}
+          </div>
+          <h3 className="mt-5 text-sm font-bold">Daftar Bahasa</h3>
           <p className="mt-1 text-[13px] text-ink/55 dark:text-white/55">
-            {LANGUAGES.length} bahasa. Klik buat jadi bahasa tujuan.
+            {LANGUAGES.length} bahasa. Klik buat jadi bahasa asal.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             {LANGUAGES.map(([code, name]) => (
-              <button key={code} type="button" onClick={() => setTo(code)}
-                className={to === code
+              <button key={code} type="button" onClick={() => setFrom(code)}
+                className={from === code
                   ? "rounded-full bg-ice px-3 py-1.5 text-sm font-semibold text-white"
                   : chip}>
                 {name}
               </button>
             ))}
           </div>
-          <h3 className="mt-5 text-sm font-bold">Kata Umum</h3>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {["cinta", "rumah", "buku", "air", "makan", "tidur", "jalan", "waktu", "hati", "cerita", "malam", "pagi"].map((w) => (
-              <button key={w} type="button" className={chip}
-                onClick={() => { setWord(w); }}>
-                {w}
-              </button>
-            ))}
-          </div>
         </div>
+      </div>
+    </section>
+  );
+}
+
+export function TranslateSection() {
+  const [from, setFrom] = useState("id");
+  const [to, setTo] = useState("en");
+  const [text, setText] = useState("");
+  const [result, setResult] = useState("");
+  const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+
+  async function run() {
+    const q = text.trim();
+    if (!q) return;
+    setState("loading");
+    setResult("");
+    try {
+      const out = await translateText(q, from, to);
+      setResult(out);
+      setState(out ? "idle" : "error");
+    } catch {
+      setState("error");
+    }
+  }
+
+  const selectCls = "aks-input min-w-0 flex-1";
+  return (
+    <section aria-labelledby="translate-title">
+      <Title sub="Terjemahkan kata atau kalimat antar bahasa dunia.">
+        Translate
+      </Title>
+      <div className="aks-card aks-card-pad mt-4">
+        <div className="flex items-center gap-2">
+          <select value={from} onChange={(e) => setFrom(e.target.value)} className={selectCls} aria-label="Bahasa asal">
+            {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+          </select>
+          <button type="button" aria-label="Tukar bahasa"
+            className="aks-btn-secondary shrink-0 px-3"
+            onClick={() => { setFrom(to); setTo(from); setText(result); setResult(text); }}>⇄</button>
+          <select value={to} onChange={(e) => setTo(e.target.value)} className={selectCls} aria-label="Bahasa tujuan">
+            {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+          </select>
+        </div>
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4}
+          placeholder="Tulis teks yang mau diterjemahkan…"
+          className="aks-input mt-3 w-full resize-y leading-7" aria-label="Teks yang diterjemahkan" />
+        <button type="button" className="aks-btn-primary mt-3"
+          disabled={state === "loading" || !text.trim()} onClick={() => void run()}>
+          {state === "loading" ? "Menerjemahkan…" : "Terjemahkan"}
+        </button>
+        {state === "error" && (
+          <p className="mt-4 text-sm font-semibold text-danger">
+            Translate belum bisa dihubungi. Coba lagi sebentar.
+          </p>
+        )}
+        {result && (
+          <div className="mt-4 rounded-2xl bg-ink/[0.05] px-4 py-3 dark:bg-white/[0.07]">
+            <p className="font-reader text-xl font-bold leading-8">{result}</p>
+            <button type="button" className="aks-btn-secondary mt-3 px-4"
+              onClick={() => void navigator.clipboard?.writeText(result)}>
+              Salin Hasil
+            </button>
+          </div>
+        )}
+        <p className="mt-4 border-t border-ink/10 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/10 dark:text-white/50">
+          Terjemahan dari API gratis MyMemory, hasil bisa kurang tepat untuk kalimat panjang.
+        </p>
       </div>
     </section>
   );
