@@ -418,7 +418,7 @@ function PromptLatihan() {
 
 export function ToolsBelajarClient() {
   return (
-    <div className="w-full py-6 sm:py-10">
+    <div className="mx-auto w-full max-w-5xl pb-10 pt-6 sm:py-10 lg:pb-4">
       <header>
         <p className="aks-kicker">AKSPEN RUSA · Tools Belajar</p>
         <h1 className="aks-section-title mt-1.5 text-[32px] sm:text-[38px]">
@@ -429,7 +429,7 @@ export function ToolsBelajarClient() {
           Alat bantu belajar dan latihan menulis.
         </p>
       </header>
-      <div className="mt-10 space-y-12">
+      <div className="mt-8 space-y-10 sm:mt-10 sm:space-y-12">
         <TanyaAi />
         <KbbiSection />
         <GlossarySection />

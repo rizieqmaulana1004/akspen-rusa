@@ -65,9 +65,9 @@ export function GlossarySection() {
           className="aks-input"
         />
         {categories.length > 1 ? (
-          <ul aria-label="Kategori istilah" className="mt-3 flex flex-wrap gap-2">
+          <ul aria-label="Kategori istilah" className="-mx-4 mt-3 flex flex-nowrap gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
             {["", ...categories].map((cat) => (
-              <li key={cat || "semua"}>
+              <li key={cat || "semua"} className="shrink-0">
                 <button
                   type="button"
                   onClick={() => setCategory(cat)}
@@ -102,17 +102,17 @@ export function GlossarySection() {
             <p aria-live="polite" className="aks-meta mt-4">
               {`${visible.length} istilah`}
             </p>
-            <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+            <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {visible.map((term) => (
                 <li
                   key={term.id || term.slug}
-                  className="rounded-2xl border border-ink/10 px-4 py-3.5 dark:border-white/10"
+                  className="flex h-full flex-col rounded-2xl border border-ink/10 bg-ink/[0.02] px-4 py-4 dark:border-white/10 dark:bg-white/[0.03]"
                 >
-                  <h3 className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                    <span className="font-reader text-[18px] font-bold text-ink dark:text-white">
+                  <h3 className="flex items-start justify-between gap-3">
+                    <span className="min-w-0 break-words font-reader text-[18px] font-bold leading-snug text-ink dark:text-white">
                       {term.term}
                     </span>
-                    <span className="rounded-md bg-ice-soft px-1.5 py-0.5 text-[11px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                    <span className="shrink-0 rounded-full bg-ice-soft px-2 py-1 text-[11px] font-bold leading-none text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                       {term.category}
                     </span>
                   </h3>
