@@ -13,6 +13,7 @@
 import Link from "@/components/LocaleLink";
 import { useEffect, useRef, useState } from "react";
 import { LogoMark } from "@/components/Logo";
+import { MateriUjian } from "@/components/MateriUjian";
 import { MateriWatermark } from "@/components/MateriWatermark";
 import { useAkspenMaterial } from "@/components/useAkspenMaterial";
 import { akspenImageUrl } from "@/lib/akspen";
@@ -157,6 +158,23 @@ export function MateriReaderClient({ slug }: { slug: string }) {
                   </figure>
                 );
               }
+              if (block.type === "list") {
+                const ListTag = block.ordered ? "ol" : "ul";
+                return (
+                  <ListTag key={index} className={`mb-5 space-y-2 pl-6 sm:mb-6 ${block.ordered ? "list-decimal" : "list-disc"}`}>
+                    {block.items.map((item, i) => (
+                      <li key={i}><FormattedParagraph text={item} lang="id" obfuscate /></li>
+                    ))}
+                  </ListTag>
+                );
+              }
+              if (block.type === "quote") {
+                return (
+                  <blockquote key={index} className="mb-5 border-l-4 border-ice-calm/50 pl-4 italic text-ink/75 dark:border-ice/50 dark:text-white/75 sm:mb-6">
+                    <FormattedParagraph text={block.text} lang="id" obfuscate />
+                  </blockquote>
+                );
+              }
               const indent = firstTextSeen;
               firstTextSeen = true;
               return (
@@ -184,6 +202,10 @@ export function MateriReaderClient({ slug }: { slug: string }) {
           </p>
         </div>
       </article>
+
+      {/* Tes Pemahaman + Praktik otomatis di akhir artikel bila
+          materinya punya ujian (MateriUjian). */}
+      <MateriUjian slug={materi.slug} />
 
       <div
         className="fixed inset-x-0 bottom-0 z-40 h-[3px] bg-ink/[0.08] dark:bg-white/10"

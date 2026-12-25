@@ -11,6 +11,8 @@
 export type MateriBlock =
   | { type: "heading"; text: string }
   | { type: "text"; text: string }
+  | { type: "list"; items: string[]; ordered: boolean }
+  | { type: "quote"; text: string }
   | { type: "image"; url: string; alt: string };
 
 /** Penulis materi selalu admin; API tidak menyimpan nama penulis. */
@@ -66,10 +68,18 @@ export function parseMateriArticle(
   if (!text) return [];
   const blocks: MateriBlock[] = [];
   let buffer: string[] = [];
+  let listItems: string[] = [];
+  let listOrdered = false;
+  let quoteLines: string[] = [];
   const flush = () => {
     const paragraph = buffer.join("\n").trim();
     if (paragraph) blocks.push({ type: "text", text: paragraph });
     buffer = [];
+    if (listItems.length) blocks.push({ type: "list", items: listItems, ordered: listOrdered });
+    listItems = [];
+    const quote = quoteLines.join("\n").trim();
+    if (quote) blocks.push({ type: "quote", text: quote });
+    quoteLines = [];
   };
   for (const rawLine of text.split("\n")) {
     const line = rawLine.trim();
@@ -81,6 +91,20 @@ export function parseMateriArticle(
     if (image) {
       flush();
       blocks.push(image);
+      continue;
+    }
+    const bullet = /^[-*]\s+(.+)$/.exec(line);
+    const numbered = /^\d+[.)]\s+(.+)$/.exec(line);
+    if (bullet || numbered) {
+      const ordered = Boolean(numbered);
+      if (buffer.length || quoteLines.length || (listItems.length && listOrdered !== ordered)) flush();
+      listOrdered = ordered;
+      listItems.push((bullet ?? numbered)![1].trim());
+      continue;
+    }
+    if (line.startsWith("> ")) {
+      if (buffer.length || listItems.length) flush();
+      quoteLines.push(line.slice(2).trim());
       continue;
     }
     const heading = headingTitle(line);
@@ -99,7 +123,9 @@ export function parseMateriArticle(
 export function materiWordCount(blocks: MateriBlock[]): number {
   return blocks.reduce(
     (sum, block) =>
-      block.type === "image" ? sum : sum + countWords(block.text),
+      block.type === "image"
+        ? sum
+        : sum + countWords(block.type === "list" ? block.items.join(" ") : block.text),
     0,
   );
 }

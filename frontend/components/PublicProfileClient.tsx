@@ -489,6 +489,34 @@ export function PublicProfileClient({ userId }: { userId: string }) {
       <div className="min-w-0">
       <AchievementsSection isSelf={isSelf} summary={profile.achievements} />
 
+      {profile.akspenBadges.length > 0 ? (
+        <section aria-label="Badge Jalur Materi" className="mt-10">
+          <h2 className="aks-section-title">Badge Jalur Materi</h2>
+          <ul className="aks-stagger mt-4 flex flex-wrap gap-2.5">
+            {profile.akspenBadges.map((badge) => (
+              <li
+                key={badge.slug}
+                title={badge.description || undefined}
+                className="inline-flex items-center gap-2 rounded-full border border-ice/40 bg-ice-soft/70 py-1.5 pl-2 pr-4 backdrop-blur dark:border-ice/30 dark:bg-ice/10"
+              >
+                <span
+                  aria-hidden="true"
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-ice-calm text-white"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
+                    <circle cx="12" cy="9" r="6" />
+                    <path d="m8.5 14-2 7 5.5-3 5.5 3-2-7" />
+                  </svg>
+                </span>
+                <span className="text-sm font-bold text-ice-deep dark:text-ice-bright">
+                  {badge.name}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       <section aria-label={t.profWorks} className="mt-12">
         <h2 className="aks-section-title">{t.profWorks}</h2>
         {profile.novels.length === 0 ? (

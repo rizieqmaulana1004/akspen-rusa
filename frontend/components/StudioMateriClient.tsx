@@ -28,6 +28,7 @@ import {
   type AkspenMaterialStatus,
   type AkspenMaterialType,
 } from "@/lib/akspen";
+import { StudioMateriUjian } from "@/components/StudioMateriUjian";
 import { parseMateriArticle } from "@/lib/akspenMateri";
 import { ApiError } from "@/lib/api";
 
@@ -223,6 +224,73 @@ export function StudioMateriClient() {
     } catch { setError("Gambar gagal diunggah."); } finally { setBusy(false); }
   };
 
+  // Editor materi kayak editor nulis novel (Rizieq, 2026-12-25):
+  // full-screen, header pill, drawer detail, toolbar format
+  // bawah, dan SATU scroll rapi di kolom tulis. Scroll halaman
+  // di belakang dikunci, textarea tumbuh mengikuti isi (tidak
+  // scroll sendiri), jadi scrollbar cuma satu di tepi kanan.
+  const editorOpen = draft !== null;
+  useEffect(() => {
+    if (!editorOpen) return;
+    const html = document.documentElement;
+    const prevOverflow = html.style.overflow;
+    const prevGutter = html.style.scrollbarGutter;
+    html.style.overflow = "hidden";
+    html.style.scrollbarGutter = "auto";
+    return () => {
+      html.style.overflow = prevOverflow;
+      html.style.scrollbarGutter = prevGutter;
+    };
+  }, [editorOpen]);
+
+  useEffect(() => {
+    const grow = () => {
+      const el = bodyRef.current;
+      if (!el) return;
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    grow();
+    window.addEventListener("resize", grow);
+    return () => window.removeEventListener("resize", grow);
+  }, [draft?.body, preview, editorOpen]);
+
+  /** Bungkus teks terpilih format inline editor novel (** * __ ~~). */
+  const wrapFormat = (before: string, after: string, placeholder: string) => {
+    if (!draft || preview) return;
+    const el = bodyRef.current;
+    const start = el?.selectionStart ?? draft.body.length;
+    const end = el?.selectionEnd ?? start;
+    const selected = draft.body.slice(start, end) || placeholder;
+    const body = `${draft.body.slice(0, start)}${before}${selected}${after}${draft.body.slice(end)}`;
+    setDraft({ ...draft, body });
+    requestAnimationFrame(() => {
+      const ta = bodyRef.current;
+      if (!ta) return;
+      ta.focus();
+      ta.setSelectionRange(start + before.length, start + before.length + selected.length);
+    });
+  };
+
+  /** Sisip blok sendiri (subjudul ## / pemisah ***) di kursor. */
+  const insertBlock = (text: string, selectLength = 0) => {
+    if (!draft || preview) return;
+    const el = bodyRef.current;
+    const at = el?.selectionStart ?? draft.body.length;
+    const before = draft.body.slice(0, at);
+    const after = draft.body.slice(at);
+    const lead = before && !before.endsWith("\n\n") ? "\n\n" : "";
+    const tail = after && !after.startsWith("\n\n") ? "\n\n" : "";
+    setDraft({ ...draft, body: `${before}${lead}${text}${tail}${after}` });
+    requestAnimationFrame(() => {
+      const ta = bodyRef.current;
+      if (!ta) return;
+      ta.focus();
+      const pos = before.length + lead.length;
+      ta.setSelectionRange(pos + text.length - selectLength, pos + text.length);
+    });
+  };
+
   if (allowed === null) return <p className="py-16 text-center text-sm font-semibold text-ink/60 dark:text-white/60">Memuat Studio Materi…</p>;
   if (!allowed) return (
     <div className="aks-card aks-card-pad mx-auto my-16 max-w-md text-center">
@@ -411,10 +479,22 @@ export function StudioMateriClient() {
       {notice ? <p role="status" className="mx-auto mt-2 rounded-full bg-success-soft px-3 py-1 text-[12px] font-bold text-success">{notice}</p> : null}
       {error ? <p role="alert" className="mx-auto mt-2 rounded-full bg-danger-soft px-3 py-1 text-[12px] font-bold text-danger">{error}</p> : null}
 
-      <div className="relative mx-auto flex w-full max-w-[980px] flex-1 overflow-hidden">
+      <div className="relative flex min-h-0 w-full flex-1 overflow-hidden">
         {meta ? (
-          <aside className="aks-panel-in absolute inset-y-3 right-3 z-10 w-[min(86vw,340px)] space-y-3 overflow-auto rounded-[24px] border border-ink/10 bg-white/90 p-4 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/95">
-            <h2 className="font-reader text-[18px] font-bold">Detail Materi</h2>
+          <aside className="aks-panel-in absolute right-[max(0.75rem,calc(50vw_-_490px))] top-3 z-10 max-h-[calc(100%-1.5rem)] w-[min(86vw,340px)] space-y-3 overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/90 p-4 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/95">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-reader text-[18px] font-bold">Detail Materi</h2>
+              <button
+                type="button"
+                aria-label="Tutup detail materi"
+                onClick={() => setMeta(false)}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink/60 transition hover:bg-ink/5 hover:text-ink dark:text-white/60 dark:hover:bg-white/5 dark:hover:text-white"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </div>
             {([
               ["Judul", "title"], ["Tema", "theme"], ["Level", "level"], ["Durasi baca", "duration"], ["Kata kunci (pisah koma)", "keywords"],
             ] as const).map(([label, key]) => (
@@ -446,7 +526,10 @@ export function StudioMateriClient() {
           </aside>
         ) : null}
 
-        <main className="mx-auto w-full max-w-[720px] overflow-auto px-5 pb-32 pt-8">
+        {/* Satu-satunya scroll editor: selebar layar, scrollbar
+            di tepi kanan; kolom tulisnya yang dibatasi 720. */}
+        <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
+         <div className="mx-auto w-full max-w-[720px] px-5 pb-32 pt-8">
           <input
             aria-label="Judul materi"
             value={draft.title}
@@ -462,6 +545,14 @@ export function StudioMateriClient() {
                 ) : block.type === "image" ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img key={i} src={block.url} alt={block.alt} className="mx-auto my-6 w-full rounded-[18px]" />
+                ) : block.type === "list" ? (
+                  block.ordered ? (
+                    <ol key={i} className="mb-5 list-decimal space-y-2 pl-6">{block.items.map((item, j) => <li key={j}>{item}</li>)}</ol>
+                  ) : (
+                    <ul key={i} className="mb-5 list-disc space-y-2 pl-6">{block.items.map((item, j) => <li key={j}>{item}</li>)}</ul>
+                  )
+                ) : block.type === "quote" ? (
+                  <blockquote key={i} className="mb-5 border-l-4 border-ice-calm/50 pl-4 italic">{block.text}</blockquote>
                 ) : (
                   <p key={i} className="mb-5 text-justify indent-8">{block.text}</p>
                 ),
@@ -473,21 +564,128 @@ export function StudioMateriClient() {
               aria-label="Isi artikel materi"
               value={draft.body}
               onChange={(e) => setDraft({ ...draft, body: e.target.value })}
-              placeholder={"Tulis artikel materi di sini…\n\nSubjudul pakai ## Judul Subbab di barisnya sendiri."}
-              className="mt-6 min-h-[55vh] w-full resize-none bg-transparent font-reader text-[18px] leading-8 outline-none"
+              placeholder={"Tulis artikel materi di sini…\n\nPakai toolbar bawah buat tebal, miring, subjudul, dan sisip gambar."}
+              className="mt-6 min-h-[55vh] w-full resize-none overflow-hidden bg-transparent font-reader text-[18px] leading-8 outline-none"
             />
           )}
+
+          {/* Ujian per materi: Tes Pemahaman + Praktik, nempel
+              di bawah artikel seperti tampilnya ke member. */}
+          {draft.id ? (
+            <StudioMateriUjian materialId={draft.id} />
+          ) : (
+            <p className="mt-12 rounded-[24px] border border-dashed border-ink/15 bg-white/50 p-5 text-center text-sm font-semibold leading-6 text-ink/60 backdrop-blur dark:border-white/15 dark:bg-white/[0.04] dark:text-white/60">
+              Simpan materi ini dulu, baru Tes Pemahaman dan Praktiknya bisa diatur di sini.
+            </p>
+          )}
+         </div>
         </main>
       </div>
 
-      {/* Toolbar bawah ringkas, muat HP: sisip gambar + kata. */}
-      <footer className="mx-auto mb-[max(1rem,env(safe-area-inset-bottom))] flex w-auto max-w-[calc(100vw-1.5rem)] items-center gap-1 rounded-full border border-ink/10 bg-white/80 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/85">
-        <label className="aks-btn-ghost aks-btn-sm cursor-pointer whitespace-nowrap">
-          Sisip Gambar
-          <input type="file" accept="image/*" className="hidden" onChange={(e) => void insertImage(e.target.files?.[0])} />
-        </label>
-        <span aria-hidden="true" className="h-5 w-px shrink-0 bg-ink/10 dark:bg-white/10" />
-        <span className="whitespace-nowrap px-2 text-[12px] font-semibold tabular-nums text-ink/55 dark:text-white/55">
+      {/* Toolbar bawah melayang kayak editor novel: format
+          inline, subjudul, pemisah, sisip gambar, drawer detail,
+          pratinjau, hitungan kata. Ikon saja di HP biar muat. */}
+      <footer className="mx-auto mb-[max(1rem,env(safe-area-inset-bottom))] flex w-auto max-w-[calc(100vw-1.5rem)] items-center gap-0.5 overflow-x-auto rounded-full border border-ink/10 bg-white/80 p-1.5 shadow-lift backdrop-blur-xl [scrollbar-width:none] dark:border-white/10 dark:bg-graphite-raised/85 [&::-webkit-scrollbar]:hidden">
+        {!preview ? (
+          <>
+            {([
+              { label: "Tebal", glyph: "B", cls: "font-black", run: () => wrapFormat("**", "**", "teks tebal") },
+              { label: "Miring", glyph: "I", cls: "font-reader italic font-bold", run: () => wrapFormat("*", "*", "teks miring") },
+              { label: "Garis bawah", glyph: "U", cls: "font-bold underline underline-offset-4", run: () => wrapFormat("__", "__", "teks bergaris bawah") },
+              { label: "Coret", glyph: "S", cls: "font-bold line-through", run: () => wrapFormat("~~", "~~", "teks dicoret") },
+            ] as const).map((b) => (
+              <button
+                key={b.label}
+                type="button"
+                aria-label={b.label}
+                title={b.label}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={b.run}
+                className={`flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-[15px] text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright ${b.cls}`}
+              >
+                {b.glyph}
+              </button>
+            ))}
+            <span aria-hidden="true" className="h-5 w-px shrink-0 bg-ink/10 dark:bg-white/10" />
+            <button
+              type="button"
+              aria-label="Sisip subjudul"
+              title="Sisip subjudul"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => insertBlock("## Subjudul", "Subjudul".length)}
+              className="flex h-11 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-bold text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright"
+            >
+              <span aria-hidden="true" className="font-reader text-[16px] font-black leading-none">H</span>
+              <span className="hidden sm:inline">Subjudul</span>
+            </button>
+            <button
+              type="button"
+              aria-label="Sisip pemisah"
+              title="Sisip pemisah"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => insertBlock("***")}
+              className="flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-[15px] font-bold tracking-[0.2em] text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright"
+            >
+              <span aria-hidden="true">•••</span>
+            </button>
+            <button type="button" aria-label="Daftar poin" title="Daftar poin" onMouseDown={(e) => e.preventDefault()} onClick={() => insertBlock("- Poin pertama\n- Poin kedua", "Poin pertama".length)} className="flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-[15px] font-bold text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright">☰</button>
+            <button type="button" aria-label="Daftar nomor" title="Daftar nomor" onMouseDown={(e) => e.preventDefault()} onClick={() => insertBlock("1. Langkah pertama\n2. Langkah kedua", "Langkah pertama".length)} className="flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-[13px] font-bold text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright">1.</button>
+            <button type="button" aria-label="Kutipan" title="Kutipan" onMouseDown={(e) => e.preventDefault()} onClick={() => insertBlock("> Kutipan", "Kutipan".length)} className="flex h-11 w-10 shrink-0 items-center justify-center rounded-full font-reader text-[18px] font-bold text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright">”</button>
+            <label
+              title="Sisip gambar"
+              className="flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[13px] font-bold text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+                <rect x="3" y="5" width="18" height="14" rx="2" />
+                <circle cx="9" cy="10" r="1.6" />
+                <path d="m4 18 5-5 3 3 3-3 5 5" />
+              </svg>
+              <span className="hidden sm:inline">Sisip Gambar</span>
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => void insertImage(e.target.files?.[0])} />
+            </label>
+            <span aria-hidden="true" className="h-5 w-px shrink-0 bg-ink/10 dark:bg-white/10" />
+          </>
+        ) : null}
+        <button
+          type="button"
+          aria-label="Detail materi"
+          aria-pressed={meta}
+          title="Detail materi"
+          onClick={() => setMeta(!meta)}
+          className={`flex h-11 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-bold transition ${
+            meta
+              ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+              : "text-ink/75 hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright"
+          }`}
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
+            <path d="M5 7h9M18 7h1M5 12h3M12 12h7M5 17h11M20 17h-1" />
+            <circle cx="16" cy="7" r="2" />
+            <circle cx="10" cy="12" r="2" />
+            <circle cx="18" cy="17" r="2" />
+          </svg>
+          <span className="hidden md:inline">Detail</span>
+        </button>
+        <button
+          type="button"
+          aria-label={preview ? "Kembali menulis" : "Pratinjau artikel"}
+          aria-pressed={preview}
+          title={preview ? "Kembali menulis" : "Pratinjau artikel"}
+          onClick={() => setPreview(!preview)}
+          className={`flex h-11 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-bold transition ${
+            preview
+              ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+              : "text-ink/75 hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright"
+          }`}
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+            <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+          <span className="hidden md:inline">{preview ? "Menulis" : "Pratinjau"}</span>
+        </button>
+        <span aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-ink/10 dark:bg-white/10 min-[480px]:block" />
+        <span className="hidden whitespace-nowrap px-2 text-[12px] font-semibold tabular-nums text-ink/55 dark:text-white/55 min-[480px]:inline">
           {`${words} kata`}
         </span>
       </footer>

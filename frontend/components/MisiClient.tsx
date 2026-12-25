@@ -1,12 +1,19 @@
 "use client";
 
-// Halaman Misi: daftar lengkap pencapaian + progresnya.
-// Pencapaian cuma pajangan badge/frame di profil, tanpa
-// keuntungan koin (Rizieq, 2026-12-25).
+// Halaman Misi: Jalur Badge materi (tes + praktik per jalur)
+// di atas, pencapaian lama ringkas di bawahnya. Pencapaian
+// cuma pajangan badge/frame di profil, tanpa keuntungan koin
+// (Rizieq, 2026-12-25).
 import Link from "@/components/LocaleLink";
 import { useEffect, useState } from "react";
 import { AchievementIcon } from "@/components/AchievementBadge";
 import { fetchMyAchievements } from "@/lib/api";
+import {
+  fetchBadgePaths,
+  formatTanggal,
+  practiceStatusLabel,
+  type BadgePath,
+} from "@/lib/akspenUjian";
 import { useAuth } from "@/lib/auth";
 import {
   FRAME_LABELS_ID,
@@ -21,10 +28,128 @@ const CATEGORY_ID: Record<string, string> = {
 };
 const CATEGORIES = ["umum", "pembaca", "penulis"];
 
+function CekIkon({ selesai, netral = false }: { selesai: boolean; netral?: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
+        selesai
+          ? "bg-ice-calm text-white"
+          : netral
+            ? "bg-ink/[0.06] text-ink/40 dark:bg-white/[0.08] dark:text-white/40"
+            : "border-2 border-ink/15 text-transparent dark:border-white/20"
+      }`}
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
+        <path d="m5 13 4 4L19 7" />
+      </svg>
+    </span>
+  );
+}
+
+function JalurBadgeKartu({ path }: { path: BadgePath }) {
+  const chips = [path.type_name, path.classification, path.tier].filter(Boolean);
+  const praktikLulus = path.practice?.status === "passed";
+  return (
+    <article
+      className={`flex flex-col rounded-[24px] border p-5 shadow-lift backdrop-blur-xl transition ${
+        path.earned
+          ? "border-ice/50 bg-ice-soft/60 dark:border-ice/40 dark:bg-ice/[0.08]"
+          : "border-ink/10 bg-white/75 dark:border-white/10 dark:bg-graphite-raised/80"
+      }`}
+    >
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden="true"
+          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${
+            path.earned
+              ? "bg-ice-calm text-white"
+              : "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+          }`}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
+            <circle cx="12" cy="9" r="6" />
+            <path d="m8.5 14-2 7 5.5-3 5.5 3-2-7" />
+          </svg>
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="break-words font-reader text-[19px] font-bold leading-tight text-ink dark:text-white">
+            {path.name}
+          </h3>
+          {chips.length > 0 ? (
+            <p className="aks-meta mt-0.5">{chips.join(" · ")}</p>
+          ) : null}
+        </div>
+        <span className="shrink-0 text-sm font-bold tabular-nums text-ice-deep dark:text-ice-bright">
+          {`${Math.floor(path.progress_percent)}%`}
+        </span>
+      </div>
+
+      {path.description ? (
+        <p className="mt-3 text-sm leading-6 text-ink/65 dark:text-white/65">
+          {path.description}
+        </p>
+      ) : null}
+
+      <div
+        className="mt-4 h-2 overflow-hidden rounded-full bg-ink/[0.07] dark:bg-white/[0.08]"
+        role="progressbar"
+        aria-valuenow={Math.floor(path.progress_percent)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={`Progres jalur ${path.name}`}
+      >
+        <div
+          className="h-full rounded-full bg-ice transition-[width] duration-500 ease-out"
+          style={{ width: `${path.progress_percent}%` }}
+        />
+      </div>
+
+      <ul className="mt-4 flex-1 space-y-1">
+        {path.materials.map((m) => (
+          <li key={m.id || m.slug}>
+            <Link
+              href={`/materi/${m.slug}/baca`}
+              className="flex min-h-[40px] items-center gap-2.5 rounded-full px-2 py-1.5 transition hover:bg-ice-soft/70 dark:hover:bg-white/[0.06]"
+            >
+              <CekIkon selesai={m.quiz_passed} netral={!m.has_quiz} />
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink/85 dark:text-white/85">
+                {m.title}
+              </span>
+              <span className="shrink-0 text-[12px] font-bold text-ink/50 dark:text-white/50">
+                {!m.has_quiz ? "Tanpa tes" : m.quiz_passed ? "Tes lulus" : "Tes belum"}
+              </span>
+            </Link>
+          </li>
+        ))}
+        {path.practice ? (
+          <li className="flex min-h-[40px] items-center gap-2.5 px-2 py-1.5">
+            <CekIkon selesai={praktikLulus} />
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink/85 dark:text-white/85">
+              Praktik akhir
+            </span>
+            <span className="shrink-0 text-[12px] font-bold text-ink/50 dark:text-white/50">
+              {practiceStatusLabel(path.practice.status)}
+            </span>
+          </li>
+        ) : null}
+      </ul>
+
+      {path.earned ? (
+        <p className="mt-4 rounded-full bg-ice-calm px-4 py-2.5 text-center text-sm font-bold text-white">
+          {`Badge didapat${path.earned_at ? ` · ${formatTanggal(path.earned_at)}` : ""}`}
+        </p>
+      ) : null}
+    </article>
+  );
+}
+
 export function MisiClient() {
   const { user, loading: authLoading } = useAuth();
   const [mine, setMine] = useState<MyAchievements | null>(null);
   const [error, setError] = useState(false);
+  const [paths, setPaths] = useState<BadgePath[] | null>(null);
+  const [pathsError, setPathsError] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -35,6 +160,13 @@ export function MisiClient() {
       })
       .catch(() => {
         if (!cancelled) setError(true);
+      });
+    fetchBadgePaths()
+      .then((data) => {
+        if (!cancelled) setPaths(data);
+      })
+      .catch(() => {
+        if (!cancelled) setPathsError(true);
       });
     return () => {
       cancelled = true;
@@ -77,8 +209,8 @@ export function MisiClient() {
         </h1>
         <span aria-hidden="true" className="mt-2.5 block h-[2px] w-14 rounded-full bg-ice" />
         <p className="mt-3 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">
-          Selesaikan misi buat dapat gelar, badge, dan bingkai profil.
-          Pencapaian di sini buat dipajang di profilmu.
+          Ikuti jalur badge: baca materinya, lulus tesnya, kerjakan
+          praktik akhirnya. Pencapaian lain tetap ada di bawah.
         </p>
         {mine && (
           <div className="mt-4 flex flex-wrap gap-2">
@@ -91,6 +223,30 @@ export function MisiClient() {
           </div>
         )}
       </header>
+
+      <section aria-labelledby="jalur-badge" className="mt-10">
+        <h2 id="jalur-badge" className="aks-section-title">Jalur Badge</h2>
+        {pathsError ? (
+          <p role="alert" className="mt-4 text-sm font-semibold text-danger">
+            Jalur badge belum bisa dimuat. Coba lagi sebentar lagi.
+          </p>
+        ) : !paths ? (
+          <p className="mt-4 text-sm font-semibold text-ink/60 dark:text-white/60">
+            Memuat jalur badge…
+          </p>
+        ) : paths.length === 0 ? (
+          <p className="mt-4 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">
+            Jalur badge belum dibuka. Nanti jalur belajar per tipe materi
+            muncul di sini, lengkap dengan tes dan praktiknya.
+          </p>
+        ) : (
+          <div className="aks-stagger mt-4 grid gap-4 md:grid-cols-2">
+            {paths.map((path) => (
+              <JalurBadgeKartu key={path.id || path.slug} path={path} />
+            ))}
+          </div>
+        )}
+      </section>
 
       {error && (
         <p role="alert" className="mt-8 text-sm font-semibold text-danger">

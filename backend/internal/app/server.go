@@ -283,6 +283,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.With(s.optionalAuth).Get("/akspen-materials", s.listAkspenMaterials)
 			r.With(s.optionalAuth).Get("/akspen-materials/{slug}", s.getAkspenMaterial)
 			r.With(s.optionalAuth).Get("/akspen-home", s.getAkspenHome)
+			// Jalur badge ujian materi (000101, akspen_exams.go):
+			// tamu melihat jalurnya, member sekalian progresnya.
+			r.With(s.optionalAuth).Get("/akspen-badge-paths", s.listAkspenBadgePathsHandler)
 			r.With(s.rateLimit("akspen-email-webhook", 300, time.Hour, ipKey)).
 				Post("/webhooks/akspen-email", s.akspenEmailWebhook)
 			// Pasar Kerja katalog publik read-only (audit UI 2026-12-16):
@@ -299,6 +302,19 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// nofollow in the footer). Hitting it flags/throttles.
 			r.With(s.optionalAuth).Get("/internal/full-catalog-export", s.honeypotCatalog)
 		})
+
+		// Ujian materi AKSPEN (000101): quiz + praktik akhir per
+		// materi, member saja. Submit dibatasi per user supaya
+		// kunci jawaban tidak bisa ditebak brute-force dan antrean
+		// penilaian praktik tidak dibanjiri.
+		r.With(s.requireAuth, s.rateLimit("akspen-exam-read", 300, time.Minute, userKey)).
+			Get("/akspen-materials/{slug}/quiz", s.getAkspenMaterialQuiz)
+		r.With(s.requireAuth, s.rateLimit("akspen-quiz-submit", 60, time.Hour, userKey)).
+			Post("/akspen-materials/{slug}/quiz/submit", s.submitAkspenMaterialQuiz)
+		r.With(s.requireAuth, s.rateLimit("akspen-exam-read", 300, time.Minute, userKey)).
+			Get("/akspen-materials/{slug}/practice", s.getAkspenMaterialPractice)
+		r.With(s.requireAuth, s.rateLimit("akspen-practice-submit", 30, time.Hour, userKey)).
+			Post("/akspen-materials/{slug}/practice/submit", s.submitAkspenMaterialPractice)
 
 		// Novel likes: idempotent like/unlike, rate limited per user
 		// like comments/coins.
@@ -824,6 +840,18 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Patch("/admin/akspen-material-types/{id}", s.adminPatchAkspenMaterialType)
 			r.Delete("/admin/akspen-material-types/{id}", s.adminDeleteAkspenMaterialType)
 			r.Patch("/admin/admins/{id}/materials-permission", s.patchAdminMaterialsPermission)
+			// Ujian materi + jalur badge (000101): izin yang sama
+			// dengan Studio Materi, dicek di handler.
+			r.Get("/admin/akspen-materials/{id}/quiz", s.adminGetAkspenQuiz)
+			r.Put("/admin/akspen-materials/{id}/quiz", s.adminPutAkspenQuiz)
+			r.Get("/admin/akspen-materials/{id}/practice", s.adminGetAkspenPractice)
+			r.Put("/admin/akspen-materials/{id}/practice", s.adminPutAkspenPractice)
+			r.Get("/admin/akspen-practice-submissions", s.adminListAkspenPracticeSubmissions)
+			r.Post("/admin/akspen-practice-submissions/{id}/review", s.adminReviewAkspenPracticeSubmission)
+			r.Get("/admin/akspen-badge-paths", s.adminListAkspenBadgePaths)
+			r.Post("/admin/akspen-badge-paths", s.adminCreateAkspenBadgePath)
+			r.Patch("/admin/akspen-badge-paths/{id}", s.adminPatchAkspenBadgePath)
+			r.Delete("/admin/akspen-badge-paths/{id}", s.adminDeleteAkspenBadgePath)
 			// Kode akses registrasi AKSPEN (000098): registrasi
 			// member wajib kode; kelola di sini (permission
 			// manage_access_codes dicek di handler).
@@ -1117,6 +1145,30 @@ var errorMessagesID = map[string]string{
 	"material_type_name_taken":         "Nama tipe materi tersebut sudah digunakan.",
 	"material_type_slug_taken":         "Slug tipe materi tersebut sudah digunakan.",
 	"material_type_in_use":             "Tipe materi masih dipakai materi. Pindahkan materinya ke tipe lain dulu sebelum menghapus.",
+	"quiz_not_found":                   "Materi ini belum punya quiz.",
+	"invalid_pass_score":               "Nilai kelulusan quiz harus antara 1 dan 100.",
+	"invalid_question":                 "Ada soal quiz yang belum valid. Periksa kembali soalnya.",
+	"invalid_options":                  "Setiap soal harus punya 2 sampai 6 pilihan jawaban yang berbeda.",
+	"invalid_correct_index":            "Jawaban benar setiap soal harus dipilih dari pilihan yang ada.",
+	"invalid_answers":                  "Jawaban quiz belum lengkap atau tidak valid.",
+	"quiz_not_passed":                  "Luluskan quiz materi ini dulu sebelum mengirim praktik.",
+	"practice_not_enabled":             "Praktik untuk materi ini belum dibuka.",
+	"practice_pending_exists":          "Kiriman praktikmu sebelumnya masih menunggu penilaian.",
+	"word_count_too_low":               "Tulisanmu masih kurang dari batas kata minimum.",
+	"word_count_too_high":              "Tulisanmu melebihi batas kata maksimum.",
+	"invalid_practice":                 "Konfigurasi praktik belum valid. Periksa prompt, rubrik, dan batas katanya.",
+	"invalid_rubric":                   "Rubrik praktik belum valid. Setiap aspek butuh nama dan skor maksimum.",
+	"invalid_word_limits":              "Batas kata praktik belum valid.",
+	"submission_not_found":             "Kiriman praktik tidak ditemukan.",
+	"submission_already_reviewed":      "Kiriman praktik ini sudah dinilai.",
+	"invalid_scores":                   "Skor penilaian harus satu per aspek rubrik dan tidak melebihi skor maksimumnya.",
+	"invalid_note":                     "Catatan penilaian terlalu panjang.",
+	"badge_path_not_found":             "Jalur badge tidak ditemukan.",
+	"badge_path_slug_taken":            "Slug jalur badge tersebut sudah digunakan.",
+	"invalid_badge_path":               "Jalur badge belum valid. Periksa nama, slug, tier, dan urutannya.",
+	"invalid_classification":           "Klasifikasi jalur badge belum valid.",
+	"invalid_material_ids":             "Ada materi syarat yang tidak ditemukan.",
+	"invalid_final_material":           "Materi final tidak ditemukan.",
 	"chapter_not_found":                "Bab tidak ditemukan.",
 	"document_not_found":               "Halaman tidak ditemukan.",
 	"entry_not_found":                  "Data tidak ditemukan.",

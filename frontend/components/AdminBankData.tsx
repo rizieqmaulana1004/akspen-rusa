@@ -19,6 +19,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminAccessCodes } from "@/components/AdminAccessCodes";
 import { AdminCreateAccount } from "@/components/AdminCreateAccount";
 import { AdminAkspenHome, AdminAkspenMateri } from "@/components/AdminAkspen";
+import { AdminAntreanPraktik, AdminJalurBadge } from "@/components/AdminUjian";
 import { AdminEmail } from "@/components/AdminEmail";
 import {
   AdminMateriAccess,
@@ -239,6 +240,8 @@ function SeksiTabel({ seksi, query }: { seksi: Seksi; query: string }) {
 type PanelId =
   | "ringkasan"
   | "materi"
+  | "antrean-praktik"
+  | "jalur-badge"
   | "beranda"
   | "email"
   | "kode-akses"
@@ -251,6 +254,8 @@ type PanelId =
 const NAV: { id: PanelId; label: string; icon: string; contoh?: boolean }[] = [
   { id: "ringkasan", label: "Ringkasan", icon: "M4 5h16M4 12h16M4 19h10" },
   { id: "materi", label: "Materi", icon: "M5 4h11l3 3v13H5zM9 9h6M9 13h6" },
+  { id: "antrean-praktik", label: "Antrean Praktik", icon: "M5 4h14v16H5zM9 9l2 2 4-4M9 15h6" },
+  { id: "jalur-badge", label: "Jalur Badge", icon: "M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM8.5 14 6.5 21l5.5-3 5.5 3-2-7" },
   { id: "beranda", label: "Konfigurasi Beranda", icon: "M4 11l8-7 8 7M6 9v11h12V9" },
   { id: "email", label: "Email", icon: "M4 6h16v12H4zM4 7l8 6 8-6" },
   { id: "kode-akses", label: "Kode Akses", icon: "M14 10a4 4 0 1 0-4 4c.5 0 1-.1 1.4-.3L13 15h2v2h2v2h3v-3l-4.3-4.3c.2-.4.3-.9.3-1.4z" },
@@ -390,7 +395,7 @@ function SidebarIsi({
         ))}
       </nav>
       <p className="mt-3 shrink-0 border-t border-ink/[0.07] px-3.5 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/[0.07] dark:text-white/50">
-        Materi, Konfigurasi Beranda, Email, dan Kode Akses dinamis dari server.
+        Materi, Antrean Praktik, Jalur Badge, Konfigurasi Beranda, Email, dan Kode Akses dinamis dari server.
       </p>
     </div>
   );
@@ -401,7 +406,12 @@ export function AdminBankData() {
   const bolehMateri = materiAccess?.can_write_materials === true;
   const nav = bolehMateri
     ? NAV
-    : NAV.filter((n) => n.id !== "materi");
+    : NAV.filter(
+        (n) =>
+          n.id !== "materi" &&
+          n.id !== "antrean-praktik" &&
+          n.id !== "jalur-badge",
+      );
   const [panel, setPanel] = useState<PanelId>("ringkasan");
   const [query, setQuery] = useState("");
   const [sidebarBuka, setSidebarBuka] = useState(false);
@@ -463,7 +473,13 @@ export function AdminBankData() {
   };
 
   useEffect(() => {
-    if (materiAccess && !bolehMateri && panel === "materi") {
+    if (
+      materiAccess &&
+      !bolehMateri &&
+      (panel === "materi" ||
+        panel === "antrean-praktik" ||
+        panel === "jalur-badge")
+    ) {
       setPanel("ringkasan");
     }
   }, [materiAccess, bolehMateri, panel]);
@@ -471,7 +487,7 @@ export function AdminBankData() {
   const seksiAktif = SEKSI.find((s) => s.id === panel);
   const navAktif = NAV.find((n) => n.id === panel);
   const chipAktif =
-    panel === "ringkasan" ? `${NAV.length} section` : navAktif?.contoh ? "Contoh" : "Dinamis";
+    panel === "ringkasan" ? `${nav.length} section` : navAktif?.contoh ? "Contoh" : "Dinamis";
 
   return (
     <div className="aks-admin-shell relative isolate w-full py-5 sm:py-8">
@@ -564,11 +580,11 @@ export function AdminBankData() {
             {panel === "ringkasan" ? (
               <section className="aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6">
                 <p className="text-sm leading-6 text-ink/65 dark:text-white/65">
-                  Materi, konfigurasi Beranda, Email, dan Kode Akses sudah dinamis dari server.
+                  Materi, antrean praktik, jalur badge, konfigurasi Beranda, Email, dan Kode Akses sudah dinamis dari server.
                   Member, event, pengajuan, pengumuman, dan arsip masih contoh.
                 </p>
                 <ul className="aks-stagger mt-5 space-y-1.5">
-                  {NAV.slice(1).map((n) => {
+                  {nav.slice(1).map((n) => {
                     const seksi = SEKSI.find((s) => s.id === n.id);
                     return (
                       <li key={n.id}>
@@ -601,6 +617,10 @@ export function AdminBankData() {
                 <AdminAkspenMateri />
               </>
             ) : null}
+            {panel === "antrean-praktik" && bolehMateri ? (
+              <AdminAntreanPraktik />
+            ) : null}
+            {panel === "jalur-badge" && bolehMateri ? <AdminJalurBadge /> : null}
             {panel === "beranda" ? <AdminAkspenHome /> : null}
             {panel === "email" ? <AdminEmail /> : null}
             {panel === "kode-akses" ? (

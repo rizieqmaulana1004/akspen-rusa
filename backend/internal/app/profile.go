@@ -693,6 +693,13 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 			                 WHERE follower_id = $1 AND followed_id = $2)`,
 			viewer.ID, p.ID).Scan(&isFollowing)
 	}
+	// Badge ujian materi AKSPEN (000101): satu per klasifikasi,
+	// tier tertinggi saja (akspen_exams.go).
+	badges, err := akspenProfileBadges(r.Context(), s.pool, p.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"profile": map[string]any{
 		"id": p.ID, "display_name": p.DisplayName, "username": p.Username,
 		"pen_name": p.PenName, "bio": p.Bio, "avatar_url": p.AvatarURL,
@@ -704,6 +711,7 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 		"voice_profile": voice, "illustrator_profile": illustrator,
 		"novels": novels, "joined_at": p.JoinedAt,
 		"achievements": s.achievementSummaryFor(r.Context(), p.ID),
+		"badges":       badges,
 	}})
 }
 

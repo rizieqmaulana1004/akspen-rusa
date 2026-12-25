@@ -141,6 +141,14 @@ export interface PublicNovel {
   chapterCount: number;
 }
 
+/** Badge Jalur Badge materi; hanya bila API profil membawanya. */
+export interface ProfileBadge {
+  slug: string;
+  name: string;
+  description: string;
+  earnedAt: string | null;
+}
+
 export interface PublicProfile {
   id: string;
   displayName: string;
@@ -158,6 +166,8 @@ export interface PublicProfile {
   novels: PublicNovel[];
   joinedAt: string | null;
   achievements?: AchievementSummary | null;
+  /** Kosong bila API profil tidak membawa field badges. */
+  akspenBadges: ProfileBadge[];
 }
 
 interface ApiPublicProfile {
@@ -187,6 +197,36 @@ interface ApiPublicProfile {
   }[];
   joined_at?: string | null;
   achievements?: unknown;
+  badges?: unknown;
+  akspen_badges?: unknown;
+}
+
+/**
+ * Badge jalur materi dari payload profil, apa adanya: field
+ * badges/akspen_badges berisi {slug,name,...}. Field tidak ada
+ * = daftar kosong, tidak dikarang dari pencapaian lama.
+ */
+function toProfileBadges(raw: unknown): ProfileBadge[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ProfileBadge[] = [];
+  for (const entry of raw) {
+    if (typeof entry === "string") {
+      if (entry.trim())
+        out.push({ slug: entry.trim(), name: entry.trim(), description: "", earnedAt: null });
+      continue;
+    }
+    if (!entry || typeof entry !== "object") continue;
+    const e = entry as Record<string, unknown>;
+    const name = typeof e.name === "string" ? e.name.trim() : "";
+    if (!name) continue;
+    out.push({
+      slug: typeof e.slug === "string" ? e.slug : name,
+      name,
+      description: typeof e.description === "string" ? e.description : "",
+      earnedAt: typeof e.earned_at === "string" ? e.earned_at : null,
+    });
+  }
+  return out;
 }
 
 export async function fetchPublicProfile(id: string): Promise<PublicProfile> {
@@ -221,6 +261,7 @@ export async function fetchPublicProfile(id: string): Promise<PublicProfile> {
     })),
     joinedAt: p.joined_at ?? null,
     achievements: toAchievementSummary(p.achievements),
+    akspenBadges: toProfileBadges(p.akspen_badges ?? p.badges),
   };
 }
 
