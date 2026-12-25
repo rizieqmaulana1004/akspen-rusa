@@ -183,13 +183,6 @@ function useNavItems(): NavItem[] {
       active: pathname.startsWith("/tools"),
     },
     {
-      href: hrefFor("/misi"),
-      label: "Misi",
-      shortLabel: "Misi",
-      icon: ICONS.misi,
-      active: pathname === "/misi" || pathname.startsWith("/misi/"),
-    },
-    {
       href: hrefFor("/studio/writer"),
       label: t.navStudioNulis,
       shortLabel: "Nulis",
@@ -201,6 +194,9 @@ function useNavItems(): NavItem[] {
         pathname.startsWith("/studio/write"),
     },
   ];
+  // Misi (/misi) tidak ada di nav utama/bottom nav (Rizieq,
+  // 2026-12-26): pintu Misi hanya di menu profil, bottom nav
+  // jadi 4 button (Beranda, Materi, Tools, Nulis).
   // Panel Admin (/admin) tidak ada di nav utama/bottom nav
   // (Rizieq, 2026-12-26): pintu Admin hanya di menu profil,
   // untuk role admin ke atas; /admin sendiri ter-guard
