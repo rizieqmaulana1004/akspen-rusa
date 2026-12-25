@@ -85,7 +85,10 @@ export function ModalShell({
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && !closeDisabledRef.current) {
+      // Escape sintetis (isTrusted=false) tidak boleh menutup:
+      // dulu handler global menembaknya tiap tap dan popup
+      // kedip ilang-ilangan di HP.
+      if (e.key === "Escape" && e.isTrusted && !closeDisabledRef.current) {
         e.preventDefault();
         e.stopPropagation();
         onCloseRef.current();

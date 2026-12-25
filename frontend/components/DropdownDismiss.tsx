@@ -9,6 +9,18 @@
 // themselves; this covers the native-details menus that cannot.
 // Inline disclosure <details> without data-dropdown (accordions)
 // are left alone.
+//
+// JANGAN sintesis Escape dari pointerdown di sini. Versi lama
+// menembak KeyboardEvent Escape sintetis tiap tap di luar
+// [role=menu]/.aks-dropdown/.aks-popover/pemicu aria — padahal
+// popup card (role=dialog), sidebar/drawer, dan dropdown tanpa
+// role menu semuanya mendengarkan Escape buat menutup. Akibatnya
+// tap DI DALAM popup/sidebar menutupnya di pointerdown, lalu
+// click sesudahnya membuka lagi / item-nya hilang: semua
+// permukaan kedip-kedip ilang-ilangan di HP (Rizieq,
+// 2026-12-26). Auto-hide klik-luar adalah tanggung jawab tiap
+// permukaan state (handler pointerdown/mousedown dengan ref
+// pemicu+panel, atau tombol backdrop), bukan event palsu global.
 
 import { useEffect } from "react";
 
@@ -23,14 +35,9 @@ export function DropdownDismiss() {
             details.removeAttribute("open");
           }
         });
-      // Semua dropdown state: klik di luar menu + tombol pemicu
-      // = auto hide (Escape yang sama kayak tombol tutup).
-      if (target && !target.closest('[role="menu"], .aks-dropdown, .aks-popover, [aria-haspopup="menu"], [aria-expanded="true"]')) {
-        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-      }
     }
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || !e.isTrusted) return;
       document
         .querySelectorAll<HTMLDetailsElement>("details[data-dropdown][open]")
         .forEach((details) => details.removeAttribute("open"));

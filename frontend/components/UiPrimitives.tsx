@@ -133,7 +133,8 @@ export function Drawer({
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
+      // Abaikan Escape sintetis: tap bukan tombol Escape.
+      if (e.key === "Escape" && e.isTrusted) {
         e.preventDefault();
         e.stopPropagation();
         onCloseRef.current();
