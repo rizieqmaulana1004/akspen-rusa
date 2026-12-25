@@ -1,9 +1,11 @@
 "use client";
 
-// Studio Nulis pribadi: Beranda + Karya. Pill HP simetris
-// Beranda · + (langsung form Novel Baru) · Karya; desktop
-// sidebar yang sama. Karya pribadi tanpa metrik publik:
-// bab, kata, dan terakhir diubah saja.
+// Studio Nulis pribadi: Beranda + Karya. Pill HP lengkap
+// Beranda · Karya · + (langsung form Novel Baru) · Materi ·
+// Tools (Rizieq, 2026-12-26: fill tetap, tapi item jangan
+// cuma Beranda + + kosong); desktop sidebar yang sama.
+// Karya pribadi tanpa metrik publik: bab, kata, dan terakhir
+// diubah saja.
 
 import {
   useCallback,
@@ -40,6 +42,7 @@ import {
   downloadNovelExport,
   type NovelExportFormat,
 } from "@/lib/api";
+import { useRouter } from "next/navigation";
 import { ModalShell } from "./ModalShell";
 import { useConfirm } from "./ConfirmDialog";
 import { STUDIO_NAV_ICONS, StudioFloatingNav } from "./StudioFloatingNav";
@@ -814,6 +817,7 @@ export function WriterStudio({
   onImport: () => void;
 }) {
   const { t, lang } = useI18n();
+  const router = useRouter();
   const [manageNovel, setManageNovel] = useState<StudioNovel | null>(null);
   const handledManageSlugRef = useRef<string | null>(null);
   useEffect(() => {
@@ -864,18 +868,21 @@ export function WriterStudio({
   // Desktop lg+: lebar mengisi halaman (shell max-w-7xl).
   return (
     <div className="mx-auto w-full max-w-[880px] min-w-0 pb-28 pt-6 sm:pt-8 lg:grid lg:max-w-none lg:grid-cols-[auto_minmax(0,1fr)] lg:items-start lg:gap-8 lg:pb-16 lg:pt-10">
-      {/* Pill simetris: Beranda · + · Karya. + langsung ke form
-          Novel Baru (satu-satunya pilihan, tanpa modal perantara).
-          Sidebar desktop tetap urut Beranda lalu Karya. */}
+      {/* Pill lengkap: Beranda · Karya · + · Materi · Tools.
+          + langsung ke form Novel Baru (satu-satunya pilihan,
+          tanpa modal perantara). Fill hanya item aktif dan +.
+          Sidebar desktop urutan yang sama. */}
       <StudioFloatingNav
         label={title}
         centerLabel={lang === "id" ? "Novel Baru" : "New Novel"}
         centerHref="/studio/novels/new"
         left={[
           { key: "home", label: t.wr2TabHome, icon: STUDIO_NAV_ICONS.home, active: tab === "home", onClick: () => go("home") },
+          { key: "works", label: t.wr2TabWorks, icon: STUDIO_NAV_ICONS.book, active: tab === "works", onClick: () => go("works") },
         ]}
         right={[
-          { key: "works", label: t.wr2TabWorks, icon: STUDIO_NAV_ICONS.book, active: tab === "works", onClick: () => go("works") },
+          { key: "materi", label: lang === "id" ? "Materi" : "Materials", icon: STUDIO_NAV_ICONS.materi, active: false, onClick: () => router.push("/materi") },
+          { key: "tools", label: "Tools", icon: STUDIO_NAV_ICONS.tools, active: false, onClick: () => router.push("/tools") },
         ]}
       />
 
