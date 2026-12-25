@@ -26,7 +26,7 @@ import {
   type AdminPracticeSubmission,
   type BadgePathInput,
 } from "@/lib/akspenUjian";
-import { AdminSheet } from "@/components/AdminUi";
+import { AdminSelect, AdminSheet } from "@/components/AdminUi";
 
 const CARD =
   "aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6";
@@ -49,7 +49,7 @@ function Kepala({
         {judul}
       </h2>
       <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
-      <p className="mt-2.5 text-sm leading-6 text-ink/65 dark:text-white/65">
+      <p className="mt-2.5 line-clamp-2 text-sm leading-6 text-ink/65 dark:text-white/65">
         {keterangan}
       </p>
     </div>
@@ -156,7 +156,7 @@ function KartuAntrean({
           </p>
           <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
             {submission.rubric.map((r, i) => (
-              <label key={`${r.label}-${i}`} className="flex items-center gap-2">
+              <label key={`${r.label}-${i}`} className="flex flex-wrap items-center gap-2">
                 <span className="min-w-0 flex-1 break-words text-sm font-semibold text-ink/80 dark:text-white/80">
                   {`${r.label} `}
                   <span className="font-medium tabular-nums text-ink/50 dark:text-white/50">
@@ -223,7 +223,6 @@ function KartuAntrean({
 }
 
 export function AdminAntreanPraktik() {
-  const confirm = useConfirm();
   const [submissions, setSubmissions] = useState<
     AdminPracticeSubmission[] | null
   >(null);
@@ -249,7 +248,7 @@ export function AdminAntreanPraktik() {
       <Kepala
         id="bank-antrean-praktik"
         judul="Antrean Praktik"
-        keterangan="Kiriman praktik member yang menunggu dinilai. Baca tulisannya, isi skor tiap rubrik, kasih catatan, lalu putuskan lulus atau belum."
+        keterangan="Nilai kiriman praktik member per rubrik, lalu putuskan lulus atau belum."
       />
       <Pesan error={error} notice={notice} />
       {!submissions ? (
@@ -325,6 +324,7 @@ function slugify(text: string): string {
 }
 
 export function AdminJalurBadge() {
+  const confirm = useConfirm();
   const [paths, setPaths] = useState<AdminBadgePath[] | null>(null);
   const [materials, setMaterials] = useState<AkspenMaterial[]>([]);
   const [types, setTypes] = useState<AkspenMaterialType[]>([]);
@@ -414,7 +414,7 @@ export function AdminJalurBadge() {
   };
 
   const hapus = async (p: AdminBadgePath) => {
-    if (!await confirm(`Hapus jalur "${p.name}"? Badge yang sudah didapat member ikut hilang.`)) return;
+    if (!await confirm(`Hapus jalur "${p.name}"? Badge yang sudah didapat member ikut hilang.`, { title: "Hapus Jalur?", destructive: true, confirmLabel: "Hapus" })) return;
     setBusy(true);
     setError("");
     try {
@@ -436,11 +436,13 @@ export function AdminJalurBadge() {
   return (
     <section aria-labelledby="bank-jalur-badge" className={CARD}>
       <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-[240px]">
         <Kepala
           id="bank-jalur-badge"
           judul="Jalur Badge"
-          keterangan="Jalur belajar per tipe/klasifikasi: member lulus tes semua materi syarat, lalu praktik di materi akhir, buat dapat badge-nya."
+          keterangan="Member menyelesaikan materi syarat dan praktik akhir untuk dapat badge."
         />
+        </div>
         {!draft ? (
           <button
             type="button"
@@ -481,6 +483,9 @@ export function AdminJalurBadge() {
                     </span>
                   ) : null}
                 </p>
+                {p.description ? (
+                  <p className="aks-meta line-clamp-2 break-words" title={p.description}>{p.description}</p>
+                ) : null}
                 <p className="aks-meta truncate tabular-nums">
                   {[
                     p.type_name,
@@ -541,21 +546,15 @@ export function AdminJalurBadge() {
                 placeholder={slugify(draft.name) || "fondasi-dialog"}
               />
             </label>
-            <label className="block">
+            <div>
               <span className="aks-label">Tipe materi</span>
-              <select
-                className="aks-input"
-                value={draft.type_id}
-                onChange={(e) => setDraft({ ...draft, type_id: e.target.value })}
-              >
-                <option value="">Tanpa Tipe</option>
-                {types.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <AdminSelect ariaLabel="Tipe materi" className="mt-1.5" value={draft.type_id}
+                onChange={(v) => setDraft({ ...draft, type_id: v })}
+                options={[
+                  { value: "", label: "Tanpa Tipe" },
+                  ...types.map((t) => ({ value: t.id, label: t.name })),
+                ]} />
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
                 <span className="aks-label">Klasifikasi</span>
@@ -645,27 +644,19 @@ export function AdminJalurBadge() {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block">
+            <div>
               <span className="aks-label">Materi praktik akhir</span>
-              <select
-                className="aks-input"
-                value={draft.final_material_id}
+              <AdminSelect ariaLabel="Materi praktik akhir" className="mt-1.5" value={draft.final_material_id}
                 disabled={materiTerpilih.length === 0}
-                onChange={(e) =>
-                  setDraft({ ...draft, final_material_id: e.target.value })
-                }
-              >
-                <option value="">Tanpa praktik akhir</option>
-                {materiTerpilih.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.title}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setDraft({ ...draft, final_material_id: v })}
+                options={[
+                  { value: "", label: "Tanpa praktik akhir" },
+                  ...materiTerpilih.map((m) => ({ value: m.id, label: m.title })),
+                ]} />
               <span className="mt-1 block text-[12px] leading-5 text-ink/55 dark:text-white/55">
-                Praktik di materi ini jadi syarat terakhir badge. Pastikan praktiknya diaktifkan di Studio Materi.
+                Syarat terakhir badge; aktifkan praktiknya di Studio Materi.
               </span>
-            </label>
+            </div>
             <div className="grid grid-cols-2 items-end gap-3">
               <label className="block">
                 <span className="aks-label">Urutan tampil</span>
@@ -695,6 +686,7 @@ export function AdminJalurBadge() {
             </div>
           </div>
 
+          {error ? <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright">{error}</p> : null}
           <div className="flex flex-wrap gap-2.5">
             <button type="submit" disabled={busy} className="aks-btn-primary shadow-lift">
               {busy ? "Menyimpan…" : "Simpan Jalur"}

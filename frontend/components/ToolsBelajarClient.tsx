@@ -169,7 +169,7 @@ export function TanyaAi() {
           Masuk dulu buat tanya-tanya soal materi, dialog, POV, dan
           kebahasaan ke AI pendamping belajar AKSPEN RUSA.
         </p>
-        <Link href="/login?next=/tools" className="aks-btn-primary mt-5">
+        <Link href="/login?next=/tools/tanya-ai" className="aks-btn-primary mt-5">
           Masuk
         </Link>
       </div>
@@ -238,7 +238,7 @@ export function TanyaAi() {
           ) : null}
         </div>
         {sendError ? (
-          <p role="alert" className="mt-3 text-sm font-semibold text-danger">
+          <p role="alert" className="mt-3 break-words text-sm font-semibold text-danger">
             {sendError}
           </p>
         ) : null}
@@ -259,7 +259,7 @@ export function TanyaAi() {
             rows={2}
             maxLength={2000}
             placeholder="Tanya soal materi, dialog, POV, kebahasaan…"
-            className="aks-input min-h-[52px] flex-1 resize-y"
+            className="aks-input mt-0 min-h-[52px] min-w-0 flex-1 resize-y"
           />
           <button
             type="submit"

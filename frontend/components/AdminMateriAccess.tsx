@@ -110,18 +110,15 @@ export function AdminMateriAccess() {
         Izin Studio Materi
       </h2>
       <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
-      <p className="mt-2.5 text-sm leading-6 text-ink/65 dark:text-white/65">
-        Super User dan Admin Utama selalu boleh menulis materi.
-        Admin biasa hanya boleh bila izinnya dinyalakan di sini;
-        tanpa izin, Studio Materi tidak tampil untuknya dan API
-        materi menolaknya.
+      <p className="mt-2.5 line-clamp-2 text-sm leading-6 text-ink/65 dark:text-white/65">
+        Super User dan Admin Utama selalu boleh. Admin biasa hanya bila izinnya menyala.
       </p>
       {error ? (
         <p role="alert" className="aks-alert mt-4 inline-flex rounded-full bg-danger-soft px-3.5 py-2 text-sm font-semibold text-danger ring-1 ring-inset ring-danger/25 dark:bg-danger/15 dark:text-danger-bright dark:ring-danger/30">
           {error}
         </p>
       ) : null}
-      <ul className="mt-5 divide-y divide-ink/[0.07] rounded-[20px] border border-ink/10 bg-white/45 backdrop-blur dark:divide-white/[0.07] dark:border-white/10 dark:bg-black/20">
+      <ul className="mt-5 max-h-[360px] divide-y divide-ink/[0.07] overflow-y-auto overscroll-contain rounded-[20px] border border-ink/10 bg-white/45 backdrop-blur dark:divide-white/[0.07] dark:border-white/10 dark:bg-black/20">
         {access.admins.map((admin) => (
           <li
             key={admin.id}
@@ -143,15 +140,12 @@ export function AdminMateriAccess() {
                 aria-label={`Izin menulis materi untuk ${admin.display_name}`}
                 disabled={busyId === admin.id}
                 onClick={() => void toggle(admin)}
-                className={`relative h-8 w-14 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
-                  admin.can_write_materials
-                    ? "bg-ice-calm"
-                    : "bg-ink/15 dark:bg-white/15"
-                }`}
+                className="relative h-11 w-14 shrink-0 rounded-full transition-colors disabled:opacity-50"
               >
+                <span aria-hidden="true" className={`absolute inset-x-0 top-1/2 h-8 -translate-y-1/2 rounded-full transition-colors ${admin.can_write_materials ? "bg-ice-calm" : "bg-ink/15 dark:bg-white/15"}`} />
                 <span
                   aria-hidden="true"
-                  className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all ${
+                  className={`absolute top-1/2 h-6 w-6 -translate-y-1/2 rounded-full bg-white shadow transition-all ${
                     admin.can_write_materials ? "left-7" : "left-1"
                   }`}
                 />

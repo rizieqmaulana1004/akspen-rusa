@@ -6,18 +6,16 @@
 import { useRouter } from "next/navigation";
 import { useStudioHost } from "@/components/useStudioHost";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
 import { ApiError, fetchTags } from "@/lib/api";
-import { formatChapterTitle } from "@/lib/formatChapter";
 import { useAuth } from "@/lib/auth";
-import { formatCount, useI18n } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n";
 import {
   createNovel,
   fetchMyNovels,
   type StudioNovel,
 } from "@/lib/studio";
 import type { TagFacet } from "@/lib/tags";
-import { ErrorBox, LoginPrompt, SuccessBox, languageName } from "./MarketplaceUi";
+import { ErrorBox, LoginPrompt, SuccessBox } from "./MarketplaceUi";
 import { NovelCover } from "./NovelCover";
 import { StudioEmptyState } from "./StudioEmptyState";
 import {
@@ -76,11 +74,9 @@ export function StudioNovelsClient() {
       return true;
     });
     return [...rows].sort((a, b) =>
-      sort === "readers"
-        ? b.readsCount - a.readsCount
-        : sort === "title"
-          ? a.title.localeCompare(b.title)
-          : +new Date(b.updatedAt) - +new Date(a.updatedAt),
+      sort === "title"
+        ? a.title.localeCompare(b.title)
+        : +new Date(b.updatedAt) - +new Date(a.updatedAt),
     );
   }, [novels, query, statusFilter, sort]);
 
@@ -167,7 +163,6 @@ export function StudioNovelsClient() {
                 className="min-h-[44px] flex-1 rounded-full border border-ink/15 bg-transparent px-3 text-sm font-semibold text-ink dark:border-white/20 dark:bg-graphite dark:text-white sm:flex-none"
               >
                 <option value="updated">{t.studioSortUpdated}</option>
-                <option value="readers">{t.studioSortReaders}</option>
                 <option value="title">{t.studioSortTitle}</option>
               </select>
             </div>
@@ -205,14 +200,6 @@ export function StudioNovelsClient() {
                     </div>
                     <p className="mt-0.5 aks-meta">
                       {`${novel.publishedChapters + novel.draftChapters} bab draf pribadi`}
-                      {` · ${formatCount(novel.readsCount, lang)} ${t.readersLabel}`}
-                      {formatLikeRating(novel) && (
-                        <>
-                          {" · "}
-                          <HeartIcon filled className="inline h-[18px] w-[18px] align-[-3px] text-ice-deep dark:text-ice-bright" />
-                          {` ${formatLikeRating(novel)}`}
-                        </>
-                      )}
                       {` · ${t.studioUpdatedAt} ${formatDate(novel.updatedAt, lang)}`}
                     </p>
                   </div>
@@ -224,7 +211,7 @@ export function StudioNovelsClient() {
                       {t.studioWrite}
                     </PendingLink>
                     <PendingLink
-                      href={`/studio/novels/${encodeURIComponent(novel.slug)}`}
+                      href={`/studio/writer?tab=works&manage=${encodeURIComponent(novel.slug)}`}
                       className="inline-flex min-h-[44px] items-center px-2 text-sm font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
                     >
                       {t.studioManage}
@@ -304,7 +291,11 @@ export function StudioNewNovelClient() {
         tags: value.tags,
       });
       setCreated(true);
-      router.push(localizedHref(`/studio/novels/${encodeURIComponent(novel.slug)}`));
+      router.push(
+        localizedHref(
+          `/studio/writer?tab=works&manage=${encodeURIComponent(novel.slug)}`,
+        ),
+      );
     } catch (err) {
       setError(studioErrorMessage(t, err));
       setBusy(false);
@@ -326,7 +317,10 @@ export function StudioNewNovelClient() {
           <button type="submit" disabled={busy} className={primaryButtonClass}>
             {busy ? t.studioCreating : t.studioCreateNovel}
           </button>
-          <PendingLink href="/studio/novels" className={secondaryButtonClass}>
+          <PendingLink
+            href="/studio/writer?tab=works"
+            className={secondaryButtonClass}
+          >
             {t.studioCancel}
           </PendingLink>
         </div>

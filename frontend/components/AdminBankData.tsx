@@ -3,8 +3,9 @@
 // Panel Admin AKSPEN RUSA di /admin: layout sidebar kayak Studio
 // (Rizieq, 2026-12-25 "panel admin di bikin sidebar aja biar rapih").
 // PC sidebar melayang blur kiri, klik item tampil section itu saja;
-// HP sidebar drawer melayang dari kiri (bukan navbar chip). Materi, konfigurasi Beranda,
-// Email, dan Kode Akses dinamis dari server; section lain masih contoh statis berlabel contoh.
+// HP sidebar drawer melayang dari kiri (bukan navbar chip).
+// Semua 16 section dinamis dari server (audit 2026-12-25:
+// tidak ada lagi section contoh/statis).
 //
 // Tema simple elegan ala iPhone (Rizieq, 2026-12-25: panel lama
 // "jelek banget", tampil datar hitam di HP): semua chrome floating
@@ -21,7 +22,6 @@ import { AdminCreateAccount } from "@/components/AdminCreateAccount";
 import { AdminAkspenHome, AdminAkspenMateri } from "@/components/AdminAkspen";
 import { AdminAntreanPraktik, AdminJalurBadge } from "@/components/AdminUjian";
 import { AdminEmail } from "@/components/AdminEmail";
-import { AdminGlossary } from "@/components/AdminGlossary";
 import { AdminAiConfig, AdminKamus, AdminToolsConfig } from "@/components/AdminToolsAi";
 import { AdminMateriList } from "@/components/AdminMateriList";
 import { AdminSections } from "@/components/AdminNovelsSections";
@@ -31,7 +31,7 @@ import {
 } from "@/components/AdminMateriAccess";
 import { LogoMark, LogoWordmark } from "@/components/Logo";
 import { authFetch } from "@/lib/api";
-import { AdminSheet } from "@/components/AdminUi";
+import { AdminSelect, AdminSheet } from "@/components/AdminUi";
 import { useConfirm } from "@/components/ConfirmDialog";
 
 type Baris = { sel: string[]; status: string };
@@ -55,28 +55,28 @@ const SEKSI: Seksi[] = [
     id: "event",
     judul: "Event",
     keterangan: "Kegiatan komunitas: tantangan menulis, kelas, dan diskusi.",
-    kolom: ["Nama event", "Jenis", "Jadwal", "Peserta", "Status"],
+    kolom: ["Nama event", "Jenis", "Detail", "Dibuat", "Status"],
     baris: [],
   },
   {
     id: "pengajuan",
     judul: "Pengajuan",
-    keterangan: "Permintaan bergabung dan pengajuan lain yang menunggu keputusan admin.",
-    kolom: ["Nama", "Jenis pengajuan", "Tanggal", "Peninjau", "Status"],
+    keterangan: "Pengajuan yang menunggu keputusan admin.",
+    kolom: ["Nama", "Jenis pengajuan", "Detail", "Tanggal", "Status"],
     baris: [],
   },
   {
     id: "pengumuman",
     judul: "Pengumuman",
     keterangan: "Info resmi untuk member dan pengunjung.",
-    kolom: ["Judul", "Sasaran", "Tayang", "Oleh", "Status"],
+    kolom: ["Judul", "Sasaran", "Isi", "Dibuat", "Status"],
     baris: [],
   },
   {
     id: "arsip",
     judul: "Arsip",
-    keterangan: "Dokumen dan catatan lama yang disimpan untuk rujukan admin.",
-    kolom: ["Judul", "Jenis", "Periode", "Penyimpan", "Status"],
+    keterangan: "Dokumen lama untuk rujukan admin.",
+    kolom: ["Judul", "Jenis", "Detail", "Disimpan", "Status"],
     baris: [],
   },
 ];
@@ -99,90 +99,147 @@ function statusClass(status: string): string {
   }
 }
 
-/** Chip pill kaca kecil: hitungan data, label Dinamis/Contoh. */
-function Chip({ children, contoh = false }: { children: React.ReactNode; contoh?: boolean }) {
+/** Chip pill kaca kecil: hitungan data / label Dinamis. */
+function Chip({ children }: { children: React.ReactNode }) {
   return (
-    <span
-      className={`inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full px-3 text-[12px] font-bold ring-1 ring-inset backdrop-blur ${
-        contoh
-          ? "bg-ink/[0.05] text-ink/55 ring-ink/10 dark:bg-white/[0.07] dark:text-white/55 dark:ring-white/15"
-          : "bg-ice-soft/80 text-ice-deep ring-ice-calm/20 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30"
-      }`}
-    >
+    <span className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full bg-ice-soft/80 px-3 text-[12px] font-bold text-ice-deep ring-1 ring-inset ring-ice-calm/20 backdrop-blur dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30">
       <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
       {children}
     </span>
   );
 }
 
+type BankItem = {
+  id: string;
+  title: string;
+  category: string;
+  detail: string;
+  status: string;
+  created_at?: string;
+};
+
+const STATUS_BANK = [
+  "Draf", "Terbit", "Aktif", "Menunggu", "Disetujui",
+  "Ditolak", "Segera", "Tersimpan", "Nonaktif",
+];
+
 function SeksiTabel({ seksi, query }: { seksi: Seksi; query: string }) {
   const confirm = useConfirm();
-  const [items, setItems] = useState<any[]>([]);
-  const [form, setForm] = useState<any>(null);
+  const [items, setItems] = useState<BankItem[] | null>(null);
+  const [error, setError] = useState("");
+  const [form, setForm] = useState<BankItem | null>(null);
+  const [formError, setFormError] = useState("");
+  const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
+    setError("");
     try {
       if (seksi.id === "member") {
-        const d = await authFetch<any>("/api/v1/admin/users?limit=200");
-        setItems((d.users ?? []).map((u: any) => ({ id: u.id, title: u.display_name || u.email, category: "@" + (u.username || ""), detail: u.role || "", status: u.suspended_at ? "Nonaktif" : "Aktif", created_at: u.created_at })));
+        const d = await authFetch<{ users?: { id: string; display_name?: string; email: string; username?: string; role?: string; suspended_at?: string | null; created_at?: string }[] }>("/api/v1/admin/users?limit=200");
+        setItems((d.users ?? []).map((u) => ({ id: u.id, title: u.display_name || u.email, category: "@" + (u.username || ""), detail: u.role || "", status: u.suspended_at ? "Nonaktif" : "Aktif", created_at: u.created_at })));
       } else {
-        const d = await authFetch<any>(`/api/v1/admin/akspen-bank?kind=${seksi.id}`);
+        const d = await authFetch<{ items?: BankItem[] }>(`/api/v1/admin/akspen-bank?kind=${seksi.id}`);
         setItems(d.items ?? []);
       }
-    } catch { setItems([]); }
-  }, [seksi.id]);
+    } catch {
+      setItems([]);
+      setError(
+        seksi.id === "member"
+          ? "Daftar member belum bisa dimuat. Daftar ini hanya untuk admin berizin; coba muat ulang."
+          : `Data ${seksi.judul.toLowerCase()} belum bisa dimuat. Coba muat ulang.`,
+      );
+    }
+  }, [seksi.id, seksi.judul]);
   useEffect(() => { void load(); }, [load]);
   const q = query.trim().toLowerCase();
-  const baris = items.filter((b) => !q || `${b.title} ${b.category} ${b.detail} ${b.status}`.toLowerCase().includes(q));
+  const baris = (items ?? []).filter((b) => !q || `${b.title} ${b.category} ${b.detail} ${b.status}`.toLowerCase().includes(q));
   const save = async () => {
-    if (!form?.title?.trim()) return;
-    if (form.id) await authFetch(`/api/v1/admin/akspen-bank/${form.id}`, { method: "PATCH", body: JSON.stringify(form) });
-    else await authFetch("/api/v1/admin/akspen-bank", { method: "POST", body: JSON.stringify({ ...form, kind: seksi.id }) });
-    setForm(null); await load();
+    if (!form?.title.trim() || busy) return;
+    setBusy(true);
+    setFormError("");
+    try {
+      // Whitelist field: backend decodeStrict menolak field
+      // ekstra (id/created_at) dengan 400 — edit dulu selalu
+      // gagal diam-diam karena mengirim seluruh item.
+      const body = {
+        kind: seksi.id,
+        title: form.title.trim(),
+        category: form.category,
+        detail: form.detail,
+        status: form.status,
+      };
+      if (form.id) await authFetch(`/api/v1/admin/akspen-bank/${form.id}`, { method: "PATCH", body: JSON.stringify(body) });
+      else await authFetch("/api/v1/admin/akspen-bank", { method: "POST", body: JSON.stringify(body) });
+      setForm(null);
+      await load();
+    } catch {
+      setFormError("Gagal menyimpan. Coba lagi sebentar.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const hapus = async (b: BankItem) => {
+    if (!(await confirm(`Hapus "${b.title}"?`, { title: `Hapus ${seksi.judul}?`, destructive: true, confirmLabel: "Hapus" }))) return;
+    try {
+      await authFetch(`/api/v1/admin/akspen-bank/${b.id}`, { method: "DELETE" });
+      await load();
+    } catch {
+      setError(`"${b.title}" gagal dihapus. Coba lagi.`);
+    }
   };
   return (
     <section aria-labelledby={`bank-${seksi.id}`} className="aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h2 id={`bank-${seksi.id}`} className="font-reader text-[22px] font-bold leading-tight text-ink dark:text-white">{seksi.judul}</h2>
           <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
-          <p className="mt-2.5 text-sm leading-6 text-ink/65 dark:text-white/65">{seksi.keterangan}</p>
+          <p className="mt-2.5 line-clamp-2 text-sm leading-6 text-ink/65 dark:text-white/65">{seksi.keterangan}</p>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           <Chip>{`${baris.length} data`}</Chip><Chip>Dinamis</Chip>
-          {seksi.id !== "member" ? <button type="button" className="aks-btn-primary aks-btn-sm" onClick={() => setForm({ title: "", category: "", detail: "", status: "Draf" })}>Tambah</button> : null}
+          {seksi.id !== "member" ? <button type="button" className="aks-btn-primary aks-btn-sm" onClick={() => { setFormError(""); setForm({ id: "", title: "", category: "", detail: "", status: "Draf" }); }}>Tambah</button> : null}
         </div>
       </div>
-      <div className="mt-5 max-h-[420px] overflow-auto rounded-[20px] border border-ink/10 bg-white/45 backdrop-blur dark:border-white/10 dark:bg-black/20">
-        <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+      {error ? (
+        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-[16px] bg-danger-soft px-4 py-3 ring-1 ring-inset ring-danger/25 dark:bg-danger/15 dark:ring-danger/30">
+          <p role="alert" className="min-w-0 flex-1 text-sm font-semibold text-danger dark:text-danger-bright">{error}</p>
+          <button type="button" className="aks-btn-secondary aks-btn-sm shrink-0" onClick={() => void load()}>Muat Ulang</button>
+        </div>
+      ) : null}
+      <div className="mt-5 max-h-[420px] overflow-auto overscroll-contain rounded-[20px] border border-ink/10 bg-white/45 backdrop-blur dark:border-white/10 dark:bg-black/20">
+        <table className="aks-admin-stack w-full border-collapse text-left text-sm sm:min-w-[640px]">
           <thead className="sticky top-0 z-10"><tr className="bg-ice-soft/85 backdrop-blur-xl dark:bg-graphite-raised/90">
             {seksi.kolom.map((k) => <th key={k} scope="col" className="whitespace-nowrap px-4 py-3 text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60">{k}</th>)}
-            {seksi.id !== "member" ? <th className="px-4 py-3">Aksi</th> : null}
+            {seksi.id !== "member" ? <th scope="col" className="px-4 py-3 text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60">Aksi</th> : null}
           </tr></thead>
           <tbody>
-            {baris.length === 0 ? <tr><td colSpan={seksi.kolom.length + 1} className="px-4 py-8 text-center text-ink/55 dark:text-white/55">Belum ada data.</td></tr> :
+            {items === null ? <tr><td colSpan={seksi.kolom.length + 1} className="px-4 py-8 text-center text-ink/55 dark:text-white/55">Memuat data…</td></tr> :
+            baris.length === 0 ? <tr><td colSpan={seksi.kolom.length + 1} className="px-4 py-8 text-center text-ink/55 dark:text-white/55">{error ? "Data belum termuat." : q ? "Tidak ada data yang cocok dengan pencarian." : "Belum ada data."}</td></tr> :
               baris.map((b) => (
                 <tr key={b.id} className="aks-admin-row border-t border-ink/[0.07] dark:border-white/[0.07]">
-                  <td className="px-4 py-3 font-semibold text-ink dark:text-white">{b.title}</td>
-                  <td className="px-4 py-3 text-ink/70 dark:text-white/70">{b.category}</td>
-                  <td className="px-4 py-3 text-ink/70 dark:text-white/70">{b.detail}</td>
-                  <td className="px-4 py-3 text-ink/70 dark:text-white/70">{b.created_at ? new Date(b.created_at).toLocaleDateString("id-ID") : "—"}</td>
-                  <td className="px-4 py-3"><span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold uppercase ring-1 ring-inset ${statusClass(b.status)}`}>{b.status}</span></td>
-                  {seksi.id !== "member" ? <td className="whitespace-nowrap px-4 py-3">
-                    <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => setForm({ ...b })}>Edit</button>
-                    <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={async () => { if (await confirm(`Hapus "${b.title}"?`, { destructive: true, confirmLabel: "Hapus" })) { await authFetch(`/api/v1/admin/akspen-bank/${b.id}`, { method: "DELETE" }); await load(); } }}>Hapus</button>
+                  <td className="max-w-[260px] px-4 py-3 font-semibold text-ink dark:text-white"><span className="line-clamp-2 break-words" title={b.title}>{b.title}</span></td>
+                  <td data-label={seksi.kolom[1]} className="max-w-[180px] px-4 py-3 text-ink/70 dark:text-white/70"><span className="line-clamp-2 break-words" title={b.category}>{b.category || "—"}</span></td>
+                  <td data-label={seksi.kolom[2]} className="max-w-[280px] px-4 py-3 text-ink/70 dark:text-white/70"><span className="line-clamp-2 break-words" title={b.detail}>{b.detail || "—"}</span></td>
+                  <td data-label={seksi.kolom[3]} className="whitespace-nowrap px-4 py-3 text-ink/70 dark:text-white/70">{b.created_at ? new Date(b.created_at).toLocaleDateString("id-ID") : "—"}</td>
+                  <td data-label={seksi.kolom[4]} className="px-4 py-3"><span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold uppercase ring-1 ring-inset ${statusClass(b.status)}`}>{b.status}</span></td>
+                  {seksi.id !== "member" ? <td data-label="Aksi" className="whitespace-nowrap px-4 py-3">
+                    <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => { setFormError(""); setForm({ ...b }); }}>Edit</button>
+                    <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={() => void hapus(b)}>Hapus</button>
                   </td> : null}
                 </tr>))}
           </tbody>
         </table>
       </div>
       <AdminSheet open={form !== null} title={form?.id ? `Edit ${seksi.judul}` : `Tambah ${seksi.judul}`} onClose={() => setForm(null)}>
-        {form ? <div className="space-y-3">
-          <label className="block"><span className="aks-label">Judul / Nama</span><input className="aks-input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
-          <label className="block"><span className="aks-label">Jenis / Kategori</span><input className="aks-input" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} /></label>
-          <label className="block"><span className="aks-label">Detail</span><textarea className="aks-input" rows={3} value={form.detail} onChange={(e) => setForm({ ...form, detail: e.target.value })} /></label>
-          <label className="block"><span className="aks-label">Status</span><input className="aks-input" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} /></label>
-          <div className="flex gap-2"><button type="button" className="aks-btn-primary" onClick={() => void save()}>Simpan</button><button type="button" className="aks-btn-ghost" onClick={() => setForm(null)}>Batal</button></div>
-        </div> : null}
+        {form ? <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+          <label className="block"><span className="aks-label">Judul / Nama</span><input className="aks-input" required maxLength={200} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
+          <label className="block"><span className="aks-label">{seksi.kolom[1]}</span><input className="aks-input" maxLength={120} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} /></label>
+          <label className="block"><span className="aks-label">{seksi.kolom[2]}</span><textarea className="aks-input resize-y" rows={3} maxLength={2000} value={form.detail} onChange={(e) => setForm({ ...form, detail: e.target.value })} /></label>
+          <div><span className="aks-label">Status</span>
+            <AdminSelect ariaLabel="Status" className="mt-1.5" value={form.status} onChange={(v) => setForm({ ...form, status: v })}
+              options={[...new Set([form.status, ...STATUS_BANK])].filter(Boolean).map((st) => ({ value: st, label: st }))} /></div>
+          {formError ? <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright">{formError}</p> : null}
+          <div className="flex flex-wrap gap-2"><button type="submit" disabled={busy || !form.title.trim()} className="aks-btn-primary">{busy ? "Menyimpan…" : "Simpan"}</button><button type="button" className="aks-btn-ghost" onClick={() => setForm(null)}>Batal</button></div>
+        </form> : null}
       </AdminSheet>
     </section>
   );
@@ -196,7 +253,6 @@ type PanelId =
   | "kamus"
   | "tools"
   | "ai"
-  | "kamus-istilah"
   | "beranda"
   | "section-beranda"
   | "email"
@@ -207,7 +263,7 @@ type PanelId =
   | "pengumuman"
   | "arsip";
 
-const NAV: { id: PanelId; label: string; icon: string; contoh?: boolean }[] = [
+const NAV: { id: PanelId; label: string; icon: string }[] = [
   { id: "ringkasan", label: "Ringkasan", icon: "M4 5h16M4 12h16M4 19h10" },
   { id: "materi", label: "Materi", icon: "M5 4h11l3 3v13H5zM9 9h6M9 13h6" },
   { id: "antrean-praktik", label: "Antrean Praktik", icon: "M5 4h14v16H5zM9 9l2 2 4-4M9 15h6" },
@@ -346,16 +402,11 @@ function SidebarIsi({
           >
             <NavIcon d={n.icon} />
             <span className="min-w-0 flex-1 truncate">{n.label}</span>
-            {n.contoh ? (
-              <span className="shrink-0 rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ink/50 ring-1 ring-inset ring-ink/10 dark:bg-white/[0.07] dark:text-white/50 dark:ring-white/15">
-                Contoh
-              </span>
-            ) : null}
           </button>
         ))}
       </nav>
       <p className="mt-3 shrink-0 border-t border-ink/[0.07] px-3.5 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/[0.07] dark:text-white/50">
-        Materi, praktik, jalur badge, kamus, tools, AI, Beranda, Email, dan Kode Akses dinamis dari server.
+        Semua section dinamis dari server.
       </p>
     </div>
   );
@@ -390,7 +441,11 @@ export function AdminBankData() {
 
   const tutupSidebar = useCallback(() => {
     setSidebarBuka(false);
-    tombolMenuRef.current?.focus({ preventScroll: true });
+    // Konten inert selama drawer terbuka: fokus balik setelah
+    // inert lepas di render berikutnya.
+    requestAnimationFrame(() =>
+      tombolMenuRef.current?.focus({ preventScroll: true }),
+    );
   }, []);
 
   // Drawer terbuka: Esc menutup, scroll latar dikunci, fokus
@@ -407,6 +462,19 @@ export function AdminBankData() {
           new CustomEvent("akspen:drawer", { detail: { open: false } }),
         );
     };
+  }, [sidebarBuka]);
+
+  // Resize ke desktop saat drawer terbuka: drawer hilang
+  // (lg:hidden), konten jangan tertinggal inert/terkunci.
+  useEffect(() => {
+    if (!sidebarBuka) return;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const onChange = () => {
+      if (mq.matches) setSidebarBuka(false);
+    };
+    onChange();
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
   }, [sidebarBuka]);
 
   useEffect(() => {
@@ -426,13 +494,16 @@ export function AdminBankData() {
 
   const pilih = (id: PanelId) => {
     setPanel(id);
+    setQuery("");
     setSidebarBuka(false);
     window.history.replaceState(null, "", `#${id}`);
   };
 
   const pilihDariDrawer = (id: PanelId) => {
     pilih(id);
-    tombolMenuRef.current?.focus({ preventScroll: true });
+    requestAnimationFrame(() =>
+      tombolMenuRef.current?.focus({ preventScroll: true }),
+    );
   };
 
   useEffect(() => {
@@ -452,11 +523,10 @@ export function AdminBankData() {
 
   const seksiAktif = SEKSI.find((s) => s.id === panel);
   const navAktif = NAV.find((n) => n.id === panel);
-  const chipAktif =
-    panel === "ringkasan" ? `${nav.length} section` : navAktif?.contoh ? "Contoh" : "Dinamis";
+  const chipAktif = panel === "ringkasan" ? `${nav.length} section` : "Dinamis";
 
   return (
-    <div className="aks-admin-shell relative isolate w-full py-5 sm:py-8">
+    <div data-drawer-open={sidebarBuka} className="aks-admin-shell relative isolate w-full py-5 sm:py-8">
       {/* Tint navy datar di belakang kaca: bahan blur pill/kartu,
           supaya permukaan tembus pandang terbaca melayang dan
           mode gelap tidak hitam datar. Tanpa gradasi. */}
@@ -464,7 +534,7 @@ export function AdminBankData() {
       <span aria-hidden="true" className="pointer-events-none absolute right-0 top-[30rem] -z-10 h-80 w-80 rounded-full bg-ice-soft/80 opacity-60 blur-3xl dark:bg-navy/50 dark:opacity-70" />
 
       {/* HP: chrome floating pill nempel di bawah header AppShell */}
-      <div className="aks-admin-glass aks-panel-in mb-5 flex items-center gap-2 rounded-full p-1.5 lg:hidden">
+      <div inert={sidebarBuka} className="aks-admin-content aks-admin-glass aks-panel-in mb-5 flex items-center gap-2 rounded-full p-1.5 lg:hidden">
         <button
           ref={tombolMenuRef}
           type="button"
@@ -481,7 +551,7 @@ export function AdminBankData() {
         <span key={panel} className="aks-panel-in min-w-0 flex-1 truncate text-[14px] font-bold text-ink dark:text-white">
           {navAktif?.label}
         </span>
-        <Chip contoh={Boolean(navAktif?.contoh)}>{chipAktif}</Chip>
+        <Chip>{chipAktif}</Chip>
       </div>
 
       {/* HP: drawer selalu ter-mount supaya animasi tutupnya
@@ -518,7 +588,7 @@ export function AdminBankData() {
         </aside>
       </div>
 
-      <div className="lg:grid lg:grid-cols-[256px_minmax(0,1fr)] lg:items-start lg:gap-6">
+      <div inert={sidebarBuka} className="aks-admin-content lg:grid lg:grid-cols-[256px_minmax(0,1fr)] lg:items-start lg:gap-6">
         {/* PC: sidebar melayang blur kayak Studio */}
         <aside className="aks-panel-in sticky top-24 hidden lg:block">
           <div className="aks-admin-glass flex max-h-[calc(100dvh-8rem)] flex-col rounded-[28px] p-3">
@@ -539,15 +609,14 @@ export function AdminBankData() {
                 <span aria-hidden="true" className="mt-2.5 block h-[3px] w-14 rounded-full bg-ice" />
               </div>
               <span className="hidden lg:inline-flex">
-                <Chip contoh={Boolean(navAktif?.contoh)}>{chipAktif}</Chip>
+                <Chip>{chipAktif}</Chip>
               </span>
             </header>
 
             {panel === "ringkasan" ? (
               <section className="aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6">
-                <p className="text-sm leading-6 text-ink/65 dark:text-white/65">
-                  Materi, antrean praktik, jalur badge, kamus, tools, konfigurasi AI, Beranda, Email, dan Kode Akses sudah dinamis dari server.
-                  Member, event, pengajuan, pengumuman, dan arsip juga dinamis dari server.
+                <p className="line-clamp-2 text-sm leading-6 text-ink/65 dark:text-white/65">
+                  Semua section di bawah dinamis dari server. Klik untuk membuka.
                 </p>
                 <ul className="aks-stagger mt-5 space-y-1.5">
                   {nav.slice(1).map((n) => {
@@ -563,7 +632,7 @@ export function AdminBankData() {
                           </span>
                           <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink dark:text-white">{n.label}</span>
                           <span className="shrink-0 text-[13px] font-semibold text-ink/50 dark:text-white/50">
-                            "Dinamis"
+                            Dinamis
                           </span>
                           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0 text-ink/35 motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:translate-x-0.5 dark:text-white/35">
                             <path d="m9 6 6 6-6 6" />
@@ -576,6 +645,12 @@ export function AdminBankData() {
               </section>
             ) : null}
 
+            {!materiAccess &&
+            (panel === "materi" || panel === "antrean-praktik" || panel === "jalur-badge" || panel === "kamus" || panel === "tools" || panel === "ai") ? (
+              <section className="aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6" aria-busy="true">
+                <p className="text-sm font-semibold text-ink/60 dark:text-white/60">Memeriksa izin…</p>
+              </section>
+            ) : null}
             {panel === "materi" && bolehMateri ? (
               <>
                 <AdminMateriAccess />

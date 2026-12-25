@@ -33,11 +33,7 @@ function Title({ id, children, sub }: { id: string; children: string; sub: strin
 function Attribution() {
   return (
     <p className="mt-4 border-t border-ink/10 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/10 dark:text-white/50">
-      Data KBBI © Badan Pengembangan dan Pembinaan Bahasa,
-      ditampilkan nonkomersial untuk komunitas belajar AKSPEN
-      RUSA
-      Dataset lokal di server AKSPEN RUSA (tanpa API luar).
-      Hasil di-cache di browsermu.
+      Data KBBI © Badan Bahasa, nonkomersial buat komunitas belajar.
     </p>
   );
 }
@@ -54,6 +50,7 @@ export function KbbiSection() {
   const [state, setState] = useState<LookupState>({ kind: "idle" });
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestRef = useRef(0);
+  const suggestRef = useRef(0);
 
   useEffect(
     () => () => {
@@ -66,15 +63,17 @@ export function KbbiSection() {
     setInput(value);
     if (debounceRef.current) clearTimeout(debounceRef.current);
     const q = value.trim();
+    const request = ++suggestRef.current;
     if (q.length < 2) {
       setSuggestions([]);
       setShowSuggestions(false);
       return;
     }
     // Debounce 350ms: autocomplete tidak menembak API tiap
-    // ketikan.
+    // ketikan. Respons lama yang datang belakangan dibuang.
     debounceRef.current = setTimeout(() => {
       void fetchKbbiAutocomplete(q).then((list) => {
+        if (suggestRef.current !== request) return;
         setSuggestions(list);
         setShowSuggestions(list.length > 0);
       });
@@ -84,6 +83,10 @@ export function KbbiSection() {
   async function lookup(word: string) {
     const clean = word.trim().toLowerCase();
     if (!clean) return;
+    // Batalkan autocomplete yang masih antre supaya dropdown
+    // tidak muncul lagi di atas hasil.
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    suggestRef.current += 1;
     setInput(clean);
     setShowSuggestions(false);
     const request = ++requestRef.current;
@@ -96,6 +99,7 @@ export function KbbiSection() {
 
   function reset() {
     requestRef.current += 1;
+    suggestRef.current += 1;
     if (debounceRef.current) clearTimeout(debounceRef.current);
     setInput(""); setSuggestions([]); setShowSuggestions(false); setState({ kind: "idle" });
   }
@@ -118,8 +122,8 @@ export function KbbiSection() {
         Cek KBBI, Kata Baku &amp; Sinonim
       </Title>
       <div className="aks-card aks-card-pad mt-4">
-        <form onSubmit={onSubmit} className="relative flex items-start gap-2">
-          <div className="relative min-w-0 flex-1">
+        <form onSubmit={onSubmit} className="relative flex flex-wrap items-start gap-2">
+          <div className="relative min-w-[170px] flex-1">
             <label htmlFor="kbbi-input" className="sr-only">
               Kata yang mau dicek
             </label>
@@ -130,14 +134,16 @@ export function KbbiSection() {
               onChange={(e) => onInputChange(e.target.value)}
               onFocus={() => setShowSuggestions(suggestions.length > 0)}
               onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
+              onKeyDown={(e) => { if (e.key === "Escape") setShowSuggestions(false); }}
               placeholder="Contoh: merubah, dialog, abadi…"
               autoComplete="off"
-              className="aks-input"
+              className="aks-input mt-0"
             />
             {showSuggestions ? (
               <ul
                 aria-label="Saran kata"
-                className="absolute inset-x-0 top-[calc(100%+6px)] z-30 overflow-hidden rounded-xl border border-ink/10 bg-white shadow-lift dark:border-white/10 dark:bg-graphite-surface"
+                role="listbox"
+                className="aks-dropdown absolute inset-x-0 top-[calc(100%+6px)] z-30 max-h-72 overflow-y-auto overscroll-contain rounded-xl border border-ink/10 shadow-lift dark:border-white/10"
               >
                 {suggestions.map((word) => (
                   <li key={word}>
@@ -145,7 +151,7 @@ export function KbbiSection() {
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => void lookup(word)}
-                      className="flex min-h-[44px] w-full items-center px-4 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft/70 dark:text-white/85 dark:hover:bg-white/[0.06]"
+                      className="flex min-h-[44px] w-full items-center break-words px-4 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft/70 dark:text-white/85 dark:hover:bg-white/[0.06]"
                     >
                       {word}
                     </button>
@@ -354,7 +360,7 @@ export function EjaanSection() {
         <textarea
           id="cek-ejaan-input"
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => { setText(e.target.value); setChecked(null); }}
           rows={6}
           placeholder="Contoh: dia pergi kerumah temannya , lalu di tulis surat itu!!"
           className="aks-input resize-y leading-7"
@@ -363,7 +369,7 @@ export function EjaanSection() {
           type="button"
           disabled={text.trim().length === 0}
           onClick={() => setChecked(text)}
-          className="aks-btn-primary mt-3"
+          className="aks-btn-primary mt-3 w-full sm:w-auto"
         >
           Periksa Ejaan
         </button>
@@ -390,11 +396,11 @@ export function EjaanSection() {
                       <span className="rounded-md bg-ice-soft px-1.5 py-0.5 text-[12px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                         {finding.rule}
                       </span>
-                      <span className="font-semibold text-danger line-through decoration-danger/50">
+                      <span className="min-w-0 break-words font-semibold text-danger line-through decoration-danger/50">
                         {finding.excerpt}
                       </span>
                       <span aria-hidden="true" className="text-ink/40 dark:text-white/40">→</span>
-                      <span className="font-bold text-ice-deep dark:text-ice-bright">
+                      <span className="min-w-0 break-words font-bold text-ice-deep dark:text-ice-bright">
                         {finding.suggestion}
                       </span>
                     </p>
@@ -408,9 +414,7 @@ export function EjaanSection() {
           )
         ) : null}
         <p className="mt-4 border-t border-ink/10 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/10 dark:text-white/50">
-          Kaidah diringkas dari Pedoman Umum Ejaan Bahasa Indonesia
-          (PUEBI/EYD) Badan Bahasa; cek rule-based ringan ala
-          eyd-v, bukan pengganti membaca pedoman resminya.
+          Ringkasan kaidah PUEBI/EYD Badan Bahasa, bukan pengganti pedoman resmi.
         </p>
       </div>
     </section>

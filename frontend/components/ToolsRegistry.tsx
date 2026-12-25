@@ -48,10 +48,12 @@ export const TOOLS: ToolDef[] = [
 function useToolsConfig() {
   const [cfg, setCfg] = useState<{ slug: string; visible: boolean; sort: number }[] | null>(null);
   useEffect(() => {
+    let cancelled = false;
     fetch(`${API_URL}/api/v1/akspen-tools-config`, { credentials: "include" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setCfg(d?.tools ?? []))
-      .catch(() => setCfg([]));
+      .then((d) => { if (!cancelled) setCfg(d?.tools ?? []); })
+      .catch(() => { if (!cancelled) setCfg([]); });
+    return () => { cancelled = true; };
   }, []);
   if (!cfg || cfg.length === 0) return TOOLS;
   const order = new Map(cfg.map((c) => [c.slug, c]));
@@ -74,15 +76,15 @@ export function ToolsIndex() {
       <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {tools.map((tool) => (
           <Link key={tool.slug} href={`/tools/${tool.slug}`}
-            className="aks-card aks-card-pad group block transition hover:-translate-y-0.5">
+            className="aks-card aks-card-pad group block h-full transition hover:-translate-y-0.5">
             <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
                 <path d={tool.icon} />
               </svg>
             </span>
-            <span className="mt-3 block font-bold">{tool.name}</span>
-            <span className="mt-1 block text-sm leading-6 text-ink/65 dark:text-white/65">
+            <span className="mt-3 block break-words font-bold">{tool.name}</span>
+            <span className="mt-1 line-clamp-2 text-sm leading-6 text-ink/65 dark:text-white/65">
               {tool.desc}
             </span>
           </Link>
@@ -115,7 +117,7 @@ export function ToolPage({ slug }: { slug: string }) {
         <div className="mt-3 flex flex-wrap gap-2">
           {others.map((t) => (
             <Link key={t.slug} href={`/tools/${t.slug}`}
-              className="rounded-full bg-ink/[0.06] px-3.5 py-1.5 text-sm font-semibold text-ink/75 transition hover:bg-ice hover:text-white dark:bg-white/[0.08] dark:text-white/75">
+              className="aks-pill max-w-full">
               {t.name}
             </Link>
           ))}

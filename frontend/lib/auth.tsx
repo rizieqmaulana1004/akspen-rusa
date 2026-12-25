@@ -49,6 +49,7 @@ interface AuthContextValue {
     preferredLanguage: Language;
     referralCode?: string;
     payment?: RegisterPayment;
+    accessCode: string;
   }) => Promise<User>;
   /** Trade the Google callback code for a session. */
   exchangeGoogle: (code: string) => Promise<User>;
@@ -272,6 +273,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       preferredLanguage: Language;
       referralCode?: string;
       payment?: RegisterPayment;
+      accessCode: string;
     }) => {
       const auth = await apiCompleteGoogle(input);
       if (getStoredUser()?.id !== auth.user.id) return auth.user;

@@ -128,7 +128,7 @@ export function AdminCreateAccount() {
         ? `@${created.username}`
         : `@${normalizeUsername(username)}`;
       setNotice(
-        `Akun ${namaTampil} (${roleAktif?.label ?? role}) berhasil dibuat untuk ${fullName.trim()}. Sampaikan email dan kata sandinya ke member lewat WhatsApp, lalu minta dia mengganti kata sandi setelah masuk.`,
+        `Akun ${namaTampil} (${roleAktif?.label ?? role}) dibuat untuk ${fullName.trim()}. Sampaikan kata sandinya lewat WhatsApp; minta dia menggantinya setelah masuk.`,
       );
       setFullName("");
       setUsername("");
@@ -186,9 +186,8 @@ export function AdminCreateAccount() {
             Buat Akun Langsung
           </h2>
           <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
-          <p className="mt-2.5 text-sm leading-6 text-ink/65 dark:text-white/65">
-            Buatkan akun untuk member tanpa kode akses. Form ini hanya
-            tampil untuk Super User.
+          <p className="mt-2.5 line-clamp-2 text-sm leading-6 text-ink/65 dark:text-white/65">
+            Buatkan akun member tanpa kode akses.
           </p>
         </div>
         <span className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full bg-ice-soft/80 px-3 text-[12px] font-bold text-ice-deep ring-1 ring-inset ring-ice-calm/20 backdrop-blur dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30">

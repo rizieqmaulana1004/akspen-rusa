@@ -24,6 +24,7 @@ import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { withLocale } from "@/lib/locale";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { useConfirm } from "@/components/ConfirmDialog";
 import {
   Alert,
   LoadingState,
@@ -54,13 +55,7 @@ function userFromResponse(data: unknown, fallback: User): User | null {
         ? raw.displayName
         : null;
   const email = typeof raw.email === "string" ? raw.email : null;
-  const showAdultContent =
-    typeof raw.show_adult_content === "boolean"
-      ? raw.show_adult_content
-      : typeof raw.showAdultContent === "boolean"
-        ? raw.showAdultContent
-        : null;
-  if (displayName === null && email === null && showAdultContent === null) {
+  if (displayName === null && email === null) {
     return null;
   }
   return {
@@ -112,7 +107,7 @@ function userFromResponse(data: unknown, fallback: User): User | null {
         : raw.preferred_language === "id" || raw.preferredLanguage === "id"
           ? "id"
           : fallback.preferredLanguage,
-    showAdultContent: showAdultContent ?? fallback.showAdultContent,
+    showAdultContent: fallback.showAdultContent,
   };
 }
 
@@ -160,6 +155,7 @@ export function PengaturanClient() {
   const { t, lang } = useI18n();
   const id = lang === "id";
   const { user, loading, updateUser } = useAuth();
+  const confirm = useConfirm();
   useEffect(() => {
     document.title = `${t.tabSettings} — AKSPEN RUSA`;
   }, [t]);
@@ -191,8 +187,6 @@ export function PengaturanClient() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordState, setPasswordState] = useState<FormState>(IDLE);
   const [verifyState, setVerifyState] = useState<FormState>(IDLE);
-  const [showAdult, setShowAdult] = useState(false);
-  const [contentState, setContentState] = useState<FormState>(IDLE);
   const [exportState, setExportState] = useState<FormState>(IDLE);
   const [devVerifyToken, setDevVerifyToken] = useState<string | null>(null);
 
@@ -246,8 +240,10 @@ export function PengaturanClient() {
       setBio(user.bio ?? "");
       setPhoneNumber(user.phoneNumber ?? "");
       setSocialLinks(user.socialLinks ?? {});
-      setEmail(user.email);
-      setShowAdult(user.showAdultContent ?? false);
+      // Email baru mulai kosong: labelnya "Email baru", jadi
+      // isinya jangan email lama (email saat ini ditampilkan
+      // terpisah di section Email).
+      setEmail("");
     }
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -361,46 +357,6 @@ export function PengaturanClient() {
     }
   };
 
-  // 18+ opt-in toggle: optimistic switch, reverts on failure. Its
-  // own error text — the shared errorMessage() reads 401/403 as a
-  // wrong password, which would be nonsense here.
-  const toggleShowAdult = async () => {
-    if (!user || contentState.kind === "pending") return;
-    const next = !showAdult;
-    setShowAdult(next);
-    setContentState({ kind: "pending" });
-    try {
-      const data = await authFetch<unknown>("/api/v1/me/profile", {
-        method: "PATCH",
-        body: JSON.stringify({ show_adult_content: next }),
-      });
-      await syncUser(data, { showAdultContent: next });
-      setContentState({
-        kind: "success",
-        message: next
-          ? id
-            ? "Cerita dewasa (18+) sekarang ditampilkan."
-            : "Adult stories (18+) are now shown."
-          : id
-            ? "Cerita dewasa (18+) sekarang disembunyikan."
-            : "Adult stories (18+) are now hidden.",
-      });
-    } catch (err) {
-      setShowAdult(!next);
-      setContentState({
-        kind: "error",
-        message:
-          err instanceof ApiError && (err.status === 404 || err.status === 501)
-            ? id
-              ? "Fitur ini belum tersedia di server. Coba lagi nanti."
-              : "This feature is not available on the server yet. Please try again later."
-            : id
-              ? "Gagal menyimpan. Periksa koneksimu lalu coba lagi."
-              : "Could not save. Check your connection and try again.",
-      });
-    }
-  };
-
   const submitEmail = async (e: FormEvent) => {
     e.preventDefault();
     const next = email.trim();
@@ -427,6 +383,7 @@ export function PengaturanClient() {
         body: JSON.stringify({ email: next, current_password: emailPassword }),
       });
       await syncUser(data, { email: next });
+      setEmail("");
       setEmailPassword("");
       setEmailState({
         kind: "success",
@@ -511,8 +468,8 @@ export function PengaturanClient() {
         title={id ? "Pengaturan Akun" : "Account Settings"}
         sub={
           id
-            ? "Nama tampilan yang dilihat pembaca, email untuk masuk, dan kata sandimu."
-            : "The display name readers see, the email you sign in with, and your password."
+            ? "Nama tampilan yang dilihat member lain, email untuk masuk, dan kata sandimu."
+            : "The display name other members see, the email you sign in with, and your password."
         }
       />
 
@@ -575,7 +532,6 @@ export function PengaturanClient() {
             {(
               [
                 ["tampilan", id ? "Tampilan" : "Appearance"],
-                ["konten", id ? "Konten" : "Content"],
                 ["profil", t.settingsProfile],
                 ["email", "Email"],
                 ["kata-sandi", t.settingsPassword],
@@ -622,52 +578,6 @@ export function PengaturanClient() {
             <ThemeToggle />
           </span>
         </div>
-      </Section>
-
-      <Section
-        id="konten"
-        title={id ? "Konten" : "Content"}
-        hint={
-          id
-            ? "Secara bawaan, cerita berlabel 18+ tidak tampil di katalog, pencarian, dan halaman detail. Aktifkan hanya bila kamu sudah cukup umur dan ingin melihatnya."
-            : "Stories rated 18+ are hidden from the catalog, search, and detail pages by default. Turn this on only if you are of age and want to see them."
-        }
-      >
-        <button
-          type="button"
-          role="switch"
-          aria-checked={showAdult}
-          aria-label={
-            id ? "Tampilkan cerita dewasa (18+)" : "Show adult stories (18+)"
-          }
-          disabled={contentState.kind === "pending"}
-          onClick={() => void toggleShowAdult()}
-          className="flex min-h-[48px] w-full items-center justify-between gap-3 border-y aks-divider px-1 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice disabled:opacity-60"
-        >
-          <span className="aks-h3 min-w-0">
-            {id ? "Tampilkan cerita dewasa (18+)" : "Show adult stories (18+)"}
-            <span className="aks-meta mt-0.5 block font-medium">
-              {id
-                ? "Nonaktif secara bawaan; cerita 18+ tidak tampil sampai kamu mengaktifkannya."
-                : "Off by default; 18+ stories do not appear until you turn this on."}
-            </span>
-          </span>
-          <span
-            aria-hidden="true"
-            className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${
-              showAdult
-                ? "bg-ice-calm dark:bg-ice-calmDark"
-                : "bg-ink/20 dark:bg-white/20"
-            }`}
-          >
-            <span
-              className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${
-                showAdult ? "left-[22px]" : "left-0.5"
-              }`}
-            />
-          </span>
-        </button>
-        <StateNote state={contentState} />
       </Section>
 
       <Section
@@ -799,6 +709,17 @@ export function PengaturanClient() {
                     disabled={bannerState.kind === "pending"}
                     className="aks-btn-ghost"
                     onClick={async () => {
+                      const ok = await confirm(
+                        id
+                          ? "Hapus banner profil? Banner yang sekarang akan hilang dari profil publikmu."
+                          : "Remove your profile banner? The current banner will disappear from your public profile.",
+                        {
+                          destructive: true,
+                          title: id ? "Hapus Banner" : "Remove Banner",
+                          confirmLabel: id ? "Hapus" : "Remove",
+                        },
+                      );
+                      if (!ok) return;
                       setBannerState({ kind: "pending" });
                       try {
                         const data = await authFetch<unknown>("/api/v1/me/banner", {
@@ -861,6 +782,13 @@ export function PengaturanClient() {
                 const file = e.target.files?.[0];
                 e.target.value = "";
                 if (!file) return;
+                if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+                  setAvatarState({
+                    kind: "error",
+                    message: id ? "Foto harus JPG, PNG, atau WebP." : "Photo must be JPG, PNG, or WebP.",
+                  });
+                  return;
+                }
                 if (file.size > 5 * 1024 * 1024) {
                   setAvatarState({
                     kind: "error",
@@ -910,6 +838,17 @@ export function PengaturanClient() {
                   type="button"
                   disabled={avatarState.kind === "pending"}
                   onClick={async () => {
+                    const ok = await confirm(
+                      id
+                        ? "Hapus foto profil? Foto yang sekarang akan hilang dari profil publikmu."
+                        : "Remove your profile photo? The current photo will disappear from your public profile.",
+                      {
+                        destructive: true,
+                        title: id ? "Hapus Foto" : "Remove Photo",
+                        confirmLabel: id ? "Hapus" : "Remove",
+                      },
+                    );
+                    if (!ok) return;
                     setAvatarState({ kind: "pending" });
                     try {
                       const data = await authFetch<unknown>("/api/v1/me/avatar", {
@@ -938,13 +877,24 @@ export function PengaturanClient() {
         </>
 
         <dl className="mb-6 grid grid-cols-3 gap-2 border-y aks-divider py-4 text-center sm:gap-3">
-          {[
-            [user.stats?.followers ?? 0, id ? "Pengikut" : "Followers"],
-            [user.stats?.following ?? 0, id ? "Mengikuti" : "Following"],
-            [user.achievements?.badges.length ?? 0, "Badge"],
-          ].map(([value, label]) => (
-            <div key={String(label)} className="min-w-0">
-              <dd className="aks-stat-num">{Number(value).toLocaleString(id ? "id-ID" : "en-US")}</dd>
+          {(
+            [
+              [user.stats?.practicePassed ?? 0, id ? "Lulus Praktik" : "Practice Passed"],
+              [
+                user.stats?.practiceRating
+                  ? `${Math.round(user.stats.practiceRating)}%`
+                  : "—",
+                "Rating",
+              ],
+              [user.achievements?.badges.length ?? 0, "Badge"],
+            ] as const
+          ).map(([value, label]) => (
+            <div key={label} className="min-w-0">
+              <dd className="aks-stat-num">
+                {typeof value === "string"
+                  ? value
+                  : value.toLocaleString(id ? "id-ID" : "en-US")}
+              </dd>
               <dt className="aks-stat-label break-words">{label}</dt>
             </div>
           ))}
@@ -1010,7 +960,7 @@ export function PengaturanClient() {
             className="aks-input min-h-28 resize-y"
             value={bio}
             onChange={(e) => setBio(e.target.value)}
-            placeholder={id ? "Ceritakan sedikit tentang dirimu…" : "Tell readers a little about yourself…"}
+            placeholder={id ? "Ceritakan sedikit tentang dirimu…" : "Tell people a little about yourself…"}
             maxLength={500}
             disabled={profileState.kind === "pending"}
           />
@@ -1093,7 +1043,13 @@ export function PengaturanClient() {
             : "Your email is how you sign in. Changing it needs your current password."
         }
       >
-        <form onSubmit={submitEmail} noValidate>
+        <p className="aks-meta">
+          {id ? "Email saat ini: " : "Current email: "}
+          <span className="break-all font-semibold text-ink dark:text-white">
+            {user.email}
+          </span>
+        </p>
+        <form onSubmit={submitEmail} noValidate className="mt-4">
           <label htmlFor="settings-email" className="aks-label">
             {id ? "Email baru" : "New email"}
           </label>
@@ -1103,6 +1059,7 @@ export function PengaturanClient() {
             className="aks-input"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
+            placeholder={id ? "nama@email.com" : "name@email.com"}
             autoComplete="email"
             disabled={emailState.kind === "pending"}
           />
@@ -1122,6 +1079,7 @@ export function PengaturanClient() {
             type="submit"
             disabled={
               emailState.kind === "pending" ||
+              email.trim() === "" ||
               email.trim() === user.email ||
               emailPassword.length === 0
             }
@@ -1212,8 +1170,8 @@ export function PengaturanClient() {
         title={id ? "Data Saya" : "My Data"}
         hint={
           id
-            ? "Unduh salinan data akunmu — profil, Perpustakaan, koleksi baca, progres, suka, dan komentar — dalam satu berkas JSON. Kata sandi dan token tidak pernah disertakan."
-            : "Download a copy of your account data — profile, Library, reading lists, progress, likes, and comments — as one JSON file. Passwords and tokens are never included."
+            ? "Unduh salinan data akunmu — profil, progres belajar, hasil praktik, badge, dan komentar — dalam satu berkas JSON. Kata sandi dan token tidak pernah disertakan."
+            : "Download a copy of your account data — profile, learning progress, practice results, badges, and comments — as one JSON file. Passwords and tokens are never included."
         }
       >
         <button

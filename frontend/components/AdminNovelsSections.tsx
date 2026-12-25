@@ -19,6 +19,7 @@ import {
   type HomeSectionConfig,
 } from "@/lib/api";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { AdminSelect, AdminSheet } from "@/components/AdminUi";
 
 interface AdminNovel {
   slug: string;
@@ -41,7 +42,7 @@ function pesanError(err: unknown, cadangan: string): string {
 }
 
 const btn =
-  "inline-flex min-h-[40px] items-center rounded-full px-3.5 text-[13px] font-bold ring-1 ring-inset transition-colors disabled:opacity-50";
+  "inline-flex min-h-[44px] items-center justify-center rounded-full px-3.5 text-[13px] font-bold ring-1 ring-inset transition-colors disabled:opacity-50";
 const btnNetral = `${btn} bg-white/70 text-ink/70 ring-ink/10 hover:text-ink dark:bg-white/[0.08] dark:text-white/70 dark:ring-white/15 dark:hover:text-white`;
 const btnBahaya = `${btn} bg-danger-soft text-danger ring-danger/25 hover:bg-danger hover:text-white dark:bg-danger/15 dark:text-danger-bright dark:ring-danger/30`;
 
@@ -64,7 +65,7 @@ function Kotak({
         {judul}
       </h2>
       <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
-      <p className="mt-2.5 text-sm leading-6 text-ink/65 dark:text-white/65">{keterangan}</p>
+      <p className="mt-2.5 line-clamp-2 text-sm leading-6 text-ink/65 dark:text-white/65">{keterangan}</p>
       {error ? (
         <p role="alert" className="mt-4 rounded-2xl bg-danger-soft px-4 py-3 text-sm font-semibold text-danger dark:bg-danger/15 dark:text-danger-bright">
           {error}
@@ -235,6 +236,11 @@ export function AdminSections() {
   const [sections, setSections] = useState<HomeSectionConfig[] | null>(null);
   const [judulBaru, setJudulBaru] = useState("");
   const [kindBaru, setKindBaru] = useState("materi");
+  const [tambahOpen, setTambahOpen] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editJudul, setEditJudul] = useState("");
+  const [editTampil, setEditTampil] = useState(true);
+  const [formError, setFormError] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
@@ -269,7 +275,7 @@ export function AdminSections() {
   return (
     <Kotak
       judul="Section Beranda"
-      keterangan="Judul, tampil/sembunyi, dan urutan section belajar di Beranda. Perubahan langsung berlaku."
+      keterangan="Judul, tampil/sembunyi, dan urutan section Beranda."
       error={error}
       notice={notice}
     >
@@ -295,42 +301,22 @@ export function AdminSections() {
                   </span>
                 ) : null}
               </div>
+              <p className="mt-2 line-clamp-2 break-words font-semibold text-ink dark:text-white" title={s.titleId}>
+                {s.titleId || KIND_LABEL[s.kind] || s.kind}
+              </p>
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <input
-                  defaultValue={s.titleId}
-                  placeholder={KIND_LABEL[s.kind] ?? "Judul section"}
-                  aria-label={`Judul section ${KIND_LABEL[s.kind] ?? s.kind}`}
-                  className="aks-input mt-0 min-w-[200px] flex-1 rounded-full"
-                  onBlur={(e) => {
-                    const judul = e.target.value.trim();
-                    if (judul === s.titleId) return;
-                    void jalan(
-                      s.id,
-                      async () => {
-                        const updated = await adminUpdateHomeSection(s.id, { titleId: judul });
-                        setSections((prev) => (prev ?? []).map((x) => (x.id === s.id ? updated : x)));
-                        setNotice("Judul section disimpan.");
-                      },
-                      "Judul section gagal disimpan.",
-                    );
-                  }}
-                />
                 <button
                   type="button"
                   disabled={busy === s.id}
-                  onClick={() =>
-                    void jalan(
-                      s.id,
-                      async () => {
-                        const updated = await adminUpdateHomeSection(s.id, { isVisible: !s.isVisible });
-                        setSections((prev) => (prev ?? []).map((x) => (x.id === s.id ? updated : x)));
-                      },
-                      "Section gagal diubah.",
-                    )
-                  }
+                  onClick={() => {
+                    setEditId(s.id);
+                    setEditJudul(s.titleId);
+                    setEditTampil(s.isVisible);
+                    setFormError("");
+                  }}
                   className={btnNetral}
                 >
-                  {s.isVisible ? "Sembunyikan" : "Tampilkan"}
+                  Edit
                 </button>
                 <button
                   type="button"
@@ -384,44 +370,100 @@ export function AdminSections() {
           ))}
         </ul>
       )}
-      <form
-        className="mt-5 flex flex-wrap gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const judul = judulBaru.trim();
-          if (!judul) return;
-          void jalan(
-            "baru",
-            async () => {
-              const created = await adminCreateHomeSection({
-                kind: kindBaru as never,
-                titleId: judul,
-                sourceType: "none",
-                itemLimit: 10,
-                isVisible: true,
-              });
-              setSections((prev) => [...(prev ?? []), created].sort((a, b) => a.sortOrder - b.sortOrder));
-              setJudulBaru("");
-              setNotice(`Section "${judul}" ditambah ke Beranda.`);
-            },
-            "Section gagal ditambah.",
-          );
-        }}
+      <button
+        type="button"
+        className={`${btn} mt-5 bg-ice-calm text-white ring-ice-calm hover:bg-ice-calmHover`}
+        onClick={() => { setJudulBaru(""); setFormError(""); setTambahOpen(true); }}
       >
-        <select value={kindBaru} onChange={(e) => setKindBaru(e.target.value)} aria-label="Jenis section baru" className="aks-input mt-0 rounded-full">
-          {Object.entries(KIND_LABEL).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
-        </select>
-        <input
-          value={judulBaru}
-          onChange={(e) => setJudulBaru(e.target.value)}
-          placeholder="Judul section baru…"
-          aria-label="Judul section baru"
-          className="aks-input mt-0 min-w-[200px] flex-1 rounded-full"
-        />
-        <button type="submit" disabled={busy === "baru" || !judulBaru.trim()} className={`${btn} bg-ice-calm text-white ring-ice-calm hover:bg-ice-calmHover`}>
-          Tambah Section
-        </button>
-      </form>
+        Tambah Section
+      </button>
+      <AdminSheet open={tambahOpen} title="Tambah Section Beranda" onClose={() => setTambahOpen(false)}>
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const judul = judulBaru.trim();
+            if (!judul) return;
+            void jalan(
+              "baru",
+              async () => {
+                const created = await adminCreateHomeSection({
+                  kind: kindBaru as never,
+                  titleId: judul,
+                  sourceType: "none",
+                  itemLimit: 10,
+                  isVisible: true,
+                });
+                setSections((prev) => [...(prev ?? []), created].sort((a, b) => a.sortOrder - b.sortOrder));
+                setJudulBaru("");
+                setTambahOpen(false);
+                setNotice(`Section "${judul}" ditambah ke Beranda.`);
+              },
+              "Section gagal ditambah.",
+            );
+          }}
+        >
+          <div>
+            <span className="aks-label">Jenis section</span>
+            <AdminSelect ariaLabel="Jenis section baru" className="mt-1.5" value={kindBaru} onChange={setKindBaru}
+              options={Object.entries(KIND_LABEL).map(([kind, label]) => ({ value: kind, label }))} />
+          </div>
+          <label className="block">
+            <span className="aks-label">Judul section</span>
+            <input value={judulBaru} onChange={(e) => setJudulBaru(e.target.value)}
+              placeholder="Judul section baru…" className="aks-input" />
+          </label>
+          {error ? <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright">{error}</p> : null}
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={busy === "baru" || !judulBaru.trim()} className={`${btn} bg-ice-calm text-white ring-ice-calm hover:bg-ice-calmHover`}>
+              {busy === "baru" ? "Menambah…" : "Tambah Section"}
+            </button>
+            <button type="button" className={btnNetral} onClick={() => setTambahOpen(false)}>Batal</button>
+          </div>
+        </form>
+      </AdminSheet>
+      <AdminSheet open={editId !== null} title="Edit Section Beranda" onClose={() => setEditId(null)}>
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!editId) return;
+            const id = editId;
+            void (async () => {
+              setFormError("");
+              await jalan(
+                id,
+                async () => {
+                  const updated = await adminUpdateHomeSection(id, {
+                    titleId: editJudul.trim(),
+                    isVisible: editTampil,
+                  });
+                  setSections((prev) => (prev ?? []).map((x) => (x.id === id ? updated : x)));
+                  setEditId(null);
+                  setNotice("Section disimpan.");
+                },
+                "Section gagal disimpan.",
+              );
+            })();
+          }}
+        >
+          <label className="block">
+            <span className="aks-label">Judul section</span>
+            <input value={editJudul} onChange={(e) => setEditJudul(e.target.value)} className="aks-input" />
+          </label>
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-full border border-ink/10 bg-white/55 px-4 text-sm font-semibold text-ink/80 backdrop-blur dark:border-white/10 dark:bg-white/[0.06] dark:text-white/80">
+            <input type="checkbox" checked={editTampil} onChange={(e) => setEditTampil(e.target.checked)} />
+            Tampilkan di Beranda
+          </label>
+          {formError || error ? <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright">{formError || error}</p> : null}
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={busy !== ""} className={`${btn} bg-ice-calm text-white ring-ice-calm hover:bg-ice-calmHover`}>
+              {busy ? "Menyimpan…" : "Simpan Section"}
+            </button>
+            <button type="button" className={btnNetral} onClick={() => setEditId(null)}>Batal</button>
+          </div>
+        </form>
+      </AdminSheet>
     </Kotak>
   );
 }

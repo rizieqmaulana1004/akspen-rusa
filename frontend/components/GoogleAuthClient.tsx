@@ -20,6 +20,7 @@ import { authErrorKey, type AuthErrorKey } from "@/lib/authErrors";
 import { postLoginDestination } from "@/lib/authRedirect";
 import { useI18n } from "@/lib/i18n";
 import { safeNextPath } from "@/lib/registerFlow";
+import { googleStartUrl } from "@/lib/api";
 
 function GoogleAuthInner() {
   const { t } = useI18n();
@@ -56,13 +57,13 @@ function GoogleAuthInner() {
   }, []);
 
   return (
-    <div className="relative z-10 mx-auto max-w-md py-10 sm:py-14">
+    <div className="aks-auth-shell relative z-10 mx-auto w-full max-w-md px-1 py-10 sm:py-14">
       <AuthBackdrop />
-      <div className="aks-card p-6 sm:p-8">
+      <div className="aks-admin-glass aks-panel-in rounded-[28px] p-6 sm:p-8">
         <p aria-hidden="true" className="flex justify-center">
           <Logo markClassName="h-9 w-9" wordmarkClassName="text-2xl" />
         </p>
-        <h1 className="aks-page-title mt-4 text-[28px] sm:text-[32px]">
+        <h1 className="aks-page-title mt-4 break-words text-center text-[28px] sm:text-[32px]">
           {t.googleExchangeTitle}
         </h1>
         {error ? (
@@ -79,7 +80,14 @@ function GoogleAuthInner() {
                 ? t[error]
                 : t.googleExchangeError}
             </p>
-            <Link href="/login" className="aks-btn-primary w-full">
+            <button
+              type="button"
+              onClick={() => window.location.assign(googleStartUrl({ next }))}
+              className="aks-btn-primary w-full"
+            >
+              {t.googleLogin}
+            </button>
+            <Link href="/login" className="aks-btn-secondary w-full">
               {t.login}
             </Link>
           </div>

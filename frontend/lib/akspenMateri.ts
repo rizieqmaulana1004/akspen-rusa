@@ -119,6 +119,96 @@ export function parseMateriArticle(
   return blocks;
 }
 
+/** Escape HTML: teks admin tidak pernah jadi markup mentah. */
+export function escapeMateriHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+// Format inline toolbar editor: **tebal**, __garis bawah__,
+// ~~coret~~, *miring*. Urutan penting: ** dicek sebelum *
+// supaya tebal tidak terbaca miring ganda.
+const INLINE_MARKERS = [
+  { marker: "**", tag: "strong" },
+  { marker: "__", tag: "u" },
+  { marker: "~~", tag: "s" },
+  { marker: "*", tag: "em" },
+] as const;
+
+/**
+ * Render format inline dari teks yang SUDAH di-escape.
+ * Rekursif supaya **tebal *miring*** bersarang jalan; marker
+ * tanpa pasangan, isi kosong, atau isi berawal/berakhir spasi
+ * (mis. "2 * 3 * 4") dibiarkan literal apa adanya.
+ */
+function renderInlineEscaped(text: string): string {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    let best: { index: number; close: number; marker: string; tag: string } | null =
+      null;
+    for (const { marker, tag } of INLINE_MARKERS) {
+      let from = i;
+      while (from < text.length) {
+        const index = text.indexOf(marker, from);
+        if (index === -1) break;
+        // * tunggal bukan bagian dari ** tebal.
+        if (marker === "*" && (text[index + 1] === "*" || text[index - 1] === "*")) {
+          from = index + 1;
+          continue;
+        }
+        let close = text.indexOf(marker, index + marker.length);
+        while (
+          marker === "*" &&
+          close !== -1 &&
+          (text[close + 1] === "*" || text[close - 1] === "*")
+        ) {
+          close = text.indexOf(marker, close + 1);
+        }
+        const inner =
+          close === -1 ? "" : text.slice(index + marker.length, close);
+        if (close === -1 || !inner.trim() || inner !== inner.trim()) {
+          from = index + marker.length;
+          continue;
+        }
+        if (
+          !best ||
+          index < best.index ||
+          (index === best.index && marker.length > best.marker.length)
+        ) {
+          best = { index, close, marker, tag };
+        }
+        break;
+      }
+    }
+    if (!best) {
+      out += text.slice(i);
+      break;
+    }
+    out +=
+      text.slice(i, best.index) +
+      `<${best.tag}>` +
+      renderInlineEscaped(text.slice(best.index + best.marker.length, best.close)) +
+      `</${best.tag}>`;
+    i = best.close + best.marker.length;
+  }
+  return out;
+}
+
+/**
+ * HTML aman untuk satu potong teks artikel (paragraf, subjudul,
+ * poin daftar, kutipan): escape HTML dulu, baru parse format
+ * inline ** * __ ~~ dan ganti baris tunggal jadi <br>.
+ * Aman dipakai dengan dangerouslySetInnerHTML.
+ */
+export function renderMateriInline(text: string): string {
+  return renderInlineEscaped(escapeMateriHtml(text)).replace(/\n/g, "<br>");
+}
+
 /** Total kata isi artikel (subjudul ikut, gambar tidak). */
 export function materiWordCount(blocks: MateriBlock[]): number {
   return blocks.reduce(

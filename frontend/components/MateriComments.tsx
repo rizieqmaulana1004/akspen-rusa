@@ -117,7 +117,7 @@ export function MateriComments({ slug }: { slug: string }) {
   const canModerate = isAdminRole(user?.role);
 
   const renderComment = (c: MaterialComment, isReply: boolean) => (
-    <article key={c.id} className={isReply ? "ml-10 mt-4 sm:ml-12" : "mt-6"}>
+    <article key={c.id} className={isReply ? "ml-6 mt-4 sm:ml-12" : "mt-6"}>
       <div className="flex items-start gap-3">
         {c.author.avatar_url ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -131,9 +131,9 @@ export function MateriComments({ slug }: { slug: string }) {
         )}
         <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md bg-ink/[0.05] px-4 py-3 dark:bg-white/[0.07]">
           <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-            <span className="font-bold">{c.author.display_name}</span>
+            <span className="min-w-0 break-words font-bold">{c.author.display_name}</span>
             {(c.author.role === "admin" || c.author.role === "super_admin") && (
-              <span className="rounded-full bg-ice px-2 py-0.5 text-[11px] font-bold text-white">
+              <span className="rounded-full bg-ice-calm px-2 py-0.5 text-[11px] font-bold text-white">
                 Admin
               </span>
             )}
@@ -146,14 +146,14 @@ export function MateriComments({ slug }: { slug: string }) {
           </p>
           <div className="mt-2 flex gap-4 text-[13px] font-semibold">
             {user && !isReply && (
-              <button type="button" className="text-ice-deep dark:text-ice-bright"
+              <button type="button" className="inline-flex min-h-[44px] items-center text-ice-deep dark:text-ice-bright"
                 onClick={() => { setReplyTo(replyTo === c.id ? null : c.id); setReplyDraft(""); }}>
                 Balas
               </button>
             )}
             {(c.mine || canModerate) && (
               <button type="button" disabled={busy}
-                className="text-red-600 dark:text-red-400"
+                className="inline-flex min-h-[44px] items-center text-red-600 dark:text-red-400"
                 onClick={() => void remove(c.id)}>
                 Hapus
               </button>
@@ -162,7 +162,7 @@ export function MateriComments({ slug }: { slug: string }) {
         </div>
       </div>
       {replyTo === c.id && user && (
-        <div className="ml-12 mt-3">
+        <div className="ml-0 mt-3 sm:ml-12">
           <textarea value={replyDraft} rows={2} maxLength={1000} autoFocus
             onChange={(e) => setReplyDraft(e.target.value)}
             placeholder={`Balas ${c.author.display_name}…`}
@@ -207,7 +207,7 @@ export function MateriComments({ slug }: { slug: string }) {
         </div>
       ) : (
         <p className="mt-4 text-sm text-ink/70 dark:text-white/70">
-          <Link href="/login" className="font-bold text-ice-deep dark:text-ice-bright">
+          <Link href={`/login?next=/materi/${slug}`} className="font-bold text-ice-deep dark:text-ice-bright">
             Masuk
           </Link>{" "}
           dulu buat ikut komentar.

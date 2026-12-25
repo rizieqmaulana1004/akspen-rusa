@@ -30,7 +30,7 @@ import {
   type AkspenMaterialType,
 } from "@/lib/akspen";
 import { StudioMateriUjian } from "@/components/StudioMateriUjian";
-import { parseMateriArticle } from "@/lib/akspenMateri";
+import { parseMateriArticle, renderMateriInline } from "@/lib/akspenMateri";
 import { ApiError } from "@/lib/api";
 
 const STATUS_LABEL: Record<AkspenMaterialStatus, string> = {
@@ -67,13 +67,23 @@ export function StudioMateriClient() {
   const [typeBusy, setTypeBusy] = useState(false);
   const [typeError, setTypeError] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
+  // Snapshot draft terakhir yang tersimpan di server (atau saat
+  // editor dibuka): pembanding dirty + status terbit sebenarnya,
+  // supaya keluar editor / turun dari Terbit tidak diam-diam.
+  const [savedDraft, setSavedDraft] = useState<Draft | null>(null);
   const [menu, setMenu] = useState(false);
   const [meta, setMeta] = useState(false);
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [deletingId, setDeletingId] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const bodyRef = useRef<HTMLTextAreaElement>(null);
+  // Draft terbaru buat proses async (simpan/unggah) yang selesai
+  // setelah user lanjut mengetik: jangan timpa ketikan barunya.
+  const draftRef = useRef<Draft | null>(null);
+  useEffect(() => { draftRef.current = draft; }, [draft]);
 
   const reload = async () => {
     try {
@@ -136,7 +146,7 @@ export function StudioMateriClient() {
       );
       return;
     }
-    if (!await confirm(`Hapus tipe "${type.name}"? Filter halaman Materi ikut berubah.`)) return;
+    if (!await confirm(`Hapus tipe "${type.name}"? Filter halaman Materi ikut berubah.`, { destructive: true, confirmLabel: "Hapus Tipe" })) return;
     setTypeBusy(true); setTypeError("");
     try {
       await adminDeleteAkspenMaterialType(type.id);
@@ -156,26 +166,59 @@ export function StudioMateriClient() {
   };
 
   const open = (m?: AkspenMaterial) => {
-    setDraft(
-      m
-        ? {
-            id: m.id, title: m.title, slug: m.slug, theme: m.theme,
-            type_id: materiTypeId(m), hadType: Boolean(materiTypeId(m)),
-            summary: m.summary, image_url: m.image_url, level: m.level,
-            duration: m.duration, keywords: m.keywords.join(", "),
-            status: m.status, sort_order: m.sort_order,
-            body: m.body ?? "",
-          }
-        : {
-            title: "", slug: "", theme: "Fondasi",
-            type_id: types[0]?.id ?? "", hadType: false,
-            summary: "", image_url: "",
-            level: "Dasar", duration: "", keywords: "", status: "draft",
-            sort_order: 0, body: "",
-          },
-    );
+    const next: Draft = m
+      ? {
+          id: m.id, title: m.title, slug: m.slug, theme: m.theme,
+          type_id: materiTypeId(m), hadType: Boolean(materiTypeId(m)),
+          summary: m.summary, image_url: m.image_url, level: m.level,
+          duration: m.duration, keywords: m.keywords.join(", "),
+          status: m.status, sort_order: m.sort_order,
+          body: m.body ?? "",
+        }
+      : {
+          title: "", slug: "", theme: "Fondasi",
+          type_id: types[0]?.id ?? "", hadType: false,
+          summary: "", image_url: "",
+          level: "Dasar", duration: "", keywords: "", status: "draft",
+          sort_order: 0, body: "",
+        };
+    setDraft(next);
+    setSavedDraft(next);
     setPreview(false); setMeta(false); setMenu(false);
     setNotice(""); setError("");
+  };
+
+  const removeMaterial = async (m: AkspenMaterial) => {
+    if (!await confirm(
+      `Hapus materi "${m.title}"? Materi yang sudah dihapus tidak bisa dikembalikan.`,
+      { destructive: true, confirmLabel: "Hapus Materi" },
+    )) return;
+    setDeletingId(m.id); setError("");
+    try {
+      await adminDeleteAkspenMaterial(m.id);
+      await reload();
+    } catch {
+      setError(`Gagal menghapus materi "${m.title}". Coba lagi sebentar.`);
+    } finally { setDeletingId(""); }
+  };
+
+  const dirty = Boolean(
+    draft && savedDraft && JSON.stringify(draft) !== JSON.stringify(savedDraft),
+  );
+  // Status yang benar-benar tersimpan di server, bukan pilihan
+  // status di drawer yang belum disimpan.
+  const savedStatus = savedDraft?.status;
+
+  const closeEditor = async () => {
+    if (busy || uploading) return;
+    if (dirty && !await confirm(
+      "Ada perubahan yang belum tersimpan. Keluar sekarang akan membuang perubahan itu.",
+      { title: "Buang Perubahan?", destructive: true, confirmLabel: "Buang Perubahan" },
+    )) return;
+    setDraft(null);
+    setSavedDraft(null);
+    setMenu(false); setMeta(false); setPreview(false);
+    void reload();
   };
 
   const words = useMemo(
@@ -184,30 +227,73 @@ export function StudioMateriClient() {
   );
 
   const save = async (status?: AkspenMaterialStatus) => {
-    if (!draft) return;
-    if (!draft.title.trim()) { setMeta(true); setError("Judul materi wajib diisi."); return; }
-    setBusy(true); setError("");
+    if (!draft || busy) return;
+    // Snapshot yang dikirim: ketikan selama proses simpan tidak
+    // ikut terkirim, tapi juga tidak boleh tertimpa hasilnya.
+    const sent = draft;
+    if (!sent.title.trim()) { setMeta(true); setError("Judul materi wajib diisi."); return; }
+    const target = status ?? sent.status;
+    // Menurunkan materi Terbit (lewat Simpan draf maupun pilihan
+    // status di drawer) wajib konfirmasi destruktif dulu.
+    if (savedStatus === "published" && target !== "published") {
+      const ok = await confirm(
+        target === "draft"
+          ? "Materi ini sedang Terbit. Menurunkannya ke Draf akan menyembunyikannya dari member sampai diterbitkan lagi."
+          : "Materi ini sedang Terbit. Mengubahnya jadi Segera akan menyembunyikannya dari member sampai diterbitkan lagi.",
+        {
+          title: "Turunkan dari Terbit?",
+          destructive: true,
+          confirmLabel: target === "draft" ? "Turunkan ke Draf" : "Jadikan Segera",
+        },
+      );
+      if (!ok) return;
+    }
+    setBusy(true); setError(""); setNotice("");
     const input = {
-      title: draft.title.trim(), slug: draft.slug.trim(), theme: draft.theme.trim(),
+      title: sent.title.trim(), slug: sent.slug.trim(), theme: sent.theme.trim(),
       // type_id hanya dikirim bila dipilih atau sedang
       // dikosongkan dari materi yang tadinya bertipe.
-      ...(draft.type_id || draft.hadType ? { type_id: draft.type_id } : {}),
-      summary: draft.summary.trim(), body: draft.body.trim(),
-      image_url: draft.image_url.trim(), level: draft.level.trim(),
-      duration: draft.duration.trim(),
-      keywords: draft.keywords.split(",").map((k) => k.trim()).filter(Boolean),
-      status: status ?? draft.status, sort_order: draft.sort_order,
+      ...(sent.type_id || sent.hadType ? { type_id: sent.type_id } : {}),
+      summary: sent.summary.trim(), body: sent.body.trim(),
+      image_url: sent.image_url.trim(), level: sent.level.trim(),
+      duration: sent.duration.trim(),
+      keywords: sent.keywords.split(",").map((k) => k.trim()).filter(Boolean),
+      status: target, sort_order: sent.sort_order,
     };
     try {
-      const saved = draft.id
-        ? await adminPatchAkspenMaterial(draft.id, input)
+      const saved = sent.id
+        ? await adminPatchAkspenMaterial(sent.id, input)
         : await adminCreateAkspenMaterial(input);
-      setDraft({
-        ...draft, id: saved.id, slug: saved.slug, status: saved.status,
-        type_id: materiTypeId(saved) || draft.type_id,
-        hadType: Boolean(materiTypeId(saved) || draft.type_id),
-      });
-      setNotice(status === "published" ? "Materi terbit." : "Tersimpan.");
+      const savedTypeId = materiTypeId(saved) || sent.type_id;
+      const snapshot: Draft = {
+        ...sent, id: saved.id, slug: saved.slug, status: saved.status,
+        type_id: savedTypeId, hadType: Boolean(savedTypeId),
+      };
+      const typedDuringSave = Boolean(
+        draftRef.current &&
+          JSON.stringify(draftRef.current) !== JSON.stringify(sent),
+      );
+      setSavedDraft(snapshot);
+      // Functional: pertahankan semua ketikan terbaru, hanya
+      // tempel id/slug/status/tipe hasil server pada field yang
+      // tidak berubah selama simpan.
+      setDraft((prev) => prev ? {
+        ...prev,
+        id: saved.id,
+        slug: prev.slug === sent.slug ? saved.slug : prev.slug,
+        status: prev.status === sent.status ? saved.status : prev.status,
+        type_id: prev.type_id === sent.type_id ? savedTypeId : prev.type_id,
+        hadType: prev.type_id === sent.type_id ? Boolean(savedTypeId) : prev.hadType,
+      } : prev);
+      setNotice(
+        typedDuringSave
+          ? "Tersimpan. Ketikan terbarumu belum tersimpan."
+          : saved.status === "published"
+            ? savedStatus === "published" ? "Perubahan tersimpan." : "Materi terbit."
+            : savedStatus === "published"
+              ? saved.status === "draft" ? "Materi diturunkan ke draf." : "Materi jadi Segera."
+              : "Tersimpan.",
+      );
       await reload();
     } catch {
       setError("Gagal menyimpan. Cek judul, isi untuk Terbit, dan slug.");
@@ -215,15 +301,34 @@ export function StudioMateriClient() {
   };
 
   const insertImage = async (file: File | undefined) => {
-    if (!file || !draft) return;
-    setBusy(true);
+    if (!file || !draftRef.current || busy || uploading) return;
+    const at = bodyRef.current?.selectionStart ?? draftRef.current.body.length;
+    setUploading(true); setError("");
     try {
       const url = await adminUploadAkspenMaterialImage(file);
-      const el = bodyRef.current;
-      const at = el?.selectionStart ?? draft.body.length;
-      const body = `${draft.body.slice(0, at)}\n\n![Gambar materi](${url})\n\n${draft.body.slice(at)}`;
-      setDraft({ ...draft, body });
-    } catch { setError("Gambar gagal diunggah."); } finally { setBusy(false); }
+      // Functional: sisip ke body terbaru, ketikan selama unggah
+      // tetap utuh.
+      setDraft((prev) => {
+        if (!prev) return prev;
+        const pos = Math.min(at, prev.body.length);
+        return {
+          ...prev,
+          body: `${prev.body.slice(0, pos)}\n\n![Gambar materi](${url})\n\n${prev.body.slice(pos)}`,
+        };
+      });
+    } catch { setError("Gambar gagal diunggah. Coba lagi sebentar."); }
+    finally { setUploading(false); }
+  };
+
+  const uploadCover = async (file: File | undefined) => {
+    if (!file || !draftRef.current || busy || uploading) return;
+    setUploading(true); setError("");
+    try {
+      const url = await adminUploadAkspenMaterialImage(file);
+      setDraft((prev) => prev ? { ...prev, image_url: url } : prev);
+      setNotice("Cover terunggah. Simpan untuk menerapkannya.");
+    } catch { setError("Cover gagal diunggah. Coba lagi sebentar."); }
+    finally { setUploading(false); }
   };
 
   // Editor materi kayak editor nulis novel (Rizieq, 2026-12-25):
@@ -257,15 +362,30 @@ export function StudioMateriClient() {
     return () => window.removeEventListener("resize", grow);
   }, [draft?.body, preview, editorOpen]);
 
+  // Esc menutup lapisan teratas dulu: menu ⋯, lalu drawer Detail.
+  useEffect(() => {
+    if (!menu && !meta) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (menu) setMenu(false);
+      else setMeta(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menu, meta]);
+
   /** Bungkus teks terpilih format inline editor novel (** * __ ~~). */
   const wrapFormat = (before: string, after: string, placeholder: string) => {
-    if (!draft || preview) return;
+    const current = draftRef.current;
+    if (!current || preview) return;
     const el = bodyRef.current;
-    const start = el?.selectionStart ?? draft.body.length;
+    const start = el?.selectionStart ?? current.body.length;
     const end = el?.selectionEnd ?? start;
-    const selected = draft.body.slice(start, end) || placeholder;
-    const body = `${draft.body.slice(0, start)}${before}${selected}${after}${draft.body.slice(end)}`;
-    setDraft({ ...draft, body });
+    const selected = current.body.slice(start, end) || placeholder;
+    setDraft((prev) => prev ? {
+      ...prev,
+      body: `${prev.body.slice(0, start)}${before}${selected}${after}${prev.body.slice(end)}`,
+    } : prev);
     requestAnimationFrame(() => {
       const ta = bodyRef.current;
       if (!ta) return;
@@ -276,14 +396,18 @@ export function StudioMateriClient() {
 
   /** Sisip blok sendiri (subjudul ## / pemisah ***) di kursor. */
   const insertBlock = (text: string, selectLength = 0) => {
-    if (!draft || preview) return;
+    const current = draftRef.current;
+    if (!current || preview) return;
     const el = bodyRef.current;
-    const at = el?.selectionStart ?? draft.body.length;
-    const before = draft.body.slice(0, at);
-    const after = draft.body.slice(at);
+    const at = el?.selectionStart ?? current.body.length;
+    const before = current.body.slice(0, at);
+    const after = current.body.slice(at);
     const lead = before && !before.endsWith("\n\n") ? "\n\n" : "";
     const tail = after && !after.startsWith("\n\n") ? "\n\n" : "";
-    setDraft({ ...draft, body: `${before}${lead}${text}${tail}${after}` });
+    setDraft((prev) => prev ? {
+      ...prev,
+      body: `${prev.body.slice(0, at)}${lead}${text}${tail}${prev.body.slice(at)}`,
+    } : prev);
     requestAnimationFrame(() => {
       const ta = bodyRef.current;
       if (!ta) return;
@@ -322,7 +446,7 @@ export function StudioMateriClient() {
           <div>
             <h2 id="tipe-materi-title" className="font-reader text-[20px] font-bold text-ink dark:text-white">Tipe Materi</h2>
             <p className="mt-1 max-w-xl text-sm leading-6 text-ink/65 dark:text-white/65">
-              Tipe jadi filter di halaman Materi dan statistik di kartu materi. Tambah atau hapus di sini, langsung ikut berubah.
+              Filter halaman Materi. Tambah/hapus di sini langsung berlaku.
             </p>
           </div>
           <p aria-live="polite" className="text-[13px] font-semibold tabular-nums text-ink/55 dark:text-white/55">
@@ -349,7 +473,7 @@ export function StudioMateriClient() {
                     disabled={typeBusy}
                     onClick={() => void removeType(type)}
                     aria-label={`Hapus tipe ${type.name}`}
-                    className="flex h-9 w-9 items-center justify-center rounded-full text-base leading-none text-ink/50 transition hover:bg-danger-soft hover:text-danger disabled:opacity-50 dark:text-white/50"
+                    className="flex h-11 min-h-11 w-11 min-w-11 items-center justify-center rounded-full text-base leading-none text-ink/50 transition hover:bg-danger-soft hover:text-danger disabled:opacity-50 dark:text-white/50"
                   >
                     ×
                   </button>
@@ -372,7 +496,7 @@ export function StudioMateriClient() {
               maxLength={60}
             />
           </label>
-          <button type="submit" disabled={typeBusy || !newTypeName.trim()} className="aks-btn-primary disabled:opacity-60">
+          <button type="submit" disabled={typeBusy || !newTypeName.trim()} className="aks-btn-secondary disabled:opacity-60">
             + Tambah Tipe
           </button>
         </form>
@@ -391,13 +515,22 @@ export function StudioMateriClient() {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={m.image_url} alt="" className="aspect-[2/3] w-full object-cover transition duration-300 group-hover:scale-[1.03]" />
                   ) : (
-                    <span className="flex aspect-[2/3] w-full items-center justify-center p-4 text-center font-reader text-[18px] font-bold text-white">{m.title}</span>
+                    <span className="flex aspect-[2/3] w-full items-center justify-center p-4 text-center font-reader text-[18px] font-bold text-white">
+                      <span className="line-clamp-4 break-words">{m.title}</span>
+                    </span>
                   )}
                 </span>
                 <span className="mt-2 block truncate text-sm font-bold text-ink dark:text-white">{m.title}</span>
-                <span className="text-[12px] font-semibold text-ink/55 dark:text-white/55">{[m.theme, materiTypeLabel(m), STATUS_LABEL[m.status]].filter(Boolean).join(" · ")}</span>
+                <span className="block truncate text-[12px] font-semibold text-ink/55 dark:text-white/55">{[m.theme, materiTypeLabel(m), STATUS_LABEL[m.status]].filter(Boolean).join(" · ")}</span>
               </button>
-              <button type="button" className="mt-1 text-[12px] font-semibold text-danger" onClick={async () => { if (await confirm(`Hapus materi "${m.title}"?`)) { await adminDeleteAkspenMaterial(m.id); await reload(); } }}>Hapus</button>
+              <button
+                type="button"
+                disabled={deletingId === m.id}
+                className="-ml-2 inline-flex min-h-11 items-center px-2 text-[12px] font-semibold text-danger disabled:opacity-50"
+                onClick={() => void removeMaterial(m)}
+              >
+                {deletingId === m.id ? "Menghapus…" : "Hapus"}
+              </button>
             </li>
           ))}
         </ul>
@@ -414,16 +547,18 @@ export function StudioMateriClient() {
         <button
           type="button"
           aria-label="Kembali ke daftar materi"
-          onClick={() => { setDraft(null); void reload(); }}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg font-bold text-ink/70 transition hover:bg-ink/5 hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/5 dark:hover:text-ice-bright"
+          disabled={busy || uploading}
+          onClick={() => void closeEditor()}
+          className="flex h-11 min-h-11 w-11 min-w-11 shrink-0 items-center justify-center rounded-full text-lg font-bold text-ink/70 transition hover:bg-ink/5 hover:text-ice-deep disabled:opacity-50 dark:text-white/70 dark:hover:bg-white/5 dark:hover:text-ice-bright"
         >
           ←
         </button>
         <span className="min-w-0 flex-1 truncate text-sm font-bold">
           {draft.title || "Materi baru"}
+          {dirty ? <span aria-label="Ada perubahan belum tersimpan" title="Ada perubahan belum tersimpan" className="text-ice-deep dark:text-ice-bright"> •</span> : null}
         </span>
         <span className="hidden shrink-0 text-[12px] font-semibold tabular-nums text-ink/50 dark:text-white/50 sm:inline">
-          {`${words} kata · ${STATUS_LABEL[draft.status]}`}
+          {`${words} kata · ${STATUS_LABEL[draft.status]}${dirty ? " · belum tersimpan" : ""}`}
         </span>
         <button
           type="button"
@@ -431,17 +566,17 @@ export function StudioMateriClient() {
           aria-haspopup="menu"
           aria-expanded={menu}
           onClick={() => setMenu(!menu)}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg font-bold text-ink/70 transition hover:bg-ink/5 hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/5 dark:hover:text-ice-bright"
+          className="flex h-11 min-h-11 w-11 min-w-11 shrink-0 items-center justify-center rounded-full text-lg font-bold text-ink/70 transition hover:bg-ink/5 hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/5 dark:hover:text-ice-bright"
         >
           ⋯
         </button>
         <button
           type="button"
-          disabled={busy}
-          onClick={() => void save("published")}
-          className="shrink-0 rounded-full bg-ice-calm px-4 py-2.5 text-sm font-bold text-white shadow-lift transition hover:brightness-110 disabled:opacity-60"
+          disabled={busy || uploading}
+          onClick={() => void (savedStatus === "published" ? save() : save("published"))}
+          className="min-h-11 shrink-0 rounded-full bg-ice-calm px-4 py-2.5 text-sm font-bold text-white shadow-lift transition hover:brightness-110 disabled:opacity-60"
         >
-          Terbitkan
+          {busy ? "Menyimpan…" : savedStatus === "published" ? "Simpan" : "Terbitkan"}
         </button>
         {menu ? (
           <>
@@ -458,40 +593,47 @@ export function StudioMateriClient() {
               {[
                 { label: "Detail materi", run: () => setMeta(!meta) },
                 { label: preview ? "Kembali menulis" : "Pratinjau artikel", run: () => setPreview(!preview) },
-                { label: "Simpan draf", run: () => void save("draft") },
+                {
+                  label: savedStatus === "published" ? "Turunkan ke Draf" : "Simpan draf",
+                  run: () => void save("draft"),
+                },
               ].map((item) => (
                 <button
                   key={item.label}
                   type="button"
                   role="menuitem"
-                  disabled={busy}
+                  disabled={busy || uploading}
                   onClick={() => { setMenu(false); item.run(); }}
-                  className="block w-full rounded-full px-3.5 py-2.5 text-left text-sm font-semibold transition hover:bg-ice-soft hover:text-ice-deep dark:hover:bg-ice/15 dark:hover:text-ice-bright"
+                  className="flex min-h-11 w-full items-center rounded-full px-3.5 py-2.5 text-left text-sm font-semibold transition hover:bg-ice-soft hover:text-ice-deep disabled:opacity-50 dark:hover:bg-ice/15 dark:hover:text-ice-bright"
                 >
                   {item.label}
                 </button>
               ))}
-              <p className="px-3.5 pb-2 pt-1 text-[12px] font-semibold tabular-nums text-ink/50 dark:text-white/50 sm:hidden">
-                {`${words} kata · ${STATUS_LABEL[draft.status]}`}
-              </p>
             </div>
           </>
         ) : null}
       </header>
-      <p className="mx-auto mt-2 shrink-0 rounded-full bg-white/80 px-3 py-1 text-[12px] font-semibold tabular-nums text-ink/60 shadow-sm backdrop-blur dark:bg-graphite-raised/90 dark:text-white/60 sm:hidden">{`${words} kata · ${STATUS_LABEL[draft.status]}`}</p>
-      {notice ? <p role="status" className="mx-auto mt-2 rounded-full bg-success-soft px-3 py-1 text-[12px] font-bold text-success">{notice}</p> : null}
-      {error ? <p role="alert" className="mx-auto mt-2 rounded-full bg-danger-soft px-3 py-1 text-[12px] font-bold text-danger">{error}</p> : null}
+      <p className="mx-auto mt-2 max-w-[calc(100vw-2rem)] shrink-0 break-words rounded-full bg-white/80 px-3 py-1 text-center text-[12px] font-semibold tabular-nums text-ink/60 shadow-sm backdrop-blur dark:bg-graphite-raised/90 dark:text-white/60 sm:hidden">{`${words} kata · ${STATUS_LABEL[draft.status]}${dirty ? " · belum tersimpan" : ""}`}</p>
+      {notice ? <p role="status" className="mx-auto mt-2 max-w-[calc(100vw-2rem)] break-words rounded-[18px] bg-success-soft px-3.5 py-1.5 text-center text-[12px] font-bold text-success">{notice}</p> : null}
+      {error ? <p role="alert" className="mx-auto mt-2 max-w-[calc(100vw-2rem)] break-words rounded-[18px] bg-danger-soft px-3.5 py-1.5 text-center text-[12px] font-bold text-danger">{error}</p> : null}
 
       <div className="relative flex min-h-0 w-full flex-1 overflow-hidden">
         {meta ? (
-          <aside className="aks-panel-in absolute right-[max(0.75rem,calc(50vw_-_490px))] top-3 z-10 max-h-[calc(100%-1.5rem)] w-[min(86vw,340px)] space-y-3 overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/90 p-4 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/95">
+          <>
+          <button
+            type="button"
+            aria-label="Tutup detail materi"
+            className="absolute inset-0 z-10 cursor-default bg-ink/[0.04] dark:bg-black/20"
+            onClick={() => setMeta(false)}
+          />
+          <aside className="aks-panel-in absolute right-[max(0.75rem,calc(50vw_-_490px))] top-3 z-20 max-h-[calc(100%-1.5rem)] w-[min(86vw,340px)] space-y-3 overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/90 p-4 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/95">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-reader text-[18px] font-bold">Detail Materi</h2>
               <button
                 type="button"
                 aria-label="Tutup detail materi"
                 onClick={() => setMeta(false)}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink/60 transition hover:bg-ink/5 hover:text-ink dark:text-white/60 dark:hover:bg-white/5 dark:hover:text-white"
+                className="flex h-11 min-h-11 w-11 min-w-11 shrink-0 items-center justify-center rounded-full text-ink/60 transition hover:bg-ink/5 hover:text-ink dark:text-white/60 dark:hover:bg-white/5 dark:hover:text-white"
               >
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
                   <path d="M6 6l12 12M18 6L6 18" />
@@ -502,10 +644,10 @@ export function StudioMateriClient() {
               ["Judul", "title"], ["Tema", "theme"], ["Level", "level"], ["Durasi baca", "duration"], ["Kata kunci (pisah koma)", "keywords"],
             ] as const).map(([label, key]) => (
               <label key={key} className="block"><span className="aks-label">{label}</span>
-                <input className="aks-input" value={draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} /></label>
+                <input className="aks-input" value={draft[key]} onChange={(e) => { const value = e.target.value; setDraft((prev) => prev ? { ...prev, [key]: value } : prev); }} /></label>
             ))}
             <label className="block"><span className="aks-label">Tipe Materi</span>
-              <select className="aks-input" value={draft.type_id} onChange={(e) => setDraft({ ...draft, type_id: e.target.value })}>
+              <select className="aks-input" value={draft.type_id} onChange={(e) => { const value = e.target.value; setDraft((prev) => prev ? { ...prev, type_id: value } : prev); }}>
                 <option value="">Tanpa Tipe</option>
                 {draft.type_id && !types.some((t) => t.id === draft.type_id) ? (
                   <option value={draft.type_id}>Tipe saat ini</option>
@@ -518,15 +660,24 @@ export function StudioMateriClient() {
                 Pilihan mengikuti daftar Tipe Materi di halaman daftar Studio Materi.
               </span></label>
             <label className="block"><span className="aks-label">Ringkasan</span>
-              <textarea className="aks-input" rows={3} value={draft.summary} onChange={(e) => setDraft({ ...draft, summary: e.target.value })} /></label>
+              <textarea className="aks-input" rows={3} value={draft.summary} onChange={(e) => { const value = e.target.value; setDraft((prev) => prev ? { ...prev, summary: value } : prev); }} /></label>
             <label className="block"><span className="aks-label">Status</span>
-              <select className="aks-input" value={draft.status} onChange={(e) => setDraft({ ...draft, status: e.target.value as AkspenMaterialStatus })}>
+              <select className="aks-input" value={draft.status} onChange={(e) => { const value = e.target.value as AkspenMaterialStatus; setDraft((prev) => prev ? { ...prev, status: value } : prev); }}>
                 <option value="draft">Draf</option><option value="published">Terbit</option><option value="hold">Segera</option>
               </select></label>
             {draft.image_url ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={draft.image_url} alt="" className="aspect-[2/3] w-28 rounded-[14px] object-cover" /> : null}
             <label className="block"><span className="aks-label">Cover / infografis</span>
-              <input className="aks-input" type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setDraft({ ...draft, image_url: await adminUploadAkspenMaterialImage(f) }); }} /></label>
+              <input
+                className="aks-input disabled:opacity-50"
+                type="file"
+                accept="image/*"
+                disabled={busy || uploading}
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void uploadCover(f); }}
+              />
+              {uploading ? <span role="status" className="mt-1 block text-[12px] font-semibold text-ink/55 dark:text-white/55">Mengunggah gambar…</span> : null}
+            </label>
           </aside>
+          </>
         ) : null}
 
         {/* Satu-satunya scroll editor: selebar layar, scrollbar
@@ -536,7 +687,7 @@ export function StudioMateriClient() {
           <input
             aria-label="Judul materi"
             value={draft.title}
-            onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+            onChange={(e) => { const value = e.target.value; setDraft((prev) => prev ? { ...prev, title: value } : prev); }}
             className="w-full bg-transparent text-center font-reader text-[26px] font-bold leading-tight outline-none sm:text-[30px]"
             placeholder="Judul materi"
           />
@@ -544,20 +695,20 @@ export function StudioMateriClient() {
             <article className="mt-6 font-reader text-[18px] leading-8">
               {parseMateriArticle(draft.body).map((block, i) =>
                 block.type === "heading" ? (
-                  <h2 key={i} className="mb-4 mt-10 text-[24px] font-bold leading-snug first:mt-0">{block.text}</h2>
+                  <h2 key={i} className="mb-4 mt-10 text-[24px] font-bold leading-snug first:mt-0" dangerouslySetInnerHTML={{ __html: renderMateriInline(block.text) }} />
                 ) : block.type === "image" ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img key={i} src={block.url} alt={block.alt} className="mx-auto my-6 w-full rounded-[18px]" />
                 ) : block.type === "list" ? (
                   block.ordered ? (
-                    <ol key={i} className="mb-5 list-decimal space-y-2 pl-6">{block.items.map((item, j) => <li key={j}>{item}</li>)}</ol>
+                    <ol key={i} className="mb-5 list-decimal space-y-2 pl-6">{block.items.map((item, j) => <li key={j} dangerouslySetInnerHTML={{ __html: renderMateriInline(item) }} />)}</ol>
                   ) : (
-                    <ul key={i} className="mb-5 list-disc space-y-2 pl-6">{block.items.map((item, j) => <li key={j}>{item}</li>)}</ul>
+                    <ul key={i} className="mb-5 list-disc space-y-2 pl-6">{block.items.map((item, j) => <li key={j} dangerouslySetInnerHTML={{ __html: renderMateriInline(item) }} />)}</ul>
                   )
                 ) : block.type === "quote" ? (
-                  <blockquote key={i} className="mb-5 border-l-4 border-ice-calm/50 pl-4 italic">{block.text}</blockquote>
+                  <blockquote key={i} className="mb-5 border-l-4 border-ice-calm/50 pl-4 italic" dangerouslySetInnerHTML={{ __html: renderMateriInline(block.text) }} />
                 ) : (
-                  <p key={i} className="mb-5 text-justify indent-8">{block.text}</p>
+                  <p key={i} className="mb-5 text-justify indent-8" dangerouslySetInnerHTML={{ __html: renderMateriInline(block.text) }} />
                 ),
               )}
             </article>
@@ -566,7 +717,7 @@ export function StudioMateriClient() {
               ref={bodyRef}
               aria-label="Isi artikel materi"
               value={draft.body}
-              onChange={(e) => setDraft({ ...draft, body: e.target.value })}
+              onChange={(e) => { const value = e.target.value; setDraft((prev) => prev ? { ...prev, body: value } : prev); }}
               placeholder={"Tulis artikel materi di sini…\n\nPakai toolbar bawah buat tebal, miring, subjudul, dan sisip gambar."}
               className="mt-6 min-h-[55vh] w-full resize-none overflow-hidden bg-transparent font-reader text-[18px] leading-8 outline-none"
             />
@@ -636,15 +787,16 @@ export function StudioMateriClient() {
             <button type="button" aria-label="Kutipan" title="Kutipan" onMouseDown={(e) => e.preventDefault()} onClick={() => insertBlock("> Kutipan", "Kutipan".length)} className="flex h-11 w-10 shrink-0 items-center justify-center rounded-full font-reader text-[18px] font-bold text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright">”</button>
             <label
               title="Sisip gambar"
-              className="flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[13px] font-bold text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright"
+              aria-disabled={busy || uploading}
+              className={`flex h-11 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-bold text-ink/75 transition dark:text-white/75 ${busy || uploading ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-ice-soft hover:text-ice-deep dark:hover:bg-ice/15 dark:hover:text-ice-bright"}`}
             >
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
                 <rect x="3" y="5" width="18" height="14" rx="2" />
                 <circle cx="9" cy="10" r="1.6" />
                 <path d="m4 18 5-5 3 3 3-3 5 5" />
               </svg>
-              <span className="hidden sm:inline">Sisip Gambar</span>
-              <input type="file" accept="image/*" className="hidden" onChange={(e) => void insertImage(e.target.files?.[0])} />
+              <span className="hidden sm:inline">{uploading ? "Mengunggah…" : "Sisip Gambar"}</span>
+              <input type="file" accept="image/*" className="hidden" disabled={busy || uploading} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void insertImage(f); }} />
             </label>
             <span aria-hidden="true" className="h-5 w-px shrink-0 bg-ink/10 dark:bg-white/10" />
           </>
@@ -687,10 +839,6 @@ export function StudioMateriClient() {
           </svg>
           <span className="hidden md:inline">{preview ? "Menulis" : "Pratinjau"}</span>
         </button>
-        <span aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-ink/10 dark:bg-white/10 min-[480px]:block" />
-        <span className="hidden whitespace-nowrap px-2 text-[12px] font-semibold tabular-nums text-ink/55 dark:text-white/55 min-[480px]:inline">
-          {`${words} kata`}
-        </span>
       </footer>
     </div>
   );

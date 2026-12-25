@@ -89,7 +89,7 @@ function JalurBadgeKartu({ path }: { path: BadgePath }) {
       </div>
 
       {path.description ? (
-        <p className="mt-3 text-sm leading-6 text-ink/65 dark:text-white/65">
+        <p className="mt-3 line-clamp-3 break-words text-sm leading-6 text-ink/65 dark:text-white/65">
           {path.description}
         </p>
       ) : null}
@@ -97,14 +97,14 @@ function JalurBadgeKartu({ path }: { path: BadgePath }) {
       <div
         className="mt-4 h-2 overflow-hidden rounded-full bg-ink/[0.07] dark:bg-white/[0.08]"
         role="progressbar"
-        aria-valuenow={Math.floor(path.progress_percent)}
+        aria-valuenow={Math.min(100, Math.max(0, Math.floor(path.progress_percent)))}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-label={`Progres jalur ${path.name}`}
       >
         <div
           className="h-full rounded-full bg-ice transition-[width] duration-500 ease-out"
-          style={{ width: `${path.progress_percent}%` }}
+          style={{ width: `${Math.min(100, Math.max(0, path.progress_percent))}%` }}
         />
       </div>
 
@@ -113,10 +113,10 @@ function JalurBadgeKartu({ path }: { path: BadgePath }) {
           <li key={m.id || m.slug}>
             <Link
               href={`/materi/${m.slug}/baca`}
-              className="flex min-h-[40px] items-center gap-2.5 rounded-full px-2 py-1.5 transition hover:bg-ice-soft/70 dark:hover:bg-white/[0.06]"
+              className="flex min-h-[44px] items-center gap-2.5 rounded-lg px-2 py-1.5 transition hover:bg-ice-soft/70 dark:hover:bg-white/[0.06]"
             >
               <CekIkon selesai={m.quiz_passed} netral={!m.has_quiz} />
-              <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink/85 dark:text-white/85">
+              <span title={m.title} className="min-w-0 flex-1 truncate text-sm font-semibold text-ink/85 dark:text-white/85">
                 {m.title}
               </span>
               <span className="shrink-0 text-[12px] font-bold text-ink/50 dark:text-white/50">
@@ -126,7 +126,7 @@ function JalurBadgeKartu({ path }: { path: BadgePath }) {
           </li>
         ))}
         {path.practice ? (
-          <li className="flex min-h-[40px] items-center gap-2.5 px-2 py-1.5">
+          <li className="flex min-h-[44px] items-center gap-2.5 px-2 py-1.5">
             <CekIkon selesai={praktikLulus} />
             <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink/85 dark:text-white/85">
               Praktik akhir
@@ -139,7 +139,7 @@ function JalurBadgeKartu({ path }: { path: BadgePath }) {
       </ul>
 
       {path.earned ? (
-        <p className="mt-4 rounded-full bg-ice-calm px-4 py-2.5 text-center text-sm font-bold text-white">
+        <p className="mt-4 break-words rounded-lg bg-ice-calm px-4 py-2.5 text-center text-sm font-bold text-white">
           {`Badge didapat${path.earned_at ? ` · ${formatTanggal(path.earned_at)}` : ""}`}
         </p>
       ) : null}
@@ -174,7 +174,9 @@ export function MisiClient() {
     return () => {
       cancelled = true;
     };
-  }, [user]);
+    // user?.id saja: refresh profil akun sama tidak refetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   if (authLoading) {
     return (
@@ -212,8 +214,7 @@ export function MisiClient() {
         </h1>
         <span aria-hidden="true" className="mt-2.5 block h-[2px] w-14 rounded-full bg-ice" />
         <p className="mt-3 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">
-          Ikuti jalur badge: baca materinya, lulus tesnya, kerjakan
-          praktik akhirnya. Badge per bidang belajar ada di bawah.
+          Baca materi, lulus tes, kerjakan praktik, dapat badge.
         </p>
         {mine && (
           <div className="mt-4 flex flex-wrap gap-2">
@@ -285,10 +286,10 @@ export function MisiClient() {
                       className="h-9 w-9"
                     />
                     <div className="min-w-0">
-                      <h3 className="truncate font-bold text-ink dark:text-white">
+                      <h3 className="line-clamp-2 break-words font-bold leading-snug text-ink dark:text-white">
                         {item.titleId}
                       </h3>
-                      <p className="aks-meta">{item.metricId}</p>
+                      <p className="aks-meta break-words">{item.metricId}</p>
                     </div>
                     <span className="ml-auto shrink-0 text-sm font-bold tabular-nums text-ink dark:text-white">
                       {formatCount(item.metric, "id")}
@@ -302,17 +303,17 @@ export function MisiClient() {
                   <div
                     className="mt-3 h-2 overflow-hidden rounded-full bg-ink/[0.07] dark:bg-white/[0.08]"
                     role="progressbar"
-                    aria-valuenow={item.progressPercent}
+                    aria-valuenow={Math.min(100, Math.max(0, item.progressPercent))}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-label={`Progres ${item.titleId}`}
                   >
                     <div
                       className="h-full rounded-full bg-ice transition-[width] duration-500"
-                      style={{ width: `${item.progressPercent}%` }}
+                      style={{ width: `${Math.min(100, Math.max(0, item.progressPercent))}%` }}
                     />
                   </div>
-                  <p className="mt-2 text-[13px] leading-5 text-ink/65 dark:text-white/65">
+                  <p className="mt-2 line-clamp-3 break-words text-[13px] leading-5 text-ink/65 dark:text-white/65">
                     {item.unlocked
                       ? `Terpajang di profil: ${item.rewardId}`
                       : `Pajangannya: ${item.rewardId}`}

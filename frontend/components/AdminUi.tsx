@@ -10,7 +10,7 @@
 import Link from "@/components/LocaleLink";
 import { usePathname } from "next/navigation";
 import { stripLocalePrefix } from "@/lib/locale";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ApiError,
   isAdminRole,
@@ -1383,5 +1383,195 @@ export function AdminSheet({
       </div>
       <div className="mt-4">{children}</div>
     </ModalShell>
+  );
+}
+
+/* ---------- dropdown kaca panel admin ---------- */
+
+export type AdminSelectOption = { value: string; label: string; disabled?: boolean };
+
+/**
+ * Dropdown panel admin (audit 2026-12-25): bukan <select> bawaan
+ * OS. Tombol pill dengan chevron yang berputar saat terbuka,
+ * panel bg putih/70 (gelap: graphite/70) + backdrop-blur,
+ * klik di luar / Esc menutup, panah atas-bawah + Enter memilih,
+ * panel membuka ke atas bila ruang di bawah sempit (di dalam
+ * AdminSheet). Nilai terpilih ditandai centang.
+ */
+export function AdminSelect({
+  value,
+  onChange,
+  options,
+  ariaLabel,
+  id,
+  disabled = false,
+  className = "",
+  placeholder = "Pilih…",
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  options: AdminSelectOption[];
+  ariaLabel: string;
+  id?: string;
+  disabled?: boolean;
+  className?: string;
+  placeholder?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [keAtas, setKeAtas] = useState(false);
+  const [sorot, setSorot] = useState(0);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const terpilih = options.find((o) => o.value === value);
+
+  const tutup = useCallback((fokusBalik = false) => {
+    setOpen(false);
+    if (fokusBalik) btnRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const buka = useCallback(() => {
+    if (disabled) return;
+    const rect = btnRef.current?.getBoundingClientRect();
+    setKeAtas(Boolean(rect && window.innerHeight - rect.bottom < 280 && rect.top > 280));
+    setSorot(Math.max(0, options.findIndex((o) => o.value === value)));
+    setOpen(true);
+  }, [disabled, options, value]);
+
+  // Klik di luar menutup (pointerdown supaya mendahului klik
+  // elemen lain); Esc menutup dan fokus balik ke tombol.
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (e: PointerEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) tutup();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        tutup(true);
+      }
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [open, tutup]);
+
+  useEffect(() => {
+    if (!open) return;
+    listRef.current
+      ?.querySelector<HTMLElement>(`[data-idx="${sorot}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [open, sorot]);
+
+  const pilih = (o: AdminSelectOption) => {
+    if (o.disabled) return;
+    onChange(o.value);
+    tutup(true);
+  };
+
+  const onBtnKey = (e: React.KeyboardEvent) => {
+    if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      buka();
+      return;
+    }
+    if (!open) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const dir = e.key === "ArrowDown" ? 1 : -1;
+      setSorot((prev) => {
+        let next = prev;
+        for (let i = 0; i < options.length; i += 1) {
+          next = (next + dir + options.length) % options.length;
+          if (!options[next].disabled) break;
+        }
+        return next;
+      });
+    } else if (e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      setSorot(e.key === "Home" ? 0 : options.length - 1);
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      const o = options[sorot];
+      if (o) pilih(o);
+    } else if (e.key === "Tab") {
+      tutup();
+    }
+  };
+
+  return (
+    <div ref={wrapRef} className={`relative ${className}`}>
+      <button
+        ref={btnRef}
+        id={id}
+        type="button"
+        disabled={disabled}
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => (open ? tutup() : buka())}
+        onKeyDown={onBtnKey}
+        className="aks-input mt-0 flex w-full items-center gap-2 rounded-full text-left disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <span className={`min-w-0 flex-1 truncate ${terpilih ? "" : "text-ink/40 dark:text-white/40"}`}>
+          {terpilih?.label ?? placeholder}
+        </span>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={`h-4 w-4 shrink-0 text-ice-deep transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] dark:text-ice-bright ${open ? "rotate-180" : ""}`}
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+      {open ? (
+        <div
+          ref={listRef}
+          role="listbox"
+          aria-label={ariaLabel}
+          className={`aks-panel-in absolute left-0 z-50 max-h-64 w-full min-w-[170px] max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-[20px] border border-ink/10 bg-white/70 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/15 dark:bg-graphite-raised/70 ${
+            keAtas ? "bottom-full mb-1.5" : "top-full mt-1.5"
+          }`}
+        >
+          {options.map((o, i) => {
+            const aktif = o.value === value;
+            return (
+              <button
+                key={`${o.value}-${i}`}
+                type="button"
+                role="option"
+                aria-selected={aktif}
+                data-idx={i}
+                disabled={o.disabled}
+                onMouseEnter={() => setSorot(i)}
+                onClick={() => pilih(o)}
+                className={`flex min-h-[44px] w-full items-center gap-2 rounded-full px-3.5 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                  aktif
+                    ? "bg-ice-soft/90 font-bold text-ice-deep dark:bg-ice/20 dark:text-ice-bright"
+                    : i === sorot
+                      ? "bg-ink/[0.05] font-semibold text-ink dark:bg-white/[0.08] dark:text-white"
+                      : "font-semibold text-ink/75 dark:text-white/75"
+                }`}
+              >
+                <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                {aktif ? (
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0">
+                    <path d="m5 13 4 4L19 7" />
+                  </svg>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
   );
 }

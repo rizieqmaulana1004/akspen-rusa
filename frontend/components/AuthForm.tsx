@@ -11,9 +11,11 @@
 // dengan access_code; akun baru jadi member biasa (account_type
 // "reader" dikirim diam-diam demi kompatibilitas backend lama).
 // Tautan undangan boleh membawa kode: /register?kode=AKSPEN-XXXX
-// mengisi field kode akses otomatis. Masuk dengan Google hanya
-// ada di halaman login (akun yang sudah terdaftar), supaya
-// pendaftaran baru tidak bisa melewati kode akses.
+// mengisi field kode akses otomatis. Google ada di login dan
+// register: akun Google baru diarahkan backend ke
+// /register?google_token=… dan wajib melengkapi username +
+// kode akses di GoogleCompleteForm, jadi kode akses tidak
+// bisa dilewati lewat Google.
 //
 // Error klien disimpan sebagai KEY kamus; pesan error dari
 // server ditampilkan apa adanya (backend mengirim pesan bahasa
@@ -36,6 +38,7 @@ import {
 import {
   ApiError,
   checkUsernameAvailable,
+  fetchGooglePending,
   getGoogleAuthConfig,
   googleStartUrl,
   resendVerification,
@@ -376,7 +379,7 @@ function VerifyNotice({ email, next }: { email: string; next: string }) {
       <button
         type="button"
         onClick={() => {
-          router.push(localizedHref("/"));
+          router.push(localizedHref(next));
           router.refresh();
         }}
         className="aks-btn-primary w-full"
@@ -855,6 +858,7 @@ function RegisterForm({
           >
             {submitting ? t.submitting : t.register}
           </button>
+          <GoogleButton accountType="reader" next={next} />
           <p className="aks-meta text-center leading-6">
             {t.registerLegalNoteBefore}
             <Link href="/legal/terms" target="_blank" className="aks-link">
@@ -866,6 +870,211 @@ function RegisterForm({
             </Link>
             {t.legalAgreeAfter}
           </p>
+        </form>
+      )}
+    </AuthCard>
+  );
+}
+
+/** Selesaikan pendaftaran Google: backend mengarahkan akun
+ *  Google baru ke /register?google_token=… (pending 15 menit).
+ *  Nama + email terkunci dari Google; yang dilengkapi cuma
+ *  username dan kode akses grup, sama seperti daftar biasa. */
+function GoogleCompleteForm({
+  token,
+  next,
+  initialAccessCode,
+}: {
+  token: string;
+  next: string;
+  initialAccessCode: string;
+}) {
+  const { t } = useI18n();
+  const { completeGoogle } = useAuth();
+  const router = useRouter();
+  const { href: localizedHref } = useStudioHost();
+  const [pending, setPending] = useState<{
+    fullName: string;
+    email: string;
+    next: string;
+  } | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [username, setUsername] = useState("");
+  const usernameStatus = useUsernameCheck(username);
+  const [accessCode, setAccessCode] = useState(initialAccessCode);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [accessCodeError, setAccessCodeError] = useState<string | null>(null);
+  const [error, setError] = useState<AuthErrorKey | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    document.title = `${t.googleCompleteTitle} — AKSPEN RUSA`;
+  }, [t]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchGooglePending(token)
+      .then((data) => {
+        if (!cancelled) setPending(data);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setServerError(null);
+    const errors: FieldErrors = {};
+    if (!isValidUsername(username)) errors.username = "usernameInvalid";
+    else if (usernameStatus === "taken") errors.username = "usernameTaken";
+    setFieldErrors(errors);
+    const codeMissing = accessCode.trim().length === 0;
+    setAccessCodeError(codeMissing ? t.accessCodeRequired : null);
+    if (Object.keys(errors).length > 0 || codeMissing) return;
+    setSubmitting(true);
+    try {
+      await completeGoogle({
+        token,
+        username: normalizeUsername(username),
+        preferredLanguage: "id",
+        accessCode: accessCode.trim(),
+      });
+      router.push(localizedHref(safeNextPath(pending?.next ?? next)));
+      router.refresh();
+    } catch (err) {
+      const key = authErrorKey(err);
+      const field = authErrorField(err);
+      const message = serverMessage(err);
+      if (field === "accessCode") {
+        setAccessCodeError(message ?? t[key]);
+      } else if (field === "username") {
+        setFieldErrors({ username: key });
+        if (message) setServerError(message);
+      } else if (message) {
+        setServerError(message);
+      } else {
+        setError(key);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <AuthCard
+      title={t.googleCompleteTitle}
+      subtitle={loadError ? undefined : t.googleCompleteSubtitle}
+      footer={
+        <>
+          {`${t.haveAccount} `}
+          <Link href="/login" className="aks-link">
+            {t.login}
+          </Link>
+        </>
+      }
+    >
+      {loadError ? (
+        <div className="mt-6 space-y-4">
+          <ErrorBanner errorKey={null} message={t.googlePendingError} />
+          <Link href="/login" className="aks-btn-primary w-full">
+            {t.googleLogin}
+          </Link>
+          <Link href="/register" className="aks-btn-secondary w-full">
+            {t.register}
+          </Link>
+        </div>
+      ) : pending === null ? (
+        <div className="mt-6 flex flex-col gap-2" aria-busy="true">
+          <div className="aks-skeleton h-12" />
+          <div className="aks-skeleton h-12" />
+          <div className="aks-skeleton h-12" />
+        </div>
+      ) : (
+        <form onSubmit={onSubmit} className="mt-6 space-y-5" noValidate>
+          <div>
+            <label htmlFor="google-full-name" className="aks-label">
+              {t.fullName}
+            </label>
+            <input
+              id="google-full-name"
+              value={pending.fullName}
+              readOnly
+              className="aks-input opacity-70"
+            />
+          </div>
+          <div>
+            <label htmlFor="google-email" className="aks-label">
+              {t.email}
+            </label>
+            <input
+              id="google-email"
+              type="email"
+              value={pending.email}
+              readOnly
+              className="aks-input break-all opacity-70"
+            />
+          </div>
+          <UsernameField
+            value={username}
+            onChange={(value) => {
+              setUsername(value);
+              setFieldErrors({});
+            }}
+            error={fieldErrors.username}
+            status={usernameStatus}
+          />
+          <div>
+            <label htmlFor="google-access-code" className="aks-label">
+              {t.accessCode}
+            </label>
+            <input
+              id="google-access-code"
+              name="access_code"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              maxLength={64}
+              placeholder={t.accessCodePlaceholder}
+              value={accessCode}
+              onChange={(e) => {
+                setAccessCode(e.target.value);
+                setAccessCodeError(null);
+              }}
+              className="aks-input font-mono tracking-wide"
+              aria-invalid={Boolean(accessCodeError)}
+              aria-describedby={
+                accessCodeError ? "google-access-code-error" : "google-access-code-hint"
+              }
+              required
+            />
+            {accessCodeError ? (
+              <p
+                id="google-access-code-error"
+                role="alert"
+                className="aks-alert mt-1.5 text-sm font-medium text-danger dark:text-danger-bright"
+              >
+                {accessCodeError}
+              </p>
+            ) : (
+              <p id="google-access-code-hint" className="aks-meta mt-1.5 leading-6">
+                {t.accessCodeHint}
+              </p>
+            )}
+          </div>
+          <ErrorBanner errorKey={error} message={serverError} />
+          <button
+            type="submit"
+            disabled={submitting || usernameStatus === "checking"}
+            className="aks-btn-primary w-full disabled:opacity-50"
+          >
+            {submitting ? t.submitting : t.register}
+          </button>
         </form>
       )}
     </AuthCard>
@@ -888,6 +1097,17 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
   )
     .trim()
     .slice(0, 64);
+  // Callback Google akun baru: /register?google_token=…
+  const googleToken = searchParams.get("google_token")?.trim() ?? "";
+  if (googleToken) {
+    return (
+      <GoogleCompleteForm
+        token={googleToken}
+        next={next}
+        initialAccessCode={initialAccessCode}
+      />
+    );
+  }
   return <RegisterForm next={next} initialAccessCode={initialAccessCode} />;
 }
 

@@ -2028,6 +2028,71 @@
   .dark .aks-auth-shell .aks-input {
     background-color: rgb(17 17 19 / 0.55);
   }
+  /* Drawer HP terbuka: button fill (primary/pill aktif/switch
+     menyala) di konten belakang backdrop disembunyikan, supaya
+     warna fill-nya tidak tembus blur dan bersaing dengan
+     drawer. Kontennya sendiri inert di JSX. */
+  .aks-admin-shell .aks-admin-content .aks-btn-primary,
+  .aks-admin-shell .aks-admin-content .aks-pill-active,
+  .aks-admin-shell .aks-admin-content button[class~="bg-ice-calm"] {
+    transition: opacity 0.25s ease-out, visibility 0.25s;
+  }
+  .aks-admin-shell[data-drawer-open="true"] .aks-admin-content .aks-btn-primary,
+  .aks-admin-shell[data-drawer-open="true"] .aks-admin-content .aks-pill-active,
+  .aks-admin-shell[data-drawer-open="true"]
+    .aks-admin-content
+    button[class~="bg-ice-calm"] {
+    opacity: 0;
+    visibility: hidden;
+  }
+  /* Tabel panel admin di HP: stack per baris (judul sel pertama,
+     sel lain berlabel data-label) — tidak ada lagi tabel
+     min-width yang kepotong / geser samping di layar sempit.
+     Desktop tetap tabel biasa. */
+  @media (max-width: 639px) {
+    .aks-admin-shell .aks-admin-stack,
+    .aks-admin-shell .aks-admin-stack tbody,
+    .aks-admin-shell .aks-admin-stack tr,
+    .aks-admin-shell .aks-admin-stack td {
+      display: block;
+      width: 100%;
+    }
+    .aks-admin-shell .aks-admin-stack thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+    .aks-admin-shell .aks-admin-stack tbody tr {
+      padding: 0.75rem 1rem;
+    }
+    .aks-admin-shell .aks-admin-stack td {
+      padding: 0.125rem 0;
+      overflow-wrap: anywhere;
+    }
+    .aks-admin-shell .aks-admin-stack td + td {
+      margin-top: 0.375rem;
+    }
+    .aks-admin-shell .aks-admin-stack td[data-label]::before {
+      content: attr(data-label);
+      display: block;
+      margin-bottom: 0.0625rem;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: rgb(27 39 64 / 0.5);
+    }
+    .dark .aks-admin-shell .aks-admin-stack td[data-label]::before {
+      color: rgb(255 255 255 / 0.5);
+    }
+    .aks-admin-shell .aks-admin-stack .truncate {
+      max-width: 100%;
+      white-space: normal;
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     .aks-admin-card,
     .aks-admin-nav-indicator,

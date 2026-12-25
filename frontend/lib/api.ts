@@ -890,6 +890,9 @@ export async function completeGoogleRegistration(input: {
   preferredLanguage: Language;
   referralCode?: string;
   payment?: RegisterPayment;
+  /** Kode akses AKSPEN: wajib buat akun baru, backend menolak
+   *  complete tanpa access_code (pendaftaran tertutup). */
+  accessCode: string;
 }): Promise<AuthResponse> {
   const data = await fetchJson<ApiAuth>("/api/v1/auth/google/complete", {
     method: "POST",
@@ -897,6 +900,7 @@ export async function completeGoogleRegistration(input: {
       token: input.token,
       username: normalizeUsername(input.username),
       preferred_language: input.preferredLanguage,
+      access_code: input.accessCode.trim(),
       ...(input.referralCode
         ? { referral_code: input.referralCode }
         : {}),

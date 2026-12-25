@@ -19,7 +19,7 @@ import { MATERI_AUTHOR, materiWordCount } from "@/lib/akspenMateri";
 import { formatCompactCount } from "@/lib/compactCount";
 
 const CLASSIFICATION_CHIP =
-  "inline-flex min-h-[44px] max-w-full flex-auto items-center justify-center break-words rounded-full px-4 py-2 text-center text-sm font-semibold leading-snug transition";
+  "inline-flex min-h-[44px] max-w-full items-center justify-center break-words rounded-lg px-4 py-2 text-center text-sm font-semibold leading-snug transition";
 
 function BookIcon({ className = "h-5 w-5" }: { className?: string }) {
   return (
@@ -178,7 +178,7 @@ export function MateriDetailClient({ slug }: { slug: string }) {
               />
             </div>
             <div className="min-w-0 flex-1 pb-0.5">
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ice-bright sm:text-xs">
+              <p className="break-words text-[11px] font-bold uppercase tracking-[0.14em] text-ice-bright sm:text-xs">
                 {materi.theme}
               </p>
               <h1 className="mt-1.5 break-words font-reader text-[24px] font-bold leading-[1.15] tracking-[-0.01em] text-balance min-[400px]:text-[28px] sm:text-[40px] lg:text-[48px]">
@@ -207,9 +207,9 @@ export function MateriDetailClient({ slug }: { slug: string }) {
                 <dt className="text-[11px] font-bold uppercase tracking-[0.06em] text-white/60">
                   {stat.label}
                 </dt>
-                <dd className="mt-0.5 flex h-[26px] items-center justify-center gap-1.5 break-words text-[14px] font-bold leading-none tabular-nums min-[400px]:text-[15px] sm:text-[17px]">
+                <dd className="mt-0.5 flex min-h-[26px] items-center justify-center gap-1.5 text-[14px] font-bold leading-tight tabular-nums min-[400px]:text-[15px] sm:text-[17px]">
                   {stat.icon}
-                  {stat.value}
+                  <span className="min-w-0 break-words">{stat.value}</span>
                 </dd>
               </div>
             ))}
@@ -229,7 +229,7 @@ export function MateriDetailClient({ slug }: { slug: string }) {
             {materi.summary.trim() !== "" && (
               <section aria-label="Ringkasan" className="mt-10 max-w-3xl">
                 <h2 className="aks-section-title">Ringkasan</h2>
-                <p className="mt-3 font-reader text-[18px] leading-[1.8] text-ink/90 dark:text-white/90">
+                <p className="mt-3 whitespace-pre-wrap break-words font-reader text-[18px] leading-[1.8] text-ink/90 dark:text-white/90">
                   {materi.summary}
                 </p>
               </section>
@@ -243,7 +243,7 @@ export function MateriDetailClient({ slug }: { slug: string }) {
                   src={backdropUrl}
                   alt={`Infografis ${materi.title}`}
                   draggable={false}
-                  className="mt-4 w-full rounded-lg border border-ink/10 dark:border-white/10"
+                  className="mt-4 h-auto w-full rounded-lg border border-ink/10 dark:border-white/10"
                 />
               </section>
             )}
@@ -253,7 +253,7 @@ export function MateriDetailClient({ slug }: { slug: string }) {
               <div className="mt-4 flex w-full flex-wrap gap-2">
                 <Link
                   href={`/materi?tema=${encodeURIComponent(materi.theme)}`}
-                  className={`${CLASSIFICATION_CHIP} bg-ice text-white hover:bg-ice-deep`}
+                  className={`${CLASSIFICATION_CHIP} bg-ice-calm text-white hover:bg-ice-calmHover`}
                 >
                   {materi.theme}
                 </Link>

@@ -57,7 +57,7 @@ function HeroBelajar() {
         </p>
         <h1
           id="beranda-hero-title"
-          className="mt-3 font-reader text-[34px] font-bold leading-[1.12] sm:text-[46px]"
+          className="mt-3 break-words font-reader text-[34px] font-bold leading-[1.12] sm:text-[46px]"
         >
           {user
             ? `Lanjut belajar, ${user.displayName.split(/\s+/)[0]}.`
@@ -66,16 +66,16 @@ function HeroBelajar() {
         <p className="mt-3 max-w-2xl text-[15px] leading-7 text-white/85 sm:text-base">
           Materi, jalur badge, dan praktik buat belajar menulis.
         </p>
-        <div className="mt-6 flex flex-wrap gap-2.5">
-          <Link href="/materi" className="aks-btn-primary !bg-white !text-ice-deep hover:!bg-ice-soft">
+        <div className="mt-6 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap">
+          <Link href="/materi" className="aks-btn-primary !bg-white px-3 !text-ice-deep hover:!bg-ice-soft sm:px-5">
             Mulai dari Materi
           </Link>
-          <Link href="/studio/writer" className="aks-btn-primary shadow-lift">
+          <Link href="/studio/writer" className="aks-btn-primary px-3 shadow-lift sm:px-5">
             Studio Nulis
           </Link>
           <Link
             href="/tools"
-            className="inline-flex min-h-[44px] items-center rounded-full border border-white/50 px-5 text-sm font-semibold text-white transition hover:bg-white/10"
+            className="aks-btn-secondary col-span-2 !border-white/50 !bg-transparent text-white hover:!bg-white/10 sm:col-span-1"
           >
             Buka Tools Belajar
           </Link>
@@ -238,7 +238,7 @@ function JalurBadge({ title = "Jalur Badge" }: { title?: string }) {
               <span
                 className="mt-4 block h-2 overflow-hidden rounded-full bg-ink/[0.07] dark:bg-white/[0.08]"
                 role="progressbar"
-                aria-valuenow={Math.floor(path.progress_percent)}
+                aria-valuenow={Math.min(100, Math.max(0, Math.floor(path.progress_percent)))}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-label={`Progres jalur ${path.name}`}
@@ -296,7 +296,7 @@ function ToolsBelajar({ title = "Tools Belajar" }: { title?: string }) {
       <Title href="/tools" hrefLabel="Semua Tools">{title}</Title>
       <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         {[["KBBI","/tools/kbbi"],["Tesaurus","/tools/tesaurus"],["Kamus Bahasa","/tools/kamus-bahasa"],["Cek Ejaan","/tools/cek-ejaan"]].map(([label, href]) => (
-          <Link key={href} href={href} className="aks-card aks-card-pad font-semibold text-ink dark:text-white">{label}</Link>
+          <Link key={href} href={href} className="aks-card aks-card-pad flex min-h-[44px] items-center break-words font-semibold text-ink transition hover:border-ice/60 dark:text-white">{label}</Link>
         ))}
       </div>
     </section>
@@ -307,7 +307,7 @@ export function BerandaBelajar() {
   const [sections, setSections] = useState<HomeSectionConfig[] | null>(null);
   useEffect(() => {
     let cancelled = false;
-    fetchHomeSections().then((data) => { if (!cancelled) setSections(data); });
+    fetchHomeSections().then((data) => { if (!cancelled) setSections(data); }).catch(() => { /* konfigurasi gagal: pakai susunan bawaan */ });
     return () => { cancelled = true; };
   }, []);
   const render = (section: HomeSectionConfig) => {

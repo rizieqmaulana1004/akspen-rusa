@@ -328,7 +328,7 @@ export function AkspenMateri() {
 
   const panel = (
     <div>
-      <div className="sticky -top-5 z-10 -mx-5 -mt-5 flex items-center justify-between gap-3 bg-white/80 px-5 pb-3 pt-5 backdrop-blur-xl dark:bg-graphite-surface/80 sm:-top-6 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6 [@media(max-height:600px)]:-top-4 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:-mt-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pt-4">
+      <div className="sticky -top-5 z-10 -mx-5 -mt-5 flex items-center justify-between gap-3 bg-white/70 px-5 pb-3 pt-5 backdrop-blur-xl dark:bg-graphite-surface/70 sm:-top-6 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6 [@media(max-height:600px)]:-top-4 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:-mt-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pt-4">
         <h3 className="aks-h2">Filter Materi</h3>
         <button
           type="button"
@@ -394,7 +394,7 @@ export function AkspenMateri() {
         )}
       </div>
 
-      <div className="sticky -bottom-5 -mx-5 mt-2 border-t border-ink/10 bg-white/80 px-5 pb-5 pt-4 backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/80 sm:-bottom-6 sm:-mx-6 sm:px-6 sm:pb-6 [@media(max-height:600px)]:-bottom-4 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pb-4">
+      <div className="sticky -bottom-5 -mx-5 mt-2 border-t border-ink/10 bg-white/70 px-5 pb-5 pt-4 backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/70 sm:-bottom-6 sm:-mx-6 sm:px-6 sm:pb-6 [@media(max-height:600px)]:-bottom-4 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pb-4">
         <p className="aks-meta" aria-live="polite">
           {draftCount > 0
             ? `${draftCount} filter aktif: ${draftSummary.join(", ")}`
@@ -449,7 +449,7 @@ export function AkspenMateri() {
           {/* Baris atas katalog, sama Jelajahi Novel: tombol
               Filter (corong) + jumlah materi + dropdown urutan,
               pill melayang blur nempel di bawah navbar. */}
-          <div className="sticky top-[4.75rem] z-30 flex items-center gap-2 rounded-full border border-ink/10 bg-white/85 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/85 sm:gap-3 sm:p-2">
+          <div className="sticky top-[4.75rem] z-30 flex items-center gap-2 rounded-full border border-ink/10 bg-white/70 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70 sm:gap-3 sm:p-2">
             <button
               type="button"
               onClick={() => {
@@ -476,13 +476,13 @@ export function AkspenMateri() {
               )}
             </button>
 
-            <p aria-live="polite" className="aks-meta shrink-0 whitespace-nowrap tabular-nums">
+            <p aria-live="polite" className="aks-meta hidden shrink-0 whitespace-nowrap tabular-nums min-[430px]:block">
               {`${visible.length} materi`}
             </p>
 
             <label className="ml-auto flex min-w-0 items-center justify-end gap-2 text-sm font-medium text-ink/60 dark:text-white/60">
               <span className="hidden sm:inline">Urutkan</span>
-              <span className="relative inline-flex min-w-0">
+              <span className="relative inline-flex min-w-0 max-w-[190px] flex-1 sm:flex-none">
                 <select
                   value={sort}
                   onChange={(e) => setSort(e.target.value as MateriSort)}

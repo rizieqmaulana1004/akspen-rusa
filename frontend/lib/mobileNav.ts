@@ -19,6 +19,11 @@
 //     at the bottom; a nav bar would cover it.
 //   - auth pages: focused screens, no app chrome competing with
 //     the form (and the keyboard).
+//   - Studio Penulis (/studio/writer*): WriterStudio punya
+//     floating pill sendiri. Gerbang /studio, daftar karya
+//     /studio/novels*, dan /studio/materi* TIDAK punya pill
+//     sendiri, jadi pill global tetap tampil di sana (audit HP
+//     2026-12-25: halaman-halaman itu kehilangan bottom nav).
 // The writing editor never reaches this helper: AppShell renders
 // it outside the shell entirely.
 import { stripLocalePrefix } from "./locale.ts";
@@ -59,14 +64,22 @@ export function shouldShowMobileBottomNav(
   // Reader materi: bar pill Aa/Selesai
   // memegang zona jempol, sama seperti reader bab novel.
   if (isMateriReaderPath(pathname)) return false;
-  // Seluruh area Studio tanpa bottom nav pembaca (audit
-  // 2026-12-24): Studio peran punya floating pill sendiri
-  // (Beranda · Karya/Pekerjaan · + · Statistik · Penawaran),
-  // dan gerbang /studio + /studio/novels* dulu tetap menampilkan
-  // pill pembaca tanpa tab aktif — nav yang tidak menunjuk ke
-  // mana pun di halaman itu.
-  if (pathname === "/studio" || pathname.startsWith("/studio/"))
-    return false;
+  // Area Studio: pill global tampil di gerbang /studio, daftar
+  // karya /studio/novels*, dan /studio/materi* — ketiganya tidak
+  // punya pill sendiri, jadi tanpa pill global HP kehilangan
+  // bottom nav sama sekali di sana (audit 2026-12-25). Studio
+  // Penulis (/studio/writer*) punya floating pill sendiri dan
+  // editor nulis (/studio/write*) full-screen, jadi keduanya
+  // (plus rute studio lama lain) tetap tanpa pill global.
+  if (pathname === "/studio" || pathname.startsWith("/studio/")) {
+    return (
+      pathname === "/studio" ||
+      pathname === "/studio/novels" ||
+      pathname.startsWith("/studio/novels/") ||
+      pathname === "/studio/materi" ||
+      pathname.startsWith("/studio/materi/")
+    );
+  }
   if (AUTH_PATHS.has(pathname)) return false;
   return true;
 }

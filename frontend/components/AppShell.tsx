@@ -170,7 +170,13 @@ function useNavItems(): NavItem[] {
       label: t.navMateri,
       shortLabel: t.navMateri,
       icon: ICONS.materi,
-      active: pathname.startsWith("/materi"),
+      // /studio/materi (isi materi oleh admin) ikut menyalakan
+      // Materi: pill global tampil di sana, jadi harus ada tab
+      // aktifnya, bukan pill tanpa penunjuk.
+      active:
+        pathname.startsWith("/materi") ||
+        pathname === "/studio/materi" ||
+        pathname.startsWith("/studio/materi/"),
     },
     {
       href: hrefFor("/tools"),
@@ -247,7 +253,7 @@ function DropdownPanel({
     <div
       role="menu"
       aria-label={label}
-      className={`aks-dropdown aks-menu-panel fixed inset-x-3 top-[72px] z-50 w-auto max-w-none rounded-lg border p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-w-[calc(100vw-32px)] ${
+      className={`aks-dropdown aks-menu-panel fixed inset-x-3 top-[72px] z-50 max-h-[calc(100dvh-84px)] w-auto max-w-none overflow-y-auto overscroll-contain rounded-lg border p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-w-[calc(100vw-32px)] ${
         darker
           ? "border-ink/20 bg-white/95 dark:border-white/15 dark:bg-graphite/95"
           : "border-ink/10 bg-white/85 dark:border-white/10 dark:bg-graphite-surface/85"
@@ -320,13 +326,16 @@ function InlineNav() {
 }
 
 /* ---------- phone bottom nav (floating pill, Rizieq 2026-12-20) ---------- */
-/* Same five destinations as the desktop inline nav, in the thumb
+/* Same destinations as the desktop inline nav, in the thumb
    zone. Below lg only — desktop never sees it next to the header
    nav. Variant A: the bar is a floating pill; the active menu
    expands to icon + label inside a filled ice pill, the other
-   rest are icon-only (full label stays in aria-label). At
-   320px the longest active short label (Beranda) plus four 44px
-   icon targets fits the pill. Chat/notification badges stay on
+   rest are icon-only (full label stays in aria-label). Staff
+   get a sixth item (Admin): at ≤360px the icon-only items
+   shrink below 44px wide (min-w-0, basis-0) and gaps/padding
+   tighten so the pill never overflows, while the active item
+   keeps shrink-0 + nowrap so its label stays fully readable.
+   Chat/notification badges stay on
    the header icons; none of these destinations has a badge
    source. Visibility per route/
    account: lib/mobileNav.ts (reader, chat, auth, and admin
@@ -427,21 +436,21 @@ function MobileBottomNav() {
           ? `translateY(${keyboardOffset}px)`
           : `translateY(calc(100% + 1rem + ${keyboardOffset}px))`,
       }}
-      className={`fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-xl rounded-full border border-ink/10 bg-white/95 shadow-lift backdrop-blur will-change-transform dark:border-white/10 dark:bg-graphite/95 lg:hidden ${
+      className={`fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-xl rounded-full max-[360px]:inset-x-2 border border-ink/10 bg-white/95 shadow-lift backdrop-blur will-change-transform dark:border-white/10 dark:bg-graphite/95 lg:hidden ${
         visible && !drawerOpen ? "" : "pointer-events-none"
       } motion-safe:transition-transform motion-safe:duration-[380ms] motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)]`}
     >
-      <div className="flex items-center gap-1 p-1.5">
+      <div className="flex min-w-0 items-center gap-0.5 p-1 min-[361px]:gap-1 min-[361px]:p-1.5">
         {navItems.map((item) => (
           <PendingLink
             key={item.href}
             href={item.href}
             aria-current={item.active ? "page" : undefined}
             aria-label={item.label}
-            className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-full text-[13px] font-semibold leading-none transition-all duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)] ${
+            className={`flex min-h-[44px] items-center justify-center gap-1 rounded-full text-[12px] font-semibold leading-none transition-all duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)] min-[361px]:gap-1.5 min-[361px]:text-[13px] ${
               item.active
-                ? "shrink-0 bg-ice-calm px-3.5 text-white dark:bg-ice-calmDark"
-                : "min-w-[44px] flex-1 text-ink/55 hover:bg-ink/[0.04] hover:text-ink dark:text-white/55 dark:hover:bg-white/[0.06] dark:hover:text-white"
+                ? "shrink-0 bg-ice-calm px-2.5 text-white dark:bg-ice-calmDark min-[361px]:px-3.5"
+                : "min-w-0 flex-1 basis-0 text-ink/55 hover:bg-ink/[0.04] hover:text-ink dark:text-white/55 dark:hover:bg-white/[0.06] dark:hover:text-white"
             }`}
           >
             <NavIcon path={item.icon} className="h-5 w-5" />

@@ -79,7 +79,7 @@ export function MateriCard({ materi }: { materi: AkspenMaterial }) {
           >
             {/* Level: pill kanan atas, posisi pill rating novel. */}
             {materi.level && (
-              <span className="absolute right-2 top-2 rounded-full bg-ice-calm px-2 py-1 text-[11px] font-bold leading-none text-white">
+              <span className="absolute right-2 top-2 max-w-[calc(100%-1rem)] truncate rounded-full bg-ice-calm px-2 py-1 text-[11px] font-bold leading-none text-white">
                 {materi.level}
               </span>
             )}
@@ -87,7 +87,7 @@ export function MateriCard({ materi }: { materi: AkspenMaterial }) {
           {/* Status: pill kanan bawah, posisi pill status novel. */}
           <span
             aria-hidden="true"
-            className={`absolute bottom-2 right-2 rounded-full px-2 py-1 text-[11px] font-bold leading-none text-white ${
+            className={`absolute bottom-2 right-2 max-w-[calc(100%-1rem)] truncate rounded-full px-2 py-1 text-[11px] font-bold leading-none text-white ${
               hold ? "bg-black/60 backdrop-blur-sm" : "bg-ice-calm"
             }`}
           >
@@ -104,14 +104,14 @@ export function MateriCard({ materi }: { materi: AkspenMaterial }) {
           {/* Statistik materi, posisi like/view kartu novel:
               durasi kiri, tipe materi kanan. */}
           <span className="mt-auto flex items-center justify-between gap-2 pt-1.5 text-[13px] tabular-nums text-ink/60 dark:text-white/60">
-            <span className="flex min-w-0 items-center gap-1.5">
-              <span className="text-ice-deep dark:text-ice">
+            <span className="flex min-w-0 max-w-[48%] items-center gap-1.5">
+              <span className="shrink-0 text-ice-deep dark:text-ice">
                 <ClockIcon />
               </span>
               <span className="truncate">{materi.duration || "—"}</span>
             </span>
-            <span className="flex min-w-0 items-center gap-1.5">
-              <span className="text-ice-deep dark:text-ice">
+            <span className="flex min-w-0 max-w-[52%] items-center gap-1.5">
+              <span className="shrink-0 text-ice-deep dark:text-ice">
                 <TagIcon />
               </span>
               <span className="truncate">{typeLabel}</span>

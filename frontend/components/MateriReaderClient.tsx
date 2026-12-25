@@ -26,7 +26,7 @@ import { FormattedParagraph } from "@/lib/formatChapter";
 const FONT_SCALES = [0.92, 1, 1.1, 1.22];
 
 const BAR_ACTION_CLASS =
-  "flex min-h-12 flex-1 items-center justify-center rounded-full bg-ice-calm px-3 text-[13px] font-bold text-white shadow-lift transition hover:brightness-110 min-[360px]:text-sm";
+  "flex min-h-12 min-w-0 flex-1 items-center justify-center rounded-full bg-ice-calm px-3 text-center text-[13px] font-bold text-white shadow-lift transition hover:brightness-110 min-[360px]:text-sm";
 
 export function MateriReaderClient({ slug }: { slug: string }) {
   const { materi, blocks, loading, error } = useAkspenMaterial(slug);
@@ -186,7 +186,7 @@ export function MateriReaderClient({ slug }: { slug: string }) {
               src={akspenImageUrl(materi.image_url)}
               alt={`Infografis ${materi.title}`}
               draggable={false}
-              className="mt-8 w-full rounded-lg border border-ink/10 dark:border-white/10"
+              className="mt-8 h-auto w-full rounded-lg border border-ink/10 dark:border-white/10"
             />
           )}
 
@@ -218,7 +218,7 @@ export function MateriReaderClient({ slug }: { slug: string }) {
                       alt={block.alt}
                       draggable={false}
                       loading="lazy"
-                      className="w-full rounded-lg border border-ink/10 dark:border-white/10"
+                      className="h-auto w-full rounded-lg border border-ink/10 dark:border-white/10"
                     />
                     {block.alt ? (
                       <figcaption className="mt-2 text-center font-sans text-[13px] font-medium leading-5 text-ink/55 dark:text-white/55">
@@ -314,7 +314,7 @@ export function MateriReaderClient({ slug }: { slug: string }) {
           barVisible ? "" : "pointer-events-none"
         } motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out`}
       >
-        <div className="flex shrink-0 items-center gap-1 rounded-full border border-ink/10 bg-white/90 px-2 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/90 sm:gap-2 sm:px-3">
+        <div className="flex shrink-0 items-center gap-1 rounded-full border border-ink/10 bg-white/70 px-2 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70 sm:gap-2 sm:px-3">
           <button
             type="button"
             aria-label="Ukuran huruf"
@@ -322,7 +322,7 @@ export function MateriReaderClient({ slug }: { slug: string }) {
             onClick={() =>
               setFontStep((step) => (step + 1) % FONT_SCALES.length)
             }
-            className="flex h-12 w-10 items-center justify-center rounded-full text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
+            className="flex h-12 w-11 items-center justify-center rounded-full text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
           >
             <span aria-hidden="true" className="font-reader text-[17px] font-bold leading-none">
               Aa
@@ -332,7 +332,7 @@ export function MateriReaderClient({ slug }: { slug: string }) {
             href={`/materi/${materi.slug}`}
             aria-label="Detail Materi"
             title="Detail Materi"
-            className="flex h-12 w-10 items-center justify-center rounded-full text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
+            className="flex h-12 w-11 items-center justify-center rounded-full text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-[22px] w-[22px]">
               <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z" />

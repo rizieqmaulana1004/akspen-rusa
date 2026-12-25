@@ -25,6 +25,7 @@ import {
   adminSetAkspenAccessCodeActive,
 } from "@/lib/akspenAccessCodesApi";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { AdminSelect } from "@/components/AdminUi";
 
 type BatasMode = "sekali" | "jumlah" | "tanpa";
 type MasaMode = "tidak" | "1" | "7" | "30" | "tanggal";
@@ -311,9 +312,8 @@ export function AdminAccessCodes() {
           Buat Kode Akses
         </h2>
         <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
-        <p className="mt-2.5 text-sm leading-6 text-ink/65 dark:text-white/65">
-          Calon member hanya bisa membuat akun dengan kode dari admin grup
-          WhatsApp. Buat kodenya di sini, salin, lalu bagikan ke grup.
+        <p className="mt-2.5 line-clamp-2 text-sm leading-6 text-ink/65 dark:text-white/65">
+          Buat kode, salin, lalu bagikan ke grup WhatsApp.
         </p>
 
         <form onSubmit={buatKode} className="mt-5 space-y-5" noValidate>
@@ -386,18 +386,20 @@ export function AdminAccessCodes() {
               <label htmlFor="kode-masa" className="aks-label">
                 Kedaluwarsa
               </label>
-              <select
+              <AdminSelect
                 id="kode-masa"
+                ariaLabel="Kedaluwarsa"
+                className="mt-1.5"
                 value={masaMode}
-                onChange={(e) => setMasaMode(e.target.value as MasaMode)}
-                className="aks-input"
-              >
-                <option value="tidak">Tidak kedaluwarsa</option>
-                <option value="1">1 hari</option>
-                <option value="7">7 hari</option>
-                <option value="30">30 hari</option>
-                <option value="tanggal">Tanggal tertentu</option>
-              </select>
+                onChange={(v) => setMasaMode(v as MasaMode)}
+                options={[
+                  { value: "tidak", label: "Tidak kedaluwarsa" },
+                  { value: "1", label: "1 hari" },
+                  { value: "7", label: "7 hari" },
+                  { value: "30", label: "30 hari" },
+                  { value: "tanggal", label: "Tanggal tertentu" },
+                ]}
+              />
             </div>
             {masaMode === "tanggal" ? (
               <div className="aks-panel-in">
@@ -447,10 +449,10 @@ export function AdminAccessCodes() {
               Daftar Kode Akses
             </h2>
             <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
-            <p className="mt-2.5 text-sm leading-6 text-ink/65 dark:text-white/65">
+            <p className="mt-2.5 line-clamp-2 text-sm leading-6 text-ink/65 dark:text-white/65">
               {codes === null
                 ? "Memuat daftar kode…"
-                : `${codes.length} kode terdaftar. Nonaktifkan kode yang bocor, hapus yang sudah tidak perlu.`}
+                : `${codes.length} kode terdaftar.`}
             </p>
           </div>
           <button
@@ -546,7 +548,7 @@ export function AdminAccessCodes() {
                           </span>
                         ) : null}
                       </span>
-                      <span className="mt-1 block text-[13px] leading-5 text-ink/60 dark:text-white/60">
+                      <span className="mt-1 line-clamp-2 break-words text-[13px] leading-5 text-ink/60 dark:text-white/60">
                         {item.label ? `${item.label} · ` : ""}
                         {`Dipakai ${item.usedCount}${
                           item.maxUses === null
@@ -587,13 +589,12 @@ export function AdminAccessCodes() {
                         aria-label={`${item.isActive ? "Nonaktifkan" : "Aktifkan"} kode ${item.code}`}
                         disabled={busy}
                         onClick={() => void ubahAktif(item)}
-                        className={`relative h-8 w-14 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
-                          item.isActive ? "bg-ice-calm" : "bg-ink/15 dark:bg-white/15"
-                        }`}
+                        className="relative h-11 w-14 shrink-0 rounded-full transition-colors disabled:opacity-50"
                       >
+                        <span aria-hidden="true" className={`absolute inset-x-0 top-1/2 h-8 -translate-y-1/2 rounded-full transition-colors ${item.isActive ? "bg-ice-calm" : "bg-ink/15 dark:bg-white/15"}`} />
                         <span
                           aria-hidden="true"
-                          className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all ${
+                          className={`absolute top-1/2 h-6 w-6 -translate-y-1/2 rounded-full bg-white shadow transition-all ${
                             item.isActive ? "left-7" : "left-1"
                           }`}
                         />
@@ -622,7 +623,7 @@ export function AdminAccessCodes() {
                             : "Belum ada yang memakai kode ini."}
                         </p>
                       ) : (
-                        <ul className="mt-2 divide-y divide-ink/[0.06] dark:divide-white/[0.06]">
+                        <ul className="mt-2 max-h-64 divide-y divide-ink/[0.06] overflow-y-auto overscroll-contain dark:divide-white/[0.06]">
                           {item.uses.map((use, index) => (
                             <li
                               key={`${use.userId || use.username || use.email}-${index}`}

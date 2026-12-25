@@ -322,7 +322,7 @@ export function EventsClient() {
       </span>
       <span className="inline-flex min-w-0 items-center gap-1.5">
         <Icon d={ICONS.calendar} />
-        <span className="min-w-0">{formatPeriod(event, lang, t)}</span>
+        <span className="min-w-0 break-words">{formatPeriod(event, lang, t)}</span>
       </span>
     </div>
   );
@@ -478,7 +478,7 @@ export function EventsClient() {
             <button
               type="button"
               onClick={() => openDetail(event)}
-              className="shrink-0 rounded-full bg-white px-4 py-2 text-sm font-extrabold text-graphite transition hover:bg-[#e3f2fa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+              className="inline-flex min-h-[44px] shrink-0 items-center rounded-lg bg-white px-4 py-2 text-sm font-extrabold text-graphite transition hover:bg-[#e3f2fa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
             >
               {contest ? t["ev.viewRanking"] : t["ev.detail"]}
             </button>
@@ -502,7 +502,7 @@ export function EventsClient() {
             <Icon d={ICONS.gift} />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="truncate font-reader text-[17px] font-bold leading-snug text-ink dark:text-white">
+            <h2 className="line-clamp-2 break-words font-reader text-[17px] font-bold leading-snug text-ink dark:text-white">
               {eventTitle(event, lang)}
             </h2>
             <p className="truncate text-xs font-medium text-ink/60 dark:text-white/60">
@@ -658,7 +658,7 @@ export function EventsClient() {
               </button>
             )}
           </div>
-          <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-3">
+          <div className="mt-1 grid grid-cols-1 gap-x-3 gap-y-3 min-[480px]:grid-cols-2">
             <div>
               <label htmlFor="event-filter-category" className={labelClass}>
                 {t["ev.filterCategory"]}
@@ -845,7 +845,7 @@ export function EventsClient() {
                     {[contestEntries[1], contestEntries[0], contestEntries[2]]
                       .filter(Boolean)
                       .map((entry) => (
-                        <div key={entry.postId} className="w-1/3 min-w-0 max-w-[180px] shrink-0 text-center">
+                        <div key={entry.postId} className="min-w-0 max-w-[180px] flex-1 basis-0 text-center">
                           <div
                             className={`relative overflow-hidden rounded-2xl border border-ink/10 bg-ice-soft dark:border-white/10 dark:bg-ice/10 ${
                               entry.rank === 1 ? "" : "mt-6"

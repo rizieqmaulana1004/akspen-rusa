@@ -31,11 +31,10 @@ import {
   type StudioNovel,
 } from "@/lib/studio";
 import { useStudioHost } from "@/components/useStudioHost";
-import { novelTotals, topNovels } from "@/lib/studioSummary";
 import { useHub2Text } from "./StudioQueue";
 import { activeHubSections } from "./StudioQueueLogic";
 import { ImportManuscriptModal } from "./ImportManuscriptModal";
-import { ErrorBox, LoginPrompt, filterSelectClass } from "./MarketplaceUi";
+import { LoginPrompt, filterSelectClass } from "./MarketplaceUi";
 import { PendingLink } from "./PendingLink";
 import { useStudio2Text } from "./StudioEmptyState";
 import { WriterStudio } from "./WriterStudio";
@@ -51,11 +50,11 @@ import {
   studioActivationHref,
   type StudioGateRole,
 } from "@/lib/studioGate";
-import {
-  LoadingCards,
-  StudioHeader,
-  studioPageClass,
-} from "./StudioUi";
+import { LoadingCards, StudioHeader, formatDate } from "./StudioUi";
+
+// Padding horizontal dari main AppShell; studioPageClass lama
+// menambah px lagi di atasnya (padding dobel di HP/desktop).
+const studioPageClass = "mx-auto w-full pb-10";
 
 interface HubRole {
   section: "writer";
@@ -152,6 +151,10 @@ export function StudioHubClient({
     tab: "home",
     part: null,
   });
+  // ?manage=<slug> (dari Kelola di /studio/novels atau redirect
+  // /studio/novels/[slug]): WriterStudio membuka modal Kelola
+  // karya itu di tab Karya, konteks tidak hilang.
+  const [manageSlug, setManageSlug] = useState<string | null>(null);
   const [novels, setNovels] = useState<StudioNovel[] | null>(null);
   const [novelChapters, setNovelChapters] = useState<NovelChapters[]>([]);
   const [importOpen, setImportOpen] = useState(false);
@@ -227,7 +230,13 @@ export function StudioHubClient({
         router.replace(creatorHrefForHost(fanshubUrl));
         return;
       }
-      setWriterLoc(writerLocationFromUrl());
+      const manage = query.get("manage");
+      setManageSlug(manage);
+      setWriterLoc(
+        manage
+          ? { tab: "works", part: null }
+          : writerLocationFromUrl(),
+      );
     };
     apply();
     window.addEventListener("popstate", apply);
@@ -440,91 +449,10 @@ export function StudioHubClient({
       openLabel: s2("openWriterStudio", "Buka Studio Penulis", "Open Writer Studio"),
     },
   ];
-  // --- Ringkasan dashboard blocks (Maulana, 2026-12-15) ---
-  // Real data only: author stats and own novels.
-  const totals = novelTotals(novels ?? []);
-  const top = topNovels(novels ?? [], 5);
-  const publishedBooks = novels ?? [];
-  const novelPerfBlock = activeSections.writer ? (
-    <section aria-label={t.hubDashNovelsTitle} className="mt-10">
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h3 className="aks-h2">{t.hubDashNovelsTitle}</h3>
-        <PendingLink
-          href="/studio/novels"
-          className="aks-link ml-auto text-sm font-semibold"
-        >
-          {t.studioManageNovelsTitle}
-        </PendingLink>
-      </div>
-      <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 border-y aks-divider py-4 min-[480px]:grid-cols-3 xl:grid-cols-5">
-        {[
-          { label: t.hubDashReaders, value: totals.readers },
-          { label: t.hubDashLikes, value: totals.likes },
-          { label: t.hubDashChaptersPublished, value: totals.publishedChapters },
-          { label: t.hubDashChaptersDraft, value: totals.draftChapters },
-        ].map((stat) => (
-          <div key={stat.label} className="min-w-0">
-            <dt className="aks-stat-label">{stat.label}</dt>
-            <dd className="aks-stat-num mt-1 tabular-nums">
-              {formatCount(stat.value, lang)}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      {novels === null ? (
-        <LoadingCards count={2} />
-      ) : top.length === 0 ? (
-        <p className="aks-empty mt-4 py-5">
-          <span className="aks-empty-title">{t.hubDashNoNovels}</span>
-        </p>
-      ) : (
-        <div className="mt-4 overflow-x-auto">
-          <table className="aks-table [&_td:first-child]:pl-0 [&_td:last-child]:pr-5 [&_th:last-child]:pr-5">
-            <thead>
-              <tr>
-                <th className="text-left">{t.hubDashNovelsTitle}</th>
-                <th className="text-right">{t.hubDashReaders}</th>
-                <th className="hidden text-right min-[480px]:table-cell">{t.hubDashLikes}</th>
-                <th className="hidden text-right sm:table-cell">{t.hubDashRating}</th>
-                <th className="text-right">{t.chapters}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {top.map((novel) => (
-                <tr key={novel.id}>
-                  <td className="min-w-0">
-                    <PendingLink
-                      href={`/studio/novels/${novel.slug}`}
-                      className="aks-link font-semibold"
-                    >
-                      {novel.title}
-                    </PendingLink>
-                  </td>
-                  <td className="text-right tabular-nums">{formatCount(novel.readsCount, lang)}</td>
-                  <td className="hidden text-right tabular-nums min-[480px]:table-cell">{formatCount(novel.likesCount, lang)}</td>
-                  <td className="hidden text-right tabular-nums sm:table-cell">
-                    {novel.likeRating !== null
-                      ? novel.likeRating.toFixed(1)
-                      : t.hubDashNoRating}
-                  </td>
-                  <td className="text-right tabular-nums">
-                    {formatCount(novel.publishedChapters, lang)}
-                    {novel.draftChapters > 0
-                      ? ` (+${formatCount(novel.draftChapters, lang)})`
-                      : ""}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
-  ) : null;
-
   // Creator gateway: greeting, the Studio Penulis door,
   // Buku yang terbit.
   // Desktop sidebar left; phone cards.
+  const publishedBooks = novels ?? [];
   const penName = user.penName?.trim() || user.displayName;
   // Gate (AKSPEN): Halo, Masuk Studio Penulis, Buku yang
   // terbit. No worker
@@ -563,7 +491,9 @@ export function StudioHubClient({
           {publishedBooks.slice(0, 4).map((novel) => (
             <li key={novel.id}>
               <PendingLink
-                href={creatorHrefForHost(`/studio/novels/${novel.slug}`)}
+                href={creatorHrefForHost(
+                  `/studio/writer?tab=works&manage=${encodeURIComponent(novel.slug)}`,
+                )}
                 className="flex min-h-[52px] items-center gap-x-3 py-2.5 pl-1 pr-3 transition hover:bg-ice-soft/40 dark:hover:bg-white/[0.04]"
               >
                 <span className="min-w-0 flex-1">
@@ -579,10 +509,10 @@ export function StudioHubClient({
                         count: formatCount(novel.publishedChapters + novel.draftChapters, lang),
                       },
                     )}
+                    {novel.updatedAt
+                      ? ` · ${t.studioUpdatedAt} ${formatDate(novel.updatedAt, lang)}`
+                      : ""}
                   </span>
-                </span>
-                <span className="shrink-0 text-sm font-semibold tabular-nums text-ink/70 dark:text-white/70">
-                  {`${formatCount(novel.readsCount, lang)} ${t.hubDashReaders.toLowerCase()}`}
                 </span>
               </PendingLink>
             </li>
@@ -732,7 +662,7 @@ export function StudioHubClient({
         {/* Masuk Studio: the Penulis door only. */}
         <section aria-label={t.studioRolesTitle} className="mt-12">
           <h2 className="aks-h2">{t.studioRolesTitle}</h2>
-          <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5">
+          <ul className="mt-5 grid max-w-md grid-cols-1 gap-3">
             {activeRoles.map((role) => {
               const stat = `${s2("hubWorksCount", "{count} karya", "{count} works", {
                 count: formatCount(novels?.length ?? 0, lang),
@@ -744,7 +674,7 @@ export function StudioHubClient({
                   <PendingLink
                     href={creatorHrefForHost(role.studioHref)}
                     aria-label={role.openLabel}
-                    className="aks-card relative flex aspect-[16/10] min-w-0 flex-col items-center justify-center gap-2 border-2 border-ice-calm px-4 py-4 text-center transition hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:border-ice dark:hover:bg-white/[0.04]"
+                    className="aks-card relative flex min-h-[132px] min-w-0 flex-col items-center justify-center gap-2 border-2 border-ice-calm px-4 py-5 text-center transition hover:bg-ice-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 dark:border-ice dark:hover:bg-white/[0.04]"
                   >
                     <span aria-hidden="true" className="text-ice-deep dark:text-ice-bright">
                       <HubRoleIcon
@@ -768,7 +698,7 @@ export function StudioHubClient({
         </section>
 
         {gateSections.length > 0 && (
-          <div className="mt-14 grid items-start gap-x-12 gap-y-12 xl:grid-cols-2">
+          <div className="mt-14">
             {gateSections}
           </div>
         )}
@@ -833,15 +763,9 @@ export function StudioHubClient({
             }
             location={writerLoc}
             onNavigate={navigateWriter}
+            initialManageSlug={manageSlug}
             onNovelsChanged={() => setReloadKey((k) => k + 1)}
             onImport={() => setImportOpen(true)}
-            blocks={{
-              performance: novelPerfBlock ?? (
-                <p className="aks-empty mt-8">
-                  <span className="aks-empty-title">{t.hubDashNoNovels}</span>
-                </p>
-              ),
-            }}
           />
         )}
         {importModal}

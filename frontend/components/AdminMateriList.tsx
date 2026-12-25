@@ -17,7 +17,7 @@ import {
   type AkspenMaterial,
   type AkspenMaterialType,
 } from "@/lib/akspen";
-import { AdminSheet } from "@/components/AdminUi";
+import { AdminSelect, AdminSheet } from "@/components/AdminUi";
 
 const PAGE = 20;
 
@@ -32,6 +32,7 @@ export function AdminMateriList() {
   const [editing, setEditing] = useState<AkspenMaterial | null>(null);
   const [keywords, setKeywords] = useState("");
   const [msg, setMsg] = useState("");
+  const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
@@ -59,17 +60,24 @@ export function AdminMateriList() {
     );
   }, [materials, query, status, typeId]);
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE));
-  const rows = filtered.slice((page - 1) * PAGE, page * PAGE);
+  const halaman = Math.min(page, pages);
+  const rows = filtered.slice((halaman - 1) * PAGE, halaman * PAGE);
 
   const openEdit = (m: AkspenMaterial) => {
     setEditing({ ...m });
     setKeywords(m.keywords.join(", "));
     setMsg("");
+    setFormError("");
   };
 
   const save = async () => {
-    if (!editing) return;
+    if (!editing || busy) return;
+    if (!editing.title.trim()) {
+      setFormError("Judul materi wajib diisi.");
+      return;
+    }
     setBusy(true);
+    setFormError("");
     try {
       await adminPatchAkspenMaterial(editing.id, {
         title: editing.title, slug: editing.slug, theme: editing.theme,
@@ -83,7 +91,8 @@ export function AdminMateriList() {
       setMsg("Materi tersimpan.");
       await load();
     } catch {
-      setMsg("Gagal menyimpan materi.");
+      // Error di dalam modal: pesan di luar sheet tidak terlihat.
+      setFormError("Gagal menyimpan materi. Coba lagi.");
     } finally { setBusy(false); }
   };
 
@@ -102,26 +111,28 @@ export function AdminMateriList() {
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
           placeholder="Cari materi…" aria-label="Cari materi"
           className="aks-input col-span-2 min-w-0 flex-1 rounded-full sm:col-span-1 sm:min-w-[180px]" />
-        <select value={status} onChange={(e) => setStatus(e.target.value)}
-          aria-label="Filter status" className="aks-input min-w-0 w-full rounded-full sm:w-auto">
-          <option value="all">Semua status</option>
-          <option value="published">Terbit</option>
-          <option value="draft">Draf</option>
-          <option value="hold">Segera</option>
-        </select>
-        <select value={typeId} onChange={(e) => setTypeId(e.target.value)}
-          aria-label="Filter tipe" className="aks-input min-w-0 w-full rounded-full sm:w-auto">
-          <option value="all">Semua tipe</option>
-          {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
+        <AdminSelect ariaLabel="Filter status" value={status} onChange={setStatus}
+          className="min-w-0 sm:w-44"
+          options={[
+            { value: "all", label: "Semua status" },
+            { value: "published", label: "Terbit" },
+            { value: "draft", label: "Draf" },
+            { value: "hold", label: "Segera" },
+          ]} />
+        <AdminSelect ariaLabel="Filter tipe" value={typeId} onChange={setTypeId}
+          className="min-w-0 sm:w-44"
+          options={[
+            { value: "all", label: "Semua tipe" },
+            ...types.map((t) => ({ value: t.id, label: t.name })),
+          ]} />
       </div>
 
       <div className="mt-4 max-h-[420px] max-w-full overflow-auto rounded-[20px] border border-ink/10 bg-white/45 dark:border-white/10 dark:bg-black/20">
-        <table className="w-full min-w-[520px] border-collapse text-left text-sm sm:min-w-[680px]">
+        <table className="aks-admin-stack w-full border-collapse text-left text-sm sm:min-w-[680px]">
           <thead className="sticky top-0 bg-ice-soft/85 backdrop-blur-xl dark:bg-graphite-raised/90">
             <tr>
               {["Judul", "Tipe", "Tema", "Level", "Status", "Aksi"].map((h) => (
-                <th key={h} scope="col" className={`whitespace-nowrap px-3.5 py-2.5 text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60 ${h === "Tema" || h === "Level" ? "hidden md:table-cell" : ""}`}>{h}</th>
+                <th key={h} scope="col" className={`whitespace-nowrap px-3.5 py-2.5 text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60 ${h === "Tema" || h === "Level" ? "hidden lg:table-cell" : ""}`}>{h}</th>
               ))}
             </tr>
           </thead>
@@ -131,20 +142,25 @@ export function AdminMateriList() {
                 Tidak ada materi yang cocok.</td></tr>
             ) : rows.map((m) => (
               <tr key={m.id} className="border-t border-ink/[0.07] hover:bg-ice-soft/50 dark:border-white/[0.07] dark:hover:bg-white/[0.05]">
-                <td className="max-w-[150px] truncate whitespace-nowrap px-3.5 py-2 font-semibold sm:max-w-[260px]" title={m.title}>{m.title}</td>
-                <td className="whitespace-nowrap px-3.5 py-2">{m.type_name ?? "—"}</td>
-                <td className="hidden max-w-[160px] truncate whitespace-nowrap px-3.5 py-2 md:table-cell" title={m.theme}>{m.theme || "—"}</td>
-                <td className="hidden whitespace-nowrap px-3.5 py-2 md:table-cell">{m.level || "—"}</td>
-                <td className="whitespace-nowrap px-3.5 py-2">
+                <td className="max-w-[260px] px-3.5 py-2 font-semibold"><span className="line-clamp-2 break-words" title={m.title}>{m.title}</span></td>
+                <td data-label="Tipe" className="px-3.5 py-2">{m.type_name ?? "—"}</td>
+                <td data-label="Tema" className="max-w-[160px] px-3.5 py-2 sm:hidden lg:table-cell"><span className="line-clamp-2 break-words" title={m.theme}>{m.theme || "—"}</span></td>
+                <td data-label="Level" className="px-3.5 py-2 sm:hidden lg:table-cell">{m.level || "—"}</td>
+                <td data-label="Status" className="whitespace-nowrap px-3.5 py-2">
                   {m.status === "published" ? "Terbit" : m.status === "hold" ? "Segera" : "Draf"}
                 </td>
-                <td className="whitespace-nowrap px-3.5 py-2">
+                <td data-label="Aksi" className="whitespace-nowrap px-3.5 py-2">
                   <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => openEdit(m)}>Edit</button>
                   <a href="/studio/materi" className="aks-btn-ghost aks-btn-sm">Isi</a>
                   <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={async () => {
-                    if (!await confirm(`Hapus materi "${m.title}"?`)) return;
-                    await adminDeleteAkspenMaterial(m.id);
-                    await load();
+                    if (!await confirm(`Hapus materi "${m.title}"?`, { title: "Hapus Materi?", destructive: true, confirmLabel: "Hapus" })) return;
+                    try {
+                      await adminDeleteAkspenMaterial(m.id);
+                      setMsg(`Materi "${m.title}" dihapus.`);
+                      await load();
+                    } catch {
+                      setMsg(`Materi "${m.title}" gagal dihapus. Coba lagi.`);
+                    }
                   }}>Hapus</button>
                 </td>
               </tr>
@@ -155,13 +171,13 @@ export function AdminMateriList() {
 
       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
         <span className="text-ink/60 dark:text-white/60">
-          {filtered.length} materi · halaman {page}/{pages}
+          {filtered.length} materi · halaman {halaman}/{pages}
         </span>
         <span className="ml-auto flex gap-1">
-          <button type="button" className="aks-btn-ghost aks-btn-sm" disabled={page <= 1}
-            onClick={() => setPage(page - 1)}>Sebelumnya</button>
-          <button type="button" className="aks-btn-ghost aks-btn-sm" disabled={page >= pages}
-            onClick={() => setPage(page + 1)}>Berikutnya</button>
+          <button type="button" className="aks-btn-ghost aks-btn-sm" disabled={halaman <= 1}
+            onClick={() => setPage(halaman - 1)}>Sebelumnya</button>
+          <button type="button" className="aks-btn-ghost aks-btn-sm" disabled={halaman >= pages}
+            onClick={() => setPage(halaman + 1)}>Berikutnya</button>
         </span>
       </div>
 
@@ -175,19 +191,21 @@ export function AdminMateriList() {
               <input className="aks-input" value={editing.slug} onChange={(e) => set({ slug: e.target.value })} /></label>
             <label className="block"><span className="aks-label">Klasifikasi / tema</span>
               <input className="aks-input" value={editing.theme} onChange={(e) => set({ theme: e.target.value })} /></label>
-            <label className="block"><span className="aks-label">Tipe materi</span>
-              <select className="aks-input" value={editing.type_id ?? ""}
-                onChange={(e) => set({ type_id: e.target.value })}>
-                <option value="">Tanpa tipe</option>
-                {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select></label>
-            <label className="block"><span className="aks-label">Status</span>
-              <select className="aks-input" value={editing.status}
-                onChange={(e) => set({ status: e.target.value as AkspenMaterial["status"] })}>
-                <option value="draft">Draf</option>
-                <option value="published">Terbit</option>
-                <option value="hold">Segera</option>
-              </select></label>
+            <div><span className="aks-label">Tipe materi</span>
+              <AdminSelect ariaLabel="Tipe materi" className="mt-1.5" value={editing.type_id ?? ""}
+                onChange={(v) => set({ type_id: v })}
+                options={[
+                  { value: "", label: "Tanpa tipe" },
+                  ...types.map((t) => ({ value: t.id, label: t.name })),
+                ]} /></div>
+            <div><span className="aks-label">Status</span>
+              <AdminSelect ariaLabel="Status" className="mt-1.5" value={editing.status}
+                onChange={(v) => set({ status: v as AkspenMaterial["status"] })}
+                options={[
+                  { value: "draft", label: "Draf" },
+                  { value: "published", label: "Terbit" },
+                  { value: "hold", label: "Segera" },
+                ]} /></div>
             <label className="block"><span className="aks-label">Level</span>
               <input className="aks-input" value={editing.level} onChange={(e) => set({ level: e.target.value })} /></label>
             <label className="block"><span className="aks-label">Durasi</span>
@@ -206,7 +224,7 @@ export function AdminMateriList() {
                 const f = e.target.files?.[0];
                 if (!f) return;
                 try { set({ image_url: await adminUploadAkspenMaterialImage(f) }); }
-                catch { setMsg("Upload cover gagal."); }
+                catch { setFormError("Upload cover gagal."); }
               }} /></label>
             <label className="block"><span className="aks-label">Urutan</span>
               <input type="number" className="aks-input" value={editing.sort_order}
@@ -217,7 +235,8 @@ export function AdminMateriList() {
             <img src={editing.image_url} alt="Pratinjau cover"
               className="mt-3 aspect-[2/3] w-24 rounded-xl object-cover" />
           ) : null}
-          <div className="mt-4 flex gap-2">
+          {formError ? <p role="alert" className="mt-3 text-sm font-semibold text-danger dark:text-danger-bright">{formError}</p> : null}
+          <div className="mt-4 flex flex-wrap gap-2">
             <button type="submit" disabled={busy} className="aks-btn-primary shadow-lift">
               {busy ? "Menyimpan…" : "Simpan materi"}</button>
             <button type="button" className="aks-btn-ghost" onClick={() => setEditing(null)}>Batal</button>

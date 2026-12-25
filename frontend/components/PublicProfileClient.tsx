@@ -264,6 +264,8 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                       onClick={() => {
                         setBannerMenuOpen(false);
                         setDeleteState("idle");
+                        setDeletePassword("");
+                        setDeleteConfirm("");
                         setDeleteOpen(true);
                       }}
                       className="flex min-h-[44px] w-full items-center rounded-md px-3 text-left text-sm font-semibold text-danger transition-colors hover:bg-danger-soft dark:text-danger-bright dark:hover:bg-danger/10"
@@ -350,7 +352,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             .join(" · ")}
         </p>
         {profile.bio && (
-          <p className="mt-2 max-w-2xl whitespace-pre-line break-words text-sm leading-6 text-ink/85 dark:text-white/85 sm:text-[15px] sm:leading-[1.7]">
+          <p className="mt-2 line-clamp-4 max-w-2xl whitespace-pre-line break-words text-sm leading-6 text-ink/85 dark:text-white/85 sm:text-[15px] sm:leading-[1.7]">
             {profile.bio}
           </p>
         )}
@@ -443,7 +445,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
         {/* Statistik belajar + sosial saja: pengikut, mengikuti,
             badge jalur materi, pencapaian. Tanpa novel/karya
             dan tanpa suka (pivot belajar). */}
-        <dl className="mt-4 grid grid-cols-4 content-center gap-2 border-y border-ink/10 py-3.5 text-center dark:border-white/10 sm:gap-3">
+        <dl className="mt-4 grid grid-cols-2 items-stretch gap-x-2 gap-y-3 border-y border-ink/10 py-3.5 text-center dark:border-white/10 min-[420px]:grid-cols-4 sm:gap-x-3">
           {[
             [profile.stats.practicePassed ?? 0, "Lulus Praktik"],
             [
@@ -455,9 +457,11 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             [profile.akspenBadges.length, "Badge Jalur"],
             [profile.achievements?.badges.length ?? 0, "Pencapaian"],
           ].map(([value, label]) => (
-            <div key={String(label)} className="min-w-0">
+            <div key={String(label)} className="flex min-w-0 flex-col">
               <dd className="aks-stat-num">{typeof value === "string" ? value : formatCount(Number(value), lang)}</dd>
-              <dt className="aks-stat-label break-words text-[10px] min-[360px]:text-[11px]">{label}</dt>
+              {/* Label boleh wrap dua baris, tapi tingginya
+                  disamakan (min-h 2 baris) biar grid rata. */}
+              <dt className="aks-stat-label flex min-h-[2.5em] items-start justify-center break-words text-[10px] leading-[1.25] min-[360px]:text-[11px]">{label}</dt>
             </div>
           ))}
         </dl>
@@ -574,21 +578,23 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             )}
             <div className="mt-5 flex gap-2.5">
               <button
-                type="submit"
-                disabled={
-                  deleteState === "sending" ||
-                  deleteConfirm.trim().toUpperCase() !== "HAPUS"
-                }
-                className="aks-btn-danger flex-1"
-              >
-                {deleteState === "sending" ? t.submitting : t.deleteAccount}
-              </button>
-              <button
                 type="button"
+                disabled={deleteState === "sending"}
                 onClick={() => setDeleteOpen(false)}
                 className="aks-btn-secondary flex-1"
               >
                 {t.cancel}
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  deleteState === "sending" ||
+                  deletePassword.length === 0 ||
+                  deleteConfirm.trim().toUpperCase() !== "HAPUS"
+                }
+                className="aks-btn-danger-solid flex-1"
+              >
+                {deleteState === "sending" ? t.submitting : t.deleteAccount}
               </button>
             </div>
           </form>

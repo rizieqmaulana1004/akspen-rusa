@@ -26,6 +26,7 @@ export function AdminGlossary() {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<"istilah" | "sastra">("istilah");
+  const [tambahOpen, setTambahOpen] = useState(false);
 
   async function reload() {
     try {
@@ -51,6 +52,7 @@ export function AdminGlossary() {
       else await createGlossaryTerm({ ...form, kind });
       setForm(EMPTY);
       setEditingId(null);
+      setTambahOpen(false);
       await reload();
     } catch (err) {
       setError(
@@ -64,7 +66,7 @@ export function AdminGlossary() {
   }
 
   async function onDelete(term: GlossaryTerm) {
-    if (busy || !await confirm(`Hapus istilah “${term.term}”?`)) return;
+    if (busy || !await confirm(`Hapus istilah “${term.term}”?`, { title: "Hapus Istilah?", destructive: true, confirmLabel: "Hapus" })) return;
     setBusy(true);
     setError("");
     try {
@@ -140,6 +142,7 @@ export function AdminGlossary() {
             className="aks-input resize-y leading-6"
           />
         </div>
+        {error ? <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright sm:col-span-2">{error}</p> : null}
         <div className="flex flex-wrap gap-2 sm:col-span-2">
           <button type="submit" disabled={busy} className="aks-btn-primary">
             {busy ? "Menyimpan…" : editingId ? "Simpan Perubahan" : "Tambah Istilah"}
@@ -162,21 +165,27 @@ export function AdminGlossary() {
   );
   return (
     <section className="aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6">
-      <p className="text-sm leading-6 text-ink/65 dark:text-white/65">
-        Istilah dan kosakata sastra ini tampil di Tools Belajar.
-        Tambah atau edit di sini, langsung berubah tanpa ubah kode.
+      <h2 className="font-reader text-[22px] font-bold leading-tight text-ink dark:text-white">Istilah &amp; Kosakata Sastra</h2>
+      <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
+      <p className="mt-2.5 line-clamp-2 text-sm leading-6 text-ink/65 dark:text-white/65">
+        Tampil di Tools Belajar; perubahan langsung berlaku.
       </p>
       <div className="mt-4 flex gap-2">
         {([["istilah", "Kamus Istilah"], ["sastra", "Kosakata Sastra"]] as const).map(([k, label]) => (
           <button key={k} type="button"
             onClick={() => { setKind(k); setEditingId(null); setForm(EMPTY); }}
-            className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
+            className={`min-h-[44px] rounded-full px-4 py-2 text-sm font-semibold transition ${
               kind === k ? "bg-ice text-white" : "bg-ink/[0.06] text-ink/75 dark:bg-white/[0.08] dark:text-white/75"}`}>
             {label}
           </button>
         ))}
       </div>
-      {!editingId ? formEl : null}
+      <button type="button" className="aks-btn-primary mt-4 shadow-lift"
+        onClick={() => { setEditingId(null); setForm(EMPTY); setError(""); setTambahOpen(true); }}>
+        Tambah {kind === "istilah" ? "Istilah" : "Kosakata"}
+      </button>
+      <AdminSheet open={tambahOpen} title={kind === "istilah" ? "Tambah Istilah" : "Tambah Kosakata Sastra"}
+        onClose={() => { setTambahOpen(false); setForm(EMPTY); }}>{formEl}</AdminSheet>
       <AdminSheet open={editingId !== null} title="Edit Istilah" onClose={() => { setEditingId(null); setForm(EMPTY); }}>{formEl}</AdminSheet>
       {error ? (
         <p role="alert" className="mt-3 text-sm font-semibold text-danger">{error}</p>
@@ -197,7 +206,10 @@ export function AdminGlossary() {
             Memuat istilah…
           </p>
         ) : (
-          <ul className="mt-3 divide-y divide-ink/10 dark:divide-white/10">
+          <ul className="mt-3 max-h-[480px] divide-y divide-ink/10 overflow-y-auto overscroll-contain dark:divide-white/10">
+            {visible.length === 0 ? (
+              <li className="py-6 text-sm text-ink/55 dark:text-white/55">Tidak ada istilah yang cocok.</li>
+            ) : null}
             {visible.map((term) => (
               <li key={term.id} className="flex flex-wrap items-start gap-3 py-3">
                 <div className="min-w-0 flex-1">
@@ -207,11 +219,11 @@ export function AdminGlossary() {
                       {term.category}
                     </span>
                   </p>
-                  <p className="mt-0.5 text-sm leading-6 text-ink/70 dark:text-white/70">
+                  <p className="mt-0.5 line-clamp-3 break-words text-sm leading-6 text-ink/70 dark:text-white/70" title={term.definition}>
                     {term.definition}
                   </p>
                   {term.example ? (
-                    <p className="mt-0.5 text-sm italic leading-6 text-ink/55 dark:text-white/55">
+                    <p className="mt-0.5 line-clamp-2 break-words text-sm italic leading-6 text-ink/55 dark:text-white/55" title={term.example}>
                       {term.example}
                     </p>
                   ) : null}

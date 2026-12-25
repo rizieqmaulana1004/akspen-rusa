@@ -144,7 +144,14 @@ function TesPemahaman({
 
   const mulai = async () => {
     // Ulang tes = sesi baru, urutan pilihan diacak lagi server.
-    if (result) await onRetry();
+    // Sesi baru gagal dimuat: tetap di layar ini, jangan jalan
+    // dengan sesi lama yang jawabannya bakal ditolak server.
+    try {
+      if (result) await onRetry();
+    } catch {
+      setError("Sesi tes baru belum bisa dimuat. Coba lagi sebentar lagi.");
+      return;
+    }
     setAnswers(Array.from({ length: total }, () => null));
     setIndex(0);
     setResult(null);
@@ -153,7 +160,7 @@ function TesPemahaman({
   };
 
   const kirim = async () => {
-    if (answers.some((a) => a === null)) return;
+    if (busy || answers.some((a) => a === null)) return;
     setBusy(true);
     setError("");
     try {
@@ -183,7 +190,7 @@ function TesPemahaman({
       tabIndex={-1}
       className="outline-none"
     >
-      {canClose ? <button type="button" aria-label="Tutup" onClick={onClose} className="float-right flex h-9 w-9 items-center justify-center rounded-full text-ink/60 transition hover:bg-ink/5 dark:text-white/60 dark:hover:bg-white/5">✕</button> : null}
+      {canClose ? <button type="button" aria-label="Tutup" onClick={onClose} className="float-right -mr-2 -mt-2 flex h-11 w-11 items-center justify-center rounded-full text-ink/60 transition hover:bg-ink/5 dark:text-white/60 dark:hover:bg-white/5">✕</button> : null}
       <p className="aks-kicker">Ujian Materi</p>
       <h2
         id="tes-pemahaman"
@@ -210,8 +217,11 @@ function TesPemahaman({
               {my.passed ? <StatusChip status="passed" /> : null}
             </div>
           ) : null}
+          {error ? (
+            <p role="alert" className="mt-4 text-sm font-semibold text-danger">{error}</p>
+          ) : null}
           {loggedIn ? (
-            <button type="button" onClick={mulai} className="aks-btn-primary mt-5 shadow-lift">
+            <button type="button" onClick={mulai} className="aks-btn-primary mt-5 w-full shadow-lift sm:w-auto">
               {my?.passed ? "Ulangi Tes" : "Mulai Tes"}
             </button>
           ) : (
@@ -221,7 +231,7 @@ function TesPemahaman({
               </p>
               <Link
                 href={`/login?next=/materi/${slug}/baca`}
-                className="aks-btn-primary mt-3 shadow-lift"
+                className="aks-btn-primary mt-3 w-full shadow-lift sm:w-auto"
               >
                 Masuk
               </Link>
@@ -250,7 +260,7 @@ function TesPemahaman({
           </p>
 
           <div key={index} className="aks-panel-in">
-            <p className="mt-4 whitespace-pre-line font-reader text-[19px] font-bold leading-snug text-ink dark:text-white">
+            <p className="mt-4 whitespace-pre-line break-words font-reader text-[19px] font-bold leading-snug text-ink dark:text-white">
               {current.question}
             </p>
             <div className="mt-4 space-y-2.5" role="radiogroup" aria-label="Pilihan jawaban">
@@ -393,27 +403,30 @@ function TesPemahaman({
               ))}
             </div>
           ) : null}
-          <div className="mt-6 flex flex-wrap justify-center gap-2.5">
+          {error ? (
+            <p role="alert" className="mt-4 text-sm font-semibold text-danger">{error}</p>
+          ) : null}
+          <div className="mt-6 grid grid-cols-2 gap-2.5">
             {hasPractice ? (
               <button
                 type="button"
                 onClick={onOpenPractice}
-                className="aks-btn-primary shadow-lift"
+                className="aks-btn-primary col-span-2 shadow-lift"
               >
                 Ujian Praktik
               </button>
             ) : (
-              <Link href="/materi" className="aks-btn-primary shadow-lift">
+              <Link href="/materi" className="aks-btn-primary col-span-2 shadow-lift">
                 Lanjut Materi Berikutnya
               </Link>
             )}
-            <button type="button" onClick={onClose} className="aks-btn-secondary">
+            <button type="button" onClick={onClose} className="aks-btn-secondary px-3">
               Tutup
             </button>
-            <button type="button" onClick={mulai} className="aks-btn-secondary">
+            <button type="button" onClick={mulai} className="aks-btn-secondary px-3">
               Ulangi Tes
             </button>
-            <Link href="/misi" className="aks-btn-secondary">
+            <Link href="/misi" className="aks-btn-secondary col-span-2">
               Lihat Jalur Badge
             </Link>
           </div>
@@ -498,7 +511,7 @@ function Praktik({
           onClick={onClose}
           aria-label="Tutup ujian praktik"
           title="Tutup"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink/60 transition hover:bg-ink/[0.06] hover:text-ink dark:text-white/60 dark:hover:bg-white/[0.08] dark:hover:text-white"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink/60 transition hover:bg-ink/[0.06] hover:text-ink dark:text-white/60 dark:hover:bg-white/[0.08] dark:hover:text-white"
         >
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
             <path d="M18 6 6 18M6 6l12 12" />
@@ -506,7 +519,7 @@ function Praktik({
         </button>
       </div>
       <span aria-hidden="true" className="mt-2.5 block h-[3px] w-12 rounded-full bg-ice" />
-      <p className="mt-3 whitespace-pre-line text-[15px] leading-7 text-ink/80 dark:text-white/80">
+      <p className="mt-3 whitespace-pre-line break-words text-[15px] leading-7 text-ink/80 dark:text-white/80">
         {practice.prompt}
       </p>
 
@@ -824,7 +837,7 @@ export function MateriUjian({
             <button
               type="button"
               onClick={() => setPracticeOpen(true)}
-              className="aks-btn-primary mt-5 shadow-lift"
+              className="aks-btn-primary mt-5 w-full shadow-lift sm:w-auto"
             >
               Ujian Praktik
             </button>

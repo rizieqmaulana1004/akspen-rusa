@@ -13,7 +13,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, authFetch, fetchMe } from "@/lib/api";
-import { AdminSheet } from "@/components/AdminUi";
+import { AdminSelect, AdminSheet } from "@/components/AdminUi";
+import { useConfirm } from "@/components/ConfirmDialog";
 
 type Id = string | number;
 
@@ -200,7 +201,7 @@ function JudulSeksi({
 }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1 basis-[220px]">
         <h2
           id={id}
           className="font-reader text-[22px] font-bold leading-tight text-ink dark:text-white"
@@ -209,7 +210,7 @@ function JudulSeksi({
         </h2>
         <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
         {keterangan ? (
-          <p className="mt-2.5 text-sm leading-6 text-ink/65 dark:text-white/65">
+          <p className="mt-2.5 line-clamp-2 text-sm leading-6 text-ink/65 dark:text-white/65">
             {keterangan}
           </p>
         ) : null}
@@ -252,6 +253,7 @@ const KELAS_BARIS =
   "rounded-[20px] border border-ink/10 bg-white/45 backdrop-blur transition-colors duration-200 hover:bg-ice-soft/50 dark:border-white/10 dark:bg-black/20 dark:hover:bg-white/[0.05]";
 
 export function AdminEmail() {
+  const confirm = useConfirm();
   const [tab, setTab] = useState<TabEmail>("kirim");
   // Setting Cloudflare (status + Penerusan) hanya Super User.
   const [isSuper, setIsSuper] = useState(false);
@@ -298,7 +300,6 @@ export function AdminEmail() {
   const [editAturanId, setEditAturanId] = useState<Id | null>(null);
   const [editAlamat, setEditAlamat] = useState("");
   const [editTujuan, setEditTujuan] = useState("");
-  const [konfirmasiHapus, setKonfirmasiHapus] = useState("");
 
   const termuat = useRef({ out: false, inbox: false, routing: false });
   const belumDibaca = inbox.filter((m) => !m.is_read).length;
@@ -377,13 +378,14 @@ export function AdminEmail() {
   }, [isSuper, muatStatus, muatTerkirim, muatInbox]);
 
   useEffect(() => {
-    if (tab === "penerusan" && !termuat.current.routing) void muatRouting();
+    if (tab === "penerusan" && !isSuper) setTab("kirim");
+    if (tab === "penerusan" && isSuper && !termuat.current.routing) void muatRouting();
     if (tab === "inbox" && !termuat.current.inbox && !inboxSibuk) void muatInbox();
     if (tab === "kirim" && !termuat.current.out && !terkirimSibuk) void muatTerkirim();
     // inboxSibuk/terkirimSibuk sengaja tidak jadi dependensi:
     // pemuatan awal sudah jalan di efek mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, muatRouting, muatInbox, muatTerkirim]);
+  }, [tab, isSuper, muatRouting, muatInbox, muatTerkirim]);
 
   // Tujuan aturan baru mengikuti destination yang ada.
   useEffect(() => {
@@ -501,7 +503,6 @@ export function AdminEmail() {
     setRoutingSibukAksi(kunci);
     try {
       await jalan();
-      setKonfirmasiHapus("");
       await muatRouting();
       setNotice(sukses);
       return true;
@@ -533,8 +534,9 @@ export function AdminEmail() {
     if (ok) setDestBaru("");
   };
 
-  const hapusDestination = (dest: RoutingDestination) =>
-    aksiRouting(
+  const hapusDestination = async (dest: RoutingDestination) => {
+    if (!(await confirm(`Hapus destination ${dest.email}? Aturan yang meneruskan ke alamat ini berhenti bekerja.`, { title: "Hapus Destination?", destructive: true, confirmLabel: "Hapus" }))) return;
+    return aksiRouting(
       `dest-hapus-${dest.id}`,
       `Destination ${dest.email} gagal dihapus dari Cloudflare.`,
       `Destination ${dest.email} dihapus.`,
@@ -544,6 +546,7 @@ export function AdminEmail() {
           { method: "DELETE" },
         ),
     );
+  };
 
   const tambahAturan = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -631,8 +634,9 @@ export function AdminEmail() {
     if (!ok) void muatRouting();
   };
 
-  const hapusAturan = (aturan: RoutingRule) =>
-    aksiRouting(
+  const hapusAturan = async (aturan: RoutingRule) => {
+    if (!(await confirm(`Hapus aturan penerusan ${aturan.custom_address}? Email ke alamat ini tidak diteruskan lagi.`, { title: "Hapus Aturan?", destructive: true, confirmLabel: "Hapus" }))) return;
+    return aksiRouting(
       `aturan-hapus-${aturan.id}`,
       `Aturan penerusan ${aturan.custom_address} gagal dihapus dari Cloudflare.`,
       `Aturan penerusan ${aturan.custom_address} dihapus.`,
@@ -642,6 +646,7 @@ export function AdminEmail() {
           { method: "DELETE" },
         ),
     );
+  };
 
   const kirimNonaktif = status !== null && !status.sending_configured;
   const routingNonaktif = routing !== null && !routing.configured;
@@ -650,23 +655,23 @@ export function AdminEmail() {
 
   const pilihanTujuan = (nilai: string, ubah: (v: string) => void, id: string) =>
     destinations.length > 0 ? (
-      <select
+      <AdminSelect
         id={id}
+        ariaLabel="Diteruskan ke"
+        className="mt-1.5"
         value={nilai}
-        onChange={(e) => ubah(e.target.value)}
+        onChange={ubah}
         disabled={routingNonaktif}
-        className="aks-input"
-      >
-        {destinations.every((d) => d.email !== nilai) && nilai ? (
-          <option value={nilai}>{nilai}</option>
-        ) : null}
-        {destinations.map((d) => (
-          <option key={String(d.id)} value={d.email}>
-            {d.email}
-            {d.verified ? "" : " (belum terverifikasi)"}
-          </option>
-        ))}
-      </select>
+        options={[
+          ...(destinations.every((d) => d.email !== nilai) && nilai
+            ? [{ value: nilai, label: nilai }]
+            : []),
+          ...destinations.map((d) => ({
+            value: d.email,
+            label: d.verified ? d.email : `${d.email} (belum terverifikasi)`,
+          })),
+        ]}
+      />
     ) : (
       <input
         id={id}
@@ -682,8 +687,7 @@ export function AdminEmail() {
   return (
     <div className="space-y-4">
       <p className="text-sm leading-6 text-ink/65 dark:text-white/65">
-        Kirim email resmi AKSPEN RUSA, baca email yang masuk, dan atur
-        penerusan alamat domain lewat Cloudflare Email Routing.
+        Kirim, baca, dan atur penerusan email domain.
       </p>
 
       {/* Status konfigurasi Cloudflare: hanya Super User */}
@@ -849,19 +853,6 @@ export function AdminEmail() {
                   {mengirim ? "Mengirim…" : "Kirim Email"}
                 </button>
               </form>
-              <AdminSheet open={editAturanId !== null} title="Edit Aturan Penerusan" onClose={() => setEditAturanId(null)}>
-                {(() => { const r = rules.find((x) => x.id === editAturanId); if (!r) return null; return (
-                  <div className="space-y-3">
-                    <div><label htmlFor="edit-alamat" className="aks-label">Alamat penerusan</label>
-                      <input id="edit-alamat" type="email" value={editAlamat} onChange={(e) => setEditAlamat(e.target.value)} className="aks-input" /></div>
-                    <div><label htmlFor="edit-tujuan" className="aks-label">Diteruskan ke</label>
-                      {pilihanTujuan(editTujuan, setEditTujuan, "edit-tujuan")}</div>
-                    <div className="flex flex-wrap gap-2">
-                      <button type="button" disabled={routingSibukAksi !== ""} onClick={() => void simpanAturan(r)} className="aks-btn-primary aks-btn-sm">Simpan</button>
-                      <button type="button" onClick={() => setEditAturanId(null)} className="aks-btn-ghost aks-btn-sm">Batal</button>
-                    </div>
-                  </div> ); })()}
-              </AdminSheet>
             </section>
 
             <section aria-labelledby="email-riwayat" className={KELAS_KARTU}>
@@ -917,7 +908,7 @@ export function AdminEmail() {
                               Error: {m.error}
                             </p>
                           ) : null}
-                          <p className="whitespace-pre-wrap break-words text-sm leading-6 text-ink/80 dark:text-white/80">
+                          <p className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-6 text-ink/80 dark:text-white/80">
                             {m.body || "(isi kosong)"}
                           </p>
                         </div>
@@ -941,7 +932,7 @@ export function AdminEmail() {
               judul="Kotak Masuk"
               keterangan={
                 belumDibaca > 0
-                  ? `${belumDibaca} email belum dibaca. Klik email untuk membacanya; membuka email otomatis menandainya sudah dibaca.`
+                  ? `${belumDibaca} email belum dibaca. Klik untuk membaca.`
                   : "Email yang masuk ke alamat domain. Klik email untuk membacanya."
               }
               aksi={
@@ -1015,7 +1006,7 @@ export function AdminEmail() {
                               Error: {m.error}
                             </p>
                           ) : null}
-                          <p className="whitespace-pre-wrap break-words text-sm leading-6 text-ink/80 dark:text-white/80">
+                          <p className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-6 text-ink/80 dark:text-white/80">
                             {m.body || "(isi kosong)"}
                           </p>
                           <div className="mt-4 flex flex-wrap gap-2">
@@ -1088,7 +1079,7 @@ export function AdminEmail() {
               <JudulSeksi
                 id="email-destination"
                 judul="Alamat Tujuan (Destination)"
-                keterangan="Email pribadi yang menerima terusan. Cloudflare mengirim email verifikasi ke tiap destination; alamat baru bisa dipakai setelah tautan verifikasinya diklik."
+                keterangan="Email pribadi penerima terusan; verifikasi dulu lewat tautan dari Cloudflare."
                 aksi={
                   <TombolMuatUlang
                     onClick={() => void muatRouting()}
@@ -1133,37 +1124,17 @@ export function AdminEmail() {
                         <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
                         {d.verified ? "Terverifikasi" : "Belum terverifikasi"}
                       </span>
-                      {konfirmasiHapus === `dest:${d.id}` ? (
-                        <span className="flex shrink-0 flex-wrap gap-2">
-                          <button
-                            type="button"
-                            disabled={routingSibukAksi !== ""}
-                            onClick={() => void hapusDestination(d)}
-                            className="aks-btn-danger aks-btn-sm"
-                          >
-                            {routingSibukAksi === `dest-hapus-${d.id}` ? (
-                              <span aria-hidden="true" className="aks-spinner" />
-                            ) : null}
-                            Yakin hapus?
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setKonfirmasiHapus("")}
-                            className="aks-btn-ghost aks-btn-sm"
-                          >
-                            Batal
-                          </button>
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={routingNonaktif || routingSibukAksi !== ""}
-                          onClick={() => setKonfirmasiHapus(`dest:${d.id}`)}
-                          className="aks-btn-danger aks-btn-sm shrink-0"
-                        >
-                          Hapus
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        disabled={routingNonaktif || routingSibukAksi !== ""}
+                        onClick={() => void hapusDestination(d)}
+                        className="aks-btn-danger aks-btn-sm shrink-0"
+                      >
+                        {routingSibukAksi === `dest-hapus-${d.id}` ? (
+                          <span aria-hidden="true" className="aks-spinner" />
+                        ) : null}
+                        Hapus
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -1203,7 +1174,7 @@ export function AdminEmail() {
               <JudulSeksi
                 id="email-aturan"
                 judul="Aturan Penerusan"
-                keterangan="Alamat di domainmu diteruskan ke destination. Contoh: halo@domainmu.id diteruskan ke email pribadi admin."
+                keterangan="Alamat domain diteruskan ke destination, mis. halo@domainmu.id."
               />
               {routingSibuk && !routing ? (
                 <p className="mt-5 text-sm text-ink/55 dark:text-white/55">
@@ -1241,15 +1212,12 @@ export function AdminEmail() {
                             aria-label={`Aturan ${r.custom_address} ${r.enabled ? "aktif" : "nonaktif"}`}
                             disabled={routingNonaktif || routingSibukAksi !== ""}
                             onClick={() => void toggleAturan(r)}
-                            className={`relative h-8 w-[52px] shrink-0 rounded-full ring-1 ring-inset transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50 ${
-                              r.enabled
-                                ? "bg-ice-calm ring-ice-calm/30 dark:bg-ice-calmDark"
-                                : "bg-ink/10 ring-ink/10 dark:bg-white/10 dark:ring-white/15"
-                            }`}
+                            className="relative h-11 w-[52px] shrink-0 rounded-full transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50"
                           >
+                            <span aria-hidden="true" className={`absolute inset-x-0 top-1/2 h-8 -translate-y-1/2 rounded-full ring-1 ring-inset transition-colors ${r.enabled ? "bg-ice-calm ring-ice-calm/30 dark:bg-ice-calmDark" : "bg-ink/10 ring-ink/10 dark:bg-white/10 dark:ring-white/15"}`} />
                             <span
                               aria-hidden="true"
-                              className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all duration-200 ${
+                              className={`absolute top-1/2 h-6 w-6 -translate-y-1/2 rounded-full bg-white shadow transition-all duration-200 ${
                                 r.enabled ? "left-[24px]" : "left-1"
                               }`}
                             />
@@ -1262,43 +1230,22 @@ export function AdminEmail() {
                                 setEditAturanId(r.id);
                                 setEditAlamat(r.custom_address);
                                 setEditTujuan(r.destination);
-                                setKonfirmasiHapus("");
-                              }}
+                                                        }}
                               className="aks-btn-secondary aks-btn-sm"
                             >
                               Ubah
                             </button>
-                            {konfirmasiHapus === `rule:${r.id}` ? (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={routingSibukAksi !== ""}
-                                  onClick={() => void hapusAturan(r)}
-                                  className="aks-btn-danger aks-btn-sm"
-                                >
-                                  {routingSibukAksi === `aturan-hapus-${r.id}` ? (
-                                    <span aria-hidden="true" className="aks-spinner" />
-                                  ) : null}
-                                  Yakin hapus?
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setKonfirmasiHapus("")}
-                                  className="aks-btn-ghost aks-btn-sm"
-                                >
-                                  Batal
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={routingNonaktif || routingSibukAksi !== ""}
-                                onClick={() => setKonfirmasiHapus(`rule:${r.id}`)}
-                                className="aks-btn-danger aks-btn-sm"
-                              >
-                                Hapus
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              disabled={routingNonaktif || routingSibukAksi !== ""}
+                              onClick={() => void hapusAturan(r)}
+                              className="aks-btn-danger aks-btn-sm"
+                            >
+                              {routingSibukAksi === `aturan-hapus-${r.id}` ? (
+                                <span aria-hidden="true" className="aks-spinner" />
+                              ) : null}
+                              Hapus
+                            </button>
                           </span>
                         </div>
                     </li>
@@ -1349,6 +1296,20 @@ export function AdminEmail() {
           </>
         ) : null}
       </div>
+              <AdminSheet open={editAturanId !== null} title="Edit Aturan Penerusan" onClose={() => setEditAturanId(null)}>
+                {(() => { const r = rules.find((x) => x.id === editAturanId); if (!r) return null; return (
+                  <div className="space-y-3">
+                    <div><label htmlFor="edit-alamat" className="aks-label">Alamat penerusan</label>
+                      <input id="edit-alamat" type="email" value={editAlamat} onChange={(e) => setEditAlamat(e.target.value)} className="aks-input" /></div>
+                    <div><label htmlFor="edit-tujuan" className="aks-label">Diteruskan ke</label>
+                      {pilihanTujuan(editTujuan, setEditTujuan, "edit-tujuan")}</div>
+                    {routingAksiError ? <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright">{routingAksiError}</p> : null}
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" disabled={routingSibukAksi !== ""} onClick={() => void simpanAturan(r)} className="aks-btn-primary aks-btn-sm">Simpan</button>
+                      <button type="button" onClick={() => setEditAturanId(null)} className="aks-btn-ghost aks-btn-sm">Batal</button>
+                    </div>
+                  </div> ); })()}
+              </AdminSheet>
     </div>
   );
 }

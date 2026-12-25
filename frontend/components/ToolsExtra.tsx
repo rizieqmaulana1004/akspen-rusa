@@ -6,7 +6,7 @@
 // tambah/edit lewat panel Kamus), generator nama tokoh, dan
 // analisis dialog vs narasi.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchGlossaryTerms, type GlossaryTerm } from "@/lib/glossary";
 import { lookupKbbi } from "@/lib/kbbi";
 import { DictionaryList } from "@/components/DictionaryList";
@@ -22,7 +22,7 @@ function Title({ children, sub }: { children: string; sub: string }) {
 }
 
 const chip =
-  "rounded-full border border-ice/40 bg-ice-soft/70 px-3 py-1.5 text-sm font-semibold text-ice-deep transition hover:bg-ice hover:text-white dark:border-ice/30 dark:bg-ice/10 dark:text-ice-bright";
+  "inline-flex min-h-[44px] max-w-full items-center break-words rounded-full border border-ice/40 bg-ice-soft/70 px-3.5 py-1.5 text-left text-sm font-semibold text-ice-deep transition hover:bg-ice hover:text-white dark:border-ice/30 dark:bg-ice/10 dark:text-ice-bright";
 
 /* ---------------- Tesaurus ---------------- */
 
@@ -30,13 +30,16 @@ export function TesaurusSection() {
   const [word, setWord] = useState("");
   const [result, setResult] = useState<{ lemma: string; synonyms: string[]; antonyms: string[] } | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "notfound" | "error">("idle");
+  const reqRef = useRef(0);
 
   async function search(raw: string) {
     const q = raw.trim();
     if (!q) return;
+    const req = ++reqRef.current;
     setWord(q);
     setState("loading");
     const res = await lookupKbbi(q);
+    if (reqRef.current !== req) return;
     if (res.kind === "found") {
       setResult({ lemma: res.entry.lemma, synonyms: res.entry.synonyms, antonyms: res.entry.antonyms });
       setState("idle");
@@ -54,11 +57,11 @@ export function TesaurusSection() {
       <div className="aks-card aks-card-pad mt-4">
         <form
           onSubmit={(e) => { e.preventDefault(); void search(word); }}
-          className="flex gap-2"
+          className="flex flex-wrap gap-2"
         >
           <input value={word} onChange={(e) => setWord(e.target.value)}
             placeholder="Coba: senang, besar, cepat…"
-            className="aks-input min-w-0 flex-1" aria-label="Kata yang dicari padanannya" />
+            className="aks-input mt-0 min-w-[160px] flex-1" aria-label="Kata yang dicari padanannya" />
           <button type="submit" className="aks-btn-primary shrink-0" disabled={state === "loading"}>
             {state === "loading" ? "Mencari…" : "Cari"}
           </button>
@@ -269,10 +272,12 @@ export function KamusBahasaSection() {
   const [senses, setSenses] = useState<DictSense[] | null>(null);
   const [padanan, setPadanan] = useState("");
   const [state, setState] = useState<"idle" | "loading" | "notfound" | "error">("idle");
+  const reqRef = useRef(0);
 
   async function search(raw?: string) {
     const q = (raw ?? word).trim();
     if (!q) return;
+    const req = ++reqRef.current;
     setWord(q);
     setState("loading");
     setSenses(null);
@@ -283,15 +288,27 @@ export function KamusBahasaSection() {
         from !== to ? translateText(q, from, to).catch(() => "") : Promise.resolve(""),
       ]);
       const found = await localizeSenses(dict.senses, dict.defLang, to);
+      if (reqRef.current !== req) return;
       setSenses(found);
       setPadanan(trans);
       setState(found.length > 0 || trans ? "idle" : "notfound");
     } catch {
-      setState("error");
+      if (reqRef.current === req) setState("error");
     }
   }
 
-  const selectCls = "aks-input min-w-0 flex-1";
+  // Ganti bahasa = hasil lama tidak berlaku lagi; jangan sampai
+  // arti bahasa lama tampil berlabel bahasa baru.
+  const changeLang = (nextFrom: string, nextTo: string) => {
+    reqRef.current += 1;
+    setFrom(nextFrom);
+    setTo(nextTo);
+    setSenses(null);
+    setPadanan("");
+    setState("idle");
+  };
+
+  const selectCls = "aks-input mt-0 min-h-[44px] min-w-0 flex-1";
   const fromName = LANGUAGES.find(([c]) => c === from)?.[1] ?? from;
   const toName = LANGUAGES.find(([c]) => c === to)?.[1] ?? to;
   return (
@@ -301,20 +318,20 @@ export function KamusBahasaSection() {
       </Title>
       <div className="aks-card aks-card-pad mt-4">
         <div className="flex items-center gap-2">
-          <select value={from} onChange={(e) => setFrom(e.target.value)} className={selectCls} aria-label="Bahasa asal">
+          <select value={from} onChange={(e) => changeLang(e.target.value, to)} className={selectCls} aria-label="Bahasa asal">
             {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
           </select>
           <button type="button" aria-label="Tukar bahasa"
             className="aks-btn-secondary shrink-0 px-3"
-            onClick={() => { setFrom(to); setTo(from); }}>⇄</button>
-          <select value={to} onChange={(e) => setTo(e.target.value)} className={selectCls} aria-label="Bahasa tujuan">
+            onClick={() => changeLang(to, from)}>⇄</button>
+          <select value={to} onChange={(e) => changeLang(from, e.target.value)} className={selectCls} aria-label="Bahasa tujuan">
             {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
           </select>
         </div>
-        <form onSubmit={(e) => { e.preventDefault(); void search(); }} className="mt-3 flex gap-2">
+        <form onSubmit={(e) => { e.preventDefault(); void search(); }} className="mt-3 flex flex-wrap gap-2">
           <input value={word} onChange={(e) => setWord(e.target.value)}
             placeholder="Kata yang mau dicari di kamus…"
-            className="aks-input min-w-0 flex-1" aria-label="Kata yang dicari di kamus" />
+            className="aks-input mt-0 min-w-[160px] flex-1" aria-label="Kata yang dicari di kamus" />
           <button type="submit" className="aks-btn-primary shrink-0" disabled={state === "loading"}>
             {state === "loading" ? "Mencari…" : "Cari di Kamus"}
           </button>
@@ -332,7 +349,7 @@ export function KamusBahasaSection() {
         )}
         {senses && senses.length > 0 && (
           <article className="mt-5">
-            <h3 className="font-reader text-[26px] font-bold leading-tight">{word}</h3>
+            <h3 className="break-words font-reader text-[26px] font-bold leading-tight">{word}</h3>
             <p className="text-[13px] font-semibold text-ink/55 dark:text-white/55">
               Bahasa {fromName}
               {padanan ? <> · padanan {toName}: <span className="text-ice-deep dark:text-ice-bright">{padanan}</span></> : null}
@@ -346,7 +363,7 @@ export function KamusBahasaSection() {
                 )}
                 <ol className="mt-2 list-decimal space-y-2 pl-5">
                   {sense.definitions.map((d, j) => (
-                    <li key={j} className="text-sm leading-6 text-ink/85 dark:text-white/85">
+                    <li key={j} className="break-words text-sm leading-6 text-ink/85 dark:text-white/85">
                       {d.text}
                       {d.examples.map((ex, k) => (
                         <span key={k} className="mt-0.5 block font-reader italic text-ink/60 dark:text-white/60">
@@ -370,29 +387,38 @@ export function KamusBahasaSection() {
           </p>
         )}
         <div className="mt-6 border-t border-ink/10 pt-4 dark:border-white/10">
-          <h3 className="text-sm font-bold">Kata Umum Bahasa {fromName}</h3>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {(COMMON_WORDS[from] ?? COMMON_WORDS.id).map((w) => (
-              <button key={w} type="button" className={chip}
-                onClick={() => void search(w)}>
-                {w}
-              </button>
-            ))}
-          </div>
-          <h3 className="mt-5 text-sm font-bold">Daftar Bahasa</h3>
-          <p className="mt-1 text-[13px] text-ink/55 dark:text-white/55">
-            {LANGUAGES.length} bahasa. Klik buat jadi bahasa asal.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {LANGUAGES.map(([code, name]) => (
-              <button key={code} type="button" onClick={() => setFrom(code)}
-                className={from === code
-                  ? "rounded-full bg-ice px-3 py-1.5 text-sm font-semibold text-white"
-                  : chip}>
-                {name}
-              </button>
-            ))}
-          </div>
+          {COMMON_WORDS[from] ? (
+            <>
+              <h3 className="text-sm font-bold">Kata Umum Bahasa {fromName}</h3>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {COMMON_WORDS[from].map((w) => (
+                  <button key={w} type="button" className={chip}
+                    onClick={() => void search(w)}>
+                    {w}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null}
+          <details className="mt-5">
+            <summary className="flex min-h-[44px] cursor-pointer items-center text-sm font-bold">
+              {`Daftar Bahasa (${LANGUAGES.length})`}
+            </summary>
+            <p className="mt-1 text-[13px] text-ink/55 dark:text-white/55">
+              Klik buat jadi bahasa asal.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {LANGUAGES.map(([code, name]) => (
+                <button key={code} type="button" onClick={() => changeLang(code, to)}
+                  aria-pressed={from === code}
+                  className={from === code
+                    ? "inline-flex min-h-[44px] items-center rounded-full bg-ice-calm px-3.5 py-1.5 text-sm font-semibold text-white"
+                    : chip}>
+                  {name}
+                </button>
+              ))}
+            </div>
+          </details>
         </div>
       </div>
     </section>
@@ -405,22 +431,27 @@ export function TranslateSection() {
   const [text, setText] = useState("");
   const [result, setResult] = useState("");
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+  const [copied, setCopied] = useState(false);
+  const reqRef = useRef(0);
 
   async function run() {
     const q = text.trim();
     if (!q) return;
+    const req = ++reqRef.current;
     setState("loading");
     setResult("");
+    setCopied(false);
     try {
       const out = await translateText(q, from, to);
+      if (reqRef.current !== req) return;
       setResult(out);
       setState(out ? "idle" : "error");
     } catch {
-      setState("error");
+      if (reqRef.current === req) setState("error");
     }
   }
 
-  const selectCls = "aks-input min-w-0 flex-1";
+  const selectCls = "aks-input mt-0 min-h-[44px] min-w-0 flex-1";
   return (
     <section aria-labelledby="translate-title">
       <Title sub="Terjemahkan kata atau kalimat antar bahasa dunia.">
@@ -433,7 +464,7 @@ export function TranslateSection() {
           </select>
           <button type="button" aria-label="Tukar bahasa"
             className="aks-btn-secondary shrink-0 px-3"
-            onClick={() => { setFrom(to); setTo(from); setText(result); setResult(text); }}>⇄</button>
+            onClick={() => { reqRef.current += 1; setFrom(to); setTo(from); if (result) { setText(result); setResult(text); } setState("idle"); }}>⇄</button>
           <select value={to} onChange={(e) => setTo(e.target.value)} className={selectCls} aria-label="Bahasa tujuan">
             {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
           </select>
@@ -452,10 +483,14 @@ export function TranslateSection() {
         )}
         {result && (
           <div className="mt-4 rounded-2xl bg-ink/[0.05] px-4 py-3 dark:bg-white/[0.07]">
-            <p className="font-reader text-xl font-bold leading-8">{result}</p>
+            <p className="whitespace-pre-wrap break-words font-reader text-xl font-bold leading-8">{result}</p>
             <button type="button" className="aks-btn-secondary mt-3 px-4"
-              onClick={() => void navigator.clipboard?.writeText(result)}>
-              Salin Hasil
+              onClick={() => {
+                void navigator.clipboard?.writeText(result)
+                  .then(() => setCopied(true))
+                  .catch(() => setCopied(false));
+              }}>
+              {copied ? "Tersalin" : "Salin Hasil"}
             </button>
           </div>
         )}
@@ -474,12 +509,16 @@ export function KosakataSastraSection() {
   const [q, setQ] = useState("");
   const [category, setCategory] = useState("");
   const [error, setError] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [limit, setLimit] = useState(20);
 
   useEffect(() => {
+    let cancelled = false;
     fetchGlossaryTerms("", "sastra")
-      .then(setTerms)
-      .catch(() => setError(true));
+      .then((data) => { if (!cancelled) setTerms(data); })
+      .catch(() => { if (!cancelled) setError(true); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
   }, []);
 
   const categories = useMemo(
@@ -498,24 +537,29 @@ export function KosakataSastraSection() {
       </Title>
       <div className="aks-card aks-card-pad mt-4">
         <div className="flex gap-2">
-          <input value={q} onChange={(e) => setQ(e.target.value)}
+          <input value={q} onChange={(e) => { setQ(e.target.value); setLimit(20); }}
             placeholder="Coba: sendu, senja, nestapa…"
-            className="aks-input min-w-0 flex-1" aria-label="Cari kosakata sastra" />
+            className="aks-input mt-0 min-w-0 flex-1" aria-label="Cari kosakata sastra" />
           {q.trim() || category ? <button type="button" className="aks-btn-secondary shrink-0" onClick={() => { setQ(""); setCategory(""); setLimit(20); }}>Reset</button> : null}
         </div>
-        <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+        <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:px-0">
           {["", ...categories].map((c) => (
             <button key={c || "semua"} type="button"
-              onClick={() => setCategory(c)}
-              className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${
+              onClick={() => { setCategory(c); setLimit(20); }}
+              aria-pressed={category === c}
+              className={`inline-flex min-h-[44px] shrink-0 items-center rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${
                 category === c
-                  ? "bg-ice text-white"
+                  ? "bg-ice-calm text-white"
                   : "bg-ink/[0.06] text-ink/75 dark:bg-white/[0.08] dark:text-white/75"}`}>
               {c || "Semua"}
             </button>
           ))}
         </div>
-        {error ? (
+        {loading ? (
+          <p role="status" className="mt-4 text-sm font-semibold text-ink/60 dark:text-white/60">
+            Memuat kosakata sastra…
+          </p>
+        ) : error ? (
           <p className="mt-4 text-sm font-semibold text-danger">
             Kosakata sastra belum bisa dimuat. Coba lagi sebentar.
           </p>
@@ -529,14 +573,14 @@ export function KosakataSastraSection() {
                 <article key={t.id}
                   className="rounded-2xl bg-ink/[0.04] px-4 py-3.5 dark:bg-white/[0.06]">
                   <p className="flex flex-wrap items-baseline gap-x-2">
-                    <span className="font-reader text-lg font-bold">{t.term}</span>
+                    <span className="min-w-0 break-words font-reader text-lg font-bold">{t.term}</span>
                     <span className="text-[11px] font-bold uppercase tracking-wide text-ice-deep dark:text-ice-bright">
                       {t.category}
                     </span>
                   </p>
-                  <p className="mt-1 text-sm leading-6 text-ink/80 dark:text-white/80">{t.definition}</p>
+                  <p className="mt-1 line-clamp-3 break-words text-sm leading-6 text-ink/80 dark:text-white/80">{t.definition}</p>
                   {t.example && (
-                    <p className="mt-2 border-l-2 border-ice/50 pl-3 font-reader text-sm italic leading-6 text-ink/70 dark:text-white/70">
+                    <p className="mt-2 line-clamp-2 break-words border-l-2 border-ice/50 pl-3 font-reader text-sm italic leading-6 text-ink/70 dark:text-white/70">
                       {t.example}
                     </p>
                   )}
@@ -549,7 +593,7 @@ export function KosakataSastraSection() {
                 Muat Lagi ({shown.length - limit} kata lagi)
               </button>
             )}
-            {shown.length === 0 && terms.length > 0 && (
+            {shown.length === 0 && (
               <p className="mt-4 text-sm text-ink/60 dark:text-white/60">
                 Tidak ada kata yang cocok. Coba kata lain.
               </p>
@@ -568,6 +612,7 @@ const LAST = ["Pratama", "Wijaya", "Saputra", "Nugroho", "Hidayat", "Kusuma", "R
 
 export function NamaTokohSection() {
   const [names, setNames] = useState<string[]>([]);
+  const [copied, setCopied] = useState("");
   const generate = () => {
     const out = new Set<string>();
     while (out.size < 8) {
@@ -585,12 +630,23 @@ export function NamaTokohSection() {
         <div className="flex flex-wrap gap-2">
           {names.map((n) => (
             <button key={n} type="button" className={chip}
-              onClick={() => void navigator.clipboard?.writeText(n)}>{n}</button>
+              onClick={() => {
+                void navigator.clipboard?.writeText(n)
+                  .then(() => setCopied(n))
+                  .catch(() => setCopied(""));
+              }}>{n}</button>
           ))}
         </div>
-        <button type="button" className="aks-btn-primary mt-4" onClick={generate}>
-          Nama Lain
-        </button>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button type="button" className="aks-btn-primary" onClick={generate}>
+            Nama Lain
+          </button>
+          {copied ? (
+            <p role="status" className="text-sm font-semibold text-success dark:text-success-bright">
+              {`Tersalin: ${copied}`}
+            </p>
+          ) : null}
+        </div>
       </div>
     </section>
   );
@@ -610,7 +666,7 @@ export function AnalisisDialogSection() {
       .filter((s) => s.trim().split(/\s+/).filter(Boolean).length > 30).length;
     return {
       words, sentences, longSentences,
-      dialogPct: words ? Math.round((dialogWords / words) * 100) : 0,
+      dialogPct: words ? Math.min(100, Math.round((dialogWords / words) * 100)) : 0,
     };
   }, [text]);
   return (
@@ -622,6 +678,11 @@ export function AnalisisDialogSection() {
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={7}
           placeholder="Tempel adeganmu di sini…"
           className="aks-input w-full resize-y leading-7" aria-label="Teks adegan" />
+        {text ? (
+          <button type="button" className="aks-btn-secondary mt-3" onClick={() => setText("")}>
+            Hapus Teks
+          </button>
+        ) : null}
         {stats.words > 0 && (
           <div className="mt-4 space-y-3">
             <div>

@@ -1,21 +1,11 @@
 "use client";
 
-// Writer studio redesign (Maulana, 2026-12-17): centered headline
-// with a blue pen, floating pill bawah ikon-only Beranda ·
-// Karya · + (modal Novel Baru/Fanfic Baru) · Statistik ·
-// Penawaran (2026-12-23).
-// Principle (Maulana): Statistik = by time (daily series,
-// range, period delta), Analisis = by work (per-work totals
-// list). Beranda: continue/create, Statistik Pembaca (crypto
-// carousel), Analisis Pembaca (list), Kelola Karya, then
-// today's queue + reader comments. Karya: manage table
-// (10/page) with a manage modal, then workspace tools and
-// jobs/contracts. Statistik tab mirrors the same order.
-// Legacy blocks are passed in from StudioHubClient so no writer
-// feature is lost; only their placement changed.
+// Studio Nulis pribadi: Beranda + Karya. Pill HP simetris
+// Beranda · + (langsung form Novel Baru) · Karya; desktop
+// sidebar yang sama. Karya pribadi tanpa metrik publik:
+// bab, kata, dan terakhir diubah saja.
 
 import {
-  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -24,20 +14,13 @@ import {
   type ReactNode,
 } from "react";
 import { formatChapterTitle } from "@/lib/formatChapter";
-import { formatCount, formatDecimal, useI18n } from "@/lib/i18n";
+import { formatCount, useI18n } from "@/lib/i18n";
 import {
   deleteChapter,
-  fetchNovelAnalysis,
-  fetchReaderSeries,
-  fetchScheduledChapters,
   fetchStudioChapters,
   patchNovel,
   removeNovelCover,
   uploadNovelCover,
-  type SeriesDays,
-  type NovelAnalysis,
-  type ReaderSeries,
-  type ScheduledChapter,
   type StudioChapterMeta,
   type StudioNovel,
 } from "@/lib/studio";
@@ -55,44 +38,22 @@ import {
 } from "@/lib/writerStudio";
 import {
   downloadNovelExport,
-  fetchNovels,
-  fetchTags,
   type NovelExportFormat,
 } from "@/lib/api";
-import type { Novel } from "@/lib/mock";
-import { NOVEL_LANGUAGES } from "@/lib/languages";
-import {
-  genreOptionsFromFacets,
-  tagLabel,
-  withCurrentGenre,
-  type TagFacet,
-} from "@/lib/tags";
 import { ModalShell } from "./ModalShell";
-import { languageName } from "./MarketplaceUi";
+import { useConfirm } from "./ConfirmDialog";
 import { STUDIO_NAV_ICONS, StudioFloatingNav } from "./StudioFloatingNav";
-import {
-  STUDIO_COUNTRIES,
-  TagPicker,
-  countryName,
-  formatDate,
-  studioGenreLabel,
-} from "./StudioUi";
+import { formatDate, studioGenreLabel } from "./StudioUi";
 import { NovelCover } from "./NovelCover";
 import { StudioContinueCard } from "./StudioContinueCard";
 import { PendingLink } from "./PendingLink";
 
 const ICONS = {
   pen: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z",
-  home: "M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5M9.5 21v-6h5v6",
-  book: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5",
-  chart: "M3 3v18h18M8 17V9M13 17V5M18 17v-7",
   chevronRight: "m9 6 6 6-6 6",
   upload: "M12 16V4m0 0 4 4m-4-4L8 8M4 20h16",
   trash: "M3 6h18M8 6V4h8v2m1 0-1 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 6",
   pencil: "M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z",
-  eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
-  eyeOff:
-    "M9.9 4.24A9.5 9.5 0 0 1 12 4c6.5 0 10 8 10 8a13.2 13.2 0 0 1-1.67 2.68M6.61 6.61A13.5 13.5 0 0 0 2 12s3.5 8 10 8a9.7 9.7 0 0 0 5.39-1.61M2 2l20 20M9.88 9.88a3 3 0 1 0 4.24 4.24",
   x: "M18 6 6 18M6 6l12 12",
   plus: "M12 5v14M5 12h14",
   download: "M12 4v12m0 0 4-4m-4 4-4-4M4 20h16",
@@ -149,518 +110,6 @@ function SectionHead({
           <Icon d={ICONS.chevronRight} className="h-6 w-6" />
         </button>
       )}
-    </div>
-  );
-}
-
-/** Crypto-style area sparkline: flat ice fill, no gradient.
- *  Negative values (clawback days) clamp to the baseline. */
-function Sparkline({
-  values,
-  height = 96,
-}: {
-  values: number[];
-  height?: number;
-}) {
-  const max = Math.max(1, ...values);
-  const width = 320;
-  const pad = 4;
-  const coords = values.map((value, i) => {
-    const x =
-      values.length > 1
-        ? pad + (i / (values.length - 1)) * (width - pad * 2)
-        : width / 2;
-    const y =
-      height - pad - (Math.max(0, value) / max) * (height - pad * 2);
-    return [x, y] as const;
-  });
-  const line = coords.map(([x, y]) => `${x},${y}`).join(" ");
-  const area = `${pad},${height - pad} ${line} ${width - pad},${height - pad}`;
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox={`0 0 ${width} ${height}`}
-      preserveAspectRatio="none"
-      className="w-full text-ice-calm dark:text-ice"
-      style={{ height }}
-    >
-      <polygon points={area} fill="currentColor" opacity="0.14" />
-      <polyline
-        points={line}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinejoin="round"
-        strokeLinecap="round"
-        vectorEffect="non-scaling-stroke"
-      />
-    </svg>
-  );
-}
-
-/** Statistik = waktu: this period vs the previous period of
- *  the same length (prev totals come from the endpoint). */
-function seriesDelta(current: number, prev: number): number | null {
-  if (prev === 0) return current > 0 ? 100 : 0;
-  return Math.round(((current - prev) / Math.abs(prev)) * 100);
-}
-
-const SERIES_RANGES: SeriesDays[] = [1, 3, 7, 30];
-
-function rangeLabel(
-  t: ReturnType<typeof useI18n>["t"],
-  days: SeriesDays,
-): string {
-  return days === 1
-    ? t.wr2Range1
-    : days === 3
-      ? t.wr2Range3
-      : days === 7
-        ? t.wr2Range7
-        : t.wr2Range30;
-}
-
-function RangeSelect({
-  days,
-  onChange,
-}: {
-  days: SeriesDays;
-  onChange: (days: SeriesDays) => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <select
-      aria-label={t.wr2RangeLabel}
-      value={String(days)}
-      onChange={(e) => onChange(Number(e.target.value) as SeriesDays)}
-      className="aks-input min-h-[44px] w-auto shrink-0 px-3 text-sm font-semibold"
-    >
-      {SERIES_RANGES.map((d) => (
-        <option key={d} value={d}>
-          {rangeLabel(t, d)}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-function useSeries<T>(
-  slug: string | null,
-  days: SeriesDays,
-  fetcher: (slug: string, days: SeriesDays) => Promise<T>,
-) {
-  const [state, setState] = useState<{ series: T | null; error: boolean }>({
-    series: null,
-    error: false,
-  });
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    if (!slug) return;
-    let cancelled = false;
-    setState({ series: null, error: false });
-    fetcher(slug, days)
-      .then((series) => {
-        if (!cancelled) setState({ series, error: false });
-      })
-      .catch(() => {
-        if (!cancelled) setState({ series: null, error: true });
-      });
-    return () => {
-      cancelled = true;
-    };
-    // fetcher is a stable module function per series kind.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug, days, reload]);
-  return { ...state, retry: () => setReload((k) => k + 1) };
-}
-
-function useReaderSeries(slug: string | null, days: SeriesDays) {
-  return useSeries<ReaderSeries>(slug, days, fetchReaderSeries);
-}
-
-
-/** One crypto-style slide (Statistik Pembaca). */
-function CryptoSlide({
-  title,
-  coverUrl,
-  ariaLabel,
-  totalValue,
-  totalLabel,
-  rangeText,
-  delta,
-  chart,
-  footer,
-  error,
-  onRetry,
-  onOpen,
-}: {
-  title: string;
-  coverUrl: string | null;
-  ariaLabel: string;
-  totalValue: string;
-  totalLabel: string;
-  rangeText: string;
-  delta: number | null;
-  chart: ReactNode;
-  footer: ReactNode;
-  error: boolean;
-  onRetry: () => void;
-  onOpen: () => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <div className="w-full shrink-0 snap-center px-0.5">
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label={ariaLabel}
-        className="aks-card block w-full min-w-0 p-4 text-left transition hover:border-ice/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60"
-      >
-        <span className="flex min-w-0 items-start gap-3">
-          <span className="w-11 shrink-0 overflow-hidden rounded">
-            <NovelCover
-              title={title}
-              coverUrl={coverUrl}
-              coverTone=""
-              bare
-              compact
-              className="aspect-[2/3] w-full"
-            />
-          </span>
-          <span className="sr-only">{" · "}</span>
-          <span className="min-w-0 grow">
-            <span className="block truncate font-semibold text-ink dark:text-white">
-              {title}
-            </span>
-            <span className="aks-meta block">
-              {rangeText}
-              {delta !== null && (
-                <span
-                  className={`ml-2 font-semibold tabular-nums ${
-                    delta >= 0
-                      ? "text-success dark:text-success-bright"
-                      : "text-danger dark:text-danger-bright"
-                  }`}
-                >
-                  {delta >= 0 ? "▲" : "▼"} {Math.abs(delta)}%
-                </span>
-              )}
-            </span>
-          </span>
-          <span className="shrink-0 text-right">
-            <span className="aks-stat-num block tabular-nums">{totalValue}</span>
-            <span className="aks-stat-label block">{totalLabel}</span>
-          </span>
-        </span>
-        <span className="mt-3 block min-h-[96px]">{chart}</span>
-        <span className="aks-meta mt-3 flex flex-wrap gap-x-5 gap-y-1 tabular-nums">
-          {footer}
-        </span>
-      </button>
-      {error && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="aks-link mt-2 text-sm font-semibold"
-        >
-          {t.wr2Retry}
-        </button>
-      )}
-    </div>
-  );
-}
-
-function chartState(
-  loading: boolean,
-  error: boolean,
-  empty: boolean,
-  emptyText: string,
-  errorText: string,
-  values: number[],
-): ReactNode {
-  if (error) {
-    return (
-      <span className="aks-meta flex min-h-[96px] items-center justify-center rounded-lg bg-ink/[0.03] px-4 text-center dark:bg-white/5">
-        {errorText}
-      </span>
-    );
-  }
-  if (loading) {
-    return (
-      <span
-        aria-hidden="true"
-        className="block h-24 animate-pulse rounded-lg bg-ink/[0.03] dark:bg-white/5"
-      />
-    );
-  }
-  if (empty) {
-    // Honest empty chart: flat baseline at zero filling the chart
-    // area, so the section reads as "no data yet", not a hollow
-    // gap under Analisis Pembaca (Rizieq, 2026-12-18).
-    return (
-      <span className="relative block h-24 overflow-hidden rounded-lg bg-ink/[0.03] dark:bg-white/5">
-        <span
-          aria-hidden="true"
-          className="absolute inset-x-3 bottom-3 border-t-2 border-ice-calm/50 dark:border-ice/50"
-        />
-        <span className="aks-meta absolute inset-0 flex items-center justify-center px-4 text-center">
-          {emptyText}
-        </span>
-      </span>
-    );
-  }
-  return <Sparkline values={values} />;
-}
-
-function ReaderSlide({
-  novel,
-  days,
-  active,
-  onOpen,
-}: {
-  novel: StudioNovel;
-  days: SeriesDays;
-  active: boolean;
-  onOpen: () => void;
-}) {
-  const { t, lang } = useI18n();
-  // Fetch only the visible slide (and keep it after) so a writer
-  // with many novels does not fire one request per work.
-  const [seen, setSeen] = useState(active);
-  useEffect(() => {
-    if (active) setSeen(true);
-  }, [active]);
-  const { series, error, retry } = useReaderSeries(seen ? novel.slug : null, days);
-  const values = series?.points.map((p) => p.readers) ?? [];
-  const today = values[values.length - 1] ?? 0;
-  return (
-    <CryptoSlide
-      title={novel.title}
-      coverUrl={novel.coverUrl}
-      ariaLabel={`${t.wr2ReaderStats}: ${novel.title}`}
-      totalValue={formatCount(novel.readsCount, lang)}
-      totalLabel={t.hubDashReaders}
-      rangeText={rangeLabel(t, days)}
-      delta={
-        series ? seriesDelta(series.totalSessions, series.prevSessions) : null
-      }
-      error={error}
-      onRetry={retry}
-      onOpen={onOpen}
-      chart={chartState(
-        series === null,
-        error,
-        series?.totalSessions === 0,
-        t.wr2NoReaderData,
-        t.wr2SeriesError,
-        values,
-      )}
-      footer={
-        <>
-          <span>
-            {`${t.wr2ReadersToday}: `}
-            <strong className="text-ink dark:text-white">
-              {formatCount(today, lang)}
-            </strong>
-          </span>
-          <span className="sr-only">{" · "}</span>
-          <span>
-            {`${t.hubDashLikes}: `}
-            <strong className="text-ink dark:text-white">
-              {formatCount(novel.likesCount, lang)}
-            </strong>
-          </span>
-          <span className="sr-only">{" · "}</span>
-          <span>
-            {`${t.hubDashRating}: `}
-            <strong className="text-ink dark:text-white">
-              {novel.likeRating !== null
-                ? formatDecimal(novel.likeRating, lang)
-                : "—"}
-            </strong>
-          </span>
-        </>
-      }
-    />
-  );
-}
-
-function CryptoCarousel<T extends { id: string; title: string }>({
-  items,
-  renderSlide,
-}: {
-  items: T[];
-  renderSlide: (item: T, active: boolean) => ReactNode;
-}) {
-  const { t } = useI18n();
-  const scrollerRef = useRef<HTMLDivElement>(null);
-  const [index, setIndex] = useState(0);
-  if (items.length === 0) {
-    return <p className="aks-card aks-meta mt-3 px-4 py-5 text-center">{t.wr2NoWorks}</p>;
-  }
-  return (
-    <div className="mt-3 min-w-0">
-      <div
-        ref={scrollerRef}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          const next = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
-          setIndex(Math.min(items.length - 1, Math.max(0, next)));
-        }}
-        className="aks-no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
-      >
-        {items.map((item, i) => (
-          <div key={item.id} className="contents">
-            {renderSlide(item, Math.abs(i - index) <= 1)}
-          </div>
-        ))}
-      </div>
-      {items.length > 1 && (
-        <div className="aks-no-scrollbar mt-3 flex max-w-full items-center justify-start gap-1 overflow-x-auto px-1 sm:justify-center">
-          {items.map((item, i) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-label={`${i + 1} / ${items.length}: ${item.title}`}
-              aria-current={i === index}
-              onClick={() => {
-                scrollerRef.current?.scrollTo({
-                  left: i * (scrollerRef.current?.clientWidth ?? 0),
-                  behavior: "smooth",
-                });
-                setIndex(i);
-              }}
-              className="flex min-h-[44px] min-w-[28px] items-center justify-center"
-            >
-              <span
-                aria-hidden="true"
-                className={`h-2 rounded-full transition-all ${
-                  i === index
-                    ? "w-6 bg-ice-calm dark:bg-ice"
-                    : "w-2 bg-ink/20 dark:bg-white/25"
-                }`}
-              />
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * Analisis = berdasarkan karya: one row per work with its
- * totals, same list model as Kelola Karya. Beranda shows the
- * top 5; the Statistik tab shows all (10/page).
- */
-function AnalysisList({
-  rows,
-  columns,
-  paginate,
-  onOpen,
-  state = "ready",
-  onRetry,
-}: {
-  rows: NovelAnalysis[];
-  columns: {
-    label: string;
-    shortLabel?: string;
-    hideOnMobile?: boolean;
-    value: (row: NovelAnalysis) => number | string;
-  }[];
-  paginate: boolean;
-  onOpen: (slug: string) => void;
-  /** Analisis gagal/masih dimuat: jujur, jangan fabrikasi angka. */
-  state?: "loading" | "ready" | "error";
-  onRetry?: () => void;
-}) {
-  const { t, lang } = useI18n();
-  const [page, setPage] = useState(1);
-  const current = clampPage(page, rows.length);
-  const visible = paginate ? pageSlice(rows, current) : rows.slice(0, 5);
-  if (state === "loading") {
-    return (
-      <div
-        aria-hidden="true"
-        className="mt-3 h-24 animate-pulse rounded-2xl bg-ink/[0.03] dark:bg-white/5"
-      />
-    );
-  }
-  if (state === "error") {
-    return (
-      <p role="alert" className="aks-card aks-meta mt-3 px-4 py-5 text-center">
-        {`${t.mpLoadError} `}
-        {onRetry && (
-          <button type="button" onClick={onRetry} className="aks-link font-semibold">
-            {t.wr2Retry}
-          </button>
-        )}
-      </p>
-    );
-  }
-  if (rows.length === 0) {
-    return <p className="aks-card aks-meta mt-3 px-4 py-5 text-center">{t.wr2NoWorks}</p>;
-  }
-  return (
-    <div className="mt-3 min-w-0">
-      <div className="overflow-hidden rounded-2xl border border-ink/10 bg-white shadow-card dark:border-white/10 dark:bg-graphite-surface">
-        <table className="w-full table-fixed text-left text-sm [&_td:last-child]:pr-5 [&_th:last-child]:pr-5">
-          <thead>
-            <tr className="border-b aks-divider bg-ink/[0.02] dark:bg-white/[0.03]">
-              <th scope="col" className="px-3 py-2.5 font-semibold text-ink/60 dark:text-white/60">
-                {t.wr2ColTitle}
-              </th>
-              {columns.map((col) => (
-                <th
-                  key={col.label}
-                  scope="col"
-                  className={`${columns.length >= 4 ? "w-[56px] sm:w-[96px]" : "w-[84px] sm:w-[110px]"} ${col.hideOnMobile ? "hidden min-[480px]:table-cell" : ""} px-1.5 py-2.5 text-right text-[13px] font-semibold leading-tight text-ink/60 dark:text-white/60`}
-                >
-                  {col.shortLabel ?? col.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
-            {visible.map((row) => (
-              <tr key={row.slug}>
-                <td className="min-w-0 px-3 py-2">
-                  <button
-                    type="button"
-                    onClick={() => onOpen(row.slug)}
-                    className="flex min-h-[44px] w-full min-w-0 items-center gap-2.5 text-left"
-                  >
-                    <span className="hidden w-8 shrink-0 overflow-hidden rounded min-[480px]:block">
-                      <NovelCover
-                        title={row.title}
-                        coverUrl={row.coverUrl}
-                        coverTone=""
-                        bare
-                        compact
-                        className="aspect-[2/3] w-full"
-                      />
-                    </span>
-                    <span className="min-w-0 truncate font-semibold text-ink dark:text-white">
-                      {row.title}
-                    </span>
-                  </button>
-                </td>
-                {columns.map((col) => (
-                  <td
-                    key={col.label}
-                    className={`${col.hideOnMobile ? "hidden min-[480px]:table-cell" : ""} px-1.5 py-2 text-right tabular-nums text-ink/75 dark:text-white/75`}
-                  >
-                    {typeof col.value(row) === "number"
-                      ? formatCount(col.value(row) as number, lang)
-                      : col.value(row)}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {paginate && <Pagination page={current} total={rows.length} onPage={setPage} />}
     </div>
   );
 }
@@ -722,6 +171,59 @@ function WorksTable({
   );
   const current = clampPage(page, sorted.length);
   const rows = preview ? sorted.slice(0, 5) : pageSlice(sorted, current);
+  // Total kata tidak ada di payload novel: jumlahkan wordCount
+  // bab hanya untuk baris yang sedang terlihat (maks 10),
+  // cache per slug+updatedAt+jumlah bab selama tabel terpasang.
+  // undefined = masih dimuat, null = gagal (tampil —, bukan 0).
+  const [wordTotals, setWordTotals] = useState<
+    Record<string, number | null>
+  >({});
+  const wordCacheRef = useRef(new Map<string, number | null>());
+  const rowsKey = rows
+    .map(
+      (novel) =>
+        `${novel.slug}@${novel.updatedAt}#${novel.publishedChapters + novel.draftChapters}`,
+    )
+    .join("|");
+  useEffect(() => {
+    let cancelled = false;
+    const missing = rows.filter(
+      (novel) =>
+        !wordCacheRef.current.has(
+          `${novel.slug}@${novel.updatedAt}#${novel.publishedChapters + novel.draftChapters}`,
+        ),
+    );
+    if (missing.length > 0) {
+      void Promise.allSettled(
+        missing.map(async (novel) => {
+          const chapters = await fetchStudioChapters(novel.slug);
+          return {
+            key: `${novel.slug}@${novel.updatedAt}#${novel.publishedChapters + novel.draftChapters}`,
+            total: chapters.reduce((sum, c) => sum + c.wordCount, 0),
+          };
+        }),
+      ).then((results) => {
+        results.forEach((result, i) => {
+          const novel = missing[i];
+          const key = `${novel.slug}@${novel.updatedAt}#${novel.publishedChapters + novel.draftChapters}`;
+          wordCacheRef.current.set(
+            key,
+            result.status === "fulfilled" ? result.value.total : null,
+          );
+        });
+        if (!cancelled) {
+          setWordTotals(Object.fromEntries(wordCacheRef.current));
+        }
+      });
+    } else {
+      setWordTotals(Object.fromEntries(wordCacheRef.current));
+    }
+    return () => {
+      cancelled = true;
+    };
+    // rowsKey captures slug/updatedAt/chapter-count of visible rows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rowsKey]);
   if (sorted.length === 0) {
     return <p className="aks-card aks-meta mt-3 px-4 py-5 text-center">{t.wr2NoWorks}</p>;
   }
@@ -765,13 +267,32 @@ function WorksTable({
                 </button>
               </span>
               <span className="aks-meta block truncate">
-                {`${studioGenreLabel(t, novel.genre)} · ${chapterCountLabel(novel, lang)} ${t.wr2ColChapters.toLowerCase()} · ${statusLabel(novel)}`}
+                {`${studioGenreLabel(t, novel.genre)} · ${statusLabel(novel)}`}
               </span>
               <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] tabular-nums text-ink/70 dark:text-white/70">
-                <span>{`◉ ${formatCount(novel.readsCount, lang)} `}</span>
-                <span className="text-danger dark:text-danger-bright">{`♥ ${formatCount(novel.likesCount, lang)} `}</span>
-                <span className="font-semibold text-ice-deep dark:text-ice-bright">
-                  ★ {novel.likeRating !== null ? formatDecimal(novel.likeRating, lang, 1) : "—"}
+                <span>
+                  {`${chapterCountLabel(novel, lang)} ${t.wr2ColChapters.toLowerCase()}`}
+                </span>
+                <span>
+                  {(() => {
+                    const total =
+                      wordTotals[
+                        `${novel.slug}@${novel.updatedAt}#${novel.publishedChapters + novel.draftChapters}`
+                      ];
+                    const label = lang === "id" ? "kata" : "words";
+                    return total === undefined
+                      ? `… ${label}`
+                      : total === null
+                        ? `— ${label}`
+                        : `${formatCount(total, lang)} ${label}`;
+                  })()}
+                </span>
+                <span>
+                  {`${t.studioUpdatedAt} ${
+                    novel.updatedAt
+                      ? formatDate(novel.updatedAt, lang)
+                      : "—"
+                  }`}
                 </span>
               </span>
             </span>
@@ -779,45 +300,6 @@ function WorksTable({
         ))}
       </ul>
       {!preview && <Pagination page={current} total={sorted.length} onPage={setPage} />}
-    </div>
-  );
-}
-
-/** One novel detail: click the value to edit it inline. */
-function DetailRow({
-  label,
-  value,
-  open,
-  onToggle,
-  children,
-}: {
-  label: string;
-  value: string;
-  open: boolean;
-  onToggle: () => void;
-  children?: ReactNode;
-}) {
-  const { t } = useI18n();
-  return (
-    <div className="py-1">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        aria-label={`${t.wr2Edit}: ${label}`}
-        className="flex min-h-[44px] w-full min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-left transition hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
-      >
-        <span className="w-28 shrink-0 text-sm font-semibold text-ink/55 dark:text-white/55">
-          {label}
-        </span>
-        <span className="min-w-0 grow break-words text-[15px] font-semibold text-ink dark:text-white">
-          {value}
-        </span>
-        <span className="shrink-0 text-ice-deep dark:text-ice-bright">
-          <Icon d={ICONS.pencil} className="h-4 w-4" />
-        </span>
-      </button>
-      {open && children && <div className="px-2 pb-2 pt-1">{children}</div>}
     </div>
   );
 }
@@ -832,41 +314,18 @@ function ManageNovelModal({
   onChanged: () => void;
 }) {
   const { t, lang } = useI18n();
+  const confirm = useConfirm();
   const [current, setCurrent] = useState(novel);
-  const [coverActions, setCoverActions] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(novel.title);
   const [editingDesc, setEditingDesc] = useState(false);
   const [descDraft, setDescDraft] = useState(novel.synopsis ?? "");
   const [chapters, setChapters] = useState<StudioChapterMeta[] | null>(null);
   const [chaptersError, setChaptersError] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [openDetail, setOpenDetail] = useState<string | null>(null);
-  const [facets, setFacets] = useState<TagFacet[]>([]);
-  const [genreDraft, setGenreDraft] = useState(novel.genre);
-  const [languageDraft, setLanguageDraft] = useState(novel.language);
-  const [countryDraft, setCountryDraft] = useState(novel.country);
-  const [tagsDraft, setTagsDraft] = useState<string[]>(
-    novel.tags.map((tag) => tag.slug),
-  );
-  useEffect(() => {
-    let cancelled = false;
-    fetchTags()
-      .then((rows) => {
-        if (!cancelled) setFacets(rows);
-      })
-      .catch(() => {
-        // Genre fallback list still renders without taxonomy.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   const loadChapters = useCallback(() => {
     setChaptersError(false);
     fetchStudioChapters(novel.slug)
@@ -878,19 +337,97 @@ function ManageNovelModal({
   }, [novel.slug]);
   useEffect(loadChapters, [loadChapters]);
 
-  async function run(action: () => Promise<void>) {
+  async function run(
+    action: () => Promise<void>,
+    noticeText: string = t.wr2Saved,
+    errorText: string = t.wr2SaveError,
+  ) {
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
       await action();
-      setNotice(t.wr2Saved);
+      setNotice(noticeText);
       onChanged();
     } catch {
-      setError(t.wr2SaveError);
+      setError(errorText);
     } finally {
       setBusy(false);
     }
+  }
+
+  async function removeCover() {
+    const ok = await confirm(
+      lang === "id"
+        ? `Cover pribadi “${current.title}” akan dihapus. Karya dan babnya tidak ikut terhapus.`
+        : `The private cover of “${current.title}” will be removed. The work and its chapters stay.`,
+      {
+        title: lang === "id" ? "Hapus cover?" : "Remove cover?",
+        destructive: true,
+        confirmLabel: lang === "id" ? "Hapus Cover" : "Remove Cover",
+      },
+    );
+    if (!ok) return;
+    await run(
+      async () => {
+        await removeNovelCover(current.slug);
+        setCurrent((c) => ({ ...c, coverUrl: null }));
+      },
+      lang === "id" ? "Cover dihapus" : "Cover removed",
+    );
+  }
+
+  async function removeChapter(chapter: StudioChapterMeta) {
+    const label = formatChapterTitle(
+      chapter.chapterLabel,
+      chapter.number,
+      chapter.title,
+    );
+    const ok = await confirm(
+      lang === "id"
+        ? `“${label}” akan dihapus permanen dan tidak bisa dikembalikan.`
+        : `“${label}” will be permanently deleted and cannot be restored.`,
+      {
+        title: t.wr2ConfirmDeleteChapter,
+        destructive: true,
+        confirmLabel: t.wr2YesDelete,
+      },
+    );
+    if (!ok) return;
+    await run(
+      async () => {
+        await deleteChapter(current.slug, chapter.number);
+        loadChapters();
+      },
+      lang === "id" ? "Bab dihapus" : "Chapter deleted",
+    );
+  }
+
+  async function exportWork(format: NovelExportFormat) {
+    await run(
+      async () => {
+        const { blob, filename } = await downloadNovelExport(
+          current.slug,
+          format,
+        );
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = filename;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        // Revoke ditunda: revoke langsung bisa membatalkan
+        // unduhan di sebagian browser sebelum file tersimpan.
+        window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      },
+      lang === "id"
+        ? `Export ${format.toUpperCase()} dimulai. Periksa unduhanmu.`
+        : `${format.toUpperCase()} export started. Check your downloads.`,
+      lang === "id"
+        ? "Export gagal. Coba lagi."
+        : "Export failed. Try again.",
+    );
   }
 
   const titleWords = countWords(titleDraft);
@@ -898,7 +435,7 @@ function ManageNovelModal({
 
   return (
     <ModalShell label={`${t.wr2Manage}: ${current.title}`} onClose={onClose} closeOnBack panelClassName="max-w-lg">
-      <div className="flex h-[min(86dvh,720px)] flex-col">
+      <div className="flex max-h-[min(80dvh,700px)] flex-col">
       <div className="flex items-start justify-between gap-3">
         <h2 className="aks-h2 min-w-0">{t.wr2ManageWorks}</h2>
         <button type="button" onClick={onClose} aria-label={t.wr2Close} className="aks-icon-btn -mr-2 -mt-1 shrink-0">
@@ -986,10 +523,7 @@ function ManageNovelModal({
             </button>
             {current.coverUrl ? (
               <button type="button" disabled={busy}
-                onClick={() => void run(async () => {
-                  await removeNovelCover(current.slug);
-                  setCurrent((c) => ({ ...c, coverUrl: null }));
-                })}
+                onClick={() => void removeCover()}
                 className="aks-btn-ghost aks-btn-sm min-h-[44px] text-danger">
                 Hapus Cover
               </button>
@@ -1029,7 +563,7 @@ function ManageNovelModal({
         ) : (
           <button type="button" onClick={() => setEditingDesc(true)}
             className="mt-1.5 block min-h-[44px] w-full rounded-xl bg-ink/[0.03] px-3.5 py-3 text-left dark:bg-white/[0.05]">
-            <span className="block text-sm leading-6 text-ink/80 dark:text-white/80">
+            <span className="line-clamp-3 break-words text-sm leading-6 text-ink/80 dark:text-white/80">
               {current.synopsis?.trim() || "Belum ada deskripsi. Klik buat nambah."}
             </span>
           </button>
@@ -1059,7 +593,7 @@ function ManageNovelModal({
         ) : chapters.length === 0 ? (
           <p className="aks-meta mt-2">{t.wr2NoChapters}</p>
         ) : (
-          <ul className="mt-1 max-h-56 divide-y divide-ink/[0.07] overflow-y-auto overscroll-contain pr-1 dark:divide-white/[0.07]">
+          <ul className="mt-1 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
             {chapters.map((chapter) => (
               <li key={chapter.id} className="flex min-w-0 flex-wrap items-center gap-1 py-1">
                 <span className="min-w-0 grow truncate text-sm font-semibold text-ink/85 dark:text-white/85">
@@ -1073,50 +607,24 @@ function ManageNovelModal({
                       : "Edited"
                     : "Draf pribadi"}
                 </span>
-                {confirmDelete === chapter.number ? (
-                  <>
-                    <span className="shrink-0 text-sm font-semibold text-danger dark:text-danger-bright">
-                      {t.wr2ConfirmDeleteChapter}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void run(async () => {
-                          await deleteChapter(current.slug, chapter.number);
-                          setConfirmDelete(null);
-                          loadChapters();
-                        })
-                      }
-                      className="aks-btn-danger aks-btn-sm min-h-[44px] shrink-0"
-                    >
-                      {t.wr2YesDelete}
-                    </button>
-                    <button type="button" onClick={() => setConfirmDelete(null)} className="aks-btn-ghost aks-btn-sm min-h-[44px] shrink-0">
-                      {t.cancel}
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <PendingLink
-                      href={`/studio/write/${current.slug}/${chapter.number}`}
-                      aria-label={`${t.wr2EditChapter}: ${formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}`}
-                      title={t.wr2EditChapter}
-                      className="aks-icon-btn shrink-0"
-                    >
-                      <Icon d={ICONS.pencil} className="h-[18px] w-[18px]" />
-                    </PendingLink>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDelete(chapter.number)}
-                      aria-label={`${t.wr2DeleteChapter}: ${formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}`}
-                      title={t.wr2DeleteChapter}
-                      className="aks-icon-btn shrink-0 text-danger dark:text-danger-bright"
-                    >
-                      <Icon d={ICONS.trash} className="h-[18px] w-[18px]" />
-                    </button>
-                  </>
-                )}
+                <PendingLink
+                  href={`/studio/write/${current.slug}/${chapter.number}`}
+                  aria-label={`${t.wr2EditChapter}: ${formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}`}
+                  title={t.wr2EditChapter}
+                  className="aks-icon-btn shrink-0"
+                >
+                  <Icon d={ICONS.pencil} className="h-[18px] w-[18px]" />
+                </PendingLink>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void removeChapter(chapter)}
+                  aria-label={`${t.wr2DeleteChapter}: ${formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}`}
+                  title={t.wr2DeleteChapter}
+                  className="aks-icon-btn shrink-0 text-danger dark:text-danger-bright"
+                >
+                  <Icon d={ICONS.trash} className="h-[18px] w-[18px]" />
+                </button>
               </li>
             ))}
           </ul>
@@ -1137,144 +645,13 @@ function ManageNovelModal({
         <h3 className="aks-h3">Export</h3>
         <div className="mt-2 flex flex-wrap gap-2">
           {(["pdf", "doc", "txt", "md", "epub"] as NovelExportFormat[]).map((format) => (
-            <button key={format} type="button" disabled={busy} onClick={() => void run(async () => { const { blob, filename } = await downloadNovelExport(current.slug, format); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url); })} className="aks-btn-secondary min-h-[44px] uppercase">{format}</button>
+            <button key={format} type="button" disabled={busy} onClick={() => void exportWork(format)} className="aks-btn-secondary min-h-[44px] uppercase">{format}</button>
           ))}
         </div>
       </div>
           </div>
       </div>
     </ModalShell>
-  );
-}
-
-function ReaderStatsDetail({
-  novels,
-  selectedSlug,
-  onSelect,
-}: {
-  novels: StudioNovel[];
-  selectedSlug: string | null;
-  onSelect: (slug: string) => void;
-}) {
-  const { t, lang } = useI18n();
-  const [days, setDays] = useState<SeriesDays>(30);
-  const sorted = useMemo(
-    () => [...novels].sort((a, b) => b.readsCount - a.readsCount),
-    [novels],
-  );
-  const selected =
-    sorted.find((n) => n.slug === selectedSlug) ?? sorted[0] ?? null;
-  const { series, error, retry } = useReaderSeries(selected?.slug ?? null, days);
-  if (sorted.length === 0) {
-    return <p className="aks-card aks-meta mt-3 px-4 py-5 text-center">{t.wr2NoWorks}</p>;
-  }
-  return (
-    <div className="mt-3 min-w-0">
-      <div className="flex flex-wrap gap-2">
-        <select
-          aria-label={t.wr2WorkLabel}
-          value={selected?.slug ?? ""}
-          onChange={(e) => onSelect(e.target.value)}
-          className="aks-input min-h-[44px] min-w-0 grow px-3 text-sm font-semibold sm:max-w-xs"
-        >
-          {sorted.map((novel) => (
-            <option key={novel.id} value={novel.slug}>
-              {novel.title}
-            </option>
-          ))}
-        </select>
-        <RangeSelect days={days} onChange={setDays} />
-      </div>
-      <div className="aks-card mt-3 p-4">
-        {error ? (
-          <p className="aks-meta">
-            {t.wr2SeriesError} 
-            <button type="button" onClick={retry} className="aks-link font-semibold">
-              {t.wr2Retry}
-            </button>
-          </p>
-        ) : series === null ? (
-          <div aria-hidden="true" className="h-40 animate-pulse rounded-lg bg-ink/[0.03] dark:bg-white/5" />
-        ) : series.totalSessions === 0 ? (
-          <p className="aks-meta flex min-h-[160px] items-center">{t.wr2NoReaderData}</p>
-        ) : (
-          <>
-            <dl className="flex flex-wrap gap-x-10 gap-y-3">
-              <div>
-                <dt className="aks-stat-label">{t.hubDashReaders}</dt>
-                <dd className="aks-stat-num mt-1 tabular-nums">
-                  {formatCount(series.totalReaders, lang)}
-                </dd>
-              </div>
-              <div>
-                <dt className="aks-stat-label">{t.wr2Sessions}</dt>
-                <dd className="aks-stat-num mt-1 tabular-nums">
-                  {formatCount(series.totalSessions, lang)}
-                </dd>
-              </div>
-              <div>
-                <dt className="aks-stat-label">{t.wr2ReadersToday}</dt>
-                <dd className="aks-stat-num mt-1 tabular-nums">
-                  {formatCount(series.points[series.points.length - 1]?.readers ?? 0, lang)}
-                </dd>
-              </div>
-            </dl>
-            <div className="mt-4">
-              <Sparkline values={(days > 1 ? series.points.slice(-days) : series.points).map((p) => p.readers)} height={160} />
-            </div>
-            <div aria-hidden="true" className="aks-meta mt-1.5 flex justify-between font-semibold tabular-nums">
-              {[(days > 1 ? series.points.slice(-days) : series.points)[0], series.points[series.points.length - 1]]
-                .filter(Boolean)
-                .map((point, i) => (
-                  <span key={`${point.date}-${i}`}>
-                    {point.date.includes("T")
-                      ? point.date.slice(11, 16)
-                      : new Date(`${point.date}T00:00:00`).toLocaleDateString(
-                          lang === "id" ? "id-ID" : "en-US",
-                          { day: "numeric", month: "short" },
-                        )}
-                  </span>
-                ))}
-            </div>
-          </>
-        )}
-      </div>
-
-      <div className="mt-4 overflow-hidden rounded-xl border aks-divider">
-        <table className="w-full table-fixed text-left text-sm [&_td:last-child]:pr-5 [&_th:last-child]:pr-5">
-          <thead>
-            <tr className="border-b aks-divider bg-ink/[0.02] dark:bg-white/[0.03]">
-              <th scope="col" className="px-3 py-2.5 font-semibold text-ink/60 dark:text-white/60">{t.wr2ColTitle}</th>
-              <th scope="col" className="w-[76px] px-2 py-2.5 text-right font-semibold text-ink/60 dark:text-white/60">{t.hubDashReaders}</th>
-              <th scope="col" className="hidden w-[64px] px-2 py-2.5 text-right font-semibold text-ink/60 dark:text-white/60 min-[480px]:table-cell">{t.hubDashLikes}</th>
-              <th scope="col" className="w-[64px] px-2 py-2.5 text-right font-semibold text-ink/60 dark:text-white/60">{t.hubDashRating}</th>
-              <th scope="col" className="w-[84px] px-2 py-2.5 text-right text-[11px] font-semibold leading-tight text-ink/60 dark:text-white/60 sm:w-[110px] sm:text-sm">{t.wr2ColChapters}</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
-            {sorted.map((novel) => (
-              <tr key={novel.id} className={novel.slug === selected?.slug ? "bg-ice-soft/50 dark:bg-ice/10" : undefined}>
-                <td className="min-w-0 px-3 py-2">
-                  <button
-                    type="button"
-                    onClick={() => onSelect(novel.slug)}
-                    className="block min-h-[44px] w-full min-w-0 truncate text-left font-semibold text-ink dark:text-white"
-                  >
-                    {novel.title}
-                  </button>
-                </td>
-                <td className="px-2 py-2 text-right tabular-nums">{formatCount(novel.readsCount, lang)}</td>
-                <td className="hidden px-2 py-2 text-right tabular-nums min-[480px]:table-cell">{formatCount(novel.likesCount, lang)}</td>
-                <td className="px-2 py-2 text-right tabular-nums">
-                  {novel.likeRating !== null ? formatDecimal(novel.likeRating, lang) : "—"}
-                </td>
-                <td className="px-3 py-2 text-right tabular-nums">{chapterCountLabel(novel, lang)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
   );
 }
 
@@ -1337,50 +714,6 @@ function WorksActions({
 }
 
 
-/**
- * Tombol + tengah pill Studio Penulis (Rizieq, 2026-12-23):
- * klik + memunculkan modal pilihan Novel Baru / Fanfic Baru,
- * bukan langsung Buat Novel. Novel Baru ke alur buat novel,
- * Fanfic Baru ke FanficPickerModal yang sudah ada.
- */
-function CreateChoiceModal({ onClose }: { onClose: () => void }) {
-  const { lang } = useI18n();
-  const option =
-    "flex min-h-[72px] w-full items-center gap-3.5 rounded-3xl border border-ink/10 bg-white/70 p-4 text-left shadow-card transition-all duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)] hover:border-ice-calm/50 hover:bg-white active:scale-[0.98] dark:border-white/10 dark:bg-white/[0.06] dark:hover:bg-white/[0.1]";
-  const chip =
-    "grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-ice-calm/10 text-ice-deep dark:text-ice";
-  return (
-    <ModalShell
-      label={lang === "id" ? "Buat karya baru" : "Create new work"}
-      onClose={onClose}
-      closeOnBack
-      frosted
-      aboveFloatingNav
-      panelClassName="max-w-sm"
-    >
-      <h2 className="aks-section-title text-center">
-        {lang === "id" ? "Buat karya baru" : "Create new work"}
-      </h2>
-      <div className="mt-5 grid gap-3">
-        <PendingLink href="/studio/novels/new" onClick={onClose} className={option}>
-          <span className={chip}>
-            <Icon d={ICONS.pen} className="h-5 w-5" />
-          </span>
-          <span className="min-w-0 grow">
-            <span className="block font-semibold text-ink dark:text-white">
-              {lang === "id" ? "Novel Baru" : "New Novel"}
-            </span>
-            <span className="aks-meta block">
-              {lang === "id" ? "Cerita orisinal dari nol" : "An original story from scratch"}
-            </span>
-          </span>
-          <Icon d={ICONS.chevronRight} className="h-5 w-5 shrink-0 text-ink/35 dark:text-white/35" />
-        </PendingLink>
-      </div>
-    </ModalShell>
-  );
-}
-
 /** Pilih karya, export PDF/DOC/TXT/MD/EPUB dari server. */
 function ExportPickerModal({
   novels,
@@ -1389,20 +722,29 @@ function ExportPickerModal({
   novels: StudioNovel[];
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const run = async (novel: StudioNovel, format: NovelExportFormat) => {
     setBusy(`${novel.slug}-${format}`);
     setError(false);
+    setNotice(null);
     try {
       const { blob, filename } = await downloadNovelExport(novel.slug, format);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
       anchor.download = filename;
+      document.body.appendChild(anchor);
       anchor.click();
+      anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      setNotice(
+        lang === "id"
+          ? `Export ${format.toUpperCase()} “${novel.title}” dimulai. Periksa unduhanmu.`
+          : `${format.toUpperCase()} export of “${novel.title}” started. Check your downloads.`,
+      );
     } catch {
       setError(true);
     } finally {
@@ -1411,11 +753,15 @@ function ExportPickerModal({
   };
   return (
     <ModalShell label={t.wr2ExportPick} onClose={onClose} closeOnBack panelClassName="max-w-lg">
-      <div className="p-5 sm:p-6">
         <h2 className="aks-section-title">{t.wr2ExportPick}</h2>
         {error && (
           <p role="alert" className="mt-3 text-sm font-semibold text-danger dark:text-danger-bright">
-            {t.wr2SaveError}
+            {lang === "id" ? "Export gagal. Coba lagi." : "Export failed. Try again."}
+          </p>
+        )}
+        {notice && !error && (
+          <p role="status" className="mt-3 text-sm font-semibold text-ice-deep dark:text-ice-bright">
+            {notice}
           </p>
         )}
         <ul className="mt-3 max-h-[55dvh] divide-y divide-ink/[0.07] overflow-y-auto dark:divide-white/[0.07]">
@@ -1443,110 +789,8 @@ function ExportPickerModal({
             </li>
           ))}
         </ul>
-      </div>
     </ModalShell>
   );
-}
-
-/**
- * Jadwal Rilis (Rizieq, 2026-12-18): reminder only, below the
- * action buttons in tab Karya. Upcoming scheduled
- * chapters across the author's novels, soonest first; making
- * or changing a schedule happens in the editor, never here.
- * Real rows from /author/scheduled-chapters; click opens the
- * novel's Kelola modal. Times shown in Asia/Jakarta.
- */
-function ReleaseSchedule({ onOpen }: { onOpen: (slug: string) => void }) {
-  const { t, lang } = useI18n();
-  const [rows, setRows] = useState<ScheduledChapter[] | null>(null);
-  const [loadError, setLoadError] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
-  const [page, setPage] = useState(1);
-  useEffect(() => {
-    let cancelled = false;
-    fetchScheduledChapters(100)
-      .then((chapters) => {
-        if (!cancelled) {
-          setLoadError(false);
-          setRows(chapters);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setRows([]);
-          setLoadError(true);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [reloadKey]);
-  const current = clampPage(page, rows?.length ?? 0);
-  const visible = rows ? pageSlice(rows, current) : [];
-  const releaseLabel = (iso: string) =>
-    new Date(iso).toLocaleString(lang === "id" ? "id-ID" : "en-US", {
-      timeZone: "Asia/Jakarta",
-      day: "numeric",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  return (
-    <>
-      <SectionHead title={t.wr2Schedule} moreLabel={t.wr2SeeAll} />
-      <div className="mt-3 overflow-hidden rounded-2xl border aks-divider bg-white dark:bg-graphite-surface">
-        {rows === null ? (
-          <p className="aks-meta px-4 py-5">…</p>
-        ) : loadError ? (
-          <p role="alert" className="aks-meta px-4 py-3.5">
-            {`${t.mpLoadError} `}
-            <button type="button" onClick={() => setReloadKey((k) => k + 1)} className="aks-link font-semibold">
-              {t.wr2Retry}
-            </button>
-          </p>
-        ) : rows.length === 0 ? (
-          <p className="aks-meta px-4 py-3.5">{t.wr2NoScheduled}</p>
-        ) : (
-          <>
-            <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
-              {visible.map((row) => (
-                <li key={row.chapterId}>
-                  <button
-                    type="button"
-                    onClick={() => onOpen(row.novelSlug)}
-                    className="flex min-h-[52px] w-full min-w-0 items-center gap-3 px-4 py-2.5 text-left transition hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
-                  >
-                    <span className="min-w-0 grow">
-                      <span className="block truncate font-semibold text-ink dark:text-white">
-                        {row.novelTitle}
-                      </span>
-                      <span className="aks-meta block truncate">
-                        {formatChapterTitle(row.chapterLabel, row.number, row.title)}
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-right">
-                      <span className="aks-meta block">{t.wr2ColRelease}</span>
-                      <span className="block text-sm font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
-                        {releaseLabel(row.scheduledAt)}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <div className="px-4 pb-3">
-              <Pagination page={current} total={rows.length} onPage={setPage} />
-            </div>
-          </>
-        )}
-      </div>
-    </>
-  );
-}
-
-export interface WriterStudioBlocks {
-  /** Performa novel (tab Karya, after Analisis Karya). */
-  performance: ReactNode;
 }
 
 export function WriterStudio({
@@ -1555,7 +799,7 @@ export function WriterStudio({
   continueHref,
   location,
   onNavigate,
-  blocks,
+  initialManageSlug = null,
   onNovelsChanged,
   onImport,
 }: {
@@ -1564,52 +808,31 @@ export function WriterStudio({
   continueHref: string | null;
   location: WriterLocation;
   onNavigate: (loc: WriterLocation) => void;
-  blocks: WriterStudioBlocks;
+  /** ?manage=<slug> dari /studio/novels: buka modal Kelola karya itu. */
+  initialManageSlug?: string | null;
   onNovelsChanged: () => void;
   onImport: () => void;
 }) {
   const { t, lang } = useI18n();
   const [manageNovel, setManageNovel] = useState<StudioNovel | null>(null);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [readerSlug, setReaderSlug] = useState<string | null>(null);
-  const [readerDays, setReaderDays] = useState<SeriesDays>(30);
-  // Analisis totals per work (one request for all own novels).
-  // Gagal muat = error jujur + retry; jangan fabrikasi rating
-  // dari likes/reads atau angka 0 seolah data asli.
-  const [analysis, setAnalysis] = useState<NovelAnalysis[]>([]);
-  const [analysisState, setAnalysisState] = useState<
-    "loading" | "ready" | "error"
-  >("loading");
-  const [analysisReload, setAnalysisReload] = useState(0);
+  const handledManageSlugRef = useRef<string | null>(null);
   useEffect(() => {
-    let cancelled = false;
-    setAnalysisState((prev) => (prev === "ready" ? prev : "loading"));
-    fetchNovelAnalysis()
-      .then((rows) => {
-        if (cancelled) return;
-        setAnalysis(rows);
-        setAnalysisState("ready");
-      })
-      .catch(() => {
-        if (!cancelled) setAnalysisState("error");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [novels, analysisReload]);
-  const analysisBySlug = useMemo(
-    () => new Map(analysis.map((row) => [row.slug, row])),
-    [analysis],
-  );
-  const analysisRows = analysis;
-  const readerAnalysisRows = useMemo(
-    () => [...analysisRows].sort((a, b) => b.totalReaders - a.totalReaders),
-    [analysisRows],
-  );
-  const readerCarouselNovels = useMemo(
-    () => [...novels].sort((a, b) => b.readsCount - a.readsCount),
-    [novels],
-  );
+    if (!initialManageSlug) return;
+    if (handledManageSlugRef.current === initialManageSlug) return;
+    handledManageSlugRef.current = initialManageSlug;
+    const target = novels.find((novel) => novel.slug === initialManageSlug);
+    if (target) setManageNovel(target);
+  }, [initialManageSlug, novels]);
+  const closeManage = useCallback(() => {
+    setManageNovel(null);
+    // Bersihkan ?manage= supaya refresh/back tidak membuka lagi
+    // modal yang baru ditutup; tab tetap di Karya.
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("manage")) {
+      url.searchParams.delete("manage");
+      window.history.replaceState(null, "", url.toString());
+    }
+  }, []);
   const tab = location.tab;
 
   // Land on the requested part after a tab switch (the > icons).
@@ -1636,23 +859,24 @@ export function WriterStudio({
   const go = (nextTab: WriterTab, part: WriterPart | null = null) =>
     onNavigate({ tab: nextTab, part });
 
-  // HP/tablet: kolom 880px seperti semula (sudah bagus).
-  // Desktop lg+: lebar mengisi halaman (shell max-w-7xl) —
-  // 880px di layar lebar menyisakan ruang kosong kiri-kanan
-  // (Rizieq, 2026-12-19). Padding horizontal lg dicabut
-  // karena main AppShell sudah px-8 di lg.
+  // Padding horizontal dari main AppShell (px-4/sm:px-6/lg:px-8);
+  // jangan ditambah lagi di sini (padding dobel di HP).
+  // Desktop lg+: lebar mengisi halaman (shell max-w-7xl).
   return (
-    <div className="mx-auto w-full max-w-[880px] min-w-0 px-4 pb-28 pt-6 sm:px-6 sm:pt-8 lg:grid lg:max-w-none lg:grid-cols-[auto_minmax(0,1fr)] lg:items-start lg:gap-8 lg:px-0 lg:pb-16 lg:pt-10">
-
+    <div className="mx-auto w-full max-w-[880px] min-w-0 pb-28 pt-6 sm:pt-8 lg:grid lg:max-w-none lg:grid-cols-[auto_minmax(0,1fr)] lg:items-start lg:gap-8 lg:pb-16 lg:pt-10">
+      {/* Pill simetris: Beranda · + · Karya. + langsung ke form
+          Novel Baru (satu-satunya pilihan, tanpa modal perantara).
+          Sidebar desktop tetap urut Beranda lalu Karya. */}
       <StudioFloatingNav
         label={title}
-        centerLabel={lang === "id" ? "Buat karya baru" : "Create new work"}
-        onCenter={() => setCreateOpen(true)}
+        centerLabel={lang === "id" ? "Novel Baru" : "New Novel"}
+        centerHref="/studio/novels/new"
         left={[
           { key: "home", label: t.wr2TabHome, icon: STUDIO_NAV_ICONS.home, active: tab === "home", onClick: () => go("home") },
+        ]}
+        right={[
           { key: "works", label: t.wr2TabWorks, icon: STUDIO_NAV_ICONS.book, active: tab === "works", onClick: () => go("works") },
         ]}
-right={[]}
       />
 
       <div className="min-w-0">
@@ -1662,10 +886,6 @@ right={[]}
         </span>
         {title}
       </h1>
-
-      {createOpen && (
-        <CreateChoiceModal onClose={() => setCreateOpen(false)} />
-      )}
 
       {tab === "home" && (
         <div role="tabpanel" id="writer-panel-home" aria-labelledby="writer-tab-home">
@@ -1679,9 +899,6 @@ right={[]}
                 )
               : "";
             const latest = novels.find((n) => n.slug === continueSlug);
-            const totalReads = novels.reduce((sum, n) => sum + n.readsCount, 0);
-            const totalLikes = novels.reduce((sum, n) => sum + n.likesCount, 0);
-            const totalChapters = novels.reduce((sum, n) => sum + n.publishedChapters, 0);
             return (
               <StudioContinueCard
                 label={t.wr2Continue}
@@ -1695,17 +912,19 @@ right={[]}
                 }
                 coverUrl={latest?.coverUrl}
                 actionLabel={latest && continueHref ? (lang === "id" ? "Lanjut" : "Continue") : lang === "id" ? "Buat Karya" : "Create"}
-                href={latest && continueHref ? continueHref : undefined}
-                onAction={latest && continueHref ? undefined : () => setCreateOpen(true)}
+                href={
+                  latest && continueHref
+                    ? continueHref
+                    : "/studio/novels/new"
+                }
                 stats={[]}
               />
             );
           })()}
 
-          {/* Desktop: 1 baris 2 section (Rizieq, 2026-12-19),
-              urutan Beranda tetap. HP satu kolom seperti semula. */}
-          <div className="lg:mt-8 lg:grid lg:grid-cols-2 lg:gap-x-6 lg:gap-y-10">
-          <section id="writer-part-manage" aria-label={t.wr2ManageWorks} className="mt-8 min-w-0 scroll-mt-24 lg:mt-0">
+          {/* Satu section saja: lebar penuh, bukan grid 2 kolom
+              yang separuhnya kosong di desktop. */}
+          <section id="writer-part-manage" aria-label={t.wr2ManageWorks} className="mt-8 min-w-0 scroll-mt-24">
             <SectionHead title={t.wr2ManageWorks} moreLabel={t.wr2SeeAll} onMore={() => go("works", "manage")} />
             <WorksTable
               novels={novels}
@@ -1716,9 +935,6 @@ right={[]}
               }}
             />
           </section>
-
-
-          </div>
         </div>
       )}
 
@@ -1746,7 +962,7 @@ right={[]}
       {manageNovel && (
         <ManageNovelModal
           novel={novels.find((n) => n.id === manageNovel.id) ?? manageNovel}
-          onClose={() => setManageNovel(null)}
+          onClose={closeManage}
           onChanged={onNovelsChanged}
         />
       )}

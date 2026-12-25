@@ -61,10 +61,10 @@ export function GlossarySection() {
           id="kamus-istilah-input"
           type="search"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => { setQuery(e.target.value); setLimit(24); }}
           placeholder="Coba: POV, dialog tag, klimaks…"
           autoComplete="off"
-          className="aks-input min-w-0 flex-1"
+          className="aks-input mt-0 min-w-0 flex-1"
         />
         {query.trim() || category ? <button type="button" className="aks-btn-secondary shrink-0" onClick={() => { setQuery(""); setCategory(""); setLimit(24); }}>Reset</button> : null}
         </div>
@@ -74,12 +74,12 @@ export function GlossarySection() {
               <li key={cat || "semua"} className="shrink-0">
                 <button
                   type="button"
-                  onClick={() => setCategory(cat)}
+                  onClick={() => { setCategory(cat); setLimit(24); }}
                   aria-pressed={category === cat}
-                  className={`inline-flex min-h-[40px] items-center rounded-full px-3.5 text-sm font-semibold transition ${
+                  className={`inline-flex min-h-[44px] items-center rounded-full px-3.5 text-sm font-semibold transition ${
                     category === cat
                       ? "bg-ice-calm text-white"
-                      : "border border-ice/40 bg-ice-soft/70 text-ice-deep hover:border-ice dark:border-ice/30 dark:bg-ice/10 dark:text-ice-bright"
+                      : "bg-ink/[0.06] text-ink/75 hover:bg-ink/[0.09] dark:bg-white/[0.08] dark:text-white/75 dark:hover:bg-white/[0.12]"
                   }`}
                 >
                   {cat || "Semua"}
@@ -99,7 +99,9 @@ export function GlossarySection() {
           </p>
         ) : visible.length === 0 ? (
           <p className="py-8 text-center text-sm leading-6 text-ink/65 dark:text-white/65">
-            {`Istilah “${query.trim()}” belum ada di kamus. Coba kata lain, atau tanyakan ke admin.`}
+            {query.trim()
+              ? `Istilah “${query.trim()}” belum ada di kamus. Coba kata lain.`
+              : "Belum ada istilah di kategori ini."}
           </p>
         ) : (
           <>
@@ -116,15 +118,15 @@ export function GlossarySection() {
                     <span className="min-w-0 break-words font-reader text-[18px] font-bold leading-snug text-ink dark:text-white">
                       {term.term}
                     </span>
-                    <span className="shrink-0 rounded-full bg-ice-soft px-2 py-1 text-[11px] font-bold leading-none text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                    <span className="max-w-[45%] shrink-0 truncate rounded-full bg-ice-soft px-2 py-1 text-[11px] font-bold leading-none text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                       {term.category}
                     </span>
                   </h3>
-                  <p className="mt-1.5 text-sm leading-6 text-ink/80 dark:text-white/80">
+                  <p className="mt-1.5 line-clamp-4 break-words text-sm leading-6 text-ink/80 dark:text-white/80">
                     {term.definition}
                   </p>
                   {term.example ? (
-                    <p className="mt-1.5 border-l-2 border-ice/50 pl-3 text-sm italic leading-6 text-ink/65 dark:text-white/65">
+                    <p className="mt-1.5 line-clamp-3 break-words border-l-2 border-ice/50 pl-3 text-sm italic leading-6 text-ink/65 dark:text-white/65">
                       {term.example}
                     </p>
                   ) : null}

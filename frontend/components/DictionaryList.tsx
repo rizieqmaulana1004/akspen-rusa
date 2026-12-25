@@ -69,7 +69,7 @@ export function DictionaryList({
           Tidak ada kata yang cocok.
         </p>
       ) : (
-        <ul className="mt-3 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
+        <ul aria-busy={loading} className={`mt-3 divide-y divide-ink/[0.07] dark:divide-white/[0.07] ${loading ? "opacity-60" : ""}`}>
           {items.map((it) => (
             <li key={it.lemma}>
               <button
@@ -77,7 +77,7 @@ export function DictionaryList({
                 onClick={() => onPick(it.lemma)}
                 className="flex w-full items-baseline gap-3 px-1 py-2.5 text-left transition hover:bg-ice-soft/50 dark:hover:bg-white/[0.04]"
               >
-                <span className="min-w-0 shrink-0 font-reader text-[16px] font-bold text-ink dark:text-white">
+                <span title={it.lemma} className="min-w-0 max-w-[45%] shrink-0 truncate font-reader text-[16px] font-bold text-ink dark:text-white">
                   {it.lemma}
                 </span>
                 {it.wordClass ? (
@@ -85,7 +85,7 @@ export function DictionaryList({
                     {it.wordClass}
                   </span>
                 ) : null}
-                <span className="min-w-0 truncate text-sm text-ink/60 dark:text-white/60">
+                <span className="min-w-0 flex-1 truncate text-sm text-ink/60 dark:text-white/60">
                   {kind === "tesaurus"
                     ? [
                         it.synonyms.length ? `≈ ${it.synonyms.slice(0, 4).join(", ")}` : "",
@@ -99,18 +99,18 @@ export function DictionaryList({
         </ul>
       )}
       {pages > 1 ? (
-        <div className="mt-4 flex items-center justify-between gap-2">
-          <button type="button" disabled={page <= 1 || loading}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="aks-btn-secondary px-4 disabled:opacity-40">
-            ← Sebelumnya
-          </button>
-          <span className="text-[13px] font-semibold text-ink/60 dark:text-white/60">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <span className="order-first w-full text-center text-[13px] font-semibold tabular-nums text-ink/60 dark:text-white/60 sm:order-2 sm:w-auto">
             Halaman {page} dari {pages.toLocaleString("id-ID")}
           </span>
+          <button type="button" disabled={page <= 1 || loading}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            className="aks-btn-secondary flex-1 px-3 disabled:opacity-40 sm:order-1 sm:flex-none sm:px-4">
+            ← Sebelumnya
+          </button>
           <button type="button" disabled={page >= pages || loading}
             onClick={() => setPage((p) => Math.min(pages, p + 1))}
-            className="aks-btn-secondary px-4 disabled:opacity-40">
+            className="aks-btn-secondary flex-1 px-3 disabled:opacity-40 sm:order-3 sm:flex-none sm:px-4">
             Berikutnya →
           </button>
         </div>
