@@ -1,0 +1,1928 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * AKSPEN RUSA theme:
+ *  - Light mode: white + navy only.
+ *  - Dark mode: graphite gray background + bright navy accent.
+ * Flat colors everywhere, no gradients. The `dark` class on <html>
+ * (set pre-paint by the inline script in app/layout.tsx) switches modes.
+ */
+@layer base {
+  /* Design tokens mirrored from tailwind.config.ts for the plain-CSS
+     rules below (selection, focus, scrollbars, editor caret) so no
+     raw hex is repeated outside the token definitions. The .nv-box
+     colour palette further down is the other sanctioned hex home:
+     it defines author-chosen box colours, not UI chrome. */
+  :root {
+    --aks-ice: #2563c4;
+    --aks-ice-bright: #a9c6f2;
+    --aks-ice-deep: #0a2a5e;
+    --aks-ice-soft: #e4ecf8;
+    --aks-ink: #1b2740;
+    --aks-navy-deeper: #06142e;
+    /* Official z-scale — keep in sync with tailwind.config.ts. */
+    --z-raised: 10;
+    --z-sticky: 30;
+    --z-header: 40;
+    --z-popover: 50;
+    --z-drawer: 60;
+    --z-sheet: 70;
+    --z-modal: 80;
+    --z-toast: 90;
+    --z-confirm: 100;
+    /* Motion tokens (Rizieq, 2026-12-20: full animasi halus ala
+       iPhone). One spring curve for anything that moves into
+       place, one ease-out for fades/rises. Transform/opacity
+       only — never width/height/top, so nothing reflows or lags.
+       Everything using these is stilled under
+       prefers-reduced-motion at the end of the motion system. */
+    --aks-spring: cubic-bezier(0.32, 0.72, 0, 1);
+    --aks-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  html {
+    overflow-x: clip;
+    /* Reserve the scrollbar gutter from first paint: without it the
+       classic desktop scrollbar appears only once async content
+       grows past the viewport, narrowing the layout and shifting
+       everything sideways (measured CLS on library/coins/admin). */
+    scrollbar-gutter: stable;
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    color-scheme: light;
+    /* Anchor targets land below the sticky h-14 header. */
+    scroll-padding-top: 4.5rem;
+    /* …and above the fixed bottom bars (mobile nav / reader
+       controls, ~56px + safe area) so comment deep links and
+       scrollIntoView never hide the target under the thumb bar. */
+    scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+  /* No [id] scroll-margin on top of scroll-padding: the two
+     stack in browsers, landing anchors ~9rem down the page
+     (Pengaturan Profil Kreator meleset, audit 2026-12-24).
+     scroll-padding-top above is the single offset. */
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-white font-body text-[15px] leading-6 text-ink antialiased dark:bg-graphite dark:text-graphite-text;
+    /* Variable-font body weight: a hair above regular so copy does
+       not read thin, well below semibold chrome (2026-12-15). */
+    font-weight: 450;
+    /* Glued words, root cause (measured from the shipped woff2,
+       fontTools hmtx): Plus Jakarta Sans' space advance is only
+       0.17em — a typical UI sans is ~0.25em — while its lowercase
+       'a' is a wide 0.572em, so at 13-14px semibold button text
+       the inter-word gap (2.2-2.5px) is barely wider than an
+       inter-letter gap and "Absen Harian" reads as one word.
+       0.03em (first fix) and 0.09em (second) both still read
+       glued in the HP re-audits, especially white-on-ice primary
+       buttons where halation eats the gap. 0.13em makes the
+       effective space 0.30em (3.9px at 13px, 4.2px at 14px) —
+       clearly a word break at arm's length without stretching
+       prose. Newsreader's space is a normal 0.229em, so
+       reader-set text opts back down below. */
+    word-spacing: 0.13em;
+    text-rendering: optimizeLegibility;
+    overflow-x: clip;
+  }
+  /* Small screens: slightly larger, slightly heavier body copy —
+     15px/400 Plus Jakarta looked washed out on phones. Buttons and
+     nav carry their own semibold and are unaffected. */
+  @media (max-width: 639px) {
+    body {
+      font-size: 15.5px;
+      line-height: 1.62;
+      font-weight: 460;
+    }
+  }
+
+  /* HP audit 2026-12-16 (P1): a grid with only responsive column
+     utilities (grid lg:grid-cols-[220px_1fr]) has ONE implicit
+     column on phones, and implicit tracks size to max-content —
+     the role-studio nav row stretched the column to 486-959px on
+     a 390px screen, pushing every action button off-screen with
+     no horizontal scroll (overflow-x: clip hid the evidence).
+     Base layer, so any grid-cols-* utility (incl. sm:/lg:)
+     still wins; grid items may shrink below max-content unless
+     a min-w-* utility says otherwise. */
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .grid > * {
+    min-width: 0;
+  }
+
+  h1, h2, h3 {
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  /* Form controls do not reliably inherit word-spacing through
+     UA/preflight font resets in every engine, and buttons/labels
+     are exactly where the glued-word audits keep landing
+     ("TerbitkanSekarang", "PindaiSekarang"). State the Jakarta
+     correction on the controls themselves so no reset in the
+     chain can drop it. */
+  button,
+  input,
+  select,
+  textarea,
+  label {
+    word-spacing: 0.13em;
+  }
+  /* Newsreader (reader column, section/page titles, cover titles)
+     has a normal 0.229em space; the body's 0.09em Jakarta
+     correction would stretch prose to ~0.32em. Opt reader-set
+     text back to near-natural spacing. The font-reader utility
+     only sets font-family, so this base rule is not overridden. */
+  .font-reader,
+  .aks-section-title,
+  .aks-page-title {
+    word-spacing: 0.01em;
+  }
+  /* Cover typography is set tight inside a fixed frame (author /
+     genre small caps already carry 0.07em tracking); the body
+     correction would push multi-word names into the frame. */
+  .aks-cover {
+    word-spacing: 0.02em;
+    container-type: inline-size;
+  }
+  /* Narrow shelf cards (~140-170px): imprint + reader-count pill
+     together overflow the cover foot and the pill clips against
+     the frame. Below 175px the pill (the stat) wins and the
+     imprint steps aside. */
+  @container (max-width: 175px) {
+    .aks-cover-imprint {
+      display: none;
+    }
+    .aks-cover-foot {
+      justify-content: flex-end;
+    }
+  }
+  /* Hero/detail covers on phones (~104px): badge side-padding
+     squeezed the author into an ellipsis and author+title+genre
+     overflowed the frame, clipping the title mid-line. Below
+     130px the author drops under the corner badge at full width
+     and the genre line steps aside (the page beside the cover
+     already names it). */
+  @container (max-width: 200px) {
+    .aks-cover-author {
+      padding: 1.35rem 0 0 !important;
+    }
+  }
+  @container (max-width: 130px) {
+    .aks-cover-genre {
+      /* !important: line-clamp's display (utilities layer) would
+         otherwise win over this base-layer rule. */
+      display: none !important;
+    }
+  }
+  /* Share card preview (Kartu Bagikan): OG ratio 1200x630, but a
+     narrow phone dialog cannot fit cover + headline + title +
+     quote + footer at readable sizes in that ratio — below 400px
+     card width it grows taller (5/4) instead of clipping text.
+     The wrapper is the query container; cqw type inside the card
+     resolves against it. */
+  .aks-share-card-wrap {
+    container-type: inline-size;
+  }
+  .aks-share-card {
+    aspect-ratio: 1200 / 630;
+  }
+  @container (max-width: 400px) {
+    .aks-share-card {
+      aspect-ratio: 5 / 4;
+    }
+  }
+  /* Touch floor, re-audit 2026-12-16: one-off min-h-[32-38px]
+     utilities survived the aks-* pass across editor, filter,
+     reader and console screens. On coarse pointers no button /
+     select / text input / tab may render under 44px tall,
+     whatever utility it carries; fine-pointer (desktop) layout
+     is untouched.
+     Remainder pass: standalone links (footer/nav/action links
+     at py-1.5 rendered 18-32px tall) and 20px checkboxes were
+     still under the floor. min-height only bites on
+     block/inline-block/flex links — inline prose links ignore
+     it, so body copy is unaffected; aks-btn/pill/icon links
+     already carry the floor. Checkbox/radio glyphs grow to
+     24px and their wrapping label becomes a 44px target. */
+  @media (pointer: coarse) {
+    button,
+    select,
+    summary,
+    [role="tab"],
+    [role="button"],
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="hidden"]) {
+      min-height: 44px !important;
+    }
+    a[href]:not(.aks-btn-primary):not(.aks-btn-secondary):not(.aks-btn-ghost):not(.aks-btn-danger):not(.aks-pill):not(.aks-icon-btn) {
+      min-height: 44px !important;
+    }
+    input[type="checkbox"],
+    input[type="radio"] {
+      width: 24px !important;
+      height: 24px !important;
+    }
+    label:has(> input[type="checkbox"]),
+    label:has(> input[type="radio"]) {
+      min-height: 44px !important;
+    }
+    /* Width floor too (2026-12-16): icon-only buttons rendered
+       28-36px wide even when 40 tall. The in-editor box micro
+       controls are the one documented exception — they hug author
+       content (chat bubbles/swatches) and growing them overlaps
+       the text; the Studio track owns those. */
+    button,
+    [role="button"],
+    summary,
+    select {
+      min-width: 44px !important;
+    }
+  }
+  ::selection {
+    background: var(--aks-ice-soft);
+    color: var(--aks-navy-deeper);
+  }
+  .dark ::selection {
+    background: rgba(56, 189, 248, 0.35);
+    color: white;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--aks-ice-deep);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  .dark :focus-visible {
+    outline-color: var(--aks-ice);
+  }
+  /* Full-viewport dismiss backdrops are mouse/touch targets (Esc
+     and the panel's own close button serve keyboards): the global
+     focus outline on them painted a blue frame around the whole
+     viewport. Same for the skip-link target <main>. */
+  button.fixed.inset-0:focus-visible,
+  button.absolute.inset-0:focus-visible,
+  main:focus-visible {
+    outline: none;
+  }
+
+  /* Slim, theme-matched scrollbars (rails + page). */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(3, 105, 161, 0.35) transparent;
+  }
+  .dark * {
+    scrollbar-color: rgba(56, 189, 248, 0.4) transparent;
+  }
+  *::-webkit-scrollbar {
+    height: 8px;
+    width: 10px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: rgba(3, 105, 161, 0.3);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  .dark *::-webkit-scrollbar-thumb {
+    background: rgba(56, 189, 248, 0.35);
+    background-clip: padding-box;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgba(56, 189, 248, 0.65);
+    background-clip: padding-box;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  /* Scrollable without a visible bar (staff icon rail): the rail
+     is narrow enough that a painted scrollbar reads as clutter;
+     wheel/touch/keyboard scrolling still works. */
+  .aks-no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .aks-no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@layer components {
+  /* Shared surfaces & controls (marketplace/contracts/auth reuse these
+     through the class strings exported from MarketplaceUi). */
+  /* Sizing system: spacing scale 4/8/12/16/24 only; buttons
+     primary/secondary/ghost/danger/small all >= 40 (HP touch
+     target floor, audit 2026-12-16), all
+     semibold; icon buttons 40; cards radius 8 (rounded-lg)
+     with a hairline border and 16/20 padding via .aks-card-pad.
+     Positions align to that grid — no one-off sizes. */
+  /* Editorial surface: hairline border, 8px radius, no drop
+     shadow — cards read as ruled paper, not floating SaaS panels.
+     Radius varies by function (buttons/inputs/cards lg, chips md,
+     covers asymmetric) instead of one uniform rounded-xl. */
+  .aks-card {
+    @apply rounded-lg border border-ink/10 bg-white dark:border-white/10 dark:bg-graphite-surface;
+  }
+  .aks-card-pad {
+    @apply p-4 sm:p-5;
+  }
+  .aks-input {
+    @apply mt-1.5 min-h-[44px] w-full rounded-lg border border-ink/15 bg-white px-3 py-2 text-[15px] leading-6 text-ink transition placeholder:text-ink/35 hover:border-ink/30 focus:border-ice-deep focus:outline-none focus:ring-2 focus:ring-ice/25 dark:border-white/15 dark:bg-graphite dark:text-graphite-text dark:placeholder:text-white/35 dark:hover:border-white/30;
+  }
+  .aks-label {
+    @apply block text-[13px] font-semibold text-ink/75 dark:text-white/75;
+  }
+  /* Radius standard (anti-template pass): buttons rounded-lg,
+     chips rounded-md, inputs/selects rounded-lg, cards rounded-lg.
+     Pills survive only for true toggles and progress tracks. Primary fill is the calm
+     deep ice blue with white text — bright navy (#2563C4) is kept
+     for accents/highlights only, it read as neon at button size. */
+  /* Heights: every button variant >= 44px so no tap target on a
+     phone falls under the floor (audit 2026-12-16: 38/34px
+     secondary/small/pill targets were systematic). .aks-btn-sm
+     keeps the smaller type/padding, not a smaller target.
+     Modal footers keep this hierarchy but share one baseline:
+     items-center, gap-2 (8), primary last. */
+  .aks-btn-primary {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-ice-calm px-5 py-2 text-sm font-semibold leading-none text-white transition duration-200 hover:bg-ice-calmHover active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-ink/15 disabled:text-ink/45 disabled:shadow-none disabled:hover:bg-ink/15 disabled:active:scale-100 dark:bg-ice-calm dark:hover:bg-ice-calmHover dark:disabled:bg-white/10 dark:disabled:text-white/40 dark:disabled:hover:bg-white/10;
+  }
+  .aks-btn-secondary {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-ink/15 bg-white px-4 py-2 text-sm font-semibold leading-none text-ink transition hover:border-ink/35 hover:text-ink active:scale-[0.98] disabled:cursor-not-allowed disabled:border-ink/10 disabled:bg-ink/[0.04] disabled:text-ink/40 disabled:shadow-none disabled:hover:border-ink/10 disabled:hover:text-ink/40 disabled:active:scale-100 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/60 dark:hover:text-ice-bright dark:disabled:border-white/10 dark:disabled:bg-white/[0.04] dark:disabled:text-white/35 dark:disabled:hover:border-white/10 dark:disabled:hover:text-white/35;
+  }
+  .aks-btn-ghost {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold leading-none text-ink/70 transition hover:bg-ink/[0.05] hover:text-ink active:scale-[0.98] disabled:cursor-not-allowed disabled:text-ink/35 disabled:hover:bg-transparent disabled:hover:text-ink/35 disabled:active:scale-100 dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-white dark:disabled:text-white/30 dark:disabled:hover:bg-transparent dark:disabled:hover:text-white/30;
+  }
+  /* Destructive: one muted red outline everywhere, never a loud
+     filled red (filled stays reserved for final confirm dialogs). */
+  .aks-btn-danger {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-danger/35 bg-white px-4 py-2 text-sm font-semibold leading-none text-danger transition hover:bg-danger-soft active:scale-[0.98] disabled:cursor-not-allowed disabled:border-ink/10 disabled:bg-ink/[0.04] disabled:text-ink/40 disabled:hover:bg-ink/[0.04] disabled:active:scale-100 dark:border-danger-bright/40 dark:bg-transparent dark:text-danger-bright dark:hover:bg-danger/10 dark:disabled:border-white/10 dark:disabled:bg-white/[0.04] dark:disabled:text-white/35 dark:disabled:hover:bg-white/[0.04];
+  }
+  /* Small variant — after the base classes so it wins. */
+  .aks-btn-sm {
+    @apply min-h-[44px] px-3.5 py-1.5 text-[13px];
+  }
+  /* Icon-only buttons: 44px, glyph centered. */
+  .aks-icon-btn {
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink/70 transition duration-200 hover:bg-ink/[0.05] hover:text-ink active:scale-95 disabled:cursor-not-allowed disabled:text-ink/30 disabled:hover:bg-transparent disabled:hover:text-ink/30 disabled:active:scale-100 dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-white dark:disabled:text-white/25 dark:disabled:hover:bg-transparent dark:disabled:hover:text-white/25;
+  }
+  /* Calm pills/toggles: soft ice at rest, calm fill when active. */
+  .aks-pill {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md bg-ink/[0.05] px-3 py-1.5 text-[13px] font-semibold leading-none text-ink/75 transition hover:bg-ink/[0.09] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-ink/[0.05] disabled:text-ink/35 disabled:hover:bg-ink/[0.05] disabled:active:scale-100 dark:bg-white/[0.07] dark:text-white/80 dark:hover:bg-white/[0.12] dark:disabled:bg-white/[0.05] dark:disabled:text-white/30 dark:disabled:hover:bg-white/[0.05];
+  }
+  .aks-pill-active {
+    @apply bg-ice-calm text-white hover:bg-ice-calmHover dark:bg-ice-calmDark dark:text-white dark:hover:bg-ice-calm;
+  }
+  .aks-kicker {
+    @apply text-[11px] font-semibold uppercase tracking-[0.04em] text-ink/50 dark:text-white/50;
+  }
+  /* Section titles are set in Newsreader — the literary serif is
+     Novelovia's editorial voice; Plus Jakarta stays for UI chrome,
+     labels and buttons. Slightly larger than the old sans title
+     because serif x-height reads smaller at the same size. */
+  .aks-section-title {
+    @apply break-words font-reader text-[24px] font-bold leading-[1.15] tracking-[-0.01em] text-ink dark:text-white sm:text-[28px];
+  }
+  /* Every select gets the same chevron, not only .aks-input forms:
+     bare selects (novel switcher, admin, filters) previously fell
+     back to the OS arrow, which clashed and could clip. Multi/size
+     listboxes keep their native look. */
+  /* Chevron stroke is the ice-deep token URL-encoded (%230a2a5e /
+     dark %23a9c6f2): CSS vars cannot reach inside a data URI. */
+  select:not([multiple]):not([size]) {
+    appearance: none;
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%230a2a5e' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 0.85rem center;
+    background-repeat: no-repeat;
+    padding-right: 2.4rem;
+  }
+  .dark select:not([multiple]):not([size]) {
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23a9c6f2' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+  select.aks-input {
+    height: 2.5rem;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .aks-skeleton {
+    /* Block so h-/w- utilities size span skeletons too (auth pill,
+       coin balance) instead of collapsing to an empty inline box. */
+    @apply block rounded-lg bg-ice-soft/70 dark:bg-white/[0.07];
+  }
+  /* One inline spinner for button/link pending states, always
+     paired with its label — never a lone full-screen spinner. */
+  .aks-spinner {
+    @apply h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent;
+  }
+  /* Native audio controls, dressed in the theme instead of the
+     browser's grey pill: flat ice surface, hairline border, small
+     radius. color-scheme (base layer) already flips the glyphs in
+     dark mode; the panel background is the part browsers leave
+     unstyled. Applies to every <audio controls> so voice samples
+     match the audiobook player without per-page classes. */
+  audio[controls] {
+    @apply h-11 rounded-lg border border-ink/10 bg-ice-soft/60 dark:border-white/10 dark:bg-white/[0.06];
+    accent-color: var(--aks-ice-deep);
+  }
+  audio[controls]::-webkit-media-controls-panel {
+    background: transparent;
+  }
+  audio[controls]::-webkit-media-controls-enclosure {
+    border-radius: 0.5rem;
+    background: transparent;
+  }
+  .dark audio[controls] {
+    accent-color: var(--aks-ice);
+  }
+  /* File inputs: the "Choose file" button is browser chrome by
+     default and clashed with every form it sat in. Style the
+     selector button like .aks-btn-secondary; the filename text
+     inherits the surrounding form type. */
+  input[type="file"] {
+    @apply max-w-full text-sm font-medium text-ink/70 dark:text-white/70;
+  }
+  input[type="file"]::file-selector-button {
+    @apply mr-3 min-h-[44px] cursor-pointer rounded-lg border border-ink/15 bg-white px-4 text-sm font-semibold text-ink transition-colors hover:border-ice-deep/40 hover:text-ice-deep dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/50 dark:hover:text-ice-bright;
+    font-family: inherit;
+  }
+  /* Faint ruled lines for cover placeholders — flat SVG pattern. */
+  .aks-manuscript-lines {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='23'%3E%3Crect y='22' width='8' height='1' fill='rgba(255,255,255,0.08)'/%3E%3C/svg%3E");
+  }
+
+  /* ---- Editorial system (2026-12-15 overhaul): one type scale,
+     quiet surfaces, ruled tables/lists instead of uniform cards.
+     Page title = Newsreader 30/36 bold; section =
+     .aks-section-title bold; UI headings bold/650 Jakarta; meta 13px ink/55; numbers
+     tabular. Buttons >=40 semibold (above). ---- */
+  .aks-page-title {
+    @apply font-reader text-[30px] font-bold leading-[1.12] tracking-[-0.015em] text-ink dark:text-white sm:text-[36px];
+  }
+  .aks-page-sub {
+    @apply mt-2 max-w-2xl text-[15px] leading-6 text-ink/70 dark:text-white/70;
+  }
+  .aks-h2 {
+    @apply text-lg font-bold leading-snug text-ink dark:text-white;
+  }
+  .aks-h3 {
+    @apply text-[15px] [font-weight:650] leading-snug text-ink dark:text-white;
+  }
+  .aks-meta {
+    @apply text-[13px] leading-5 text-ink/60 dark:text-white/60;
+  }
+  .aks-badge {
+    @apply inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-sm px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.04em];
+  }
+  /* Raw identifiers (UUIDs, slugs): small mono meta, never body
+     size. Add truncate + a max-w at the use site in tables. */
+  .aks-id {
+    @apply font-mono text-[11px] leading-4 text-ink/45 dark:text-white/45;
+  }
+  .aks-divider {
+    @apply border-ink/10 dark:border-white/10;
+  }
+  /* Ruled data table: quiet header, hairline rows, no zebra, no
+     card-per-row. Wrap in overflow-x-auto. */
+  .aks-table {
+    @apply w-full border-collapse text-left text-sm;
+  }
+  .aks-table th {
+    @apply border-b border-ink/15 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink/50 dark:border-white/15 dark:text-white/50;
+  }
+  .aks-table td {
+    @apply border-b border-ink/[0.07] px-3 py-2.5 align-top dark:border-white/[0.07];
+  }
+  .aks-table tbody tr:last-child td {
+    @apply border-b-0;
+  }
+  .aks-table tbody tr {
+    @apply transition-colors hover:bg-ink/[0.025] dark:hover:bg-white/[0.03];
+  }
+  /* Admin console tables on phones (re-audit HP 91a1212): a
+     3-5 column table at 390px squeezed/clipped its columns and
+     pushed action buttons off-screen (page overflow-x: clip hid
+     the rest). Console tables opt in with .aks-admin-table and
+     stack into ruled rows instead — first cell is the row title,
+     every other cell carries data-label (the column header) so
+     status/amount/actions stay identifiable without the thead.
+     Cells the markup hides on phones (hidden md:table-cell) stay
+     hidden: the utilities layer wins over this components layer.
+     Wrap in AdminTableWrap (overflow-x-auto) as the safety net
+     for unbreakable content. Desktop keeps the ruled table. */
+  @media (max-width: 639px) {
+    .aks-admin-table,
+    .aks-admin-table tbody,
+    .aks-admin-table tr,
+    .aks-admin-table td {
+      display: block;
+      width: 100%;
+    }
+    .aks-admin-table thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+    .aks-admin-table tbody tr {
+      padding: 0.75rem;
+      border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+    }
+    .dark .aks-admin-table tbody tr {
+      border-bottom-color: rgba(255, 255, 255, 0.08);
+    }
+    .aks-admin-table tbody tr:last-child {
+      border-bottom: 0;
+    }
+    .aks-admin-table td {
+      border-bottom: 0;
+      padding: 0.125rem 0;
+      /* text-right action/amount cells read as a stack, not a
+         right-aligned column fragment. */
+      text-align: left !important;
+      overflow-wrap: anywhere;
+    }
+    .aks-admin-table td + td {
+      margin-top: 0.5rem;
+    }
+    .aks-admin-table td[data-label]::before {
+      content: attr(data-label);
+      display: block;
+      margin-bottom: 0.125rem;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: rgba(15, 23, 42, 0.5);
+    }
+    .dark .aks-admin-table td[data-label]::before {
+      color: rgba(255, 255, 255, 0.5);
+    }
+    /* Truncated names/emails/ids may use the full stacked width
+       instead of their desktop column cap. */
+    .aks-admin-table .truncate {
+      max-width: 100% !important;
+    }
+    .aks-admin-table td select {
+      max-width: 100%;
+    }
+  }
+  /* Definition-list stats: label over tabular number, ruled. */
+  .aks-stat-num {
+    @apply text-[22px] font-bold leading-tight tabular-nums tracking-[-0.01em] text-ink dark:text-white;
+  }
+  .aks-stat-label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.04em] text-ink/50 dark:text-white/50;
+  }
+  /* Empty state: one quiet ruled block, left-aligned, no dashed
+     box, no giant icon. */
+  .aks-empty {
+    @apply border-y border-ink/10 py-8 text-left dark:border-white/10;
+  }
+  .aks-empty-title {
+    @apply font-reader text-lg font-bold text-ink dark:text-white;
+  }
+  .aks-empty-sub {
+    @apply mt-1 max-w-md text-sm leading-6 text-ink/65 dark:text-white/65;
+  }
+  /* Inline text link in body copy. */
+  .aks-link {
+    @apply font-semibold text-ice-deep underline decoration-ice/50 underline-offset-[3px] transition hover:decoration-ice-deep dark:text-ice-bright dark:decoration-ice/40;
+    /* Standalone text links measured 16-19px tall on phones —
+       under the 40px target rule. Padding grows the hit area,
+       negative margin keeps the line box (and prose flow) put. */
+    display: inline-block;
+    padding-block: 0.625rem;
+    margin-block: -0.625rem;
+  }
+
+  /* ---- Primitives (2026-12-16, audit konsistensi PRIMITIF+P2):
+     one language for Modal/Drawer/Popover (components/
+     UiPrimitives.tsx + ModalShell), StateBlock, Alert, PageHeader
+     and the empty state. Surfaces built from these classes must
+     not re-invent padding, radius, title size or z-index. ---- */
+
+  /* Button heights: two only — 40 (default, every variant above)
+     and 48 (.aks-btn-lg, hero/primary-page CTA). .aks-btn-sm only
+     shrinks type/padding, never the 40px target. */
+  .aks-btn-lg {
+    @apply min-h-[48px] px-6 text-[15px];
+  }
+  /* Filled destructive: reserved for the final confirm button in
+     a dialog (the outline .aks-btn-danger is for list/row
+     actions). One muted red, white text, both modes. */
+  .aks-btn-danger-solid {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-danger px-5 py-2 text-sm font-semibold leading-none text-white transition hover:bg-danger/90 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-ink/15 disabled:text-ink/45 disabled:active:scale-100 dark:bg-danger dark:hover:bg-danger/90 dark:disabled:bg-white/10 dark:disabled:text-white/40;
+  }
+  /* Card padding: two only — .aks-card-pad (16/20) and compact
+     (12/16) for dense lists. No p-3/p-6 one-offs on .aks-card. */
+  .aks-card-pad-compact {
+    @apply p-3 sm:p-4;
+  }
+  /* Dialog title: one size everywhere (22 Newsreader) — the old
+     15px-vs-22px split made Gift/confirm read as different apps. */
+  .aks-dialog-title {
+    @apply font-reader text-[22px] font-bold leading-tight text-ink dark:text-white;
+  }
+  /* Type steps as classes for non-Tailwind contexts; the same
+     scale exists as text-caption/meta/body/lead/title utilities. */
+  .aks-body {
+    @apply text-[15px] leading-6 text-ink dark:text-graphite-text;
+  }
+  .aks-caption {
+    @apply text-[11px] leading-4 text-ink/55 dark:text-white/55;
+  }
+
+  /* Alert: the one inline-message language. Left rule + soft tint
+     + semibold 14px, tone from semantic tokens only. role is set
+     by the Alert component (alert for danger, status otherwise). */
+  .aks-alert {
+    @apply border-l-[3px] px-4 py-3 text-sm font-semibold leading-6;
+  }
+  .aks-alert-info {
+    @apply border-ice-calm bg-ice-soft/60 text-ice-deep dark:border-ice dark:bg-ice/10 dark:text-ice-bright;
+  }
+  .aks-alert-success {
+    @apply border-success bg-success-soft text-success dark:border-success-bright dark:bg-success/10 dark:text-success-bright;
+  }
+  .aks-alert-warning {
+    @apply border-warning bg-warning-soft text-warning dark:border-warning-bright dark:bg-warning/10 dark:text-warning-bright;
+  }
+  .aks-alert-danger {
+    @apply border-danger bg-danger-soft text-danger dark:border-danger-bright dark:bg-danger/10 dark:text-danger-bright;
+  }
+
+  /* StateBlock: empty / login-gate / error / loading share the
+     ruled .aks-empty frame, left-aligned, one title size, CTA row
+     gap-2 with primary last. Loading is skeleton rows shaped
+     like the content + an sr-only status label — never a lone
+     "Memuat…" line and never a full-screen spinner. */
+  .aks-state {
+    @apply aks-empty;
+  }
+  .aks-state-compact {
+    @apply py-6;
+  }
+  .aks-state-actions {
+    @apply mt-5 flex flex-wrap items-center gap-2;
+  }
+
+  /* PageHeader: kicker (optional, never repeats the title) +
+     page title + sub + actions on one baseline, hairline below.
+     Back link is a 40px ghost row above, same everywhere. */
+  .aks-page-header {
+    @apply border-b border-ink/10 pb-6 dark:border-white/10;
+  }
+  .aks-page-header-row {
+    @apply flex flex-wrap items-end justify-between gap-x-6 gap-y-4;
+  }
+  .aks-back-link {
+    @apply -ml-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-ink/70 transition hover:bg-ink/[0.05] hover:text-ink dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-white;
+  }
+
+  /* Floating panels (Drawer/Popover primitives): card surface,
+     lift shadow, 8px radius, menu padding p-1.5 for item lists /
+     aks-card-pad for content. Backdrops dim with ink/45 (dark
+     black/60) — the same dim as ModalShell. */
+  .aks-panel {
+    @apply rounded-lg border border-ink/10 bg-white shadow-lift dark:border-white/10 dark:bg-graphite-surface;
+  }
+  .aks-backdrop {
+    @apply fixed inset-0 bg-ink/45 dark:bg-black/60;
+  }
+  /* Badge tones on semantic tokens (StatusBadge + UiPrimitives
+     Badge share these; no emerald/amber badge one-offs). */
+  .aks-badge-success {
+    @apply bg-success-soft text-success dark:bg-success/15 dark:text-success-bright;
+  }
+  .aks-badge-warning {
+    @apply bg-warning-soft text-warning dark:bg-warning/15 dark:text-warning-bright;
+  }
+  .aks-badge-danger {
+    @apply bg-danger-soft text-danger dark:bg-danger/15 dark:text-danger-bright;
+  }
+  .aks-badge-ice {
+    @apply bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright;
+  }
+  .aks-badge-muted {
+    @apply bg-ink/[0.06] text-ink/60 dark:bg-white/10 dark:text-white/60;
+  }
+
+  /* ---- Motion system (Maulana, 2026-12-13): tasteful, professional.
+     Sidebar overlays the page (never shifts it); entrances are a short
+     fade + rise; dropdowns/modal pop gently. No bounce, no gradients.
+     Everything below is disabled under prefers-reduced-motion. ---- */
+
+  /* Overlay drawer: panel slides over content, backdrop dims + blurs. */
+  .aks-drawer-backdrop {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.35s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .aks-drawer-backdrop[data-open="true"] {
+    opacity: 1;
+    pointer-events: auto;
+    visibility: visible;
+  }
+  /* Closed always-mounted drawers are visibility:hidden (after the
+     slide-out) as well as inert in the DOM, so nothing inside can
+     be tabbed to, clicked, or read by assistive tech while shut. */
+  .aks-drawer-backdrop[data-open="false"] {
+    visibility: hidden;
+    transition: opacity 0.35s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0.35s;
+  }
+  /* Conditionally-mounted dialogs that (legacy) reuse the drawer
+     backdrop class without data-open must still be VISIBLE — only
+     always-mounted drawers pass data-open="false" to stay hidden.
+     Without this, Publish/Import rendered in the DOM at opacity 0
+     with pointer-events none (invisible, unclickable, Esc-less). */
+  .aks-drawer-backdrop:not([data-open]) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  /* ModalShell backdrop: visible by construction, fades in. */
+  .aks-modal-backdrop {
+    opacity: 1;
+    pointer-events: auto;
+    animation: aks-fade-in 0.22s ease-out backwards;
+  }
+  .aks-drawer-panel {
+    opacity: 0.6;
+    transform: translateX(-108%) scale(0.99);
+    transform-origin: left center;
+    transition: transform 0.38s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.3s ease-out;
+    will-change: transform, opacity;
+  }
+  .aks-drawer-panel[data-open="true"] {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    visibility: visible;
+  }
+  .aks-drawer-panel[data-open="false"] {
+    visibility: hidden;
+    transition: transform 0.38s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.3s ease-out, visibility 0s linear 0.38s;
+  }
+  /* Right slide-over panel (writing editor settings / story bible). */
+  .aks-drawer-panel-right {
+    opacity: 0.6;
+    transform: translateX(108%) scale(0.99);
+    transform-origin: right center;
+    transition: transform 0.38s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.3s ease-out;
+    will-change: transform, opacity;
+  }
+  .aks-drawer-panel-right[data-open="true"] {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    visibility: visible;
+  }
+  .aks-drawer-panel-right[data-open="false"] {
+    visibility: hidden;
+    transition: transform 0.38s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.3s ease-out, visibility 0s linear 0.38s;
+  }
+
+  /* ---- Writing editor (2026-12-13): book-like column, no box look.
+     Blocks are direct children of .nv-editor; bible tokens are atomic
+     spans with a dotted ice-blue underline. ---- */
+  .nv-editor {
+    outline: none;
+    caret-color: var(--aks-ice-deep);
+    word-break: break-word;
+  }
+  .dark .nv-editor {
+    caret-color: var(--aks-ice);
+  }
+  .nv-editor > * {
+    margin: 0 0 1.35em;
+  }
+  .nv-editor > *:last-child {
+    margin-bottom: 0;
+  }
+  /* Judul Bagian: the one in-chapter section-heading style. */
+  .nv-editor h2 {
+    @apply text-center font-display text-lg font-bold uppercase leading-snug tracking-[0.18em] text-navy dark:text-white;
+    font-variant-caps: small-caps;
+    margin-top: 1.6em;
+  }
+  .nv-editor blockquote {
+    @apply border-l-4 border-ice pl-5 italic text-ink/85 dark:text-white/85;
+  }
+  /* Standard novel typesetting (Maulana, 2026-12-13): justified by
+     default, first-line indent except first paragraph and after
+     heading/scene break/quote. One cycling alignment icon can
+     override per paragraph/box (data-align, lib/alignment.ts). */
+  .nv-editor > p {
+    /* Controlled ragged right on a narrow measure: justified text
+       without a hyphenation dictionary (Indonesian has none in most
+       browsers) stretches word gaps into rivers. Justify only once
+       the column is wide enough for even spacing. */
+    text-align: left;
+    hyphens: auto;
+    hyphenate-limit-chars: 6 3 2;
+    text-indent: 1.5em;
+  }
+  @media (min-width: 640px) {
+    .nv-editor > p {
+      text-align: justify;
+      text-justify: inter-word;
+    }
+  }
+  .nv-editor > p:first-child,
+  .nv-editor > h2 + p,
+  .nv-editor > blockquote + p,
+  .nv-editor > .nv-divider + p,
+  .nv-editor > .nv-box + p {
+    text-indent: 0;
+  }
+  /* Per-paragraph/box alignment override (cycling icon). */
+  .nv-editor > [data-align="left"] { text-align: left; text-indent: 0; }
+  .nv-editor > [data-align="center"] { text-align: center; text-indent: 0; }
+  .nv-editor > [data-align="right"] { text-align: right; text-indent: 0; }
+  .nv-editor > [data-align="justify"] { text-align: justify; }
+  .nv-editor .nv-box[data-align="left"] .nv-box-line,
+  .nv-editor .nv-box[data-align="left"] .nv-box-title,
+  .nv-editor .nv-box[data-align="left"] .nv-chat-bubble { text-align: left; }
+  .nv-editor .nv-box[data-align="center"] .nv-box-line,
+  .nv-editor .nv-box[data-align="center"] .nv-box-title,
+  .nv-editor .nv-box[data-align="center"] .nv-chat-bubble { text-align: center; }
+  .nv-editor .nv-box[data-align="right"] .nv-box-line,
+  .nv-editor .nv-box[data-align="right"] .nv-box-title,
+  .nv-editor .nv-box[data-align="right"] .nv-chat-bubble { text-align: right; }
+  .nv-editor .nv-box[data-align="justify"] .nv-box-line,
+  .nv-editor .nv-box[data-align="justify"] .nv-box-title,
+  .nv-editor .nv-box[data-align="justify"] .nv-chat-bubble { text-align: justify; }
+  .nv-editor .nv-divider {
+    @apply select-none text-center text-ice-deep/70 dark:text-ice-bright/70;
+    letter-spacing: 0.5em;
+  }
+  .nv-bible-token {
+    border-bottom: 2px dotted var(--aks-ice);
+    background: rgba(56, 189, 248, 0.1);
+    border-radius: 4px;
+    padding: 0 2px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .nv-bible-token:hover {
+    background: rgba(56, 189, 248, 0.22);
+  }
+  /* Boxed text templates in the editor (chat/document/system/note):
+     same cards as the reader, plus small action buttons. */
+  .nv-editor .nv-box {
+    @apply rounded-3xl border border-ice-deep/15 bg-ice-soft/50 px-4 py-4 font-sans text-base leading-relaxed dark:border-white/10 dark:bg-white/5;
+  }
+  .nv-editor .nv-box-document {
+    @apply rounded-xl border-ice-deep/25 bg-white shadow-sm dark:border-white/15 dark:bg-graphite-surface;
+  }
+  .nv-editor .nv-box-system {
+    @apply rounded-2xl border-2 border-ice bg-ice-soft/60 text-center dark:bg-ice/10;
+  }
+  .nv-editor .nv-box-note {
+    @apply rounded-2xl border-dashed border-ice-deep/30 bg-ice-soft/40 dark:border-ice/40 dark:bg-ice/5;
+  }
+  .nv-editor .nv-box-status {
+    @apply rounded-2xl border-2 border-ice bg-ice-soft/60 dark:bg-ice/10;
+  }
+  .nv-editor .nv-status-head {
+    @apply flex flex-wrap items-baseline gap-x-3 gap-y-1;
+  }
+  /* Character name is the headline of the status card: biggest text,
+     class/title below it stays smaller. Scoped under .nv-box-status so
+     the chat sender-name rule (.nv-box-name, text-xs) cannot shrink it. */
+  .nv-editor .nv-box-status .nv-status-name {
+    @apply px-0 font-display text-xl font-extrabold leading-tight text-navy dark:text-white;
+  }
+  .nv-editor .nv-status-level {
+    @apply rounded-full bg-ice px-2.5 py-0.5 text-xs font-extrabold text-navy-deeper;
+  }
+  .nv-editor .nv-status-level:empty {
+    @apply hidden;
+  }
+  .nv-editor .nv-box-status .nv-box-title {
+    @apply mb-3 text-left font-sans text-[13px] font-semibold normal-case tracking-normal text-ice-deep dark:text-ice-bright;
+  }
+  .nv-editor .nv-status-row {
+    @apply relative mb-2 flex items-center gap-2.5;
+  }
+  .nv-editor .nv-status-label {
+    @apply w-14 shrink-0 text-sm font-extrabold uppercase tracking-wide text-ice-deep dark:text-ice-bright;
+  }
+  .nv-editor .nv-status-bar {
+    @apply block h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-white/80 ring-1 ring-ice-deep/15 dark:bg-graphite dark:ring-white/15;
+  }
+  .nv-editor .nv-status-bar-empty {
+    @apply bg-transparent ring-0 dark:bg-transparent;
+  }
+  .nv-editor .nv-status-fill {
+    @apply block h-full rounded-full bg-ice transition-[width] duration-150;
+  }
+  .nv-editor .nv-status-value {
+    @apply shrink-0 text-sm font-extrabold tabular-nums text-navy dark:text-white;
+  }
+  .nv-editor .nv-box-title {
+    @apply mb-3 text-center font-display text-base font-extrabold uppercase tracking-[0.14em] text-navy dark:text-white;
+  }
+  .nv-editor .nv-box-system .nv-box-title {
+    @apply text-xs tracking-[0.22em] text-ice-deep dark:text-ice-bright;
+  }
+  .nv-editor .nv-box-note .nv-box-title {
+    @apply text-left font-sans text-xs tracking-[0.18em] text-ice-deep dark:text-ice-bright;
+  }
+  .nv-editor .nv-box-document .nv-box-title {
+    @apply border-b border-ice-deep/15 pb-3 dark:border-white/10;
+  }
+  .nv-editor .nv-box-line-row {
+    @apply relative mb-2 flex items-start gap-1;
+  }
+  .nv-editor .nv-box-line {
+    @apply min-w-0 flex-1 whitespace-pre-wrap;
+  }
+  .nv-editor .nv-box-note .nv-box-line {
+    @apply italic;
+  }
+  .nv-editor .nv-box-system .nv-box-line {
+    @apply text-center font-semibold;
+  }
+  .nv-editor .nv-chat-row {
+    /* fit-content so the bubble hugs its text like a chat bubble;
+       controls live in the customization toolbar, not beside it. */
+    @apply relative mb-3 flex w-fit max-w-[92%] flex-col items-start gap-1;
+  }
+  .nv-editor .nv-chat-row[data-side="right"] {
+    @apply ml-auto items-end;
+  }
+  /* Box alignment moves the bubbles too, not just their text. */
+  .nv-editor .nv-box[data-align="center"] .nv-chat-row {
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .nv-editor .nv-box[data-align="right"] .nv-chat-row {
+    margin-left: auto;
+    margin-right: 0;
+  }
+  .nv-editor .nv-box[data-align="left"] .nv-chat-row {
+    margin-left: 0;
+    margin-right: auto;
+  }
+  .nv-editor .nv-box-name {
+    @apply min-w-[3rem] px-1 text-xs font-extrabold text-ice-deep dark:text-ice-bright;
+  }
+  .nv-editor .nv-box-name:empty::before {
+    content: attr(data-placeholder);
+    @apply font-semibold text-ink/35 dark:text-white/35;
+  }
+  .nv-editor .nv-chat-bubble {
+    @apply whitespace-pre-wrap rounded-2xl rounded-bl-md border border-ice-deep/10 bg-white px-3.5 py-2 text-ink dark:border-white/10 dark:bg-graphite-surface dark:text-white;
+  }
+  .nv-editor .nv-chat-row[data-side="right"] .nv-chat-bubble {
+    @apply rounded-bl-2xl rounded-br-md border-transparent bg-ice text-navy-deeper;
+  }
+
+
+  /* Chat box like WhatsApp (Maulana, 2026-12-16): chat-wallpaper
+     panel, white bubbles left / green bubbles right (deep teal in
+     dark), a tail at the top outer corner, sender name above the
+     bubble. Applies to the editor (.nv-editor) and reader/preview
+     (.nv-box-chat in lib/formatChapter.tsx) alike; author colour/
+     model overrides below still win for customized boxes. */
+  .nv-box-chat,
+  .nv-editor .nv-box-chat {
+    background-color: #e7dfd3;
+    border-color: rgba(0, 0, 0, 0.06);
+  }
+  .dark .nv-box-chat,
+  .dark .nv-editor .nv-box-chat {
+    background-color: #0b141a;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+  .nv-box-chat .nv-box-name {
+    margin-bottom: 0.125rem;
+    padding: 0 0.125rem;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    line-height: 1.25;
+    color: #b45309;
+  }
+  .dark .nv-box-chat .nv-box-name {
+    color: #f0b429;
+  }
+  .nv-box-chat .nv-chat-bubble {
+    position: relative;
+    border: none;
+    border-radius: 0.5rem;
+    border-top-left-radius: 0;
+    background-color: #ffffff;
+    color: #111b21;
+    box-shadow: 0 1px 0.5px rgba(11, 20, 26, 0.13);
+    padding: 0.375rem 0.5625rem 0.5rem;
+    line-height: 1.45;
+  }
+  .dark .nv-box-chat .nv-chat-bubble {
+    background-color: #202c33;
+    color: #e9edef;
+  }
+  .nv-box-chat .nv-chat-bubble::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -0.5rem;
+    width: 0.5rem;
+    height: 0.8125rem;
+    background: inherit;
+    clip-path: polygon(100% 0, 0 0, 100% 100%);
+  }
+  .nv-box-chat .nv-chat-bubble[data-side="right"],
+  .nv-editor .nv-box-chat .nv-chat-row[data-side="right"] .nv-chat-bubble {
+    border-radius: 0.5rem;
+    border-top-right-radius: 0;
+    background-color: #d9fdd3;
+    color: #111b21;
+  }
+  .dark .nv-box-chat .nv-chat-bubble[data-side="right"],
+  .dark .nv-editor .nv-box-chat .nv-chat-row[data-side="right"] .nv-chat-bubble {
+    background-color: #005c4b;
+    color: #e9edef;
+  }
+  .nv-box-chat .nv-chat-bubble[data-side="right"]::before,
+  .nv-editor .nv-box-chat .nv-chat-row[data-side="right"] .nv-chat-bubble::before {
+    left: auto;
+    right: -0.5rem;
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+  }
+  /* Room for the tails inside the panel padding. */
+  .nv-box-chat .nv-chat-row,
+  .nv-box-chat .flex.flex-col.gap-3 > div {
+    margin-left: 0.5rem;
+    margin-right: 0.5rem;
+  }
+
+  /* Author-customized text-box appearance (lib/textBoxStyle.ts):
+     colour palette + model, shared verbatim by the editor boxes
+     (.nv-editor .nv-box) and the reader/preview cards (.nv-box in
+     lib/formatChapter.tsx) via data-box-color / data-box-variant.
+     Untouched boxes carry neither attribute and keep the classic
+     per-kind ice-blue look above. */
+  .nv-box {
+    --box-accent: #2563c4;
+    --box-strong: #0a2a5e;
+    --box-tint: rgba(56, 189, 248, 0.1);
+    --box-border: rgba(3, 105, 161, 0.28);
+    --box-dark-bg: #0b2a3f;
+    --box-on-accent: #082f49;
+  }
+  .dark .nv-box {
+    --box-strong: #a9c6f2;
+    --box-tint: rgba(56, 189, 248, 0.12);
+    --box-border: rgba(56, 189, 248, 0.35);
+  }
+  .nv-box[data-box-color="graphite"] {
+    --box-accent: #64748b; --box-strong: #334155;
+    --box-tint: rgba(100, 116, 139, 0.1); --box-border: rgba(51, 65, 85, 0.28);
+    --box-dark-bg: #1c1c1f; --box-on-accent: #f8fafc;
+  }
+  .dark .nv-box[data-box-color="graphite"] {
+    --box-strong: #cbd5e1; --box-border: rgba(148, 163, 184, 0.35);
+  }
+  .nv-box[data-box-color="sand"] {
+    --box-accent: #c8a165; --box-strong: #8a6d3b;
+    --box-tint: rgba(200, 161, 101, 0.14); --box-border: rgba(138, 109, 59, 0.32);
+    --box-dark-bg: #2e2417; --box-on-accent: #2e2417;
+  }
+  .dark .nv-box[data-box-color="sand"] {
+    --box-strong: #e3c491; --box-border: rgba(200, 161, 101, 0.4);
+  }
+  .nv-box[data-box-color="sage"] {
+    --box-accent: #7d9b76; --box-strong: #4c6b4f;
+    --box-tint: rgba(125, 155, 118, 0.14); --box-border: rgba(76, 107, 79, 0.32);
+    --box-dark-bg: #1e2a20; --box-on-accent: #1e2a20;
+  }
+  .dark .nv-box[data-box-color="sage"] {
+    --box-strong: #a9c4a4; --box-border: rgba(125, 155, 118, 0.4);
+  }
+  .nv-box[data-box-color="rose"] {
+    --box-accent: #c98a94; --box-strong: #96505e;
+    --box-tint: rgba(201, 138, 148, 0.14); --box-border: rgba(150, 80, 94, 0.32);
+    --box-dark-bg: #2f1e23; --box-on-accent: #2f1e23;
+  }
+  .dark .nv-box[data-box-color="rose"] {
+    --box-strong: #e3b3bc; --box-border: rgba(201, 138, 148, 0.4);
+  }
+  .nv-box[data-box-color="plum"] {
+    --box-accent: #9a7bb8; --box-strong: #6d4c7d;
+    --box-tint: rgba(154, 123, 184, 0.14); --box-border: rgba(109, 76, 125, 0.32);
+    --box-dark-bg: #271d33; --box-on-accent: #271d33;
+  }
+  .dark .nv-box[data-box-color="plum"] {
+    --box-strong: #c4a9dd; --box-border: rgba(154, 123, 184, 0.4);
+  }
+  /* Colour only (no model chosen): re-tint the classic kind card. */
+  .nv-box[data-box-color]:not([data-box-variant]) {
+    background-color: var(--box-tint);
+    border-color: var(--box-border);
+  }
+  /* Models. Plain: no card chrome. Lined: accent rule. Card:
+     tinted card. Dark: deep tinted panel, light text in both
+     site themes. */
+  .nv-box[data-box-variant="plain"] {
+    background-color: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    border-radius: 0;
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .nv-box[data-box-variant="lined"] {
+    background-color: transparent;
+    border-color: transparent;
+    border-left: 3px solid var(--box-accent);
+    box-shadow: none;
+    border-radius: 0;
+    padding-left: 1rem;
+    padding-right: 0;
+  }
+  .nv-box[data-box-variant="card"] {
+    background-color: var(--box-tint);
+    border: 1px solid var(--box-border);
+    border-radius: 1rem;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  }
+  .nv-box[data-box-variant="dark"] {
+    background-color: var(--box-dark-bg);
+    border: 1px solid var(--box-border);
+    border-radius: 1rem;
+    box-shadow: none;
+    color: #f5f2ea;
+  }
+  /* Accent recolours inside a customized box (either attribute). */
+  .nv-box[data-box-color] .nv-box-title,
+  .nv-box[data-box-variant] .nv-box-title,
+  .nv-box[data-box-color] .nv-box-name,
+  .nv-box[data-box-variant] .nv-box-name,
+  .nv-box[data-box-color] .nv-status-label,
+  .nv-box[data-box-variant] .nv-status-label {
+    color: var(--box-strong);
+  }
+  .nv-box[data-box-variant="dark"] .nv-box-title,
+  .nv-box[data-box-variant="dark"] .nv-box-name,
+  .nv-box[data-box-variant="dark"] .nv-status-label,
+  .nv-box[data-box-variant="dark"] .nv-status-name,
+  .nv-box[data-box-variant="dark"] .nv-status-value {
+    color: #f5f2ea;
+  }
+  .nv-box[data-box-variant="dark"] .nv-box-title {
+    border-bottom-color: rgba(245, 242, 234, 0.18);
+  }
+  .nv-box[data-box-color] .nv-chat-bubble[data-side="right"],
+  .nv-box[data-box-variant] .nv-chat-bubble[data-side="right"],
+  .nv-editor .nv-box[data-box-color] .nv-chat-row[data-side="right"] .nv-chat-bubble,
+  .nv-editor .nv-box[data-box-variant] .nv-chat-row[data-side="right"] .nv-chat-bubble {
+    background-color: var(--box-accent);
+    border-color: transparent;
+    color: var(--box-on-accent);
+  }
+  .nv-box[data-box-variant="dark"] .nv-chat-bubble[data-side="left"],
+  .nv-editor .nv-box[data-box-variant="dark"] .nv-chat-row[data-side="left"] .nv-chat-bubble {
+    background-color: rgba(245, 242, 234, 0.09);
+    border-color: rgba(245, 242, 234, 0.16);
+    color: #f5f2ea;
+  }
+  .nv-box[data-box-color] .nv-status-fill,
+  .nv-box[data-box-variant] .nv-status-fill,
+  .nv-box[data-box-color] .nv-status-level,
+  .nv-box[data-box-variant] .nv-status-level {
+    background-color: var(--box-accent);
+    color: var(--box-on-accent);
+  }
+  .nv-box[data-box-variant="dark"] .nv-status-bar {
+    background-color: rgba(245, 242, 234, 0.16);
+    --tw-ring-color: rgba(245, 242, 234, 0.18);
+  }
+  /* Chat bubbles always read as bubbles (Rizieq, 2026-12-18):
+     even on plain/lined models the bubble keeps its own tinted
+     surface, tail, and shadow floating over the text flow, and
+     placement is adjustable per bubble: left / right / center. */
+  .nv-box-chat .nv-chat-bubble,
+  .nv-editor .nv-box-chat .nv-chat-bubble {
+    max-width: 100%;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
+  }
+  .nv-box-chat[data-box-variant="plain"] .nv-chat-bubble[data-side="left"],
+  .nv-box-chat[data-box-variant="lined"] .nv-chat-bubble[data-side="left"],
+  .nv-editor .nv-box-chat[data-box-variant="plain"] .nv-chat-row[data-side="left"] .nv-chat-bubble,
+  .nv-editor .nv-box-chat[data-box-variant="lined"] .nv-chat-row[data-side="left"] .nv-chat-bubble {
+    background-color: var(--box-tint);
+    border: 1px solid var(--box-border);
+    color: inherit;
+  }
+  .dark .nv-box-chat[data-box-variant="plain"] .nv-chat-bubble[data-side="left"],
+  .dark .nv-box-chat[data-box-variant="lined"] .nv-chat-bubble[data-side="left"],
+  .dark .nv-editor .nv-box-chat[data-box-variant="plain"] .nv-chat-row[data-side="left"] .nv-chat-bubble,
+  .dark .nv-editor .nv-box-chat[data-box-variant="lined"] .nv-chat-row[data-side="left"] .nv-chat-bubble {
+    background-color: rgba(56, 189, 248, 0.14);
+    color: #f5f2ea;
+  }
+  .nv-box-chat .nv-chat-bubble[data-side="center"],
+  .nv-editor .nv-box-chat .nv-chat-row[data-side="center"] .nv-chat-bubble {
+    border-radius: 0.75rem;
+    background-color: var(--box-tint);
+    border: 1px solid var(--box-border);
+    color: inherit;
+    text-align: center;
+  }
+  .nv-box-chat .nv-chat-bubble[data-side="center"]::before,
+  .nv-editor .nv-box-chat .nv-chat-row[data-side="center"] .nv-chat-bubble::before {
+    content: none;
+  }
+  .nv-editor .nv-chat-row[data-side="center"] {
+    margin-left: auto;
+    margin-right: auto;
+    align-items: center;
+  }
+  /* Selected box (Rizieq, 2026-12-18): a box is a bubble object —
+     click to select/edit, thin ice outline marks the selection,
+     and the editor toolbar swaps to box customization. Clicking
+     outside returns to normal narration. */
+  .nv-editor .nv-box {
+    transition: outline-color 120ms ease;
+    outline: 2px solid transparent;
+    outline-offset: 3px;
+    cursor: pointer;
+  }
+  .nv-editor .nv-box[data-active="true"] {
+    outline-color: var(--aks-ice);
+    cursor: text;
+  }
+  /* Author-chosen text colour (data-box-text-color, payload "tc"):
+     one readable strong tone per palette colour, light + dark.
+     Absent attribute = classic per-kind text, old chapters
+     unchanged. Applies to every text surface in the box, editor
+     and reader alike. */
+  .nv-box[data-box-text-color="ice"] { --box-text: #0a2a5e; }
+  .dark .nv-box[data-box-text-color="ice"] { --box-text: #a9c6f2; }
+  .nv-box[data-box-text-color="graphite"] { --box-text: #334155; }
+  .dark .nv-box[data-box-text-color="graphite"] { --box-text: #cbd5e1; }
+  .nv-box[data-box-text-color="sand"] { --box-text: #8a6d3b; }
+  .dark .nv-box[data-box-text-color="sand"] { --box-text: #e3c491; }
+  .nv-box[data-box-text-color="sage"] { --box-text: #4c6b4f; }
+  .dark .nv-box[data-box-text-color="sage"] { --box-text: #a9c4a4; }
+  .nv-box[data-box-text-color="rose"] { --box-text: #96505e; }
+  .dark .nv-box[data-box-text-color="rose"] { --box-text: #e3b3bc; }
+  .nv-box[data-box-text-color="plum"] { --box-text: #6d4c7d; }
+  .dark .nv-box[data-box-text-color="plum"] { --box-text: #c4a9dd; }
+  .nv-box[data-box-text-color],
+  .nv-box[data-box-text-color] .nv-box-title,
+  .nv-box[data-box-text-color] .nv-box-name,
+  .nv-box[data-box-text-color] .nv-box-line,
+  .nv-box[data-box-text-color] .nv-chat-bubble,
+  .nv-box[data-box-text-color] .nv-status-name,
+  .nv-box[data-box-text-color] .nv-status-label,
+  .nv-box[data-box-text-color] .nv-status-value {
+    color: var(--box-text);
+  }
+  /* Empty-editor placeholder (data-empty toggled by the component). */
+  .nv-editor[data-empty="true"]::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    pointer-events: none;
+    color: rgba(10, 37, 71, 0.4);
+  }
+  .dark .nv-editor[data-empty="true"]::before {
+    color: rgba(255, 255, 255, 0.4);
+  }
+  /* Title-required shake on blocked publish. */
+  @keyframes aks-shake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-6px); }
+    40% { transform: translateX(6px); }
+    60% { transform: translateX(-4px); }
+    80% { transform: translateX(4px); }
+  }
+  .aks-shake {
+    animation: aks-shake 0.4s ease-in-out;
+  }
+
+  /* Nav links cascade in when the drawer opens. */
+  @keyframes aks-nav-in {
+    from {
+      opacity: 0;
+      transform: translateX(-10px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .aks-nav-item {
+    animation: aks-nav-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  /* Route content entrance. Fill-mode is backwards, never both:
+     a forwards-filled transform animation keeps an identity
+     matrix on this wrapper, turning it into the containing block
+     for every position:fixed descendant — the reader's sticky
+     bottom bar and the admin phone bar anchored to the document
+     bottom instead of the viewport (found in the mobile-first
+     audit, 2026-12-17, via headless screenshot + CDP rect). */
+  @keyframes aks-page-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .aks-page-in {
+    animation: aks-page-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  /* Scroll reveal for homepage sections (Reveal component adds
+     .aks-revealed via IntersectionObserver). */
+  .aks-reveal {
+    opacity: 0;
+    transform: translateY(16px);
+    transition:
+      opacity 0.55s ease-out,
+      transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .aks-reveal.aks-revealed {
+    opacity: 1;
+    /* none, not translateY(0): a lingering transform would trap
+       position:fixed descendants (see aks-page-in note). */
+    transform: none;
+  }
+  /* Staggered children (cards in rails/grids, genre tiles). */
+  .aks-reveal .aks-stagger > *,
+  .aks-stagger.aks-stagger-in > * {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  .aks-reveal.aks-revealed .aks-stagger > *,
+  .aks-stagger.aks-stagger-in > * {
+    opacity: 1;
+    transform: none;
+    animation: aks-page-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .aks-stagger > *:nth-child(2) { animation-delay: 0.05s; }
+  .aks-stagger > *:nth-child(3) { animation-delay: 0.1s; }
+  .aks-stagger > *:nth-child(4) { animation-delay: 0.15s; }
+  .aks-stagger > *:nth-child(5) { animation-delay: 0.2s; }
+  .aks-stagger > *:nth-child(6) { animation-delay: 0.25s; }
+  .aks-stagger > *:nth-child(7) { animation-delay: 0.3s; }
+  .aks-stagger > *:nth-child(8) { animation-delay: 0.35s; }
+  .aks-stagger > *:nth-child(n + 9) { animation-delay: 0.4s; }
+
+  /* Dropdowns / popovers / search results: fade + small drop. */
+  @keyframes aks-dropdown-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .aks-dropdown {
+    transform-origin: top right;
+    animation: aks-dropdown-in 0.24s cubic-bezier(0.32, 0.72, 0, 1) backwards;
+  }
+  .aks-popover {
+    transform-origin: top left;
+    animation: aks-dropdown-in 0.26s cubic-bezier(0.32, 0.72, 0, 1) backwards;
+    will-change: transform, opacity;
+  }
+
+  /* Quick-view modal + filter sheet: rise on mobile, pop on desktop. */
+  @keyframes aks-modal-in {
+    from {
+      opacity: 0;
+      transform: translateY(28px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .aks-modal-panel {
+    animation: aks-modal-in 0.34s cubic-bezier(0.32, 0.72, 0, 1) backwards;
+    will-change: transform, opacity;
+  }
+  @media (min-width: 640px) {
+    @keyframes aks-modal-in {
+      from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.96);
+      }
+      to {
+        opacity: 1;
+        transform: none;
+      }
+    }
+  }
+  @keyframes aks-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  .aks-fade-in {
+    animation: aks-fade-in 0.22s ease-out backwards;
+  }
+
+  /* Check-in coin feedback: balance + message pop once. */
+  @keyframes aks-coin-pop {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.14); }
+    100% { transform: none; }
+  }
+  .aks-coin-pop {
+    display: inline-block;
+    animation: aks-coin-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  /* Skeleton shimmer: one narrow, low-opacity flat band drifting
+     across (no gradient fills). The old full-width white block at
+     45% flashed harshly, especially on large cover skeletons. */
+  .aks-skeleton {
+    position: relative;
+    overflow: hidden;
+  }
+  .aks-skeleton::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 38%;
+    border-radius: inherit;
+    background: rgba(255, 255, 255, 0.32);
+    transform: translateX(-120%);
+    animation: aks-shimmer 1.9s ease-in-out infinite;
+  }
+  .dark .aks-skeleton::after {
+    background: rgba(255, 255, 255, 0.05);
+  }
+  @keyframes aks-shimmer {
+    to {
+      transform: translateX(290%);
+    }
+  }
+  /* Spinners sit beside their label, never overlapping it: keep
+     them unshrinkable in flex rows (PendingLink, buttons). */
+  .animate-spin {
+    flex: none;
+  }
+
+  /* ---- Short / narrow viewports (<=600px tall or <=980px wide):
+     menus, wizard, panels and the sidebar must never clip their
+     actions. Panels cap at the dynamic viewport height and scroll
+     internally; sticky headers/footers in the components keep the
+     exits visible. Compact padding is applied per-component with
+     max-height variants; these rules are the safety net. ---- */
+  .aks-menu-panel {
+    max-height: calc(100dvh - 5rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  @media (max-height: 600px), (max-width: 980px) {
+    .aks-modal-panel,
+    .aks-popover,
+    .aks-dropdown {
+      max-height: calc(100dvh - 1rem);
+    }
+    .aks-popover,
+    .aks-dropdown {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    .aks-menu-panel {
+      max-height: calc(100dvh - 4rem);
+    }
+    /* Drawer/sidebar shells already flex with a scrolling middle;
+       cap them to the dynamic viewport so mobile browser chrome
+       shrinking the height cannot push the footer off-screen. */
+    .aks-drawer-panel,
+    .aks-drawer-panel-right {
+      max-height: 100dvh;
+    }
+  }
+  /* ---- Full motion pass (Rizieq, 2026-12-20): every dropdown,
+     menu, popover, dialog, sheet, tab, accordion, toast and card
+     moves with the same iOS spring. Enter animations above cover
+     the named surfaces; the rules below cover the rest of the
+     web by role/element so a new menu or dialog is animated by
+     construction, not by remembering a class. ---- */
+
+  /* Press feedback everywhere: independent `scale`/`translate`
+     properties compose with Tailwind transform utilities
+     (translate-x, sink/rise bars) instead of replacing them, so
+     a centred toast button never jumps when tapped. Backdrop
+     dismiss layers are excluded — scaling the dim layer would
+     show the page edge. */
+  button:not(:disabled),
+  [role="button"],
+  summary,
+  a.aks-btn-primary,
+  a.aks-btn-secondary,
+  a.aks-btn-ghost,
+  a.aks-btn-danger,
+  a.aks-pill,
+  a.aks-icon-btn {
+    transition:
+      scale 0.18s var(--aks-spring),
+      translate 0.22s var(--aks-spring),
+      background-color 0.2s ease-out,
+      border-color 0.2s ease-out,
+      color 0.2s ease-out,
+      opacity 0.2s ease-out,
+      box-shadow 0.25s ease-out;
+  }
+  button:not(:disabled):not(.fixed):not(.absolute):active,
+  [role="button"]:active,
+  summary:active,
+  a.aks-btn-primary:active,
+  a.aks-btn-secondary:active,
+  a.aks-btn-ghost:active,
+  a.aks-btn-danger:active,
+  a.aks-pill:active,
+  a.aks-icon-btn:active {
+    scale: 0.97;
+  }
+  /* Hover lift only where hover is real (mouse/trackpad); touch
+     gets the press scale above and no sticky hover state. */
+  @media (hover: hover) and (pointer: fine) {
+    .aks-btn-primary:not(:disabled):hover,
+    .aks-btn-secondary:not(:disabled):hover,
+    .aks-btn-danger-solid:not(:disabled):hover,
+    a.aks-btn-primary:hover {
+      translate: 0 -1px;
+    }
+    .aks-icon-btn:not(:disabled):hover {
+      scale: 1.06;
+    }
+    /* Novel cards lift as one framed piece; the cover inside
+       zooms a hair. Transform only, the grid never reflows. */
+    .aks-novel-card {
+      transition:
+        translate 0.3s var(--aks-spring),
+        box-shadow 0.3s ease-out,
+        border-color 0.3s ease-out;
+    }
+    .aks-novel-card:hover {
+      translate: 0 -3px;
+    }
+    .aks-novel-card .aks-novel-cover {
+      transition: scale 0.45s var(--aks-spring);
+    }
+    .aks-novel-card:hover .aks-novel-cover {
+      scale: 1.04;
+    }
+  }
+  .aks-novel-card:active {
+    scale: 0.985;
+  }
+
+  /* Menus/listboxes that never got an aks-* class still pop from
+     their trigger corner; items cascade a few ms apart like iOS
+     context menus. Panels already carrying .aks-dropdown /
+     .aks-popover keep their own (identical) animation. */
+  [role="menu"]:not(.aks-dropdown):not(.aks-popover),
+  [role="listbox"] {
+    transform-origin: top right;
+    animation: aks-dropdown-in 0.26s var(--aks-spring) backwards;
+  }
+  [role="menu"] > *,
+  [role="listbox"] > * {
+    animation: aks-menu-item-in 0.3s var(--aks-ease-out) backwards;
+  }
+  [role="menu"] > *:nth-child(2),
+  [role="listbox"] > *:nth-child(2) { animation-delay: 0.025s; }
+  [role="menu"] > *:nth-child(3),
+  [role="listbox"] > *:nth-child(3) { animation-delay: 0.05s; }
+  [role="menu"] > *:nth-child(4),
+  [role="listbox"] > *:nth-child(4) { animation-delay: 0.075s; }
+  [role="menu"] > *:nth-child(5),
+  [role="listbox"] > *:nth-child(5) { animation-delay: 0.1s; }
+  [role="menu"] > *:nth-child(n + 6),
+  [role="listbox"] > *:nth-child(n + 6) { animation-delay: 0.125s; }
+  @keyframes aks-menu-item-in {
+    from {
+      opacity: 0;
+      transform: translateY(3px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  /* Exit counterpart for state-driven menus/popovers that keep
+     themselves mounted for the close (Popover primitive). */
+  .aks-menu-out {
+    animation: aks-menu-out 0.16s ease-in backwards;
+    pointer-events: none;
+  }
+  @keyframes aks-menu-out {
+    from {
+      opacity: 1;
+      transform: none;
+    }
+    to {
+      opacity: 0;
+      transform: translateY(3px) scale(0.97);
+    }
+  }
+
+  /* Bottom sheets (HP) rise the full sheet height with the
+     spring; side drawers slide from their edge. Used by the
+     Drawer primitive, admin sheet and reader sheets. */
+  .aks-sheet-in {
+    animation: aks-sheet-in 0.42s var(--aks-spring) backwards;
+    will-change: transform, opacity;
+  }
+  @keyframes aks-sheet-in {
+    from {
+      opacity: 0.4;
+      transform: translateY(56px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .aks-slide-left-in {
+    animation: aks-slide-left-in 0.4s var(--aks-spring) backwards;
+    will-change: transform, opacity;
+  }
+  @keyframes aks-slide-left-in {
+    from {
+      opacity: 0.5;
+      transform: translateX(-104%);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .aks-slide-right-in {
+    animation: aks-slide-right-in 0.4s var(--aks-spring) backwards;
+    will-change: transform, opacity;
+  }
+  @keyframes aks-slide-right-in {
+    from {
+      opacity: 0.5;
+      transform: translateX(104%);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  /* Dialog exit (ConfirmProvider keeps the shell mounted for
+     this): panel settles down + fades, backdrop fades with it. */
+  .aks-modal-out {
+    animation: aks-fade-out 0.18s ease-in backwards;
+    pointer-events: none;
+  }
+  .aks-modal-out .aks-modal-panel {
+    animation: aks-modal-out 0.18s ease-in backwards;
+  }
+  @keyframes aks-fade-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+  @keyframes aks-modal-out {
+    from {
+      opacity: 1;
+      transform: none;
+    }
+    to {
+      opacity: 0;
+      transform: translateY(10px) scale(0.97);
+    }
+  }
+
+  /* Toasts rise + settle; the centred variant keeps its -50%
+     anchor inside the keyframes so it never jumps sideways. */
+  .aks-toast {
+    animation: aks-toast-in 0.38s var(--aks-spring) backwards;
+    will-change: transform, opacity;
+  }
+  @keyframes aks-toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(14px) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .aks-toast-centered {
+    animation: aks-toast-centered-in 0.38s var(--aks-spring) backwards;
+    will-change: transform, opacity;
+  }
+  @keyframes aks-toast-centered-in {
+    from {
+      opacity: 0;
+      transform: translate(-50%, 14px) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: translate(-50%, 0) scale(1);
+    }
+  }
+
+  /* Sliding tab indicator (UnderlineTabs pill/underline + Koin
+     tabs): one pill/bar measured to the active tab and sprung
+     across. Width/height are set inline from measurement; the
+     transition is what the eye sees. */
+  .aks-slide-indicator {
+    transition:
+      transform 0.38s var(--aks-spring),
+      width 0.38s var(--aks-spring),
+      height 0.38s var(--aks-spring),
+      opacity 0.2s ease-out;
+    will-change: transform, width;
+  }
+  /* Tab labels/icons cross-fade colour as the pill passes under
+     them; the selected tab itself never scales (layout stays). */
+  [role="tab"] {
+    transition:
+      color 0.25s ease-out,
+      background-color 0.25s ease-out,
+      border-color 0.25s ease-out,
+      opacity 0.25s ease-out;
+  }
+
+  /* Accordion (AccordionPanel primitive): grid-rows spring, the
+     same trick the editor sidebar uses. Scoped to [data-open]
+     so the editor's tailwind-driven .aks-accordion is untouched.
+     Content stays mounted (inert while shut) so closing animates
+     too, not just opening. */
+  .aks-accordion[data-open] {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      grid-template-rows 0.38s var(--aks-spring),
+      opacity 0.28s ease-out,
+      visibility 0s linear 0.38s;
+  }
+  .aks-accordion[data-open="true"] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    visibility: visible;
+    transition:
+      grid-template-rows 0.38s var(--aks-spring),
+      opacity 0.3s ease-out;
+  }
+  .aks-accordion[data-open] > * {
+    overflow: hidden;
+    min-height: 0;
+  }
+  /* Native <details> disclosures (Payout, Studio earnings):
+     content fades/rises in; the summary chevron is handled by
+     group-open utilities at the call site. */
+  details[open] > *:not(summary) {
+    animation: aks-menu-item-in 0.32s var(--aks-ease-out) backwards;
+  }
+  details > summary {
+    cursor: pointer;
+  }
+
+  /* Cards in any stagger container cascade on mount/filter, not
+     only inside a scroll Reveal — browse grids and tab panels
+     get the same gentle rise. Delay caps at the 9th child so a
+     long grid never feels queued. */
+  .aks-stagger > * {
+    animation: aks-page-in 0.5s var(--aks-ease-out) backwards;
+  }
+  /* Tab panels / swapped sections fade-rise on change when the
+     caller keys them by the active tab. */
+  .aks-panel-in {
+    animation: aks-page-in 0.34s var(--aks-ease-out) backwards;
+  }
+  /* Inline alerts/status lines appear instead of snapping in. */
+  .aks-alert,
+  [role="alert"].aks-alert,
+  .aks-state {
+    animation: aks-menu-item-in 0.32s var(--aks-ease-out) backwards;
+  }
+  /* Switches/toggles: knob already transitions at call sites;
+     the track colour springs with the same timing everywhere. */
+  input[type="checkbox"],
+  input[type="radio"] {
+    transition:
+      background-color 0.25s ease-out,
+      border-color 0.25s ease-out,
+      scale 0.18s var(--aks-spring);
+  }
+  input[type="checkbox"]:active,
+  input[type="radio"]:active {
+    scale: 0.9;
+  }
+  /* Progress bars glide to their new width instead of jumping
+     (event/campaign/reading progress). Width is the value being
+     communicated, so this is the one sanctioned non-transform
+     transition; bars are small and composited cheaply. */
+  .aks-progress-fill {
+    transition: width 0.55s var(--aks-spring);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    .aks-drawer-panel,
+    .aks-drawer-panel-right,
+    .aks-drawer-backdrop,
+    .aks-accordion,
+    .aks-editor-toolbar,
+    .aks-reveal,
+    .aks-slide-indicator,
+    .aks-progress-fill,
+    .aks-novel-card,
+    .aks-novel-card .aks-novel-cover,
+    [role="tab"],
+    button,
+    [role="button"],
+    summary,
+    input[type="checkbox"],
+    input[type="radio"] {
+      transition: none;
+    }
+    .aks-nav-item,
+    .aks-page-in,
+    .aks-dropdown,
+    .aks-popover,
+    .aks-modal-panel,
+    .aks-fade-in,
+    .aks-shake,
+    .aks-coin-pop,
+    .aks-skeleton::after,
+    .aks-sheet-in,
+    .aks-slide-left-in,
+    .aks-slide-right-in,
+    .aks-toast,
+    .aks-toast-centered,
+    .aks-menu-out,
+    .aks-modal-out,
+    .aks-modal-out .aks-modal-panel,
+    .aks-panel-in,
+    .aks-alert,
+    .aks-state,
+    [role="menu"],
+    [role="menu"] > *,
+    [role="listbox"],
+    [role="listbox"] > *,
+    details[open] > *:not(summary),
+    .aks-stagger > *,
+    .aks-reveal.aks-revealed .aks-stagger > *,
+    .aks-stagger.aks-stagger-in > * {
+      animation: none;
+    }
+    .aks-reveal,
+    .aks-reveal .aks-stagger > *,
+    .aks-stagger > *,
+    .aks-stagger.aks-stagger-in > * {
+      opacity: 1;
+      transform: none;
+    }
+    button:active,
+    [role="button"]:active,
+    summary:active,
+    .aks-novel-card:active,
+    input[type="checkbox"]:active,
+    input[type="radio"]:active {
+      scale: none;
+    }
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+  /* No drop cap (Maulana, 2026-12-13): chapter text renders exactly
+     in the author's format, first letter included. */
+}
+
+/* Long unbroken text (URLs, pasted strings without spaces) must
+   never overflow cards — offer/bid cards especially (Maulana
+   2026-12-16). overflow-wrap:anywhere only breaks when needed. */
+.whitespace-pre-wrap,
+.aks-card p,
+.aks-card li,
+.aks-card blockquote {
+  overflow-wrap: anywhere;
+}
