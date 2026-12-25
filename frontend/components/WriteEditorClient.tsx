@@ -10958,33 +10958,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 </p>
               )}
             </DrawerGroup>
-            <DrawerGroup
-              title={s2("drawerThisNovel", "Novel Ini", "This Novel")}
-              icon={<RailIcon path={ICON.bible} />}
-              open={drawerBottomGroup === "novel"}
-              onToggle={() => toggleDrawerBottomGroup("novel")}
-              contentClassName="max-h-[max(0px,min(40dvh,calc(100dvh_-_26rem)))] overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:thin] [scrollbar-color:rgba(3,105,161,0.35)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ice-deep/30 dark:[&::-webkit-scrollbar-thumb]:bg-white/25"
-            >
-              <ul className="space-y-1">
-                {[
-                  { href: `/studio/novels/${slug}`, label: t.studioNovelSettings },
-                ].map((item) => (
-                  <li key={item.label}>
-                    <Link
-                      href={item.href}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        void flushAndNavigate(item.href, item.label);
-                      }}
-                      className="flex min-h-[42px] items-center gap-3 rounded-full px-3 text-sm font-medium leading-snug text-ink/75 transition duration-200 hover:bg-ink/[0.04] hover:text-ink dark:text-white/75 dark:hover:bg-white/[0.06] dark:hover:text-white"
-                    >
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ice-soft/70 text-ice-deep [&_svg]:h-[17px] [&_svg]:w-[17px] dark:bg-ice/10 dark:text-ice-bright"><RailIcon path={ICON.bible} /></span>
-                      {item.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </DrawerGroup>
           </div>
           {/* Back link + Pengaturan side by side (Rizieq,
               2026-12-18): the gear opens writing-comfort settings

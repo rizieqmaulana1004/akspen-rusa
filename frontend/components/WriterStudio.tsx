@@ -957,6 +957,85 @@ function ManageNovelModal({
         </div>
       </div>
 
+      {/* Cover + deskripsi pribadi (Rizieq 2026-12-25): karya
+          tidak publish, cover/deskripsi cuma buat pemilik. */}
+      <div className="mt-5 flex gap-4">
+        <span className="w-[84px] shrink-0 overflow-hidden rounded-xl">
+          <NovelCover title={current.title} coverUrl={current.coverUrl}
+            coverTone="" bare compact className="aspect-[2/3] w-full" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="aks-h3">Cover Pribadi</h3>
+          <p className="aks-meta mt-1">Cuma kamu yang lihat. Karya tidak publish.</p>
+          <input ref={fileRef} type="file" accept="image/*" className="hidden"
+            aria-label="Upload cover pribadi"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (!f) return;
+              void run(async () => {
+                const url = await uploadNovelCover(current.slug, f);
+                setCurrent((c) => ({ ...c, coverUrl: url }));
+              });
+            }} />
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            <button type="button" disabled={busy}
+              onClick={() => fileRef.current?.click()}
+              className="aks-btn-secondary aks-btn-sm min-h-[44px]">
+              {current.coverUrl ? "Ganti Cover" : "Tambah Cover"}
+            </button>
+            {current.coverUrl ? (
+              <button type="button" disabled={busy}
+                onClick={() => void run(async () => {
+                  await removeNovelCover(current.slug);
+                  setCurrent((c) => ({ ...c, coverUrl: null }));
+                })}
+                className="aks-btn-ghost aks-btn-sm min-h-[44px] text-danger">
+                Hapus Cover
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-5">
+        <h3 className="aks-h3">Deskripsi</h3>
+        {editingDesc ? (
+          <div className="mt-2">
+            <textarea value={descDraft} onChange={(e) => setDescDraft(e.target.value)}
+              rows={4} aria-label="Deskripsi karya" autoFocus
+              placeholder="Deskripsi karya pribadimu…"
+              className="aks-input w-full resize-y leading-7" />
+            <p className={`aks-meta mt-1 tabular-nums ${descWords > SYNOPSIS_MAX_WORDS ? "font-semibold text-danger" : ""}`}>
+              {descWords} / {SYNOPSIS_MAX_WORDS} kata
+            </p>
+            <div className="mt-2 flex gap-2">
+              <button type="button" disabled={busy || descWords > SYNOPSIS_MAX_WORDS}
+                onClick={() => void run(async () => {
+                  const updated = await patchNovel(current.slug, { synopsis: descDraft.trim() });
+                  setCurrent(updated);
+                  setEditingDesc(false);
+                })}
+                className="aks-btn-primary aks-btn-sm min-h-[44px]">
+                {busy ? t.wr2Saving : t.wr2Save}
+              </button>
+              <button type="button"
+                onClick={() => { setDescDraft(current.synopsis ?? ""); setEditingDesc(false); }}
+                className="aks-btn-ghost aks-btn-sm min-h-[44px]">
+                {t.cancel}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setEditingDesc(true)}
+            className="mt-1.5 block min-h-[44px] w-full rounded-xl bg-ink/[0.03] px-3.5 py-3 text-left dark:bg-white/[0.05]">
+            <span className="block text-sm leading-6 text-ink/80 dark:text-white/80">
+              {current.synopsis?.trim() || "Belum ada deskripsi. Klik buat nambah."}
+            </span>
+          </button>
+        )}
+      </div>
+
       <div className="mt-5">
         <div className="flex items-center gap-2">
           <h3 className="aks-h3 min-w-0 grow">{t.wr2ChapterList}</h3>
