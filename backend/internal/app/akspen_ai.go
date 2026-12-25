@@ -601,8 +601,27 @@ func (c geminiClient) generate(ctx context.Context, system string,
 	return reply, nil
 }
 
-// aiGenerate memilih provider dari konfigurasi admin.
+// aiGenerate memilih provider dari konfigurasi admin. Bila provider
+// utama gagal dan cadangan terkonfigurasi, cadangan dicoba sekali.
 func (s *server) aiGenerate(ctx context.Context, cfg akspenAIConfig,
+	system string, history []akspenAIMessage, message string) (string, error) {
+	reply, err := s.aiGenerateOne(ctx, cfg, system, history, message)
+	if err == nil {
+		return reply, nil
+	}
+	if cfg.FallbackProvider == "" || cfg.FallbackModel == "" ||
+		cfg.FallbackAPIKey == "" {
+		return "", err
+	}
+	fallback := akspenAIConfig{
+		Provider: cfg.FallbackProvider, Model: cfg.FallbackModel,
+		APIKey: cfg.FallbackAPIKey, BaseURL: cfg.FallbackBaseURL,
+		DailyLimit: cfg.DailyLimit,
+	}
+	return s.aiGenerateOne(ctx, fallback, system, history, message)
+}
+
+func (s *server) aiGenerateOne(ctx context.Context, cfg akspenAIConfig,
 	system string, history []akspenAIMessage, message string) (string, error) {
 	if cfg.Provider == "openai" {
 		return openAIGenerate(ctx, cfg, system, history, message)
@@ -636,10 +655,16 @@ func openAIGenerate(ctx context.Context, cfg akspenAIConfig,
 	}
 	messages = append(messages, map[string]string{
 		"role": "user", "content": message})
-	raw, _ := json.Marshal(map[string]any{
+	payload := map[string]any{
 		"model": cfg.Model, "messages": messages,
-		"temperature": 0.7, "max_tokens": 1024,
-	})
+		"temperature": 0.7, "max_tokens": 2048,
+	}
+	// GLM thinking selalu menyala dan memakan max_tokens sebelum
+	// content keluar; effort low membuatnya hemat dan tetap menjawab.
+	if strings.Contains(strings.ToLower(cfg.Model), "glm") {
+		payload["reasoning_effort"] = "low"
+	}
+	raw, _ := json.Marshal(payload)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
 		base+"/chat/completions", bytes.NewReader(raw))
 	if err != nil {

@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -45,6 +46,13 @@ type akspenAIConfig struct {
 	APIKey     string `json:"api_key,omitempty"` // write-only
 	BaseURL    string `json:"base_url,omitempty"`
 	DailyLimit int    `json:"daily_limit"`
+	// Cadangan opsional: dipakai otomatis bila provider utama gagal
+	// (mis. kuota habis). Key write-only, tidak pernah dikembalikan API.
+	FallbackProvider string `json:"fallback_provider,omitempty"`
+	FallbackModel    string `json:"fallback_model,omitempty"`
+	FallbackAPIKey   string `json:"fallback_api_key,omitempty"`
+	FallbackBaseURL  string `json:"fallback_base_url,omitempty"`
+	ClearFallback    bool   `json:"clear_fallback,omitempty"`
 }
 
 func (s *server) akspenSetting(ctx context.Context, key string, dst any) error {
@@ -102,6 +110,10 @@ func (s *server) effectiveAIConfig(ctx context.Context) akspenAIConfig {
 	if saved.DailyLimit >= 1 {
 		cfg.DailyLimit = saved.DailyLimit
 	}
+	cfg.FallbackProvider = saved.FallbackProvider
+	cfg.FallbackModel = saved.FallbackModel
+	cfg.FallbackAPIKey = saved.FallbackAPIKey
+	cfg.FallbackBaseURL = saved.FallbackBaseURL
 	return cfg
 }
 
@@ -162,8 +174,20 @@ func (s *server) adminGetAkspenAIConfig(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"provider": cfg.Provider, "model": cfg.Model,
 		"base_url": cfg.BaseURL, "daily_limit": cfg.DailyLimit,
-		"key_configured": cfg.APIKey != "",
+		"key_configured":          cfg.APIKey != "",
+		"fallback_provider":       cfg.FallbackProvider,
+		"fallback_model":          cfg.FallbackModel,
+		"fallback_key_configured": cfg.FallbackAPIKey != "",
+		"fallback_base_url":       cfg.FallbackBaseURL,
 	})
+}
+
+func validAIBaseURL(raw string) bool {
+	if raw == "" {
+		return true
+	}
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""
 }
 
 func (s *server) adminPutAkspenAIConfig(w http.ResponseWriter, r *http.Request) {
@@ -183,16 +207,42 @@ func (s *server) adminPutAkspenAIConfig(w http.ResponseWriter, r *http.Request) 
 	if (body.Provider != "gemini" && body.Provider != "openai") ||
 		body.Model == "" || len(body.Model) > 120 ||
 		body.DailyLimit < 1 || body.DailyLimit > 1000 ||
-		len(body.APIKey) > 512 || len(body.BaseURL) > 300 {
+		len(body.APIKey) > 512 || len(body.BaseURL) > 300 || !validAIBaseURL(body.BaseURL) {
 		writeError(w, http.StatusBadRequest, "invalid_ai_config")
 		return
 	}
-	// Key kosong = pertahankan key tersimpan.
+	body.FallbackProvider = strings.TrimSpace(strings.ToLower(body.FallbackProvider))
+	body.FallbackModel = strings.TrimSpace(body.FallbackModel)
+	body.FallbackAPIKey = strings.TrimSpace(body.FallbackAPIKey)
+	body.FallbackBaseURL = strings.TrimSpace(body.FallbackBaseURL)
+	if (body.FallbackProvider != "" && body.FallbackProvider != "gemini" &&
+		body.FallbackProvider != "openai") ||
+		len(body.FallbackModel) > 120 || len(body.FallbackAPIKey) > 512 ||
+		len(body.FallbackBaseURL) > 300 || !validAIBaseURL(body.FallbackBaseURL) ||
+		(body.FallbackProvider != "" && body.FallbackModel == "") {
+		writeError(w, http.StatusBadRequest, "invalid_ai_config")
+		return
+	}
+	// Key kosong = pertahankan key tersimpan. Cadangan yang tidak
+	// dikirim panel (field kosong semua) juga dipertahankan.
+	var saved akspenAIConfig
+	_ = s.akspenSetting(r.Context(), "ai", &saved)
 	if body.APIKey == "" {
-		var saved akspenAIConfig
-		_ = s.akspenSetting(r.Context(), "ai", &saved)
 		body.APIKey = saved.APIKey
 	}
+	if body.ClearFallback {
+		body.FallbackProvider, body.FallbackModel = "", ""
+		body.FallbackAPIKey, body.FallbackBaseURL = "", ""
+	} else if body.FallbackProvider == "" && body.FallbackModel == "" &&
+		body.FallbackAPIKey == "" && body.FallbackBaseURL == "" {
+		body.FallbackProvider = saved.FallbackProvider
+		body.FallbackModel = saved.FallbackModel
+		body.FallbackAPIKey = saved.FallbackAPIKey
+		body.FallbackBaseURL = saved.FallbackBaseURL
+	} else if body.FallbackAPIKey == "" {
+		body.FallbackAPIKey = saved.FallbackAPIKey
+	}
+	body.ClearFallback = false
 	if err := s.putAkspenSetting(r.Context(), "ai", body); err != nil {
 		s.serverError(w, err)
 		return
