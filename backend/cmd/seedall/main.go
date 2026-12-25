@@ -36,7 +36,13 @@
 // Usage (from backend/, after `go run ./cmd/migrate up`):
 //
 //	SEED_ALL=true APP_ENV=dev AKSPEN_SEED_PASSWORD='<pilih sendiri>' go run ./cmd/seedall
+//	SEED_ALL=true APP_ENV=dev AKSPEN_SEED_PASSWORD='<pilih sendiri>' go run ./cmd/seedall -accounts
 //	SEED_ALL=true APP_ENV=dev go run ./cmd/seedall -clean
+//
+// -accounts seeds only the login accounts (Super User, Admin Utama,
+// Admin, Member x2, Pengunjung), skipping example novels/event.
+// Re-running with a new AKSPEN_SEED_PASSWORD resets every seed
+// account's password to it.
 package main
 
 import (
@@ -131,8 +137,9 @@ var seedNovels = []seedNovel{
 
 func main() {
 	clean := flag.Bool("clean", false, "remove AKSPEN seed rows")
+	accounts := flag.Bool("accounts", false, "seed only login accounts, skip example novels/event")
 	flag.Parse()
-	if err := run(*clean); err != nil {
+	if err := run(*clean, *accounts); err != nil {
 		log.Fatalf("seedall: %v", err)
 	}
 }
@@ -148,7 +155,7 @@ func seedGuardError(seedAll, appEnv string) error {
 	return fmt.Errorf("refusing to run: APP_ENV must be explicitly dev/development/local/test (got %q); seed must never touch a real production database", appEnv)
 }
 
-func run(clean bool) error {
+func run(clean, accountsOnly bool) error {
 	if err := config.LoadDotEnv(); err != nil {
 		return err
 	}
@@ -172,10 +179,10 @@ func run(clean bool) error {
 	if clean {
 		return cleanSeed(ctx, pool)
 	}
-	return seed(ctx, pool, password)
+	return seed(ctx, pool, password, accountsOnly)
 }
 
-func seed(ctx context.Context, pool *pgxpool.Pool, password string) error {
+func seed(ctx context.Context, pool *pgxpool.Pool, password string, accountsOnly bool) error {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		return err
@@ -209,7 +216,8 @@ func seed(ctx context.Context, pool *pgxpool.Pool, password string) error {
 				display_name = EXCLUDED.display_name, pen_name = EXCLUDED.pen_name,
 				username = EXCLUDED.username, password_hash = EXCLUDED.password_hash,
 				role = EXCLUDED.role, account_type = EXCLUDED.account_type,
-				bio = EXCLUDED.bio, is_dev_seed = true, updated_at = now()
+				bio = EXCLUDED.bio, is_dev_seed = true, email_verified_at = now(),
+				suspended_at = NULL, suspended_until = NULL, updated_at = now()
 			WHERE users.email LIKE '%`+seedDomain+`'
 			RETURNING id`,
 			u.displayName, penName, u.username, email, string(hash),
@@ -237,6 +245,14 @@ func seed(ctx context.Context, pool *pgxpool.Pool, password string) error {
 			ids["akspen_admin"], perm, ids["akspen_superuser"]); err != nil {
 			return err
 		}
+	}
+
+	if accountsOnly {
+		if err := tx.Commit(ctx); err != nil {
+			return err
+		}
+		printSeedAccounts()
+		return nil
 	}
 
 	chapterCount := 0
@@ -318,11 +334,19 @@ func seed(ctx context.Context, pool *pgxpool.Pool, password string) error {
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
-	fmt.Printf("seedall: %d akun contoh (Super User/Admin Utama/Admin/Member x2/Pengunjung), %d novel member, %d bab gratis, 1 event lomba\n",
-		len(seedUsers), len(seedNovels), chapterCount)
-	fmt.Println("seedall: login dengan email <username>" + seedDomain + " + AKSPEN_SEED_PASSWORD yang tadi dipakai")
-	fmt.Println("seedall: idempotent; jalankan ulang untuk refresh. Hapus dengan -clean sebelum produksi.")
+	fmt.Printf("seedall: %d novel member, %d bab gratis, 1 event lomba\n",
+		len(seedNovels), chapterCount)
+	printSeedAccounts()
 	return nil
+}
+
+// printSeedAccounts lists the login accounts (never the password).
+func printSeedAccounts() {
+	fmt.Println("seedall: akun login contoh (password = AKSPEN_SEED_PASSWORD yang tadi dipakai):")
+	for _, u := range seedUsers {
+		fmt.Printf("  %-14s %s%s\n", u.akspenRole, u.username, seedDomain)
+	}
+	fmt.Println("seedall: idempotent; jalankan ulang untuk refresh/ganti password. Hapus dengan -clean sebelum produksi.")
 }
 
 func cleanSeed(ctx context.Context, pool *pgxpool.Pool) error {

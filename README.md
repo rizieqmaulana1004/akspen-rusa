@@ -60,22 +60,51 @@ npm run dev                 # :3000
 
 Buka `http://localhost:3000`.
 
-### Seed data contoh (opsional, lokal saja)
+### Seed login Super User, Admin, dan Member (lokal saja)
 
-Satu akun per role AKSPEN, 2 novel member (bab gratis), 1 event lomba:
+Seed membuat akun login contoh per role AKSPEN. Password semua akun
+seed sama, diambil dari env `AKSPEN_SEED_PASSWORD` yang kamu pilih
+sendiri (min 12 karakter, tidak pernah di-hardcode/di-commit).
+Jalankan dari `backend/` setelah migrasi (`AUTO_MIGRATE=true` atau
+`go run ./cmd/migrate up`). Idempotent: jalan berkali-kali tidak
+dobel, dan jalan ulang dengan password baru me-reset password semua
+akun seed ke password baru itu (cara ganti password seed).
+
+Akun saja (tanpa novel/event contoh), bash:
 
 ```bash
 cd backend
-SEED_ALL=true APP_ENV=dev AKSPEN_SEED_PASSWORD='<pilih sendiri, min 12 char>' go run ./cmd/seedall
-# hapus lagi:
-SEED_ALL=true APP_ENV=dev go run ./cmd/seedall -clean
+SEED_ALL=true APP_ENV=dev AKSPEN_SEED_PASSWORD='<pilih sendiri>' go run ./cmd/seedall -accounts
 ```
 
-Login seed: email `<username>@seed.akspen-rusa.local` (mis.
-`akspen_superuser@seed.akspen-rusa.local`, `akspen_member1@…`) dengan
-password yang tadi dipilih. Seed menolak jalan di luar
-`APP_ENV=dev/development/local/test`. Akun Super User hasil seed adalah
-super_admin penuh: **selalu `-clean` sebelum deploy beneran**.
+Akun saja, PowerShell Windows:
+
+```powershell
+cd backend
+$env:SEED_ALL="true"; $env:APP_ENV="dev"; $env:AKSPEN_SEED_PASSWORD="<pilih sendiri>"
+go run ./cmd/seedall -accounts
+```
+
+Tanpa `-accounts` sekalian menanam 2 novel member (bab gratis) dan
+1 event lomba contoh. Hapus semua seed:
+`SEED_ALL=true APP_ENV=dev go run ./cmd/seedall -clean`
+(PowerShell: set `$env:SEED_ALL`/`$env:APP_ENV` seperti di atas,
+lalu `go run ./cmd/seedall -clean`).
+
+| Role AKSPEN | Email login | Akses |
+|---|---|---|
+| Super User | `akspen_superuser@seed.akspen-rusa.local` | penuh, termasuk `/admin` dan kelola admin |
+| Admin Utama | `akspen_adminutama@seed.akspen-rusa.local` | `/admin`, set izin karyawan penuh |
+| Admin | `akspen_admin@seed.akspen-rusa.local` | `/admin`, izin terbatas (materi/Beranda/moderasi) |
+| Member | `akspen_member1@seed.akspen-rusa.local` | menulis novel member, tidak bisa `/admin` |
+| Member | `akspen_member2@seed.akspen-rusa.local` | sama seperti Member di atas |
+| Pengunjung | `akspen_pengunjung@seed.akspen-rusa.local` | tampilan pembaca/pengunjung sambil login |
+
+Login di halaman masuk web dengan email di tabel + password dari
+`AKSPEN_SEED_PASSWORD` tadi. Seed menolak jalan di luar
+`APP_ENV=dev/development/local/test`. Akun Super User hasil seed
+adalah super_admin penuh: **selalu `-clean` sebelum deploy beneran**,
+dan jangan pakai password seed yang sama dengan password akun asli.
 
 Seed katalog Novelovia sudah tidak ada: perintah `seedcatalog`,
 `seeddev`, dan `seedaudit` warisan Novelovia dihapus, `seedall` diganti
