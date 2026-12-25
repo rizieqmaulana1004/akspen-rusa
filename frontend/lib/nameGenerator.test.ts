@@ -20,7 +20,7 @@ test("generate N unique names, deterministic with seed", () => {
   assert.equal(new Set(first.map((n) => n.full.toLowerCase())).size, 12);
   assert.deepEqual(generateNames(opts), first);
   for (const n of first) {
-    assert.equal(n.full, `${n.first} ${n.last}`);
+    assert.ok(n.full.includes(n.first));
     assert.equal(n.origin, "indonesian");
     assert.equal(n.gender, "female");
     assert.equal(n.genre, "romance");
@@ -45,10 +45,22 @@ test("exclude is respected (case-insensitive)", () => {
   for (const n of next) assert.ok(!excluded.includes(n.full.toUpperCase()));
 });
 
-test("mixed origin yields both pools over many names", () => {
-  const names = generateNames({ count: 40, origin: "mixed", seed: "mix" });
-  const origins = new Set(names.map((n) => n.origin));
-  assert.ok(origins.has("indonesian") && origins.has("international"));
+test("mixed origin yields many countries over many names", () => {
+  const names = generateNames({ count: 80, origin: "mixed", seed: "mix" });
+  assert.ok(new Set(names.map((n) => n.origin)).size >= 8);
+});
+
+test("era lampau Indonesia memakai ejaan lama / nama lama", () => {
+  const names = generateNames({ count: 40, origin: "indonesian", gender: "male", era: "past", seed: "lampau" });
+  assert.ok(names.every((n) => n.era === "past"));
+  assert.ok(names.some((n) => /Dj|Tj|oe|Soe|Sutrisna|Slamet|Wagi/.test(n.full)));
+});
+
+test("unlimited: 1000 nama Indonesia unik, negara lain juga", () => {
+  for (const origin of ["indonesian", "japanese", "korean", "american", "fantasy"]) {
+    const names = generateNames({ count: 1000, origin, gender: "female", seed: origin });
+    assert.equal(new Set(names.map((n) => n.full.toLowerCase())).size, 1000, origin);
+  }
 });
 
 test("no-surname still unique beyond first-name pool size", () => {

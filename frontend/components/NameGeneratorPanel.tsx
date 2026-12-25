@@ -6,10 +6,14 @@
 import { useState } from "react";
 import {
   generateNames,
+  NAME_ERAS,
+  NAME_ERA_LABELS,
   NAME_GENDERS,
   NAME_GENRES,
   NAME_ORIGINS,
+  NAME_ORIGIN_LABELS,
   type GeneratedName,
+  type NameEra,
   type NameGender,
   type NameGenre,
   type NameOrigin,
@@ -43,13 +47,14 @@ export function NameGeneratorPanel({
   const [origin, setOrigin] = useState<NameOrigin>(initialOrigin);
   const [gender, setGender] = useState<NameGender>(initialGender);
   const [genre, setGenre] = useState<NameGenre>(initialGenre);
+  const [era, setEra] = useState<NameEra>("modern");
   const [names, setNames] = useState<GeneratedName[]>(() =>
-    generateNames({ count, origin: initialOrigin, gender: initialGender, genre: initialGenre, exclude: excludeNames }),
+    generateNames({ count, origin: initialOrigin, gender: initialGender, genre: initialGenre, era: "modern", exclude: excludeNames }),
   );
   const [copied, setCopied] = useState<string | null>(null);
 
-  const regenerate = (o: NameOrigin, g: NameGender, gr: NameGenre) => {
-    setNames(generateNames({ count, origin: o, gender: g, genre: gr, exclude: excludeNames }));
+  const regenerate = (o: NameOrigin, g: NameGender, gr: NameGenre, e: NameEra = era) => {
+    setNames(generateNames({ count, origin: o, gender: g, genre: gr, era: e, exclude: excludeNames }));
     setCopied(null);
   };
 
@@ -62,12 +67,7 @@ export function NameGeneratorPanel({
     }
   };
 
-  const originLabel = (o: NameOrigin) =>
-    o === "indonesian"
-      ? s2("nameGenOriginId", "Indonesia", "Indonesian")
-      : o === "international"
-        ? s2("nameGenOriginIntl", "Internasional", "International")
-        : s2("nameGenOriginMixed", "Campuran", "Mixed");
+  const originLabel = (o: NameOrigin) => NAME_ORIGIN_LABELS[o] ?? o;
   const genderLabel = (g: NameGender) =>
     g === "male"
       ? s2("nameGenMale", "Laki-laki", "Male")
@@ -101,7 +101,7 @@ export function NameGeneratorPanel({
       </button>
       <div className="mt-4 grid grid-cols-2 gap-3">
         <label className="col-span-2 block min-w-0">
-          <span className="aks-label">{s2("nameGenOrigin", "Asal nama", "Origin")}</span>
+          <span className="aks-label">{s2("nameGenOrigin", "Negara", "Country")}</span>
           <select
             className={selectClass}
             value={origin}
@@ -145,6 +145,22 @@ export function NameGeneratorPanel({
           >
             {NAME_GENRES.map((g) => (
               <option key={g} value={g}>{genreLabel(g)}</option>
+            ))}
+          </select>
+        </label>
+        <label className="col-span-2 block min-w-0">
+          <span className="aks-label">Era</span>
+          <select
+            className={selectClass}
+            value={era}
+            onChange={(e) => {
+              const v = e.target.value as NameEra;
+              setEra(v);
+              regenerate(origin, gender, genre, v);
+            }}
+          >
+            {NAME_ERAS.map((e) => (
+              <option key={e} value={e}>{NAME_ERA_LABELS[e]}</option>
             ))}
           </select>
         </label>

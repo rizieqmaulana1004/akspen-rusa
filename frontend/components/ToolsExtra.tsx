@@ -10,6 +10,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchGlossaryTerms, type GlossaryTerm } from "@/lib/glossary";
 import { lookupKbbi } from "@/lib/kbbi";
 import { DictionaryList } from "@/components/DictionaryList";
+import { generateNames, NAME_ORIGINS, NAME_ORIGIN_LABELS, NAME_ERAS, NAME_ERA_LABELS, type GeneratedName, type NameEra, type NameGender, type NameGenre } from "@/lib/nameGenerator";
+
 
 function Title({ children, sub }: { children: string; sub: string }) {
   return (
@@ -607,46 +609,148 @@ export function KosakataSastraSection() {
 
 /* ---------------- Generator Nama Tokoh ---------------- */
 
-const FIRST = ["Arka", "Sari", "Bima", "Laras", "Raka", "Nadia", "Damar", "Intan", "Galih", "Maya", "Fajar", "Ratna", "Yoga", "Dewi", "Bagas", "Ayu", "Rizky", "Putri", "Andra", "Sekar", "Wira", "Nara", "Tara", "Ilham", "Citra", "Bayu", "Rani", "Dimas", "Lestari", "Eka"];
-const LAST = ["Pratama", "Wijaya", "Saputra", "Nugroho", "Hidayat", "Kusuma", "Rahmawati", "Firmansyah", "Anggraini", "Setiawan", "Maharani", "Puspita", "Ramadhan", "Utami", "Hartono", "Salim", "Halim", "Gunawan", "Santoso", "Wibowo"];
+const NAMA_FAVORIT_KEY = "akspen-nama-favorit";
 
 export function NamaTokohSection() {
-  const [names, setNames] = useState<string[]>([]);
+  const [origin, setOrigin] = useState("indonesian");
+  const [gender, setGender] = useState<NameGender>("neutral");
+  const [genre, setGenre] = useState<NameGenre>("modern");
+  const [era, setEra] = useState<NameEra>("modern");
+  const [count, setCount] = useState(12);
+  const [names, setNames] = useState<GeneratedName[]>([]);
   const [copied, setCopied] = useState("");
-  const generate = () => {
-    const out = new Set<string>();
-    while (out.size < 8) {
-      out.add(`${FIRST[Math.floor(Math.random() * FIRST.length)]} ${LAST[Math.floor(Math.random() * LAST.length)]}`);
-    }
-    setNames([...out]);
+  const [favorites, setFavorites] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(NAMA_FAVORIT_KEY);
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch { return []; }
+  });
+
+  const generate = (o = origin, g = gender, gr = genre, e = era, c = count) => {
+    setNames(generateNames({ count: c, origin: o, gender: g, genre: gr, era: e, exclude: favorites }));
+    setCopied("");
   };
-  useEffect(generate, []);
+  useEffect(() => { generate(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const copy = (text: string) => {
+    void navigator.clipboard?.writeText(text).then(() => setCopied(text)).catch(() => setCopied(""));
+  };
+  const toggleFavorite = (name: string) => {
+    setFavorites((prev) => {
+      const next = prev.includes(name) ? prev.filter((n) => n !== name) : [name, ...prev];
+      try { localStorage.setItem(NAMA_FAVORIT_KEY, JSON.stringify(next)); } catch { /* abaikan */ }
+      return next;
+    });
+  };
+
+  const selectCls = "aks-input mt-0 w-full min-w-0";
   return (
     <section aria-labelledby="nama-tokoh-title">
-      <Title sub="Nama acak buat tokohmu. Klik buat menyalin.">
+      <Title sub="Nama asli per negara, bisa diatur era lampau, modern, atau masa depan. Klik nama buat menyalin, bintang buat favorit.">
         Generator Nama Tokoh
       </Title>
       <div className="aks-card aks-card-pad mt-4">
-        <div className="flex flex-wrap gap-2">
-          {names.map((n) => (
-            <button key={n} type="button" className={chip}
-              onClick={() => {
-                void navigator.clipboard?.writeText(n)
-                  .then(() => setCopied(n))
-                  .catch(() => setCopied(""));
-              }}>{n}</button>
-          ))}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <label className="block min-w-0">
+            <span className="aks-label">Negara</span>
+            <select className={selectCls} value={origin} aria-label="Negara"
+              onChange={(e) => { setOrigin(e.target.value); generate(e.target.value); }}>
+              {NAME_ORIGINS.map((o) => (
+                <option key={o} value={o}>{NAME_ORIGIN_LABELS[o] ?? o}</option>
+              ))}
+            </select>
+          </label>
+          <label className="block min-w-0">
+            <span className="aks-label">Era</span>
+            <select className={selectCls} value={era} aria-label="Era"
+              onChange={(e) => { const v = e.target.value as NameEra; setEra(v); generate(origin, gender, genre, v); }}>
+              {NAME_ERAS.map((e) => (
+                <option key={e} value={e}>{NAME_ERA_LABELS[e]}</option>
+              ))}
+            </select>
+          </label>
+          <label className="block min-w-0">
+            <span className="aks-label">Gender</span>
+            <select className={selectCls} value={gender} aria-label="Gender"
+              onChange={(e) => { const v = e.target.value as NameGender; setGender(v); generate(origin, v); }}>
+              <option value="neutral">Netral</option>
+              <option value="male">Laki-laki</option>
+              <option value="female">Perempuan</option>
+            </select>
+          </label>
+          <label className="block min-w-0">
+            <span className="aks-label">Genre</span>
+            <select className={selectCls} value={genre} aria-label="Genre"
+              onChange={(e) => { const v = e.target.value as NameGenre; setGenre(v); generate(origin, gender, v); }}>
+              <option value="modern">Modern</option>
+              <option value="romance">Romansa</option>
+              <option value="mystery">Misteri / Klasik</option>
+              <option value="fantasy">Fantasi</option>
+            </select>
+          </label>
+          <label className="block min-w-0">
+            <span className="aks-label">Jumlah</span>
+            <select className={selectCls} value={count} aria-label="Jumlah nama"
+              onChange={(e) => { const v = Number(e.target.value); setCount(v); generate(origin, gender, genre, era, v); }}>
+              {[12, 24, 48, 96].map((c) => (
+                <option key={c} value={c}>{c} nama</option>
+              ))}
+            </select>
+          </label>
         </div>
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <button type="button" className="aks-btn-primary" onClick={generate}>
-            Nama Lain
+
+        <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {names.map((n) => (
+            <li key={n.full} className="flex min-w-0 items-center gap-1 rounded-2xl border border-ink/[0.08] px-3 py-2 dark:border-white/10">
+              <button type="button" onClick={() => copy(n.full)}
+                className="min-w-0 flex-1 break-words text-left font-reader text-[16px] font-semibold leading-snug text-ink dark:text-white"
+                aria-label={`Salin ${n.full}`}>
+                {n.full}
+              </button>
+              <button type="button" onClick={() => toggleFavorite(n.full)}
+                aria-label={favorites.includes(n.full) ? `Hapus favorit ${n.full}` : `Favoritkan ${n.full}`}
+                aria-pressed={favorites.includes(n.full)}
+                className={`shrink-0 rounded-full px-2 py-1 text-lg leading-none transition ${favorites.includes(n.full) ? "text-amber-500" : "text-ink/30 hover:text-amber-500 dark:text-white/30"}`}>
+                {favorites.includes(n.full) ? "★" : "☆"}
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <button type="button" className="aks-btn-primary" onClick={() => generate()}>
+            Buat Nama Lagi
+          </button>
+          <button type="button" className="aks-btn-secondary"
+            onClick={() => copy(names.map((n) => n.full).join("\n"))}>
+            Salin Semua
           </button>
           {copied ? (
             <p role="status" className="text-sm font-semibold text-success dark:text-success-bright">
-              {`Tersalin: ${copied}`}
+              Tersalin{copied.includes("\n") ? ` ${copied.split("\n").length} nama` : `: ${copied}`}
             </p>
           ) : null}
         </div>
+
+        {favorites.length > 0 ? (
+          <div className="mt-6 border-t border-ink/[0.08] pt-4 dark:border-white/10">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-bold text-ink dark:text-white">Favorit ({favorites.length})</h3>
+              <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => copy(favorites.join("\n"))}>
+                Salin Favorit
+              </button>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {favorites.map((n) => (
+                <span key={n} className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-400/50 bg-amber-50 px-3 py-1.5 text-sm font-semibold text-ink dark:bg-amber-400/10 dark:text-white">
+                  <button type="button" className="min-w-0 break-words text-left" onClick={() => copy(n)} aria-label={`Salin ${n}`}>{n}</button>
+                  <button type="button" className="shrink-0 px-1 text-ink/40 hover:text-danger dark:text-white/40"
+                    onClick={() => toggleFavorite(n)} aria-label={`Hapus favorit ${n}`}>×</button>
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </div>
     </section>
   );
