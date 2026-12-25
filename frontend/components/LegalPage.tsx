@@ -1,0 +1,167 @@
+"use client";
+
+// Legal: satu halaman /legal memuat semua dokumen (Syarat
+// Layanan, Kebijakan Privasi, DMCA & Hak Cipta, Pedoman
+// Komunitas) sebagai accordion — footer cukup satu link
+// "Legal" (Rizieq, 2026-12-20), bukan deretan link legal.
+// Deep-link lama /legal/<doc> redirect ke /legal#<doc> dan
+// accordion dokumen itu terbuka otomatis. Isi dokumen utuh
+// dari legalContent; versi yang tampil adalah yang berlaku.
+
+import Link from "@/components/LocaleLink";
+import { useEffect, useState } from "react";
+import { useI18n, type Dict } from "@/lib/i18n";
+import { AccordionPanel, PageHeader } from "@/components/UiPrimitives";
+import {
+  LEGAL_CONTENT,
+  LEGAL_DOCS,
+  LEGAL_UPDATED,
+  isLegalDocId,
+  type LegalDocId,
+} from "@/lib/legalContent";
+
+const DOC_LABEL_KEY: Record<LegalDocId, keyof Dict> = {
+  terms: "legalTerms",
+  privacy: "legalPrivacy",
+  dmca: "legalDmca",
+  community: "legalCommunity",
+};
+
+/**
+ * Satu link "Legal" untuk footer ramping (staff/reader).
+ * Footer utama memasukkan link yang sama ke baris link-nya.
+ */
+export function LegalLinks({ className = "" }: { className?: string }) {
+  const { lang } = useI18n();
+  return (
+    <Link
+      href="/legal"
+      aria-label={lang === "en" ? "Legal documents" : "Dokumen hukum"}
+      className={`inline-flex min-h-[44px] items-center text-sm font-medium text-ink/70 transition-colors hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright ${className}`}
+    >
+      Legal
+    </Link>
+  );
+}
+
+/**
+ * Halaman Legal (/legal): semua dokumen dalam satu accordion.
+ * Dokumen pertama terbuka; hash #terms/#privacy/#dmca/#community
+ * (termasuk redirect deep-link lama) membuka dokumen tujuannya.
+ */
+export function LegalIndex() {
+  const { t, lang } = useI18n();
+  const id = lang !== "en";
+  const [open, setOpen] = useState<LegalDocId | "">(LEGAL_DOCS[0]);
+
+  useEffect(() => {
+    const applyHash = () => {
+      const hash = window.location.hash.replace(/^#/, "");
+      if (!isLegalDocId(hash)) return;
+      setOpen(hash);
+      // Tunggu accordion terbuka sebelum scroll ke bagiannya.
+      requestAnimationFrame(() => {
+        document
+          .getElementById(`legal-${hash}`)
+          ?.scrollIntoView({ block: "start" });
+      });
+    };
+    applyHash();
+    window.addEventListener("hashchange", applyHash);
+    return () => window.removeEventListener("hashchange", applyHash);
+  }, []);
+
+  const toggle = (doc: LegalDocId) => {
+    const next = open === doc ? null : doc;
+    if (next) {
+      setOpen(next);
+      window.history.replaceState(null, "", `#${next}`);
+    } else {
+      // Semua tertutup boleh; hash dibersihkan supaya refresh
+      // tidak membuka lagi dokumen yang baru ditutup.
+      setOpen("");
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  };
+
+  return (
+    <div className="py-8 sm:py-12">
+      <PageHeader
+        title="Legal"
+        sub={
+          id
+            ? "Syarat Layanan, Kebijakan Privasi, DMCA & Hak Cipta, dan Pedoman Komunitas Novelovia — versi yang tampil di halaman ini adalah yang sedang berlaku."
+            : "Novelovia's Terms of Service, Privacy Policy, DMCA & Copyright, and Community Guidelines — the version shown here is the one currently in force."
+        }
+      />
+      <div className="mt-2">
+        {LEGAL_DOCS.map((doc, i) => {
+          const document_ = LEGAL_CONTENT[lang][doc];
+          const isOpen = open === doc;
+          return (
+            <section
+              key={doc}
+              id={`legal-${doc}`}
+              className="scroll-mt-24 border-b border-ink/[0.07] dark:border-white/[0.07]"
+            >
+              <h2>
+                <button
+                  type="button"
+                  onClick={() => toggle(doc)}
+                  aria-expanded={isOpen}
+                  aria-controls={`legal-panel-${doc}`}
+                  className="group flex min-h-[44px] w-full items-baseline gap-4 px-1 py-5 text-left transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="shrink-0 text-[13px] font-semibold tabular-nums text-ice-deep dark:text-ice-bright"
+                  >
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-reader text-[22px] font-bold leading-tight text-ink underline-offset-4 group-hover:underline dark:text-white">
+                      {String(t[DOC_LABEL_KEY[doc]])}
+                    </span>
+                    <span className="aks-caption mt-1 block tabular-nums">
+                      {`${t.legalUpdated}: ${LEGAL_UPDATED}`}
+                    </span>
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className={`shrink-0 text-ink/40 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] dark:text-white/40 ${isOpen ? "rotate-180" : ""}`}
+                  >
+                    ⌄
+                  </span>
+                </button>
+              </h2>
+              <AccordionPanel
+                open={isOpen}
+                id={`legal-panel-${doc}`}
+                className="max-w-3xl px-1 pb-8 sm:pl-10"
+              >
+                  <p className="font-reader text-[17px] leading-[1.75] text-ink/90 dark:text-white/90">
+                    {document_.intro}
+                  </p>
+                  {document_.sections.map((section) => (
+                    <div key={section.heading} className="mt-8">
+                      <h3 className="aks-section-title border-t border-ink/10 pt-5 dark:border-white/10">
+                        {section.heading}
+                      </h3>
+                      {section.paragraphs.map((paragraph, j) => (
+                        <p
+                          key={j}
+                          className="mt-3 text-[15px] leading-[1.8] text-ink/85 dark:text-white/85"
+                        >
+                          {paragraph}
+                        </p>
+                      ))}
+                    </div>
+                  ))}
+              </AccordionPanel>
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
