@@ -1151,6 +1151,13 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &body, 512*1024, false) {
 		return
 	}
+	// Studio Nulis pribadi: bab baru selalu draf pribadi.
+	// Permintaan publish/jadwal terbit ditolak server-side,
+	// tidak ada bab yang lahir terbit.
+	if chapterPublishIntent(&body.IsPublished, body.ScheduledAt, time.Now()) {
+		rejectPrivatePublish(w)
+		return
+	}
 	// Store only the title part; the UI adds the "{label} N -" prefix.
 	body.Title = stripChapterTitlePrefix(body.Title)
 	body.Body = sanitizeChapterBody(body.Body)
@@ -1324,6 +1331,13 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	// Karya pribadi: novel lama yang sempat publik kembali
+	// privat begitu pemiliknya menulis lagi di Studio Nulis.
+	if _, err := tx.Exec(r.Context(),
+		`UPDATE novels SET is_public = false WHERE id = $1 AND is_public`, novelID); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		s.serverError(w, err)
 		return
@@ -1368,10 +1382,9 @@ func (s *server) patchNovel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var novelID, authorID string
-	var takedownAt *time.Time
 	err := s.pool.QueryRow(r.Context(),
-		`SELECT id::text, author_id::text, takedown_at FROM novels WHERE slug = $1`, slug).
-		Scan(&novelID, &authorID, &takedownAt)
+		`SELECT id::text, author_id::text FROM novels WHERE slug = $1`, slug).
+		Scan(&novelID, &authorID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "novel_not_found")
 		return
@@ -1443,14 +1456,14 @@ func (s *server) patchNovel(w http.ResponseWriter, r *http.Request) {
 		add("status", status)
 	}
 	if body.IsPublic != nil {
-		// Staff takedown is sticky (000040): only staff can undo it
-		// (by clearing takedown_at through moderation), authors
-		// cannot flip a taken-down novel public again.
-		if *body.IsPublic && takedownAt != nil && !isAdmin(u) {
-			writeError(w, http.StatusForbidden, "novel_taken_down")
+		// Studio Nulis pribadi: menjadikan karya publik ditolak
+		// server-side untuk siapa pun (termasuk staff yang
+		// mengedit karya sendiri); menjadikan privat tetap boleh.
+		if *body.IsPublic {
+			rejectPrivatePublish(w)
 			return
 		}
-		add("is_public", *body.IsPublic)
+		add("is_public", false)
 	}
 	var tagSlugs []string
 	if body.Tags != nil {
@@ -1473,6 +1486,11 @@ func (s *server) patchNovel(w http.ResponseWriter, r *http.Request) {
 	if len(sets) == 0 && body.Tags == nil {
 		invalid()
 		return
+	}
+	// Karya pribadi: patch apa pun mengembalikan novel lama
+	// yang sempat publik menjadi privat.
+	if body.IsPublic == nil {
+		add("is_public", false)
 	}
 
 	tx, err := s.pool.Begin(r.Context())

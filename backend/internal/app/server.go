@@ -245,18 +245,18 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			s.rateLimit("account-delete", 5, time.Hour, userKey)).
 			Delete("/me/account", s.deleteMyAccount)
 
-		// Public catalogue reads (metadata only, never chapter bodies).
-		// optionalAuth: anonymous is fine, a token attributes
-		// liked_by_me on list/detail (incl. search results via ?q=).
-		// Public catalogue reads are rate limited per IP too: they
-		// were the one unauthenticated, unlimited surface (metadata
-		// scraping / DB load). The ceiling is generous for browsing.
+		// AKSPEN RUSA tidak punya katalog publik: Studio Nulis
+		// bersifat pribadi, jadi daftar/detail/daftar bab novel
+		// publik menjawab 410 (handler lama tetap di tree, tidak
+		// lagi ter-route). Karya member hanya terbaca pemiliknya
+		// lewat /author/novels/* dan dibagikan lewat export file.
+		// /tags tetap hidup: picker genre/tag di form studio.
 		r.Group(func(r chi.Router) {
 			r.Use(s.rateLimit("public", 600, time.Minute, ipKey))
-			r.With(s.optionalAuth).Get("/novels", s.listNovels)
+			r.With(s.optionalAuth).Get("/novels", s.featureGone)
 			r.With(s.optionalAuth).Get("/tags", s.listTags)
-			r.With(s.optionalAuth).Get("/novels/{slug}", s.getNovel)
-			r.With(s.optionalAuth).Get("/novels/{slug}/chapters", s.listChapters)
+			r.With(s.optionalAuth).Get("/novels/{slug}", s.featureGone)
+			r.With(s.optionalAuth).Get("/novels/{slug}/chapters", s.featureGone)
 			// Public creator profile: public-only payload (see
 			// userProfile), readable without login for discovery;
 			// optionalAuth only lets owner/staff see a suspended
@@ -286,6 +286,14 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.With(s.optionalAuth).Get("/akspen-materials", s.listAkspenMaterials)
 			r.With(s.optionalAuth).Get("/akspen-materials/{slug}", s.getAkspenMaterial)
 			r.With(s.optionalAuth).Get("/akspen-home", s.getAkspenHome)
+			// Kamus Istilah Kepenulisan (000104) + Cek KBBI
+			// lokal (dataset GitHub di server, tanpa API luar).
+			r.With(s.optionalAuth, s.rateLimit("akspen-glossary", 300, time.Minute, ipKey)).
+				Get("/akspen-glossary", s.listAkspenGlossary)
+			r.With(s.optionalAuth, s.rateLimit("kbbi-lookup", 300, time.Minute, ipKey)).
+				Get("/kbbi", s.lookupKbbi)
+			r.With(s.optionalAuth, s.rateLimit("kbbi-autocomplete", 600, time.Minute, ipKey)).
+				Get("/kbbi/autocomplete", s.autocompleteKbbi)
 			// Jalur badge ujian materi (000101, akspen_exams.go):
 			// tamu melihat jalurnya, member sekalian progresnya.
 			r.With(s.optionalAuth).Get("/akspen-badge-paths", s.listAkspenBadgePathsHandler)
@@ -397,8 +405,10 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// backed by the hourly detectors (abuse.go). Own bucket
 		// name so chapter reads never share a counter with the
 		// audiobook routes above.
+		// Isi bab publik juga tertutup (karya pribadi, lihat di
+		// atas); pemilik membaca babnya lewat Studio.
 		r.With(s.requireAuth, s.rateLimit("chapter-content", 120, time.Minute, userIPKey)).
-			Get("/novels/{slug}/chapters/{number}", s.getChapterContent)
+			Get("/novels/{slug}/chapters/{number}", s.featureGone)
 
 		// Chapter + paragraph comments (reader). Same read-access rule
 		// as chapter content, enforced inside the handlers: locked
@@ -467,7 +477,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Put("/marketplace/contracts/{id}/drafts/{number}", s.putTranslationDraft)
 			r.Get("/marketplace/contracts/{id}/drafts/{number}/versions", s.listTranslationDraftVersions)
 			r.Get("/marketplace/contracts/{id}/drafts/{number}/versions/{vid}", s.getTranslationDraftVersion)
-			r.Post("/marketplace/contracts/{id}/milestones/{milestoneId}/accept", s.acceptMilestone)
+			// Accept milestone menerbitkan bab terjemahan: tertutup di
+			// Studio Nulis pribadi (tidak ada publish).
+			r.Post("/marketplace/contracts/{id}/milestones/{milestoneId}/accept", s.featureGone)
 			r.Post("/marketplace/contracts/{id}/milestones/{milestoneId}/reject", s.rejectMilestone)
 			r.Post("/marketplace/contracts/{id}/complete", s.completeContract)
 			r.Post("/marketplace/contracts/{id}/cancel", s.cancelContract)
@@ -487,7 +499,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// Draf perubahan bab terbit (000082): publish/discard
 			// the pending edit of a live chapter (author/staff
 			// only, checked inside the handlers).
-			r.Post("/author/novels/{slug}/chapters/{number}/pending-edit/publish", s.publishPendingEdit)
+			// Terbitkan Perubahan tertutup: Studio Nulis pribadi tidak
+			// punya versi terbit; autosave menyimpan draf pribadi.
+			r.Post("/author/novels/{slug}/chapters/{number}/pending-edit/publish", s.featureGone)
 			r.Delete("/author/novels/{slug}/chapters/{number}/pending-edit", s.discardPendingEdit)
 		})
 		// Posting a job: own novel checked inside the handler.
@@ -852,6 +866,11 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Patch("/admin/akspen-material-types/{id}", s.adminPatchAkspenMaterialType)
 			r.Delete("/admin/akspen-material-types/{id}", s.adminDeleteAkspenMaterialType)
 			r.Patch("/admin/admins/{id}/materials-permission", s.patchAdminMaterialsPermission)
+			// Kamus Istilah Kepenulisan: izin Studio Materi.
+			r.Get("/admin/akspen-glossary", s.adminListAkspenGlossary)
+			r.Post("/admin/akspen-glossary", s.adminCreateAkspenGlossary)
+			r.Patch("/admin/akspen-glossary/{id}", s.adminPatchAkspenGlossary)
+			r.Delete("/admin/akspen-glossary/{id}", s.adminDeleteAkspenGlossary)
 			// Ujian materi + jalur badge (000101): izin yang sama
 			// dengan Studio Materi, dicek di handler.
 			r.Get("/admin/akspen-materials/{id}/quiz", s.adminGetAkspenQuiz)
@@ -1160,6 +1179,9 @@ var errorMessagesID = map[string]string{
 	"material_not_found":               "Materi tidak ditemukan.",
 	"material_type_not_found":          "Tipe materi tidak ditemukan.",
 	"invalid_material_type":            "Tipe materi tidak valid. Periksa nama, slug, dan urutannya.",
+	"glossary_term_not_found":          "Istilah tidak ditemukan.",
+	"invalid_glossary_term":            "Istilah tidak valid. Periksa istilah, kategori, penjelasan, dan contohnya.",
+	"glossary_term_taken":              "Istilah itu sudah ada di kamus istilah.",
 	"material_type_name_taken":         "Nama tipe materi tersebut sudah digunakan.",
 	"material_type_slug_taken":         "Slug tipe materi tersebut sudah digunakan.",
 	"material_type_in_use":             "Tipe materi masih dipakai materi. Pindahkan materinya ke tipe lain dulu sebelum menghapus.",
@@ -1209,7 +1231,8 @@ var errorMessagesID = map[string]string{
 	"invalid_query":                    "Permintaan tidak valid.",
 	"invalid_status":                   "Status tidak dikenal.",
 	"invalid_sort":                     "Urutan Event tidak dikenal.",
-	"invalid_format":                   "Format berkas tidak didukung. Gunakan .txt atau .md.",
+	"invalid_format":                   "Format berkas tidak didukung. Gunakan PDF, DOC, TXT, MD, atau EPUB.",
+	"private_studio_publish_disabled":  "Studio Nulis bersifat pribadi: karya tidak dapat diterbitkan ke publik. Karya tetap tersimpan sebagai draf pribadi di akunmu; gunakan Export untuk membagikannya sebagai file.",
 	"invalid_href":                     "Tautan tujuan tidak valid.",
 	"invalid_category":                 "Kategori tidak dikenal.",
 	"invalid_kind":                     "Jenis tidak dikenal.",
