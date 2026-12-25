@@ -145,7 +145,7 @@ export function StudioFloatingNav({
       onClick={() => goItem(it)}
       className={`relative flex min-h-[44px] items-center justify-center gap-1.5 rounded-full text-[13px] font-semibold leading-none transition-all duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)] ${
         it.active
-          ? "shrink-0 bg-ice-calm px-3.5 text-white dark:bg-ice-calmDark"
+          ? "shrink-0 bg-ice-soft px-3.5 text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
           : "min-w-[44px] flex-1 text-ink/55 hover:bg-ink/[0.04] hover:text-ink dark:text-white/55 dark:hover:bg-white/[0.06] dark:hover:text-white"
       }`}
     >
