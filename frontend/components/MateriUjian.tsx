@@ -206,8 +206,8 @@ function TesPemahaman({
             {`${total} soal pilihan ganda. Nilai lulus ${quiz.pass_score}. Kerjakan santai, bisa diulang kalau belum lulus.`}
           </p>
           <p className="mt-2 text-[13px] font-semibold leading-5 text-ink/50 dark:text-white/50">
-            Popup ini tidak bisa ditutup sampai semua soal selesai dan
-            hasilmu keluar.
+            Begitu tes dimulai, popup terkunci sampai semua soal
+            selesai dan hasilmu keluar.
           </p>
           {my && my.attempts > 0 ? (
             <div className="mt-4 flex flex-wrap gap-2">
@@ -747,10 +747,18 @@ export function MateriUjian({
     onHasQuizChange(adaTes);
   }, [adaTes, onHasQuizChange]);
 
-  if (!loaded) return null;
   const adaPraktik = Boolean(
     loggedIn && practice?.enabled && quizPassed,
   );
+  // Dari Misi (Praktik akhir): ?praktik=1 langsung membuka popup
+  // praktik begitu datanya siap dan tesnya memang sudah lulus.
+  useEffect(() => {
+    if (!adaPraktik) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("praktik") === "1") setPracticeOpen(true);
+  }, [adaPraktik]);
+
+  if (!loaded) return null;
 
   // Hasil baru langsung tercermin di intro berikutnya (percobaan,
   // terbaik, lulus) tanpa nunggu refetch; lulus membuka Praktik.

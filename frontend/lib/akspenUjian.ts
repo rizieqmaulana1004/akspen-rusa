@@ -204,14 +204,24 @@ export function countWords(text: string): number {
 
 export const PRACTICE_STATUS_LABEL: Record<string, string> = {
   pending: "Menunggu dinilai",
+  submitted: "Menunggu dinilai",
+  in_review: "Sedang dinilai",
+  reviewed: "Sudah dinilai",
   passed: "Lulus",
   failed: "Belum lulus",
+  not_started: "Belum mulai",
+  in_progress: "Sedang dikerjakan",
   none: "Belum dikirim",
   "": "Belum dikirim",
 };
 
 export function practiceStatusLabel(status: string): string {
-  return PRACTICE_STATUS_LABEL[status] ?? status;
+  const label = PRACTICE_STATUS_LABEL[status];
+  if (label) return label;
+  // Status mentah backend (snake_case) tidak pernah tampil apa
+  // adanya ke member: rapikan jadi kata biasa.
+  const kata = status.replace(/[_-]+/g, " ").trim();
+  return kata ? kata.charAt(0).toUpperCase() + kata.slice(1) : "Belum dikirim";
 }
 
 /** Rincian skor per rubrik untuk ditampilkan, apa pun bentuknya. */

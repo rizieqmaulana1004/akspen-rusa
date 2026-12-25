@@ -211,14 +211,21 @@ export function PublicProfileClient({ userId }: { userId: string }) {
         <div className="overflow-hidden rounded-2xl bg-ice-calmHover">
           {profile.bannerUrl && !bannerFailed ? (
             /* eslint-disable-next-line @next/next/no-img-element */
-            <img
-              src={profile.bannerUrl}
-              alt=""
-              onError={() => setBannerFailed(true)}
-              className="aspect-[15/4] w-full object-cover sm:aspect-[4/1]"
-            />
+            <span className="relative block">
+              <img
+                src={profile.bannerUrl}
+                alt=""
+                onError={() => setBannerFailed(true)}
+                className="aspect-[15/4] w-full object-cover sm:aspect-[4/1]"
+              />
+              <span className="absolute inset-x-0 top-3 flex justify-center sm:top-4">
+                <span className="rounded-full bg-navy/70 px-4 py-1.5 font-reader text-sm font-bold tracking-[0.18em] text-white backdrop-blur sm:text-base">
+                  AKSPEN RUSA
+                </span>
+              </span>
+            </span>
           ) : (
-            <div className="relative flex aspect-[15/4] w-full items-center justify-center overflow-hidden bg-navy sm:aspect-[4/1]">
+            <div className="relative flex aspect-[15/4] w-full items-start justify-center overflow-hidden bg-navy pt-5 sm:aspect-[4/1] sm:pt-7">
               <span aria-hidden="true" className="absolute -right-10 -top-16 h-48 w-48 rounded-full bg-ice/40 blur-2xl" />
               <span aria-hidden="true" className="absolute -bottom-16 left-16 h-36 w-36 rounded-full bg-ice-bright/25 blur-2xl" />
               <span className="relative font-reader text-2xl font-bold tracking-[0.18em] text-white sm:text-4xl">

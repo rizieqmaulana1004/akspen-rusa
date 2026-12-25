@@ -188,6 +188,13 @@ function useNavItems(): NavItem[] {
       active: pathname.startsWith("/tools"),
     },
     {
+      href: hrefFor("/misi"),
+      label: "Misi",
+      shortLabel: "Misi",
+      icon: ICONS.misi,
+      active: pathname === "/misi" || pathname.startsWith("/misi/"),
+    },
+    {
       href: hrefFor("/studio/writer"),
       label: t.navStudioNulis,
       shortLabel: "Nulis",
@@ -253,7 +260,7 @@ function DropdownPanel({
     <div
       role="menu"
       aria-label={label}
-      className={`aks-dropdown aks-menu-panel fixed inset-x-3 top-[72px] z-50 max-h-[calc(100dvh-84px)] w-auto max-w-none overflow-y-auto overscroll-contain rounded-lg border p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-w-[calc(100vw-32px)] ${
+      className={`aks-dropdown aks-menu-panel fixed inset-x-3 top-[72px] z-[70] max-h-[calc(100dvh-72px-6.5rem-env(safe-area-inset-bottom))] w-auto max-w-none overflow-y-auto overscroll-contain rounded-lg border p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[calc(100dvh-7rem)] sm:max-w-[calc(100vw-32px)] ${darker ? "aks-dropdown-darker" : ""} ${
         darker
           ? "border-ink/20 bg-white/95 dark:border-white/15 dark:bg-graphite/95"
           : "border-ink/10 bg-white/85 dark:border-white/10 dark:bg-graphite-surface/85"
@@ -847,7 +854,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div
         className={`flex min-h-screen min-w-0 flex-col ${
           showBottomNav
-            ? "pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0"
+            ? "pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:pb-0"
             : ""
         }`}
       >
@@ -869,7 +876,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           inert={!headerShown}
           onFocusCapture={() => setHeaderVisible(true)}
           style={{ transform: headerShown ? "translateY(0)" : "translateY(-110%)" }}
-          className={`sticky top-0 z-40 pt-[env(safe-area-inset-top)] will-change-transform motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out ${headerShown ? "" : "pointer-events-none"}`}
+          className={`sticky top-0 z-50 pt-[env(safe-area-inset-top)] will-change-transform motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out ${headerShown ? "" : "pointer-events-none"}`}
         >
           <div
             className={`mx-2 mt-2 flex h-14 min-w-0 items-center gap-0.5 rounded-full border border-ink/10 bg-white/95 px-2.5 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/95 sm:gap-1.5 sm:px-4 lg:mt-3 lg:px-5 ${

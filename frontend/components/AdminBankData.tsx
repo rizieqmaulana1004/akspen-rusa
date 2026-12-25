@@ -187,7 +187,7 @@ function SeksiTabel({ seksi, query }: { seksi: Seksi; query: string }) {
     }
   };
   return (
-    <section aria-labelledby={`bank-${seksi.id}`} className="aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6">
+    <section aria-labelledby={`bank-${seksi.id}`} className="aks-admin-glass aks-admin-card scroll-mt-28 rounded-[24px] p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <h2 id={`bank-${seksi.id}`} className="font-reader text-[22px] font-bold leading-tight text-ink dark:text-white">{seksi.judul}</h2>
@@ -371,7 +371,7 @@ function SidebarIsi({
       <nav
         ref={navRef}
         aria-label="Panel Admin"
-        className="relative mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain pr-0.5"
+        className="relative mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain pb-2 pr-0.5"
       >
         <span
           aria-hidden="true"
@@ -405,7 +405,7 @@ function SidebarIsi({
           </button>
         ))}
       </nav>
-      <p className="mt-3 shrink-0 border-t border-ink/[0.07] px-3.5 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/[0.07] dark:text-white/50">
+      <p className="pointer-events-none mt-3 shrink-0 border-t border-ink/[0.07] px-3.5 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/[0.07] dark:text-white/50">
         Semua section dinamis dari server.
       </p>
     </div>
@@ -501,9 +501,10 @@ export function AdminBankData() {
 
   const pilihDariDrawer = (id: PanelId) => {
     pilih(id);
-    requestAnimationFrame(() =>
-      tombolMenuRef.current?.focus({ preventScroll: true }),
-    );
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+      tombolMenuRef.current?.focus({ preventScroll: true });
+    });
   };
 
   useEffect(() => {
@@ -600,7 +601,7 @@ export function AdminBankData() {
           {/* Ganti section: seluruh isi fade-rise spring sekali,
               dikunci key panel (pola .aks-panel-in AKSPEN RUSA). */}
           <div key={panel} className="aks-panel-in">
-            <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
+            <header className="mb-5 flex scroll-mt-28 flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="aks-kicker">AKSPEN RUSA · Panel Admin</p>
                 <h1 className="aks-section-title mt-1.5 text-[30px] sm:text-[36px]">

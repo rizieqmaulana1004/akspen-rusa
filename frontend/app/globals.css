@@ -53,11 +53,11 @@
     -webkit-tap-highlight-color: transparent;
     color-scheme: light;
     /* Anchor targets land below the sticky h-14 header. */
-    scroll-padding-top: 4.5rem;
+    scroll-padding-top: 6.5rem;
     /* …and above the fixed bottom bars (mobile nav / reader
        controls, ~56px + safe area) so comment deep links and
        scrollIntoView never hide the target under the thumb bar. */
-    scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    scroll-padding-bottom: calc(7rem + env(safe-area-inset-bottom));
   }
   /* No [id] scroll-margin on top of scroll-padding: the two
      stack in browsers, landing anchors ~9rem down the page
@@ -1400,6 +1400,14 @@
   }
   .dark .aks-dropdown, .dark .aks-popover, .dark [role="menu"] {
     background-color: rgb(24 28 36 / 0.7) !important;
+  }
+  /* Dropdown profil: lebih pekat supaya teks halaman di
+     belakangnya tidak tembus terbaca (audit visual). */
+  .aks-dropdown-darker {
+    background-color: rgb(255 255 255 / 0.94) !important;
+  }
+  .dark .aks-dropdown-darker {
+    background-color: rgb(24 28 36 / 0.94) !important;
   }
   .aks-dropdown {
     transform-origin: top right;

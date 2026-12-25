@@ -51,11 +51,18 @@ function CekIkon({ selesai, netral = false }: { selesai: boolean; netral?: boole
 }
 
 function JalurBadgeKartu({ path }: { path: BadgePath }) {
-  const chips = [path.type_name, path.classification, path.tier].filter(Boolean);
+  // Label kategori tidak dobel (Cerpen · cerpen): buang yang
+  // sama persis tanpa peduli huruf besar/kecil.
+  const chips = [path.type_name, path.classification, path.tier]
+    .filter(Boolean)
+    .filter(
+      (chip, i, all) =>
+        all.findIndex((c) => c.toLowerCase() === chip.toLowerCase()) === i,
+    );
   const praktikLulus = path.practice?.status === "passed";
   return (
     <article
-      className={`flex flex-col rounded-[24px] border p-5 shadow-lift backdrop-blur-xl transition ${
+      className={`flex h-full w-full flex-col rounded-[24px] border p-5 shadow-lift backdrop-blur-xl transition ${
         path.earned
           ? "border-ice/50 bg-ice-soft/60 dark:border-ice/40 dark:bg-ice/[0.08]"
           : "border-ink/10 bg-white/75 dark:border-white/10 dark:bg-graphite-raised/80"
@@ -126,14 +133,26 @@ function JalurBadgeKartu({ path }: { path: BadgePath }) {
           </li>
         ))}
         {path.practice ? (
-          <li className="flex min-h-[44px] items-center gap-2.5 px-2 py-1.5">
-            <CekIkon selesai={praktikLulus} />
-            <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink/85 dark:text-white/85">
-              Praktik akhir
-            </span>
-            <span className="shrink-0 text-[12px] font-bold text-ink/50 dark:text-white/50">
-              {practiceStatusLabel(path.practice.status)}
-            </span>
+          <li>
+            <Link
+              href={
+                path.practice.material_slug
+                  ? `/materi/${path.practice.material_slug}/baca?praktik=1`
+                  : "/materi"
+              }
+              className="flex min-h-[44px] items-center gap-2.5 rounded-lg px-2 py-1.5 transition hover:bg-ice-soft/70 dark:hover:bg-white/[0.06]"
+            >
+              <CekIkon selesai={praktikLulus} />
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink/85 dark:text-white/85">
+                Praktik akhir
+              </span>
+              <span className="shrink-0 text-[12px] font-bold text-ink/50 dark:text-white/50">
+                {practiceStatusLabel(path.practice.status)}
+              </span>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0 text-ink/35 dark:text-white/35">
+                <path d="m9 6 6 6-6 6" />
+              </svg>
+            </Link>
           </li>
         ) : null}
       </ul>
@@ -244,7 +263,7 @@ export function MisiClient() {
             muncul di sini, lengkap dengan tes dan praktiknya.
           </p>
         ) : (
-          <div className="aks-stagger mt-4 grid gap-4 md:grid-cols-2">
+          <div className="aks-stagger mt-4 grid items-stretch gap-4 md:grid-cols-2">
             {paths.map((path) => (
               <JalurBadgeKartu key={path.id || path.slug} path={path} />
             ))}
@@ -269,11 +288,11 @@ export function MisiClient() {
         return (
           <section key={category} aria-label={CATEGORY_ID[category]} className="mt-10">
             <h2 className="aks-section-title">{CATEGORY_ID[category]}</h2>
-            <div className="aks-stagger mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="aks-stagger mt-4 grid items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {group.map((item) => (
                 <article
                   key={item.code}
-                  className={`rounded-2xl border p-4 transition ${
+                  className={`flex h-full w-full flex-col rounded-2xl border p-4 transition ${
                     item.unlocked
                       ? "border-ice/40 bg-ice-soft/50 dark:bg-ice/[0.07]"
                       : "border-ink/10 dark:border-white/10"
