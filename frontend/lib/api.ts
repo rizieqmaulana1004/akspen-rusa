@@ -1414,6 +1414,8 @@ export async function searchNovels(
   try {
     return { novels: (await fetchNovels({ q })).slice(0, 8), mock: false };
   } catch (err) {
+    if (err instanceof ApiError && err.status === 404)
+      return { novels: [], mock: false };
     if (err instanceof ApiError && err.status < 500) throw err;
     const needle = q.toLowerCase();
     return {
@@ -1533,6 +1535,10 @@ export async function fetchHomeFeed(filters: NovelFilters = {}): Promise<HomeFee
       source: "api",
     };
   } catch (err) {
+    // A 404 from the public catalogue (e.g. mid-deploy route swap)
+    // must not crash the homepage into the error boundary.
+    if (err instanceof ApiError && err.status === 404)
+      return { featured: null, popular: [], recentlyUpdated: [], continueReading: null, source: "api" };
     if (err instanceof ApiError && err.status < 500) throw err;
     console.warn("[akspen-rusa] fetchHomeFeed fallback to mock (API unreachable)");
     return mockHomeFeed(filters);
@@ -1592,6 +1598,8 @@ export async function fetchBrowseNovels(
     const novels = await fetchNovels({ ...filters, limit: 60 });
     return { novels, source: "api" };
   } catch (err) {
+    if (err instanceof ApiError && err.status === 404)
+      return { novels: [], source: "api" };
     if (err instanceof ApiError && err.status < 500) throw err;
     console.warn("[akspen-rusa] fetchBrowseNovels fallback to mock (API unreachable)");
     return { novels: mockFilterNovels(filters), source: "mock" };
