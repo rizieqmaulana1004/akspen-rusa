@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchGlossaryTerms, type GlossaryTerm } from "@/lib/glossary";
 import { lookupKbbi } from "@/lib/kbbi";
+import { CategoryFilter } from "@/components/CategoryFilter";
 import { DictionaryList } from "@/components/DictionaryList";
 import { DictionaryPopup } from "@/components/DictionaryPopup";
 import { generateNames, NAME_ORIGINS, NAME_ORIGIN_LABELS, NAME_ERAS, NAME_ERA_LABELS, type GeneratedName, type NameEra, type NameGender, type NameGenre } from "@/lib/nameGenerator";
@@ -566,19 +567,13 @@ export function KosakataSastraSection() {
             placeholder="Coba: sendu, senja, nestapa…"
             className="aks-input mt-0 min-w-0 flex-1" aria-label="Cari kosakata sastra" />
         </div>
-        <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:px-0">
-          {["", ...categories].map((c) => (
-            <button key={c || "semua"} type="button"
-              onClick={() => { setCategory(c); setLimit(20); }}
-              aria-pressed={category === c}
-              className={`inline-flex min-h-[44px] shrink-0 items-center rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${
-                category === c
-                  ? "bg-ice-calm text-white"
-                  : "bg-ink/[0.06] text-ink/75 dark:bg-white/[0.08] dark:text-white/75"}`}>
-              {c || "Semua"}
-            </button>
-          ))}
-        </div>
+        <CategoryFilter
+          title="Filter Kosakata Sastra"
+          categories={categories}
+          value={category}
+          onChange={(c) => { setCategory(c); setLimit(20); }}
+          countLabel={!loading && !error ? `${shown.length} kata` : undefined}
+        />
         {loading ? (
           <p role="status" className="mt-4 text-sm font-semibold text-ink/60 dark:text-white/60">
             Memuat kosakata sastra…
@@ -589,9 +584,6 @@ export function KosakataSastraSection() {
           </p>
         ) : (
           <>
-            <p className="mt-3 text-[13px] font-semibold text-ink/55 dark:text-white/55">
-              {shown.length} kata
-            </p>
             <ul className="mt-2 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
               {shown.slice(0, limit).map((t) => (
                 <li key={t.id}>

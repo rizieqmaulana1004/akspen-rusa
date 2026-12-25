@@ -5,6 +5,7 @@
 // (lib/glossary.ts); admin mengelola dari panel admin.
 
 import { useEffect, useMemo, useState } from "react";
+import { CategoryFilter } from "@/components/CategoryFilter";
 import { DictionaryPopup } from "@/components/DictionaryPopup";
 import {
   fetchGlossaryTerms,
@@ -69,26 +70,13 @@ export function GlossarySection() {
           className="aks-input mt-0 min-w-0 flex-1"
         />
         </div>
-        {categories.length > 1 ? (
-          <ul aria-label="Kategori istilah" className="-mx-4 mt-3 flex flex-nowrap gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
-            {["", ...categories].map((cat) => (
-              <li key={cat || "semua"} className="shrink-0">
-                <button
-                  type="button"
-                  onClick={() => { setCategory(cat); setLimit(24); }}
-                  aria-pressed={category === cat}
-                  className={`inline-flex min-h-[44px] items-center rounded-full px-3.5 text-sm font-semibold transition ${
-                    category === cat
-                      ? "bg-ice-calm text-white"
-                      : "bg-ink/[0.06] text-ink/75 hover:bg-ink/[0.09] dark:bg-white/[0.08] dark:text-white/75 dark:hover:bg-white/[0.12]"
-                  }`}
-                >
-                  {cat || "Semua"}
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        <CategoryFilter
+          title="Filter Kamus Istilah"
+          categories={categories}
+          value={category}
+          onChange={(cat) => { setCategory(cat); setLimit(24); }}
+          countLabel={terms ? `${visible.length} istilah` : undefined}
+        />
 
         {terms === null && !error ? (
           <p role="status" className="py-8 text-center text-sm font-semibold text-ink/60 dark:text-white/60">
@@ -106,9 +94,6 @@ export function GlossarySection() {
           </p>
         ) : (
           <>
-            <p aria-live="polite" className="aks-meta mt-4">
-              {`${visible.length} istilah`}
-            </p>
             <ul className="mt-2 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
               {visible.slice(0, limit).map((term) => (
                 <li key={term.id || term.slug}>
