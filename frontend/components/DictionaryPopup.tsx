@@ -25,7 +25,6 @@ export function DictionaryPopup({
       onClose={onClose}
       closeOnBack
       frosted
-      aboveFloatingNav
       panelClassName="max-w-lg"
     >
       <div className="flex items-start justify-between gap-3">

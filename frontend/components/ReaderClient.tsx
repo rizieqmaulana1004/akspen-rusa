@@ -2292,14 +2292,14 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           <>
             <div
               aria-hidden="true"
-              className="aks-fade-in fixed inset-0 z-[70] bg-ink/45 dark:bg-black/65"
+              className="aks-fade-in fixed inset-0 z-[70] bg-ink/45 backdrop-blur-md dark:bg-black/65"
               onClick={() => setChapterSheetOpen(false)}
             />
             <div
               role="dialog"
               aria-modal="true"
               aria-label={t.chapterList}
-              className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-lg border-t border-ink/10 bg-white p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite-surface sm:mx-auto sm:w-full sm:max-w-md sm:rounded-lg sm:border"
+              className="aks-modal-panel fixed inset-0 z-[71] m-auto h-fit max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-md overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/95 p-4 shadow-lift backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/95"
             >
               <div className="flex items-start justify-between gap-3">
                 <h2 className="aks-h2">{t.chapterList}</h2>
@@ -2413,14 +2413,14 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           <>
             <div
               aria-hidden="true"
-              className="aks-fade-in fixed inset-0 z-[70] bg-ink/45 dark:bg-black/65"
+              className="aks-fade-in fixed inset-0 z-[70] bg-ink/45 backdrop-blur-md dark:bg-black/65"
               onClick={() => setComfortOpen(false)}
             />
             <div
               role="dialog"
               aria-modal="true"
               aria-label={lang === "id" ? "Kenyamanan membaca" : "Reading comfort"}
-              className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-lg border-t border-ink/10 bg-white p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite-surface sm:mx-auto sm:w-full sm:max-w-md sm:rounded-lg sm:border"
+              className="aks-modal-panel fixed inset-0 z-[71] m-auto h-fit max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-md overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/95 p-4 shadow-lift backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/95"
             >
               <div className="flex items-start justify-between gap-3">
                 <h2 className="aks-h2">
@@ -2516,7 +2516,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           <>
             <div
               aria-hidden="true"
-              className={`aks-fade-in fixed inset-0 z-[70] ${paraIsSheet ? "bg-ink/45 dark:bg-black/65" : ""}`}
+              className={`aks-fade-in fixed inset-0 z-[70] ${paraIsSheet ? "bg-ink/45 backdrop-blur-md dark:bg-black/65" : ""}`}
               onClick={() => setActivePara(null)}
             />
             <div
@@ -2531,7 +2531,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               }
               className={
                 paraIsSheet
-                  ? "aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-lg border-t border-ink/10 bg-white p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] min-[375px]:p-6 dark:border-white/10 dark:bg-graphite-surface"
+                  ? "aks-modal-panel fixed inset-0 z-[71] m-auto h-fit max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-md overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/95 p-4 shadow-lift backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/95 min-[375px]:p-6"
                   : "aks-modal-panel fixed z-[71] max-h-[calc(100dvh-24px)] overflow-y-auto rounded-lg border border-ink/10 bg-white p-5 dark:border-white/10 dark:bg-graphite-surface"
               }
             >

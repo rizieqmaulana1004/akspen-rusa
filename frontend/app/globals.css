@@ -1419,11 +1419,11 @@
     will-change: transform, opacity;
   }
 
-  /* Quick-view modal + filter sheet: rise on mobile, pop on desktop. */
+  /* Popup card: centered pop on every screen. */
   @keyframes aks-modal-in {
     from {
       opacity: 0;
-      transform: translateY(28px) scale(0.98);
+      transform: translateY(8px) scale(0.96);
     }
     to {
       opacity: 1;

@@ -10489,7 +10489,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           popup asks what it becomes (Maulana, 2026-12-13). */}
       {pickerOpen && (
         <div
-          className="aks-modal-backdrop fixed inset-0 z-[70] flex items-end justify-center bg-navy-deeper/50 p-2 backdrop-blur-sm dark:bg-black/60 sm:items-center sm:p-3"
+          className="aks-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center bg-navy-deeper/50 p-3 backdrop-blur-md dark:bg-black/60 sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-label={t.wrNewPageTitle}
@@ -12015,7 +12015,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       {/* Split-view pin picker: private documents + Tokoh & Kata */}
       {pinPickerOpen && (
         <div
-          className="aks-fade-in fixed inset-0 z-[70] flex items-end justify-center bg-navy-deeper/50 p-3 backdrop-blur-sm dark:bg-black/60 sm:items-center"
+          className="aks-fade-in fixed inset-0 z-[70] flex items-center justify-center bg-navy-deeper/50 p-3 backdrop-blur-md dark:bg-black/60 sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-label={cs.pinDocument}
@@ -12220,14 +12220,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       {/* Preview modal (reader-faithful) */}
       {preview && (
         <div
-          className="aks-fade-in fixed inset-0 z-[90] overflow-hidden bg-navy-deeper/50 backdrop-blur-sm sm:overflow-y-auto"
+          className="aks-fade-in fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-navy-deeper/50 p-3 backdrop-blur-md dark:bg-black/60 sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-label={t.wrPreview}
           onClick={() => setPreview(null)}
         >
           <div
-            className="aks-modal-panel mx-auto h-dvh w-full overflow-y-auto overscroll-contain bg-white px-5 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-[calc(1.25rem+env(safe-area-inset-top))] shadow-lift dark:bg-graphite-surface sm:my-6 sm:h-auto sm:max-h-[calc(100dvh-3rem)] sm:w-[min(760px,calc(100vw-24px))] sm:rounded-[24px] sm:px-12 sm:py-10"
+            className="aks-modal-panel my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-[760px] overflow-y-auto overscroll-contain rounded-[24px] bg-white px-5 py-6 shadow-lift dark:bg-graphite-surface sm:max-h-[calc(100dvh-3rem)] sm:px-12 sm:py-10"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="sticky top-0 z-10 -mx-1 flex items-start justify-between gap-3 bg-white/95 px-1 pb-2 backdrop-blur dark:bg-graphite-surface/95">

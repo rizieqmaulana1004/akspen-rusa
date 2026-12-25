@@ -107,7 +107,7 @@ export function OutlineWizard({
 
   return (
     <div
-      className="aks-modal-backdrop fixed inset-0 z-[70] flex items-end justify-center bg-ink/45 p-2 dark:bg-black/60 sm:items-center sm:p-3"
+      className="aks-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center bg-ink/45 p-3 backdrop-blur-md dark:bg-black/60 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-label={t.wrWizardTitle}
@@ -116,7 +116,7 @@ export function OutlineWizard({
       }}
     >
       <div
-        className="aks-modal-panel flex max-h-[calc(100dvh-1rem)] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-ink/10 bg-white shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface sm:max-h-[92dvh] [@media(max-height:600px)]:max-h-[calc(100dvh-1rem)]"
+        className="aks-modal-panel flex max-h-[calc(100dvh-1rem)] w-full max-w-xl flex-col overflow-hidden rounded-[24px] border border-ink/10 bg-white shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface sm:max-h-[92dvh] [@media(max-height:600px)]:max-h-[calc(100dvh-1rem)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Sticky header: title + steps never scroll away. */}
@@ -159,7 +159,7 @@ export function OutlineWizard({
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:py-2">
         {error && (
-          <p role="alert" className="mt-1 rounded-lg border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-sm font-medium leading-6 text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">
+          <p role="alert" className="mt-1 rounded-[24px] border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-sm font-medium leading-6 text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">
             {error}
           </p>
         )}
@@ -196,7 +196,7 @@ export function OutlineWizard({
                     prev.map((c, j) => (j === i ? { ...c, ...patch } : c)),
                   );
                 return (
-                  <div key={i} className="space-y-3 rounded-lg border border-ink/10 p-4 dark:border-white/10">
+                  <div key={i} className="space-y-3 rounded-[24px] border border-ink/10 p-4 dark:border-white/10">
                     <input
                       aria-label={t.wrOutlineCharName}
                       placeholder={t.wrOutlineCharName}

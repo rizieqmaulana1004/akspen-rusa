@@ -180,7 +180,6 @@ function TesPemahaman({
       onClose={onClose}
       closeDisabled={!canClose}
       closeOnBack
-      closeOnBackdrop={false}
       frosted
       panelClassName="max-w-lg"
     >
@@ -493,7 +492,6 @@ function Praktik({
       label="Ujian Praktik"
       onClose={onClose}
       closeOnBack
-      closeOnBackdrop={false}
       frosted
       panelClassName="max-w-2xl"
     >

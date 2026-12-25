@@ -21,7 +21,6 @@ export function ModalShell({
   layer = "modal",
   panelClassName = "max-w-md",
   frosted = false,
-  aboveFloatingNav = false,
   closing = false,
   children,
 }: {
@@ -52,18 +51,6 @@ export function ModalShell({
   /** iPhone-style frosted glass: blurred backdrop + translucent
    *  panel (create-choice modal, Rizieq 2026-12-23). */
   frosted?: boolean;
-  /**
-   * HP: panel melayang di atas floating pill, bukan sheet
-   * nempel bawah layar (Rizieq, 2026-12-23). Jarak bawah =
-   * tinggi pill + tombol + tengah yang menonjol + celah aman
-   * dari tombol bawaan HP (safe-area). sm+ tetap di tengah.
-   * Backdrop blur/dim hanya di belakang modal, berhenti di
-   * atas pill: pill tetap tajam dan terlihat, tidak ikut
-   * burem. Area pill tetap tertutup lapisan transparan
-   * penutup modal, jadi pill tidak bisa diklik saat modal
-   * terbuka. lg+ tidak ada pill, backdrop penuh lagi.
-   */
-  aboveFloatingNav?: boolean;
   /** Parent keeps the shell mounted ~180ms for the exit
    *  animation (aks-modal-out); input is ignored meanwhile. */
   closing?: boolean;
@@ -173,7 +160,7 @@ export function ModalShell({
   if (!mounted) return null;
   return createPortal(
     <div
-      className={`${closing ? "aks-modal-out" : "aks-modal-backdrop"} fixed inset-0 ${layer === "confirm" ? "z-confirm" : "z-modal"} flex items-end justify-center ${aboveFloatingNav ? "" : `bg-ink/45 dark:bg-black/60 ${frosted ? "backdrop-blur-md" : ""}`} ${aboveFloatingNav ? "px-3 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-3" : "p-2"} sm:items-center sm:p-6 [@media(max-height:600px)]:items-start [@media(max-height:600px)]:overflow-y-auto ${aboveFloatingNav ? "" : "[@media(max-height:600px)]:p-2"}`}
+      className={`${closing ? "aks-modal-out" : "aks-modal-backdrop"} fixed inset-0 ${layer === "confirm" ? "z-confirm" : "z-modal"} flex items-center justify-center overflow-y-auto bg-ink/45 p-3 backdrop-blur-md dark:bg-black/60 sm:p-6`}
       role="dialog"
       aria-modal="true"
       aria-label={label}
@@ -184,16 +171,10 @@ export function ModalShell({
         if (closeOnBackdrop && !closeDisabled && !closing) onClose();
       }}
     >
-      {aboveFloatingNav && (
-        <div
-          aria-hidden="true"
-          className={`absolute inset-x-0 top-0 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] bg-ink/45 dark:bg-black/60 lg:bottom-0 ${frosted ? "backdrop-blur-md" : ""}`}
-        />
-      )}
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`aks-modal-panel relative max-h-[calc(100dvh-1rem)] w-full overflow-y-auto overscroll-contain border border-ink/10 p-5 ${frosted ? "rounded-[28px] bg-white/85 backdrop-blur-2xl dark:bg-graphite-surface/85" : "rounded-lg bg-white dark:bg-graphite-surface"} pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lift outline-none dark:border-white/10 sm:max-h-[92dvh] sm:p-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] [@media(max-height:600px)]:my-auto [@media(max-height:600px)]:max-h-[calc(100dvh-1rem)] [@media(max-height:600px)]:p-4 [@media(max-height:600px)]:pb-[max(1rem,env(safe-area-inset-bottom))] ${panelClassName}`}
+        className={`aks-modal-panel relative max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto overscroll-contain border border-ink/10 p-5 ${frosted ? "rounded-[28px] bg-white/85 backdrop-blur-2xl dark:bg-graphite-surface/85" : "rounded-[24px] bg-white/95 backdrop-blur-2xl dark:bg-graphite-surface/95"} pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lift outline-none dark:border-white/10 sm:max-h-[92dvh] sm:p-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] [@media(max-height:600px)]:my-auto [@media(max-height:600px)]:max-h-[calc(100dvh-1.5rem)] [@media(max-height:600px)]:p-4 [@media(max-height:600px)]:pb-[max(1rem,env(safe-area-inset-bottom))] ${panelClassName}`}
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
         style={{ touchAction: "manipulation" }}
