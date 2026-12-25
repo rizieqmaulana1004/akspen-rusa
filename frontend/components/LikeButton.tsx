@@ -75,6 +75,13 @@ export function formatRatingPercent(percent: number, lang?: UiLanguage): string 
 }
 
 const likeCache = new Map<string, { likesCount: number; likedByMe: boolean }>();
+// Semua tombol suka novel yang sama (tiap bab di reader, pill bawah,
+// detail) sinkron seketika, bukan cuma yang diklik.
+const likeListeners = new Map<string, Set<(v: { likesCount: number; likedByMe: boolean }) => void>>();
+function publishLike(key: string, value: { likesCount: number; likedByMe: boolean }) {
+  likeCache.set(key, value);
+  likeListeners.get(key)?.forEach((fn) => fn(value));
+}
 
 export function LikeButton({
   slug,
@@ -109,6 +116,15 @@ export function LikeButton({
     const entry = likeCache.get(cacheKey);
     setLikes(entry?.likesCount ?? initialLikes);
     setLiked(entry?.likedByMe ?? initialLiked);
+    const fn = (v: { likesCount: number; likedByMe: boolean }) => {
+      setLikes(v.likesCount);
+      setLiked(v.likedByMe);
+    };
+    if (!likeListeners.has(cacheKey)) likeListeners.set(cacheKey, new Set());
+    likeListeners.get(cacheKey)!.add(fn);
+    return () => {
+      likeListeners.get(cacheKey)?.delete(fn);
+    };
     // Only re-sync when the account (or novel) changes, not on every
     // stale list-data re-render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -127,19 +143,18 @@ export function LikeButton({
     const prevLikes = likes;
     const prevLiked = liked;
     // Optimistic update; rolled back if the API call fails.
-    setLiked(nextLiked);
-    setLikes(Math.max(0, prevLikes + (nextLiked ? 1 : -1)));
+    publishLike(cacheKey, {
+      likesCount: Math.max(0, prevLikes + (nextLiked ? 1 : -1)),
+      likedByMe: nextLiked,
+    });
     if (nextLiked) setPopKey((k) => k + 1);
     setError(false);
     setBusy(true);
     try {
       const result = await setNovelLike(slug, nextLiked);
-      setLikes(result.likesCount);
-      setLiked(result.likedByMe);
-      likeCache.set(cacheKey, result);
+      publishLike(cacheKey, result);
     } catch {
-      setLikes(prevLikes);
-      setLiked(prevLiked);
+      publishLike(cacheKey, { likesCount: prevLikes, likedByMe: prevLiked });
       setError(true);
     } finally {
       setBusy(false);

@@ -134,6 +134,24 @@ func TestNovelLikesToggleAndRating(t *testing.T) {
 		t.Fatalf("seed likes %v of reads %v, want 55-95%%", likes, reads)
 	}
 	approx(t, seed, "like_rating", math.Round(likes/reads*5*100)/100)
+
+	// Reader: chapter content carries the real like + comment counts
+	// sejak halaman dibuka (bukan 0 sampai tombol Suka diklik).
+	ch := do(t, "GET", "/api/v1/novels/senja-di-pelabuhan-sunda/chapters/1", access, nil)
+	if ch.status != 200 {
+		t.Fatalf("chapter content: %d %s", ch.status, ch.raw)
+	}
+	chNovel, _ := ch.body["novel"].(map[string]any)
+	if chNovel["likes_count"] != likes {
+		t.Fatalf("chapter likes_count = %v, want %v", chNovel["likes_count"], likes)
+	}
+	if _, ok := chNovel["liked_by_me"].(bool); !ok {
+		t.Fatalf("chapter liked_by_me missing: %v", chNovel)
+	}
+	chChapter, _ := ch.body["chapter"].(map[string]any)
+	if _, ok := chChapter["comments_count"].(float64); !ok {
+		t.Fatalf("chapter comments_count missing: %v", chChapter)
+	}
 }
 
 func TestLikeRatingNullAndCap(t *testing.T) {

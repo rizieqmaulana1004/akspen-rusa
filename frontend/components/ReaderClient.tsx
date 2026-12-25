@@ -826,6 +826,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                   isLocked: false,
                   unlockCostCoins: 0,
                   wordCount: summary.wordCount,
+                  commentsCount: 0,
                   publishedAt: summary.publishedAt,
                 },
                 chunks: [body],
@@ -1574,7 +1575,17 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         prev.map((s) => {
           if (s.number !== segment.number || s.content.chapter.id !== segment.content.chapter.id) return s;
           if (created.paragraphIndex == null) {
-            return { ...s, comments: [...(s.comments ?? []), created] };
+            return {
+              ...s,
+              comments: s.comments ? [...s.comments, created] : s.comments,
+              content: {
+                ...s.content,
+                chapter: {
+                  ...s.content.chapter,
+                  commentsCount: (s.comments?.length ?? s.content.chapter.commentsCount) + 1,
+                },
+              },
+            };
           }
           return {
             ...s,
@@ -1610,7 +1621,20 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         prev.map((s) => {
           if (s.number !== segment.number || s.content.chapter.id !== segment.content.chapter.id) return s;
           if (comment.paragraphIndex == null) {
-            return { ...s, comments: (s.comments ?? []).filter((c) => c.id !== comment.id) };
+            return {
+              ...s,
+              comments: s.comments ? s.comments.filter((c) => c.id !== comment.id) : s.comments,
+              content: {
+                ...s.content,
+                chapter: {
+                  ...s.content.chapter,
+                  commentsCount: Math.max(
+                    0,
+                    (s.comments?.length ?? s.content.chapter.commentsCount) - 1,
+                  ),
+                },
+              },
+            };
           }
           const idx = comment.paragraphIndex;
           return {
@@ -2010,11 +2034,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                 className="aks-btn-secondary w-full whitespace-nowrap !px-2"
               >
                 <CommentIcon className="h-5 w-5" />
-                {user && segment.comments !== null
-                  ? `${lang === "id" ? "Komen" : "Comments"} (${segment.comments.length})`
-                  : lang === "id"
-                    ? "Komen"
-                    : "Comments"}
+                {`${lang === "id" ? "Komen" : "Comments"} (${segment.comments?.length ?? content.chapter.commentsCount})`}
               </button>
             </div>
             )}
@@ -2024,11 +2044,9 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                 <h3 className="aks-h2 flex items-center gap-2">
                   <CommentIcon className="h-5 w-5 text-ink/50 dark:text-white/50" />
                   {t.commentsTitle}
-                  {user && (
-                    <span className="aks-meta tabular-nums">
-                      ({segment.comments?.length ?? 0})
-                    </span>
-                  )}
+                  <span className="aks-meta tabular-nums">
+                    ({segment.comments?.length ?? content.chapter.commentsCount})
+                  </span>
                 </h3>
                 {user && commentsError && (
                   <p role="alert" className="mt-3 rounded-lg border border-danger/30 bg-danger-soft px-4 py-2.5 text-sm font-medium text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">

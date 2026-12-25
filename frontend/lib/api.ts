@@ -1940,6 +1940,7 @@ export interface ChapterContent {
      *  author/staff preview. */
     watermark?: string;
     wordCount: number;
+    commentsCount: number;
     publishedAt: string | null;
   };
   chunks: string[];
@@ -1977,6 +1978,7 @@ export async function fetchChapterContent(
       access_granted?: boolean;
       watermark?: string | null;
       word_count?: number;
+      comments_count?: number | null;
       published_at?: string | null;
     };
     chunks: string[];
@@ -2008,6 +2010,7 @@ export async function fetchChapterContent(
       accessGranted: data.chapter.access_granted === true,
       watermark: data.chapter.watermark ?? undefined,
       wordCount: data.chapter.word_count ?? 0,
+      commentsCount: data.chapter.comments_count ?? 0,
       publishedAt: data.chapter.published_at ?? null,
     },
     chunks: data.chunks ?? [],

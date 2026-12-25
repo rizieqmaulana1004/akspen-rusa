@@ -706,6 +706,8 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		unlockCost, wordCount                        int
 		publishedAt                                  *time.Time
 		entitled                                     bool
+		likesCount, readsCount, commentsCount        int64
+		likedByMe                                    bool
 	)
 	err = s.pool.QueryRow(r.Context(),
 		`SELECT n.id::text, n.title, n.language, n.author_id::text,
@@ -715,6 +717,13 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		        c.author_note, c.chapter_label,
 		        EXISTS (SELECT 1 FROM chapter_unlocks cu
 		                 WHERE cu.user_id = $3::uuid AND cu.chapter_id = c.id),
+		        `+likesCountExpr+`::bigint,
+		        EXISTS (SELECT 1 FROM novel_likes nl
+		                 WHERE nl.novel_id = n.id AND nl.user_id = $3::uuid),
+		        n.reads_count,
+		        (SELECT COUNT(*) FROM comments cm
+		          WHERE cm.chapter_id = c.id AND cm.hidden_at IS NULL
+		            AND cm.paragraph_index IS NULL),
 		        `+adultNovelPredicate+`
 		   FROM novels n
 		   JOIN users u ON u.id = n.author_id
@@ -743,7 +752,8 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		                       AND su.role IN ('admin', 'super_admin')))`,
 		slug, number, viewerID).
 		Scan(&novelID, &novelTitle, &novelLanguage, &authorID, &authorName, &chapterID, &title, &body,
-			&isLocked, &unlockCost, &wordCount, &publishedAt, &authorNote, &chapterLabel, &entitled, &isAdult)
+			&isLocked, &unlockCost, &wordCount, &publishedAt, &authorNote, &chapterLabel, &entitled,
+			&likesCount, &likedByMe, &readsCount, &commentsCount, &isAdult)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return
@@ -822,7 +832,13 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"novel": map[string]any{
+			"id":   novelID,
 			"slug": slug, "title": novelTitle, "language": novelLanguage,
+			// Like state sejak halaman dibuka, bukan 0 lalu baru
+			// benar setelah klik Suka.
+			"likes_count": likesCount, "liked_by_me": likedByMe,
+			"rating_percent": ratingPercent(likesCount, readsCount),
+			"like_rating":    likeRating(likesCount, readsCount),
 			// Lets the reader hide the gift button on the author's
 			// own novel (self-gift is refused server-side anyway).
 			"author_id": authorID, "author_name": authorName,
@@ -835,7 +851,8 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 			"access_granted": true,
 			"word_count":     wordCount, "published_at": publishedAt,
 			"author_note": authorNote, "chapter_label": chapterLabel,
-			"watermark": watermark,
+			"comments_count": commentsCount,
+			"watermark":      watermark,
 		},
 		"chunks":      chunks,
 		"chunk_count": len(chunks),
