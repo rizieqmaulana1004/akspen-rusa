@@ -138,13 +138,6 @@ export function MateriDetailClient({ slug }: { slug: string }) {
 
   return (
     <div className="w-full py-6 sm:py-10">
-      <Link
-        href="/materi"
-        className="aks-btn-ghost aks-btn-sm -ml-3 mb-4 inline-flex"
-      >
-        ← Semua materi
-      </Link>
-
       {/* Header ala detail novel: latar cover/infografis diblur +
           digelapkan (tanpa infografis: navy solid), cover utuh
           portrait di kiri, tema/judul/penulis di sampingnya. */}

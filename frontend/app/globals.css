@@ -681,9 +681,6 @@
   .aks-page-header-row {
     @apply flex flex-wrap items-end justify-between gap-x-6 gap-y-4;
   }
-  .aks-back-link {
-    @apply -ml-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-ink/70 transition hover:bg-ink/[0.05] hover:text-ink dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-white;
-  }
 
   /* Floating panels (Drawer/Popover primitives): card surface,
      lift shadow, 8px radius, menu padding p-1.5 for item lists /

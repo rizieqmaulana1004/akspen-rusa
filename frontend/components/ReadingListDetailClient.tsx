@@ -218,9 +218,6 @@ export function ReadingListDetailClient({ id }: { id: string }) {
                 : "Make Public"}
           </button>
         )}
-        <Link href="/library" className="aks-btn-ghost">
-          {idn ? "← Perpustakaan" : "← Library"}
-        </Link>
       </div>
       {editOpen && list.isMine && (
         <div className="aks-card mt-5 max-w-xl p-4 sm:p-5">

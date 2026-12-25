@@ -460,8 +460,6 @@ export function PageHeader({
   title,
   sub,
   actions,
-  backHref,
-  backLabel,
   className = "",
 }: {
   /** Small label above the title; must not repeat the title. */
@@ -469,17 +467,10 @@ export function PageHeader({
   title: ReactNode;
   sub?: ReactNode;
   actions?: ReactNode;
-  backHref?: string;
-  backLabel?: string;
   className?: string;
 }) {
   return (
     <header className={`aks-page-header ${className}`}>
-      {backHref && backLabel && (
-        <Link href={backHref} className="aks-back-link mb-2">
-          <span aria-hidden="true">←</span> {backLabel}
-        </Link>
-      )}
       <div className="aks-page-header-row">
         <div className="min-w-0">
           {kicker && <p className="aks-kicker">{kicker}</p>}

@@ -75,24 +75,18 @@ export function ToolsIndex() {
         <p className="aks-kicker">AKSPEN RUSA · Tools Belajar</p>
         <h1 className="aks-section-title mt-1.5 text-[32px] sm:text-[38px]">Tools Belajar</h1>
         <span aria-hidden="true" className="mt-2.5 block h-[2px] w-14 rounded-full bg-ice" />
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">
-          Alat bantu belajar dan latihan menulis. Pilih satu.
-        </p>
       </header>
-      <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-6 grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 lg:grid-cols-5">
         {tools.map((tool) => (
           <Link key={tool.slug} href={`/tools/${tool.slug}`}
-            className="aks-card aks-card-pad group block h-full transition hover:-translate-y-0.5">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+            className="aks-card group flex aspect-square flex-col items-center justify-center gap-2 p-2 text-center transition hover:-translate-y-0.5 sm:gap-3 sm:p-4">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright sm:h-12 sm:w-12">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+                strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 sm:h-6 sm:w-6">
                 <path d={tool.icon} />
               </svg>
             </span>
-            <span className="mt-3 block break-words font-bold">{tool.name}</span>
-            <span className="mt-1 line-clamp-2 text-sm leading-6 text-ink/65 dark:text-white/65">
-              {tool.desc}
-            </span>
+            <span className="block break-words text-[11px] font-bold leading-tight sm:text-sm sm:leading-snug">{tool.name}</span>
           </Link>
         ))}
       </div>
@@ -114,9 +108,6 @@ export function ToolPage({ slug }: { slug: string }) {
   const others = tools.filter((t) => t.slug !== slug);
   return (
     <div className="mx-auto w-full max-w-5xl pb-10 pt-6 sm:py-10 lg:pb-4">
-      <Link href="/tools" className="aks-btn-ghost aks-btn-sm -ml-3 mb-4 inline-flex">
-        ← Semua Tools
-      </Link>
       {tool.render()}
       <nav aria-label="Tools lain" className="mt-12 border-t border-ink/10 pt-6 dark:border-white/10">
         <h2 className="text-sm font-bold">Tools Lain</h2>
