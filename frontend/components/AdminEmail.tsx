@@ -12,7 +12,7 @@
 // menyuntikkan markup ke panel admin.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, authFetch } from "@/lib/api";
+import { ApiError, authFetch, fetchMe } from "@/lib/api";
 
 type Id = string | number;
 
@@ -252,6 +252,13 @@ const KELAS_BARIS =
 
 export function AdminEmail() {
   const [tab, setTab] = useState<TabEmail>("kirim");
+  // Setting Cloudflare (status + Penerusan) hanya Super User.
+  const [isSuper, setIsSuper] = useState(false);
+  useEffect(() => {
+    let hidup = true;
+    fetchMe().then((u) => { if (hidup) setIsSuper(u.role === "super_admin"); }).catch(() => {});
+    return () => { hidup = false; };
+  }, []);
   const [notice, setNotice] = useState("");
 
   // Status konfigurasi
@@ -361,12 +368,12 @@ export function AdminEmail() {
   }, []);
 
   useEffect(() => {
-    void muatStatus();
+    if (isSuper) void muatStatus();
     void muatTerkirim();
     // Inbox dimuat diam-diam sejak awal supaya badge belum-dibaca
     // di segmented pill akurat; errornya baru tampil di tab Inbox.
     void muatInbox();
-  }, [muatStatus, muatTerkirim, muatInbox]);
+  }, [isSuper, muatStatus, muatTerkirim, muatInbox]);
 
   useEffect(() => {
     if (tab === "penerusan" && !termuat.current.routing) void muatRouting();
@@ -678,7 +685,8 @@ export function AdminEmail() {
         penerusan alamat domain lewat Cloudflare Email Routing.
       </p>
 
-      {/* Status konfigurasi */}
+      {/* Status konfigurasi Cloudflare: hanya Super User */}
+      {isSuper ? (
       <section aria-labelledby="email-status" className={KELAS_KARTU}>
         <JudulSeksi
           id="email-status"
@@ -721,6 +729,7 @@ export function AdminEmail() {
           </>
         ) : null}
       </section>
+      ) : null}
 
       {notice ? (
         <div aria-live="polite">
@@ -734,7 +743,7 @@ export function AdminEmail() {
         aria-label="Bagian Email"
         className="aks-admin-glass flex rounded-full p-1.5"
       >
-        {TAB.map((t) => (
+        {TAB.filter((t) => isSuper || t.id !== "penerusan").map((t) => (
           <button
             key={t.id}
             type="button"
@@ -1027,7 +1036,7 @@ export function AdminEmail() {
           </section>
         ) : null}
 
-        {tab === "penerusan" ? (
+        {tab === "penerusan" && isSuper ? (
           <>
             {routingError ? (
               <section className={KELAS_KARTU}>

@@ -817,17 +817,10 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Patch("/admin/akspen-materials/{id}", s.adminPatchAkspenMaterial)
 			r.Delete("/admin/akspen-materials/{id}", s.adminDeleteAkspenMaterial)
 			r.Patch("/admin/admins/{id}/materials-permission", s.patchAdminMaterialsPermission)
-			r.Get("/admin/email/status", s.adminEmailStatus)
 			r.With(s.rateLimit("admin-email-send", 60, time.Hour, userKey)).
 				Post("/admin/email/send", s.adminSendEmail)
 			r.Get("/admin/email/messages", s.adminListEmails)
 			r.Patch("/admin/email/messages/{id}/read", s.adminMarkEmailRead)
-			r.Get("/admin/email/routing", s.adminEmailRouting)
-			r.Post("/admin/email/routing/destinations", s.adminCreateRoutingDestination)
-			r.Delete("/admin/email/routing/destinations/{id}", s.adminDeleteRoutingDestination)
-			r.Post("/admin/email/routing/rules", s.adminCreateRoutingRule)
-			r.Put("/admin/email/routing/rules/{id}", s.adminUpdateRoutingRule)
-			r.Delete("/admin/email/routing/rules/{id}", s.adminDeleteRoutingRule)
 			r.Get("/admin/akspen-home", s.getAkspenHome)
 			r.Put("/admin/akspen-home", s.adminPutAkspenHome)
 			r.Get("/admin/overview", s.adminOverview)
@@ -859,6 +852,15 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Patch("/admin/payment-config", s.featureGone)
 			// Integrations (SMTP/WhatsApp) + admin management:
 			// owner only, secrets masked/encrypted (000047).
+			// AKSPEN: setting Cloudflare (status + Email Routing)
+			// hanya Super User; Admin Utama/Admin biasa 403.
+			r.Get("/admin/email/status", s.adminEmailStatus)
+			r.Get("/admin/email/routing", s.adminEmailRouting)
+			r.Post("/admin/email/routing/destinations", s.adminCreateRoutingDestination)
+			r.Delete("/admin/email/routing/destinations/{id}", s.adminDeleteRoutingDestination)
+			r.Post("/admin/email/routing/rules", s.adminCreateRoutingRule)
+			r.Put("/admin/email/routing/rules/{id}", s.adminUpdateRoutingRule)
+			r.Delete("/admin/email/routing/rules/{id}", s.adminDeleteRoutingRule)
 			r.Get("/admin/integrations", s.getIntegrations)
 			r.Patch("/admin/integrations", s.patchIntegrations)
 			r.Post("/admin/integrations/smtp/test", s.testSMTP)
