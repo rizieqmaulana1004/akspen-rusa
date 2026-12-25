@@ -592,26 +592,21 @@ export function KosakataSastraSection() {
             <p className="mt-3 text-[13px] font-semibold text-ink/55 dark:text-white/55">
               {shown.length} kata
             </p>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <ul className="mt-2 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
               {shown.slice(0, limit).map((t) => (
-                <button key={t.id} type="button" onClick={() => setSelected(t)}
-                  aria-label={`Lihat detail ${t.term}`}
-                  className="rounded-2xl bg-ink/[0.04] px-4 py-3.5 text-left transition hover:ring-1 hover:ring-ice/50 dark:bg-white/[0.06]">
-                  <p className="flex flex-wrap items-baseline gap-x-2">
-                    <span className="min-w-0 break-words font-reader text-lg font-bold">{t.term}</span>
-                    <span className="text-[11px] font-bold uppercase tracking-wide text-ice-deep dark:text-ice-bright">
+                <li key={t.id}>
+                  <button type="button" onClick={() => setSelected(t)}
+                    aria-label={`Lihat detail ${t.term}`}
+                    className="flex min-h-[48px] w-full items-center gap-3 px-1 py-2.5 text-left transition hover:bg-ice-soft/50 dark:hover:bg-white/[0.04]">
+                    <span className="min-w-0 flex-1 truncate font-reader text-[16px] font-bold text-ink dark:text-white">{t.term}</span>
+                    <span className="max-w-[40%] shrink-0 truncate rounded-md bg-ice-soft px-1.5 py-0.5 text-[11px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                       {t.category}
                     </span>
-                  </p>
-                  <p className="mt-1 line-clamp-3 break-words text-sm leading-6 text-ink/80 dark:text-white/80">{t.definition}</p>
-                  {t.example && (
-                    <p className="mt-2 line-clamp-2 break-words border-l-2 border-ice/50 pl-3 font-reader text-sm italic leading-6 text-ink/70 dark:text-white/70">
-                      {t.example}
-                    </p>
-                  )}
-                </button>
+                    <span aria-hidden="true" className="shrink-0 text-ink/35 dark:text-white/35">›</span>
+                  </button>
+                </li>
               ))}
-            </div>
+            </ul>
             {shown.length > limit && (
               <button type="button" className="aks-btn-secondary mt-4"
                 onClick={() => setLimit((n) => n + 20)}>

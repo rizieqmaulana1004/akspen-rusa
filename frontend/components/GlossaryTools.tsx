@@ -109,31 +109,22 @@ export function GlossarySection() {
             <p aria-live="polite" className="aks-meta mt-4">
               {`${visible.length} istilah`}
             </p>
-            <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <ul className="mt-2 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
               {visible.slice(0, limit).map((term) => (
-                <li key={term.id || term.slug} className="h-full">
+                <li key={term.id || term.slug}>
                   <button
                     type="button"
                     onClick={() => setSelected(term)}
                     aria-label={`Lihat detail ${term.term}`}
-                    className="flex h-full w-full flex-col rounded-2xl border border-ink/10 bg-ink/[0.02] px-4 py-4 text-left transition hover:border-ice/50 dark:border-white/10 dark:bg-white/[0.03]"
+                    className="flex min-h-[48px] w-full items-center gap-3 px-1 py-2.5 text-left transition hover:bg-ice-soft/50 dark:hover:bg-white/[0.04]"
                   >
-                  <h3 className="flex items-start justify-between gap-3">
-                    <span className="min-w-0 break-words font-reader text-[18px] font-bold leading-snug text-ink dark:text-white">
+                    <span className="min-w-0 flex-1 truncate font-reader text-[16px] font-bold text-ink dark:text-white">
                       {term.term}
                     </span>
-                    <span className="max-w-[45%] shrink-0 truncate rounded-full bg-ice-soft px-2 py-1 text-[11px] font-bold leading-none text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                    <span className="max-w-[40%] shrink-0 truncate rounded-md bg-ice-soft px-1.5 py-0.5 text-[11px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                       {term.category}
                     </span>
-                  </h3>
-                  <p className="mt-1.5 line-clamp-4 break-words text-sm leading-6 text-ink/80 dark:text-white/80">
-                    {term.definition}
-                  </p>
-                  {term.example ? (
-                    <p className="mt-1.5 line-clamp-3 break-words border-l-2 border-ice/50 pl-3 text-sm italic leading-6 text-ink/65 dark:text-white/65">
-                      {term.example}
-                    </p>
-                  ) : null}
+                    <span aria-hidden="true" className="shrink-0 text-ink/35 dark:text-white/35">›</span>
                   </button>
                 </li>
               ))}
