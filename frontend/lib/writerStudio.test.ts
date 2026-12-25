@@ -339,7 +339,8 @@ test("writer studio structure: headline kiri PC, tabs, sections, modal", () => {
   assert.ok(writer.includes("uploadNovelCover"), "cover upload");
   assert.ok(writer.includes("removeNovelCover"), "cover remove");
   assert.ok(writer.includes("deleteChapter"), "chapter delete");
-  assert.ok(writer.includes("isPublic"), "publish/unpublish");
+  assert.ok(!writer.includes("isPublic"), "tidak ada tombol publish karya pribadi");
+  assert.ok(writer.includes('"pdf", "doc", "txt", "md", "epub"'), "export lima format");
   // Karya tab (Rizieq 2026-12-18): action buttons first, then
   // Jadwal Rilis reminder below them, Kelola Karya, Analisis
   // Karya, Performa novel. Fanfic pindah ke Penawaran

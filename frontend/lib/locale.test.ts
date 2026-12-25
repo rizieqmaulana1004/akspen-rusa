@@ -219,17 +219,17 @@ test("guards/gates/nav accept bare and legacy-prefixed pathnames", () => {
     kind: "guest-redirect",
     to: "/login?next=%2Fwriter%3Ftab%3Dworks",
   });
-  assert.equal(studioRouteRequirement("/studio/writer"), "writer");
-  assert.equal(studioRouteRequirement("/id/studio/writer"), "writer");
+  assert.equal(studioRouteRequirement("/studio/writer"), null);
+  assert.equal(studioRouteRequirement("/id/studio/writer"), null);
   assert.equal(studioRouteRequirement("/studio"), "hub");
   assert.equal(studioRouteRequirement("/id/studio"), "hub");
   // Ruang editor tamu: editor kontrak masuk lewat path write yang
   // sama dengan penulis, gate tidak boleh membuangnya ke gerbang.
-  assert.equal(studioRouteRequirement("/studio/write/abc/1"), "write");
+  assert.equal(studioRouteRequirement("/studio/write/abc/1"), null);
   assert.deepEqual(studioGateDecision(["author"], "/studio/write/abc/1"), { kind: "allow" });
   assert.deepEqual(studioGateDecision(["author"], "/id/studio/write/abc/1"), { kind: "allow" });
-  assert.equal(studioGateDecision(["reader"], "/studio/write/abc/1").kind, "redirect-gateway");
-  assert.equal(studioGateDecision(["reader"], "/id/studio/write/abc/1").kind, "redirect-gateway");
+  assert.equal(studioGateDecision(["reader"], "/studio/write/abc/1").kind, "allow");
+  assert.equal(studioGateDecision(["reader"], "/id/studio/write/abc/1").kind, "allow");
   assert.equal(shouldShowMobileBottomNav("/komunitas"), true);
   assert.equal(shouldShowMobileBottomNav("/studio/writer"), false);
   assert.equal(shouldShowMobileBottomNav("/novel/abc/chapter/1"), false);
@@ -262,7 +262,10 @@ test("middleware: prefix lama redirect 308 tanpa prefix, query utuh", () => {
   assert.ok(mw.includes("isLocaleExemptPath(pathname)"));
   // Novel/profile existence checks run on the stripped path.
   assert.ok(mw.includes("rest.match(/^\\/@([^/]+)\\/?$/)"));
-  assert.ok(mw.includes("rest.match(/^\\/novel\\/([^/]+)\\/chapter\\/([^/]+)\\/?$/)"));
+  // Katalog novel publik mati ke Materi; Studio Nulis pribadi
+  // tidak ikut redirect.
+  assert.ok(mw.includes("deadNovelRoute"));
+  assert.ok(!mw.includes("/^\\/studio\\/(writer|novels|write)"));
 });
 
 test("tidak ada pemilih bahasa di UI", () => {

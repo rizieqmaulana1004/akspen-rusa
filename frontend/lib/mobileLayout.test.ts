@@ -347,7 +347,7 @@ test("editor queue table + translator panes + voice upload preview (HP 390)", ()
   assert.ok(player.includes("Number.MAX_SAFE_INTEGER"));
 });
 
-test("navbar: Beranda/Materi/Novel Member/Event; Studio in profile menu", () => {
+test("navbar: Beranda/Materi/Tools/Studio Nulis/Event", () => {
   // AKSPEN RUSA menu utama (desktop inline + phone bottom bar):
   // Beranda, Materi, Novel Member, Event. Studio di menu profil;
   // Komunitas/Perpustakaan/Pekerjaan/Kontrak bukan menu utama.
@@ -360,8 +360,10 @@ test("navbar: Beranda/Materi/Novel Member/Event; Studio in profile menu", () => 
   assert.ok(navModel.includes("t.navHome"), "Beranda label in main nav");
   assert.ok(navModel.includes('hrefFor("/materi")'), "Materi in main nav");
   assert.ok(navModel.includes("t.navMateri"), "Materi label in main nav");
-  assert.ok(navModel.includes('hrefFor("/jelajahi")'), "Novel Member in main nav");
-  assert.ok(navModel.includes("t.navNovelMember"), "Novel Member label in main nav");
+  assert.ok(!navModel.includes('hrefFor("/jelajahi")'), "katalog Novel Member tidak ada");
+  assert.ok(navModel.includes('hrefFor("/tools")'), "Tools Belajar in main nav");
+  assert.ok(navModel.includes('hrefFor("/studio/writer")'), "Studio Nulis in main nav");
+  assert.ok(navModel.includes("t.navStudioNulis"), "Studio Nulis label in main nav");
   assert.ok(
     navModel.includes('hrefFor("/acara")'),
     "Event in main nav (guest sees gate explanation)",
