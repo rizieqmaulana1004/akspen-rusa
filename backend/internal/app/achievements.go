@@ -531,6 +531,23 @@ func summarizeAchievements(items []achievementItem) achievementSummary {
 		}
 		return sum.Badges[i].Metric > sum.Badges[j].Metric
 	})
+	// Satu klasifikasi cuma pajang tingkat tertinggi (Rizieq,
+	// 2026-12-25: sudah Penulis Populer, Penulis Pemula tidak
+	// ikut dipajang). Progres lengkap tetap di halaman Misi.
+	seenCategory := map[string]bool{}
+	topPerCategory := sum.Badges[:0]
+	for _, badge := range sum.Badges {
+		key := badge.Category
+		if key == "" {
+			key = badge.Code
+		}
+		if seenCategory[key] {
+			continue
+		}
+		seenCategory[key] = true
+		topPerCategory = append(topPerCategory, badge)
+	}
+	sum.Badges = topPerCategory
 	if len(sum.Badges) > 3 {
 		// Beside the name only the top badges show; the profile
 		// achievement page lists everything.

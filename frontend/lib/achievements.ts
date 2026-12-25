@@ -76,9 +76,21 @@ export function toAchievementBadge(raw: unknown): AchievementBadge {
 export function toAchievementSummary(raw: unknown): AchievementSummary | null {
   if (!raw || typeof raw !== "object") return null;
   const s = rec(raw);
-  const badges = Array.isArray(s.badges)
+  const parsed = Array.isArray(s.badges)
     ? s.badges.map(toAchievementBadge).filter((b) => b.code && b.tier > 0)
     : [];
+  // Satu klasifikasi cuma pajang tingkat tertinggi (Rizieq,
+  // 2026-12-25: sudah Penulis Populer, Penulis Pemula tidak
+  // ikut). Backend sudah menyaring; ini jaga-jaga data lama.
+  const seenCategory = new Set<string>();
+  const badges = [...parsed]
+    .sort((a, b) => b.tier - a.tier || b.metric - a.metric)
+    .filter((b) => {
+      const key = b.category || b.code;
+      if (seenCategory.has(key)) return false;
+      seenCategory.add(key);
+      return true;
+    });
   return {
     frameTier: Math.max(0, Math.min(4, num(s.frame_tier))),
     badges,

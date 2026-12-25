@@ -38,6 +38,26 @@ func TestComputeAchievementsTiersAndFrame(t *testing.T) {
 	}
 }
 
+func TestSummaryOneBadgePerCategory(t *testing.T) {
+	// Sudah Penulis Populer: Penulis Pemula satu klasifikasi
+	// tidak ikut dipajang (Rizieq, 2026-12-25).
+	items := computeAchievements(achievementMetrics{
+		"penulis": 1, "penulis_populer": 60000, "selebritas": 100,
+	}, achievementConfig{})
+	sum := summarizeAchievements(items)
+	if len(sum.Badges) != 2 {
+		t.Fatalf("badges = %+v, want 2 (satu per klasifikasi)", sum.Badges)
+	}
+	if sum.Badges[0].Code != "penulis_populer" || sum.Badges[0].Tier != 4 {
+		t.Fatalf("top badge = %+v", sum.Badges[0])
+	}
+	for _, b := range sum.Badges {
+		if b.Code == "penulis" {
+			t.Fatalf("penulis pemula masih dipajang: %+v", sum.Badges)
+		}
+	}
+}
+
 func TestAchievementConfigOverrides(t *testing.T) {
 	cfg := achievementConfig{Thresholds: map[string][]int64{"selebritas": {10, 20}}}
 	items := computeAchievements(achievementMetrics{"selebritas": 15}, cfg)

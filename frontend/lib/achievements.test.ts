@@ -14,6 +14,21 @@ test("summary badges beside name + frame", () => {
   assert.equal(s?.badges[0]?.titleId, "Penulis Profesional");
 });
 
+test("satu klasifikasi cuma badge tertinggi yang dipajang", () => {
+  const s = toAchievementSummary({
+    frame_tier: 3,
+    badges: [
+      { code: "penulis", category: "penulis", tier: 1, icon: "pen", title_id: "Penulis Pemula" },
+      { code: "penulis_populer", category: "penulis", tier: 4, icon: "pen", title_id: "Penulis Populer 4" },
+      { code: "selebritas", category: "umum", tier: 1, icon: "star", title_id: "Selebritas 1" },
+    ],
+  });
+  assert.deepEqual(
+    s?.badges.map((b) => b.code),
+    ["penulis_populer", "selebritas"],
+  );
+});
+
 test("pencapaian cuma pajangan: tanpa rate cap / ad unlock / reward koin", () => {
   const mine = toMyAchievements({
     summary: { frame_tier: 0, badges: [] },
