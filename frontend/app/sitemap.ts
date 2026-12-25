@@ -1,5 +1,5 @@
 // Sitemap AKSPEN RUSA pivot belajar (2026-12-25): halaman
-// publik belajar (Beranda/Materi/Tools Belajar/Event/panduan/
+// publik belajar (Beranda/Materi/Tools Belajar/panduan/
 // legal) + detail materi terbit dari API publik. Novel sudah
 // dihapus dari UI publik, jadi tidak ada lagi entri novel/bab.
 // Fetch dibatasi waktu dan kegagalan apa pun turun ke entri
@@ -19,7 +19,6 @@ const STATIC_PATHS: { path: string; priority: number }[] = [
   { path: "/", priority: 1 },
   { path: "/materi", priority: 0.9 },
   { path: "/tools", priority: 0.8 },
-  { path: "/acara", priority: 0.7 },
   { path: "/panduan", priority: 0.5 },
   { path: "/legal", priority: 0.4 },
   ...LEGAL_DOCS.map((doc) => ({ path: `/legal/${doc}`, priority: 0.3 })),

@@ -1,16 +1,16 @@
 "use client";
 
 // Section Beranda AKSPEN dari konfigurasi admin (/admin):
-// pengumuman dan event berjalan, sesuai urutan + visibilitas
+// pengumuman, sesuai urutan + visibilitas
 // yang disimpan server-side. Pivot belajar 2026-12-25: section
 // novel pilihan member dihapus total; hero/materi terbaru/
 // jalur badge/Tanya AI/praktik dirender BerandaBelajar.
 // Config lama yang masih mengisi field sambutan/novel
 // dibersihkan normalizeAkspenHomeConfig sebelum sampai ke
-// sini, dan section di luar pengumuman/event tidak dirender.
+// sini, dan section di luar pengumuman tidak dirender.
+// Event dihapus total (Rizieq, 2026-12-26).
 
 import { useEffect, useState, type ReactNode } from "react";
-import Link from "@/components/LocaleLink";
 import { fetchAkspenHome, type AkspenHomeConfig } from "@/lib/akspen";
 import { liveAkspenHomeSections } from "@/lib/akspenHome";
 
@@ -53,26 +53,6 @@ export function AkspenHomeExtras() {
           <p className="aks-card aks-card-pad mt-4 text-[15px] leading-7 text-ink/80 dark:text-white/80">
             {config.announcement}
           </p>
-        </section>,
-      );
-    } else if (sec.id === "event") {
-      if (!config.event_visible || !config.event_title) continue;
-      rendered.push(
-        <section key={sec.id}>
-          <Title>{sec.title}</Title>
-          <div className="aks-card aks-card-pad mt-4">
-            <h3 className="font-reader text-[22px] font-bold text-ink dark:text-white">
-              {config.event_title}
-            </h3>
-            {config.event_text ? (
-              <p className="mt-2 max-w-3xl text-[15px] leading-7 text-ink/75 dark:text-white/75">
-                {config.event_text}
-              </p>
-            ) : null}
-            <Link href="/acara" className="aks-btn-secondary mt-4">
-              Lihat Event
-            </Link>
-          </div>
         </section>,
       );
     }

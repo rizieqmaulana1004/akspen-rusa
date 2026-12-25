@@ -2,7 +2,7 @@
 
 // Panduan belajar (/panduan), pivot belajar 2026-12-25:
 // materi, jalur badge, Tools Belajar (Tanya AI, KBBI, ejaan),
-// event, dan laporan. Tanpa novel/perpustakaan/studio writer.
+// dan laporan. Tanpa novel/perpustakaan/studio writer.
 
 import Link from "@/components/LocaleLink";
 import { GuideLayout, type GuideContent } from "@/components/GuideLayout";
@@ -40,10 +40,9 @@ const CONTENT: GuideContent = {
       ],
     },
     {
-      id: "event",
-      title: "Event & komunitas",
+      id: "komunitas",
+      title: "Komunitas",
       bullets: [
-        "Event belajar dan tantangan menulis diumumkan di halaman Event; ikuti ketentuannya di tiap event.",
         "Ikuti member lain dari halaman profilnya, dan lihat badge serta pencapaian belajar mereka di portofolio belajarnya.",
       ],
     },
@@ -63,7 +62,7 @@ const CONTENT: GuideContent = {
       title: "Tentang AKSPEN RUSA",
       intro: "Komunitas belajar menulis dan bahasa.",
       bullets: [
-        "Member belajar dari materi admin, mengikuti jalur badge, berlatih dengan Tools Belajar, dan ikut event komunitas.",
+        "Member belajar dari materi admin, mengikuti jalur badge, dan berlatih dengan Tools Belajar.",
         "Materi dan praktik dikelola di dalam platform agar proses belajar terlindungi dari plagiarisme dan scraping.",
       ],
     },

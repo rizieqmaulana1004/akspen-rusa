@@ -21,8 +21,12 @@ export default function AdminSectionPage() {
   const { t } = useI18n();
   const params = useParams<{ section: string }>();
   const rawSection = params.section ?? "";
-  // Legacy /admin/coin-events bookmark -> event console.
-  const section = rawSection === "coin-events" ? "events" : rawSection;
+  // Event dihapus total (Rizieq, 2026-12-26): /admin/events
+  // dan bookmark coin-events jatuh ke not-found di shell.
+  const section =
+    rawSection === "coin-events" || rawSection === "events"
+      ? ""
+      : rawSection;
   if (
     isAdminSection(section) &&
     (ADMIN_OPERATIONS_SECTIONS as string[]).includes(section)

@@ -33,6 +33,8 @@ const nextConfig = {
       keMateri("/novel"),
       keMateri("/novel/:path*"),
       keMateri("/panduan/studio"),
+      keMateri("/acara"),
+      keMateri("/acara/:path*"),
     ];
   },
 };

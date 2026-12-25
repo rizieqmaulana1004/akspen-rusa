@@ -209,7 +209,7 @@ export async function middleware(request: NextRequest) {
   // dan ejaan pendek host studio ikut mendarat di Materi, dan
   // tidak ada lagi cek keberadaan novel ke API.
   const deadNovelRoute =
-    /^\/(jelajahi|library|novel)(\/|$)/.test(rest) ||
+    /^\/(jelajahi|library|novel|acara)(\/|$)/.test(rest) ||
     rest === "/panduan/studio";
   if (deadNovelRoute) {
     const targetHost = isStudioHostname(hostname)

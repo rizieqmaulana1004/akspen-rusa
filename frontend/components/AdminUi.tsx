@@ -646,7 +646,6 @@ export function adminNavGroups(t: Dict, isOwner: boolean): AdminNavGroup[] {
         item("taxonomy", t["admx.navTaxonomy"]),
         item("hero", t.adminHeroCardTitle),
         item("home", t["home.adminTitle"]),
-        item("events", t["admx.navEvents"]),
       ],
     },
     {

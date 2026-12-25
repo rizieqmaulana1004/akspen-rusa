@@ -1,14 +1,7 @@
-import { Suspense } from "react";
-import { EventsClient } from "@/components/EventsClient";
-import { pageTitle } from "@/lib/pageTitle";
+import { redirect } from "next/navigation";
 
-export const generateMetadata = () => pageTitle("navEvents");
-
+// Event dihapus total (Rizieq, 2026-12-26): route lama
+// mendarat di Materi.
 export default function AcaraPage() {
-  // Suspense boundary for useSearchParams (?event=<id> deep link).
-  return (
-    <Suspense>
-      <EventsClient />
-    </Suspense>
-  );
+  redirect("/materi");
 }

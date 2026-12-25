@@ -4,7 +4,7 @@
 // (Rizieq, 2026-12-25 "panel admin di bikin sidebar aja biar rapih").
 // PC sidebar melayang blur kiri, klik item tampil section itu saja;
 // HP sidebar drawer melayang dari kiri (bukan navbar chip).
-// Semua 16 section dinamis dari server (audit 2026-12-25:
+// Semua 15 section dinamis dari server (audit 2026-12-25:
 // tidak ada lagi section contoh/statis).
 //
 // Tema simple elegan ala iPhone (Rizieq, 2026-12-25: panel lama
@@ -49,13 +49,6 @@ const SEKSI: Seksi[] = [
     judul: "Member",
     keterangan: "Anggota yang sudah diterima masuk grup dan disetujui admin.",
     kolom: ["Nama", "Username", "Peran", "Bergabung", "Status"],
-    baris: [],
-  },
-  {
-    id: "event",
-    judul: "Event",
-    keterangan: "Kegiatan komunitas: tantangan menulis, kelas, dan diskusi.",
-    kolom: ["Nama event", "Jenis", "Detail", "Dibuat", "Status"],
     baris: [],
   },
   {
@@ -258,7 +251,6 @@ type PanelId =
   | "email"
   | "kode-akses"
   | "member"
-  | "event"
   | "pengajuan"
   | "pengumuman"
   | "arsip";
@@ -276,7 +268,6 @@ const NAV: { id: PanelId; label: string; icon: string }[] = [
   { id: "email", label: "Email", icon: "M4 6h16v12H4zM4 7l8 6 8-6" },
   { id: "kode-akses", label: "Kode Akses", icon: "M14 10a4 4 0 1 0-4 4c.5 0 1-.1 1.4-.3L13 15h2v2h2v2h3v-3l-4.3-4.3c.2-.4.3-.9.3-1.4z" },
   { id: "member", label: "Member", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20c1.5-3.5 4-5 7-5s5.5 1.5 7 5" },
-  { id: "event", label: "Event", icon: "M5 6h14v14H5zM5 10h14M9 4v4M15 4v4" },
   { id: "pengajuan", label: "Pengajuan", icon: "M5 5h14v11H9l-4 4z" },
   { id: "pengumuman", label: "Pengumuman", icon: "M4 10v4h3l9 5V5l-9 5H4zM18 9a4 4 0 0 1 0 6" },
   { id: "arsip", label: "Arsip", icon: "M4 6h16v4H4zM6 10v9h12v-9M10 14h4" },

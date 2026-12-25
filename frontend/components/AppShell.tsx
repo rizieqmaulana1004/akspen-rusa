@@ -3,7 +3,7 @@
 // App shell — AKSPEN RUSA navigation (pivot belajar
 //   2026-12-25): main menu is Beranda / Materi (/materi) /
 //   Tools Belajar (/tools) / Studio Sastra (/studio/writer,
-//   karya pribadi member, tidak bisa publish) / Event (/acara),
+//   karya pribadi member, tidak bisa publish),
 //   inline in the desktop top
 //   pill and as the phone bottom pill. Katalog novel publik
 //   tidak ada: jelajahi/library/novel redirect ke Materi. Logo =
@@ -87,12 +87,6 @@ const ICONS = {
   admin: <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6zM9.5 12l2 2 3.5-4" />,
   studio: (
     <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
-  ),
-  events: (
-    <>
-      <rect x="3" y="8" width="18" height="4" rx="1" />
-      <path d="M5 12v9h14v-9M12 8v13M12 8a3 3 0 1 1 3-3c0 2-3 3-3 3Zm0 0a3 3 0 1 0-3-3c0 2 3 3 3 3Z" />
-    </>
   ),
   guide: (
     <>
@@ -205,13 +199,6 @@ function useNavItems(): NavItem[] {
         pathname.startsWith("/studio/writer") ||
         pathname.startsWith("/studio/novels") ||
         pathname.startsWith("/studio/write"),
-    },
-    {
-      href: hrefFor("/acara"),
-      label: t.navEvent,
-      shortLabel: t.navEvent,
-      icon: ICONS.events,
-      active: pathname.startsWith("/acara"),
     },
   ];
   // Panel Admin (/admin) tidak ada di nav utama/bottom nav
@@ -517,7 +504,6 @@ function SlimFooter() {
     { href: "/materi", label: t.navMateri },
     { href: "/tools", label: t.navToolsBelajar },
     { href: "/studio/writer", label: t.navStudioNulis },
-    { href: "/acara", label: t.navEvent },
     // Semua dokumen legal masuk satu halaman /legal; footer
     // cukup satu link "Legal" (Rizieq, 2026-12-20).
     { href: "/legal", label: "Legal" },
@@ -734,7 +720,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     const titles: Record<string, string> = {
       "/materi": t.navMateri,
       "/tools": t.navToolsBelajar,
-      "/acara": t.navEvent,
       "/komunitas": t.navCommunity,
       "/panduan": t.navGuide,
       "/pengaturan": t.tabSettings,

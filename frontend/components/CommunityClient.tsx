@@ -17,7 +17,6 @@ import {
 } from "react";
 import { PostAvatar, PostCard } from "@/components/PostCard";
 import { ApiError } from "@/lib/api";
-import { fetchEvents, type AkspenEvent } from "@/lib/eventsApi";
 import { useAuth } from "@/lib/auth";
 import { formatCount, useI18n } from "@/lib/i18n";
 import { withLocale } from "@/lib/locale";
@@ -83,8 +82,6 @@ export function CommunityClient() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState(false);
   const [deepMissing, setDeepMissing] = useState(false);
-  // Desktop sidebar (lg+ only): event aktif, best-effort.
-  const [sidebarEvents, setSidebarEvents] = useState<AkspenEvent[]>([]);
   // Feed rows fetched so far (excludes a pinned deep-link post and
   // freshly composed posts) — the pagination offset.
   const [feedOffset, setFeedOffset] = useState(0);
@@ -151,25 +148,6 @@ export function CommunityClient() {
   useEffect(() => {
     void loadFirst(deepPostId);
   }, [loadFirst, deepPostId]);
-
-  useEffect(() => {
-    if (!user) return;
-    let alive = true;
-    fetchEvents({
-      status: "ongoing",
-      audience: "reader",
-      sort: "ending",
-      limit: 10,
-      offset: 0,
-    })
-      .then((page) => {
-        if (alive) setSidebarEvents(page.events);
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [user]);
 
   useEffect(
     () => () => {
@@ -291,80 +269,9 @@ export function CommunityClient() {
   );
 
 
-  const sidebarContest = sidebarEvents.find(
-    (event) => event.type === "fansart_contest",
-  );
-  const sidebarOtherEvents = sidebarEvents
-    .filter((event) => event.id !== sidebarContest?.id)
-    .slice(0, 3);
-  const sidebarDaysLeft = (event: AkspenEvent): string => {
-    const end = new Date(event.endsAt).getTime();
-    if (Number.isNaN(end)) return "";
-    const days = Math.ceil((end - Date.now()) / 86_400_000);
-    return days > 0
-      ? t["ev.daysLeft"].replace("{days}", formatCount(days, lang))
-      : "";
-  };
-  const sidebarEventTitle = (event: AkspenEvent): string =>
-    (lang === "id" ? event.titleId : event.titleEn) || event.titleId;
-
-  const desktopSidebar = (
-    <aside className="sticky top-24 hidden min-w-0 space-y-4 lg:block">
-      {sidebarContest && (
-        <div className="aks-card aks-card-pad">
-          <p className="text-[11px] font-extrabold tracking-[0.14em] text-ice-deep dark:text-ice-bright">
-            {t["ev.contestFansart"]}
-          </p>
-          <h2 className="mt-1 break-words font-reader text-[17px] font-bold leading-snug text-ink dark:text-white">
-            {sidebarEventTitle(sidebarContest)}
-          </h2>
-          <p className="aks-meta mt-1">
-            {sidebarDaysLeft(sidebarContest)}
-          </p>
-          <Link
-            href={`/acara?event=${encodeURIComponent(sidebarContest.id)}`}
-            className="mt-2 inline-flex min-h-[44px] items-center text-sm font-bold text-ice-deep hover:underline dark:text-ice-bright"
-          >
-            {t["ev.viewRanking"]} ›
-          </Link>
-        </div>
-      )}
-      {sidebarOtherEvents.length > 0 && (
-        <div className="aks-card aks-card-pad">
-          <h2 className="font-reader text-[17px] font-bold leading-snug text-ink dark:text-white">
-            {t["post.activeEvents"]}
-          </h2>
-          <div aria-hidden="true" className="mt-2 h-[2px] w-14 rounded-full bg-ice" />
-          <ul className="mt-2 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
-            {sidebarOtherEvents.map((event) => (
-              <li key={event.id}>
-                <Link
-                  href={`/acara?event=${encodeURIComponent(event.id)}`}
-                  className="flex min-h-[52px] min-w-0 items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-ink/[0.04] dark:hover:bg-white/[0.06]"
-                >
-                  <span className="min-w-0 grow basis-0">
-                    <span className="block truncate text-sm font-bold text-ink dark:text-white">
-                      {sidebarEventTitle(event)}
-                    </span>
-                    <span className="aks-meta block truncate">
-                      {sidebarDaysLeft(event)}
-                    </span>
-                  </span>
-                  <span aria-hidden="true" className="shrink-0 text-ink/35 dark:text-white/35">
-                    ›
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </aside>
-  );
-
   return (
-    <div className="mx-auto w-full max-w-[680px] min-w-0 py-6 sm:py-10 lg:max-w-[1120px]">
-      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-8">
+    <div className="mx-auto w-full max-w-[680px] min-w-0 py-6 sm:py-10">
+      <div>
         <div className="min-w-0">
       {/* Composer / guest invitation */}
       {authLoading ? (
@@ -603,7 +510,6 @@ export function CommunityClient() {
         )}
       </div>
         </div>
-        {desktopSidebar}
       </div>
     </div>
   );

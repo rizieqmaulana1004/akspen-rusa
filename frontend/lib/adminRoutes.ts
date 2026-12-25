@@ -78,9 +78,9 @@ export function legacyAdminRedirect(
   if (section === "overview" || section === "dashboard") {
     return `/admin${suffix}`;
   }
-  if (section === "coin-events") {
-    // Legacy bookmark for the event console.
-    return `/admin/events${suffix}`;
+  if (section === "coin-events" || section === "events") {
+    // Event dihapus total (Rizieq, 2026-12-26).
+    return `/admin${suffix}`;
   }
   if (isAdminSection(section)) {
     return `${adminSectionHref(section)}${suffix}`;

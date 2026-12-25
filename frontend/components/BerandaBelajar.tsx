@@ -3,7 +3,7 @@
 // Beranda AKSPEN RUSA, arah belajar penuh (pivot 2026-12-25):
 // hero belajar, materi terbaru, jalur badge, Tanya AI, dan
 // praktik. Tanpa novel, tanpa peringkat, tanpa cover novel.
-// Pengumuman + event dari konfigurasi admin tetap tampil lewat
+// Pengumuman dari konfigurasi admin tetap tampil lewat
 // AkspenHomeExtras (section novelnya sudah dibuang di sana).
 
 import Link from "@/components/LocaleLink";

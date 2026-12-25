@@ -2,7 +2,7 @@
 
 // Editor dinamis AKSPEN di /admin: materi layaknya artikel
 // (tambah/edit/hapus/draf/terbit/hold + upload infografis) dan
-// konfigurasi Beranda (pengumuman, event yang ditonjolkan,
+// konfigurasi Beranda (pengumuman,
 // tampil/urutan section). Pivot belajar 2026-12-25: novel
 // dihapus total dari UI, jadi novel pilihan member tidak lagi
 // ditawarkan; hero/materi terbaru/jalur badge/Tanya AI/
@@ -116,7 +116,7 @@ export function AdminAkspenHome() {
       </h2>
       <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
       <p className="mt-2.5 line-clamp-2 text-sm leading-6 text-ink/65 dark:text-white/65">
-        Pengumuman, event unggulan, dan urutan section Beranda.
+        Pengumuman dan urutan section Beranda.
       </p>
       {error ? <p role="alert" className="aks-alert mt-4 inline-flex rounded-full bg-danger-soft px-3.5 py-2 text-sm font-semibold text-danger ring-1 ring-inset ring-danger/25 dark:bg-danger/15 dark:text-danger-bright dark:ring-danger/30">{error}</p> : null}
       {notice ? <p role="status" className="aks-alert mt-4 inline-flex rounded-full bg-success-soft px-3.5 py-2 text-sm font-semibold text-success ring-1 ring-inset ring-success/25 dark:bg-success/15 dark:text-success-bright dark:ring-success/30">{notice}</p> : null}
@@ -136,17 +136,7 @@ export function AdminAkspenHome() {
             <input type="checkbox" checked={config.announcement_visible} onChange={(e) => set({ announcement_visible: e.target.checked })} />
             Tampilkan pengumuman
           </label>
-          <Field label="Judul event berjalan">
-            <input className="aks-input" value={config.event_title} onChange={(e) => set({ event_title: e.target.value })} />
-          </Field>
-          <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 self-end rounded-full border border-ink/10 bg-white/55 px-4 text-sm font-semibold text-ink/80 backdrop-blur transition-colors hover:bg-white/80 dark:border-white/10 dark:bg-white/[0.06] dark:text-white/80 dark:hover:bg-white/[0.1]">
-            <input type="checkbox" checked={config.event_visible} onChange={(e) => set({ event_visible: e.target.checked })} />
-            Tonjolkan event ini
-          </label>
         </div>
-        <Field label="Teks event berjalan">
-          <textarea className="aks-input" rows={2} value={config.event_text} onChange={(e) => set({ event_text: e.target.value })} />
-        </Field>
 
         <div>
           <p className="aks-label">Section Beranda (tampil + urutan)</p>

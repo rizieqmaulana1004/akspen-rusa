@@ -2,7 +2,8 @@
 // 2026-12-25: novel dihapus total dari UI publik). Beranda
 // belajar (hero, materi terbaru, jalur badge, Tanya AI,
 // praktik) dirender BerandaBelajar; dari config admin hanya
-// pengumuman + event yang masih tampil. Field lama di backend
+// pengumuman yang masih tampil. Event dihapus total
+// (Rizieq, 2026-12-26). Field lama di backend
 // (hero_*, materi/novel pilihan, section "materi"/"novel")
 // boleh tertinggal di database, tapi tidak boleh dirender di
 // Beranda publik dan tidak boleh ditawarkan lagi di UI admin —
@@ -13,16 +14,14 @@
 import type { AkspenHomeConfig, AkspenHomeSection } from "./akspen";
 
 /** Section Beranda yang masih relevan, urutan bawaan. */
-export const AKSPEN_HOME_SECTION_IDS = ["pengumuman", "event"] as const;
+export const AKSPEN_HOME_SECTION_IDS = ["pengumuman"] as const;
 
 export const AKSPEN_HOME_DEFAULT_SECTIONS: AkspenHomeSection[] = [
   { id: "pengumuman", title: "Pengumuman", visible: true, sort: 10 },
-  { id: "event", title: "Event Berjalan", visible: true, sort: 20 },
 ];
 
 /**
- * Section yang boleh tampil/diatur: hanya pengumuman dan
- * event. Section mati (mis. "materi"/"novel" dari config
+ * Section yang boleh tampil/diatur: hanya pengumuman. Section mati (mis. "materi"/"novel" dari config
  * lama) dan duplikat dibuang; section hidup yang belum ada di
  * config dilengkapi dengan bawaan supaya admin tetap bisa
  * mengatur tampil/urutan ketiganya.
@@ -52,8 +51,8 @@ export function liveAkspenHomeSections(
  * Bersihkan config Beranda dari field mati (sambutan hero,
  * materi/novel hero/pilihan, section materi/novel) sebelum
  * dirender, ditampilkan di admin, atau disimpan kembali.
- * Pengumuman, event yang ditonjolkan, dan tampil/urutan
- * section hidup dipertahankan apa adanya.
+ * Pengumuman dan tampil/urutan section hidup dipertahankan;
+ * field event lama dikosongkan supaya tidak bisa muncul lagi.
  */
 export function normalizeAkspenHomeConfig(
   config: AkspenHomeConfig,
@@ -66,6 +65,9 @@ export function normalizeAkspenHomeConfig(
     hero_material_slug: "",
     featured_material_slugs: [],
     featured_novel_slugs: [],
+    event_title: "",
+    event_text: "",
+    event_visible: false,
     sections: liveAkspenHomeSections(config.sections),
   };
 }
