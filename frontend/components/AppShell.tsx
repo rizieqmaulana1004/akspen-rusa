@@ -3,14 +3,15 @@
 // App shell — AKSPEN RUSA navigation (pivot belajar
 //   2026-12-25): main menu is Beranda / Materi (/materi) /
 //   Tools Belajar (/tools) / Studio Sastra (/studio/writer,
-//   karya pribadi member, tidak bisa publish) / Event (/acara)
-//   / Admin (/admin, staff only), inline in the desktop top
+//   karya pribadi member, tidak bisa publish) / Event (/acara),
+//   inline in the desktop top
 //   pill and as the phone bottom pill. Katalog novel publik
 //   tidak ada: jelajahi/library/novel redirect ke Materi. Logo =
 //   home, always visible.
 //   (Shell mechanics inherited from the Novelovia clone.)
-//   Staff (admin/super_admin) use the same shell as members,
-//   plus the Admin entry; AdminShell owns /admin itself.
+//   Staff (admin/super_admin) use the same shell as members;
+//   the Admin door lives only in the profile menu (Rizieq,
+//   2026-12-26); AdminShell owns /admin itself.
 //   Guests get NO theme/language controls — clean until login
 //   (Maulana, 2026-12-17): both default to the device, and
 //   changing them lives in Pengaturan Akun after login.
@@ -213,19 +214,10 @@ function useNavItems(): NavItem[] {
       active: pathname.startsWith("/acara"),
     },
   ];
-  // Panel Admin (/admin) disembunyikan dari pengunjung/member
-  // (Rizieq, 2026-12-25): hanya role admin ke atas yang melihat
-  // entri ini di menu utama (dan menu profil); /admin sendiri
-  // ter-guard AdminGuard + API.
-  if (isAdminRole(user?.role)) {
-    items.push({
-      href: hrefFor("/admin"),
-      label: t.navAdmin,
-      shortLabel: t.navAdmin,
-      icon: ICONS.admin,
-      active: pathname.startsWith("/admin"),
-    });
-  }
+  // Panel Admin (/admin) tidak ada di nav utama/bottom nav
+  // (Rizieq, 2026-12-26): pintu Admin hanya di menu profil,
+  // untuk role admin ke atas; /admin sendiri ter-guard
+  // AdminGuard + API.
   return items;
 }
 
@@ -337,8 +329,8 @@ function InlineNav() {
    zone. Below lg only — desktop never sees it next to the header
    nav. Variant A: the bar is a floating pill; the active menu
    expands to icon + label inside a filled ice pill, the other
-   rest are icon-only (full label stays in aria-label). Staff
-   get a sixth item (Admin): at ≤360px the icon-only items
+   rest are icon-only (full label stays in aria-label). At
+   ≤360px the icon-only items
    shrink below 44px wide (min-w-0, basis-0) and gaps/padding
    tighten so the pill never overflows, while the active item
    keeps shrink-0 + nowrap so its label stays fully readable.
@@ -346,8 +338,8 @@ function InlineNav() {
    the header icons; none of these destinations has a badge
    source. Visibility per route/
    account: lib/mobileNav.ts (reader, chat, auth, and admin
-   surfaces keep their own bottom edge; staff get the bar plus
-   the Admin entry like members). */
+   surfaces keep their own bottom edge). Admin is not here:
+   its door is the profile menu only (Rizieq, 2026-12-26). */
 
 function MobileBottomNav() {
   const { t } = useI18n();
