@@ -22,10 +22,11 @@ export function AdminGlossary() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<"istilah" | "sastra">("istilah");
 
   async function reload() {
     try {
-      setTerms(await fetchAdminGlossaryTerms());
+      setTerms(await fetchAdminGlossaryTerms(kind));
     } catch {
       setError("Daftar istilah belum bisa dimuat.");
       setTerms([]);
@@ -34,7 +35,8 @@ export function AdminGlossary() {
 
   useEffect(() => {
     void reload();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -42,8 +44,8 @@ export function AdminGlossary() {
     setBusy(true);
     setError("");
     try {
-      if (editingId) await patchGlossaryTerm(editingId, form);
-      else await createGlossaryTerm(form);
+      if (editingId) await patchGlossaryTerm(editingId, { ...form, kind });
+      else await createGlossaryTerm({ ...form, kind });
       setForm(EMPTY);
       setEditingId(null);
       await reload();
@@ -90,9 +92,19 @@ export function AdminGlossary() {
   return (
     <section className="aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6">
       <p className="text-sm leading-6 text-ink/65 dark:text-white/65">
-        Istilah ini tampil di Tools Belajar. Tambah atau edit di sini,
-        langsung berubah tanpa ubah kode.
+        Istilah dan kosakata sastra ini tampil di Tools Belajar.
+        Tambah atau edit di sini, langsung berubah tanpa ubah kode.
       </p>
+      <div className="mt-4 flex gap-2">
+        {([["istilah", "Kamus Istilah"], ["sastra", "Kosakata Sastra"]] as const).map(([k, label]) => (
+          <button key={k} type="button"
+            onClick={() => { setKind(k); setEditingId(null); setForm(EMPTY); }}
+            className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
+              kind === k ? "bg-ice text-white" : "bg-ink/[0.06] text-ink/75 dark:bg-white/[0.08] dark:text-white/75"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
       <form onSubmit={onSubmit} className="mt-4 grid gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="istilah-term" className="aks-label">Istilah</label>

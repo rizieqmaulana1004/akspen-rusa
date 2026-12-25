@@ -31,17 +31,18 @@ type akspenGlossaryTerm struct {
 	Definition string    `json:"definition"`
 	Example    string    `json:"example"`
 	SortOrder  int       `json:"sort_order"`
+	Kind       string    `json:"kind"`
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 const akspenGlossaryCols = `id::text, term, slug, category, definition,
-	example, sort_order, created_at, updated_at`
+	example, sort_order, created_at, updated_at, kind`
 
 func scanAkspenGlossaryTerm(row pgx.Row) (akspenGlossaryTerm, error) {
 	var t akspenGlossaryTerm
 	err := row.Scan(&t.ID, &t.Term, &t.Slug, &t.Category, &t.Definition,
-		&t.Example, &t.SortOrder, &t.CreatedAt, &t.UpdatedAt)
+		&t.Example, &t.SortOrder, &t.CreatedAt, &t.UpdatedAt, &t.Kind)
 	return t, err
 }
 
@@ -53,6 +54,10 @@ func validateAkspenGlossaryTerm(t *akspenGlossaryTerm) string {
 	}
 	t.Definition = strings.TrimSpace(t.Definition)
 	t.Example = strings.TrimSpace(t.Example)
+	t.Kind = strings.TrimSpace(t.Kind)
+	if t.Kind != "sastra" {
+		t.Kind = "istilah"
+	}
 	if t.Term == "" || utf8.RuneCountInString(t.Term) > 80 ||
 		utf8.RuneCountInString(t.Category) > 60 ||
 		t.Definition == "" || utf8.RuneCountInString(t.Definition) > 1000 ||
@@ -80,16 +85,20 @@ func writeAkspenGlossaryConflict(w http.ResponseWriter, err error) bool {
 // kategori, penjelasan, dan contoh (ILIKE, maks 200 baris).
 func (s *server) listAkspenGlossary(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	kind := strings.TrimSpace(r.URL.Query().Get("kind"))
+	if kind != "sastra" {
+		kind = "istilah"
+	}
 	if len(q) > 80 {
 		q = q[:80]
 	}
 	rows, err := s.pool.Query(r.Context(),
 		`SELECT `+akspenGlossaryCols+` FROM akspen_glossary_terms
-		  WHERE $1 = '' OR term ILIKE '%' || $1 || '%'
+		  WHERE kind = $2 AND ($1 = '' OR term ILIKE '%' || $1 || '%'
 		     OR category ILIKE '%' || $1 || '%'
 		     OR definition ILIKE '%' || $1 || '%'
-		     OR example ILIKE '%' || $1 || '%'
-		  ORDER BY sort_order, lower(term), id LIMIT 200`, q)
+		     OR example ILIKE '%' || $1 || '%')
+		  ORDER BY sort_order, lower(term), id LIMIT 500`, q, kind)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -117,6 +126,7 @@ type akspenGlossaryBody struct {
 	Definition optional[string] `json:"definition"`
 	Example    optional[string] `json:"example"`
 	SortOrder  optional[int]    `json:"sort_order"`
+	Kind       optional[string] `json:"kind"`
 }
 
 func (b *akspenGlossaryBody) applyTo(t *akspenGlossaryTerm) bool {
@@ -129,6 +139,7 @@ func (b *akspenGlossaryBody) applyTo(t *akspenGlossaryTerm) bool {
 		{b.Category.Set, b.Category.Value, &t.Category},
 		{b.Definition.Set, b.Definition.Value, &t.Definition},
 		{b.Example.Set, b.Example.Value, &t.Example},
+		{b.Kind.Set, b.Kind.Value, &t.Kind},
 	}
 	for _, f := range fields {
 		if f.set {
@@ -180,12 +191,12 @@ func (s *server) adminCreateAkspenGlossary(w http.ResponseWriter, r *http.Reques
 	created, err := scanAkspenGlossaryTerm(s.pool.QueryRow(r.Context(),
 		`INSERT INTO akspen_glossary_terms
 		   (term, slug, category, definition, example, sort_order,
-		    created_by, updated_by)
+		    created_by, updated_by, kind)
 		 VALUES ($1, $2, $3, $4, $5,
 		   COALESCE($6, (SELECT COALESCE(MAX(sort_order), 0) + 10
-		                   FROM akspen_glossary_terms)), $7, $7)
+		                   FROM akspen_glossary_terms)), $7, $7, $8)
 		 RETURNING `+akspenGlossaryCols,
-		t.Term, t.Slug, t.Category, t.Definition, t.Example, sortOrder, u.ID))
+		t.Term, t.Slug, t.Category, t.Definition, t.Example, sortOrder, u.ID, t.Kind))
 	if err != nil {
 		if writeAkspenGlossaryConflict(w, err) {
 			return
@@ -239,11 +250,11 @@ func (s *server) adminPatchAkspenGlossary(w http.ResponseWriter, r *http.Request
 	updated, err := scanAkspenGlossaryTerm(tx.QueryRow(ctx,
 		`UPDATE akspen_glossary_terms
 		    SET term = $2, slug = $3, category = $4, definition = $5,
-		        example = $6, sort_order = $7, updated_by = $8,
+		        example = $6, sort_order = $7, updated_by = $8, kind = $9,
 		        updated_at = now()
 		  WHERE id = $1 RETURNING `+akspenGlossaryCols,
 		id, t.Term, t.Slug, t.Category, t.Definition, t.Example,
-		t.SortOrder, u.ID))
+		t.SortOrder, u.ID, t.Kind))
 	if err != nil {
 		if writeAkspenGlossaryConflict(w, err) {
 			return

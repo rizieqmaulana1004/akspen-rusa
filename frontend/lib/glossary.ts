@@ -13,6 +13,7 @@ export interface GlossaryTerm {
   definition: string;
   example: string;
   sort_order: number;
+  kind?: string;
   created_at: string;
   updated_at: string;
 }
@@ -23,6 +24,7 @@ export interface GlossaryTermInput {
   definition: string;
   example: string;
   sort_order?: number;
+  kind?: string;
 }
 
 function asRecord(v: unknown): Record<string, unknown> | null {
@@ -82,8 +84,10 @@ export function filterGlossaryTerms(
   });
 }
 
-export async function fetchGlossaryTerms(q = ""): Promise<GlossaryTerm[]> {
-  const suffix = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
+export async function fetchGlossaryTerms(q = "", kind = "istilah"): Promise<GlossaryTerm[]> {
+  const params = new URLSearchParams({ kind });
+  if (q.trim()) params.set("q", q.trim());
+  const suffix = `?${params.toString()}`;
   const res = await fetch(`${API_URL}/api/v1/akspen-glossary${suffix}`, {
     cache: "no-store",
     credentials: "include",
@@ -92,9 +96,9 @@ export async function fetchGlossaryTerms(q = ""): Promise<GlossaryTerm[]> {
   return normalizeGlossaryList((await res.json()) as unknown);
 }
 
-export async function fetchAdminGlossaryTerms(): Promise<GlossaryTerm[]> {
+export async function fetchAdminGlossaryTerms(kind = "istilah"): Promise<GlossaryTerm[]> {
   return normalizeGlossaryList(
-    await authFetch<unknown>("/api/v1/admin/akspen-glossary"),
+    await authFetch<unknown>(`/api/v1/admin/akspen-glossary?kind=${kind}`),
   );
 }
 

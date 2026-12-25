@@ -26,6 +26,13 @@ import {
 import { ApiError } from "@/lib/api";
 import { EjaanSection, KbbiSection } from "@/components/KbbiTools";
 import { GlossarySection } from "@/components/GlossaryTools";
+import {
+  AnalisisDialogSection,
+  KamusBahasaSection,
+  KosakataSastraSection,
+  NamaTokohSection,
+  TesaurusSection,
+} from "@/components/ToolsExtra";
 import { useAuth } from "@/lib/auth";
 import {
   adjacentRepeats,
@@ -432,9 +439,14 @@ export function ToolsBelajarClient() {
       <div className="mt-8 space-y-10 sm:mt-10 sm:space-y-12">
         <TanyaAi />
         <KbbiSection />
+        <TesaurusSection />
+        <KamusBahasaSection />
+        <KosakataSastraSection />
         <GlossarySection />
         <EjaanSection />
         <TextTools />
+        <AnalisisDialogSection />
+        <NamaTokohSection />
         <PromptLatihan />
       </div>
     </div>
