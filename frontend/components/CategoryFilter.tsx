@@ -15,6 +15,11 @@ export function CategoryFilter({
   value,
   onChange,
   countLabel,
+  sortOptions,
+  sortValue,
+  onSortChange,
+  filterLabel = "Kategori",
+  allLabel = "Semua Kategori",
 }: {
   /** Judul popup, mis. "Filter Kosakata Sastra". */
   title: string;
@@ -23,16 +28,23 @@ export function CategoryFilter({
   onChange: (category: string) => void;
   /** Teks jumlah hasil di samping tombol, mis. "48 kata". */
   countLabel?: string;
+  /** Urutan seragam kayak Materi: dropdown Urutkan di kanan. */
+  sortOptions?: { value: string; label: string }[];
+  sortValue?: string;
+  onSortChange?: (sort: string) => void;
+  filterLabel?: string;
+  allLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
   const [sectionOpen, setSectionOpen] = useState(true);
 
-  if (categories.length < 2) return null;
+  if (categories.length < 2 && !sortOptions?.length) return null;
 
   return (
     <div className="mt-3">
       <div className="flex items-center gap-2 rounded-full border border-ink/10 bg-white/70 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70 sm:gap-3 sm:p-2">
+        {categories.length >= 2 ? (
         <button
           type="button"
           onClick={() => {
@@ -57,10 +69,31 @@ export function CategoryFilter({
             </span>
           )}
         </button>
+        ) : null}
         {countLabel ? (
-          <p aria-live="polite" className="aks-meta min-w-0 truncate tabular-nums">
+          <p aria-live="polite" className="aks-meta hidden min-w-0 truncate tabular-nums min-[430px]:block">
             {countLabel}
           </p>
+        ) : null}
+        {sortOptions?.length && onSortChange ? (
+          <label className="ml-auto flex min-w-0 items-center justify-end gap-2 text-sm font-medium text-ink/60 dark:text-white/60">
+            <span className="hidden sm:inline">Urutkan</span>
+            <span className="relative inline-flex min-w-0 max-w-[190px] flex-1 sm:flex-none">
+              <select
+                value={sortValue}
+                onChange={(e) => onSortChange(e.target.value)}
+                aria-label={`Urutkan ${title.replace(/^Filter /, "").toLowerCase()}`}
+                className="min-h-[44px] w-full min-w-0 cursor-pointer appearance-none truncate rounded-full border border-transparent bg-ink/[0.05] py-2 pl-3.5 pr-9 text-sm font-semibold text-ink outline-none transition hover:bg-ink/[0.08] focus:border-ice-deep focus:ring-2 focus:ring-ice/25 active:scale-[0.98] dark:bg-white/[0.08] dark:text-white dark:hover:bg-white/[0.12] [&>option]:bg-white [&>option]:text-ink dark:[&>option]:bg-graphite-surface dark:[&>option]:text-white"
+              >
+                {sortOptions.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="pointer-events-none absolute right-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-ink/45 dark:text-white/45">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </span>
+          </label>
         ) : null}
       </div>
 
@@ -110,7 +143,7 @@ export function CategoryFilter({
 
             <div className="mt-3 sm:mt-5">
               <Section
-                title="Kategori"
+                title={filterLabel}
                 type="radio"
                 name="filter-kategori"
                 open={sectionOpen}
@@ -120,7 +153,7 @@ export function CategoryFilter({
                 options={[
                   {
                     key: "__all",
-                    label: "Semua Kategori",
+                    label: allLabel,
                     checked: draft === "",
                     onChange: () => setDraft(""),
                   },

@@ -18,6 +18,7 @@ import {
 import { bentukBaku } from "@/lib/kataBaku";
 import { DictionaryList } from "@/components/DictionaryList";
 import { DictionaryPopup } from "@/components/DictionaryPopup";
+import { CategoryFilter } from "@/components/CategoryFilter";
 
 function Title({ id, children, sub }: { id: string; children: string; sub: string }) {
   return (
@@ -348,10 +349,26 @@ export function KbbiSection() {
 export function EjaanSection() {
   const [text, setText] = useState("");
   const [checked, setChecked] = useState<string | null>(null);
-  const findings = useMemo(
+  const [rule, setRule] = useState("");
+  const [sort, setSort] = useState("az");
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<ReturnType<typeof checkEjaan>[number] | null>(null);
+  const allFindings = useMemo(
     () => (checked === null ? [] : checkEjaan(checked)),
     [checked],
   );
+  const rules = useMemo(() => [...new Set(allFindings.map((f) => f.rule))].sort(), [allFindings]);
+  const findings = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    const rows = allFindings.filter((f) =>
+      (!rule || f.rule === rule) &&
+      (!needle || `${f.rule} ${f.excerpt} ${f.suggestion} ${f.note}`.toLowerCase().includes(needle)));
+    return rows.sort((a, b) => sort === "za"
+      ? b.excerpt.localeCompare(a.excerpt, "id")
+      : sort === "kaidah"
+        ? a.rule.localeCompare(b.rule, "id") || a.excerpt.localeCompare(b.excerpt, "id")
+        : a.excerpt.localeCompare(b.excerpt, "id"));
+  }, [allFindings, rule, sort, query]);
 
   return (
     <section id="cek-ejaan" aria-labelledby="cek-ejaan-title" className="scroll-mt-24">
@@ -383,7 +400,7 @@ export function EjaanSection() {
         </button>
 
         {checked !== null ? (
-          findings.length === 0 ? (
+          allFindings.length === 0 ? (
             <p role="status" className="mt-4 rounded-xl bg-success-soft px-4 py-3 text-sm leading-6 text-success dark:bg-success/10">
               Tidak ada temuan kaidah dasar. Tetap baca ulang ya,
               cek ini hanya menangkap aturan yang bisa diperiksa
@@ -391,33 +408,44 @@ export function EjaanSection() {
             </p>
           ) : (
             <>
-              <p role="status" className="mt-4 text-sm font-bold text-ink dark:text-white">
-                {`${findings.length} temuan:`}
-              </p>
-              <ul className="mt-2.5 space-y-2.5">
+              <input value={query} onChange={(e) => setQuery(e.target.value)}
+                placeholder="Cari temuan…"
+                className="aks-input mt-4 min-w-0 w-full" aria-label="Cari temuan ejaan" />
+              <CategoryFilter
+                title="Filter Temuan Ejaan"
+                categories={rules}
+                value={rule}
+                onChange={setRule}
+                countLabel={`${findings.length} temuan`}
+                sortOptions={[
+                  { value: "az", label: "A–Z" },
+                  { value: "za", label: "Z–A" },
+                  { value: "kaidah", label: "Kaidah" },
+                ]}
+                sortValue={sort}
+                onSortChange={setSort}
+                filterLabel="Kaidah"
+                allLabel="Semua Kaidah"
+              />
+              <div data-scroll-box className="mt-3 max-h-[420px] overflow-y-auto overscroll-contain rounded-2xl border border-ink/10 px-2 dark:border-white/10 sm:max-h-[520px]">
+              <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
                 {findings.map((finding, i) => (
-                  <li
-                    key={`${finding.rule}-${finding.excerpt}-${i}`}
-                    className="rounded-xl border border-ink/10 px-4 py-3 dark:border-white/10"
-                  >
-                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                      <span className="rounded-md bg-ice-soft px-1.5 py-0.5 text-[12px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                        {finding.rule}
-                      </span>
-                      <span className="min-w-0 break-words font-semibold text-danger line-through decoration-danger/50">
+                  <li key={`${finding.rule}-${finding.excerpt}-${i}`}>
+                    <button type="button" onClick={() => setSelected(finding)}
+                      aria-label={`Lihat temuan ${finding.excerpt}`}
+                      className="flex min-h-[48px] w-full items-center gap-3 px-1 py-2.5 text-left transition hover:bg-ice-soft/50 dark:hover:bg-white/[0.04]">
+                      <span className="min-w-0 flex-1 truncate font-semibold text-danger line-through decoration-danger/50">
                         {finding.excerpt}
                       </span>
-                      <span aria-hidden="true" className="text-ink/40 dark:text-white/40">→</span>
-                      <span className="min-w-0 break-words font-bold text-ice-deep dark:text-ice-bright">
-                        {finding.suggestion}
-                      </span>
-                    </p>
-                    <p className="mt-1 text-sm leading-6 text-ink/65 dark:text-white/65">
-                      {finding.note}
-                    </p>
+                      <span aria-hidden="true" className="shrink-0 text-ink/35 dark:text-white/35">›</span>
+                    </button>
                   </li>
                 ))}
+                {findings.length === 0 ? (
+                  <li className="py-6 text-center text-sm text-ink/60 dark:text-white/60">Tidak ada temuan yang cocok.</li>
+                ) : null}
               </ul>
+              </div>
             </>
           )
         ) : null}
@@ -425,6 +453,16 @@ export function EjaanSection() {
           Ringkasan kaidah PUEBI/EYD Badan Bahasa, bukan pengganti pedoman resmi.
         </p>
       </div>
+      {selected ? (
+        <DictionaryPopup eyebrow={`PUEBI/EYD · ${selected.rule}`} title={selected.excerpt} onClose={() => setSelected(null)}>
+          <p className="text-[15px] leading-7 text-ink/85 dark:text-white/85">
+            <span className="font-semibold text-danger line-through decoration-danger/50">{selected.excerpt}</span>
+            {" → "}
+            <strong className="text-ice-deep dark:text-ice-bright">{selected.suggestion}</strong>
+          </p>
+          <p className="mt-3 break-words text-[15px] leading-7 text-ink/75 dark:text-white/75">{selected.note}</p>
+        </DictionaryPopup>
+      ) : null}
     </section>
   );
 }

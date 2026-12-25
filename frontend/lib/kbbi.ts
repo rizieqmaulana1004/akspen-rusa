@@ -311,10 +311,17 @@ export async function fetchKbbiList(
   q: string,
   page: number,
   perPage = 20,
-): Promise<{ items: KbbiListItem[]; total: number }> {
-  const data = await fetchJson(
-    `/api/v1/kbbi/list?kind=${kind}&q=${encodeURIComponent(q.trim().toLowerCase())}&page=${page}&per_page=${perPage}`,
-  );
+  opts?: { wordClass?: string; sort?: string },
+): Promise<{ items: KbbiListItem[]; total: number; classes: string[] }> {
+  const params = new URLSearchParams({
+    kind,
+    q: q.trim().toLowerCase(),
+    page: String(page),
+    per_page: String(perPage),
+  });
+  if (opts?.wordClass) params.set("class", opts.wordClass);
+  if (opts?.sort) params.set("sort", opts.sort);
+  const data = await fetchJson(`/api/v1/kbbi/list?${params.toString()}`);
   const root = asRecord(data);
   const items = asArray(root?.items).flatMap((raw) => {
     const rec = asRecord(raw);
@@ -329,5 +336,8 @@ export async function fetchKbbiList(
     }];
   });
   const total = typeof root?.total === "number" ? root.total : items.length;
-  return { items, total };
+  const classes = asArray(root?.classes).filter(
+    (c): c is string => typeof c === "string" && c.trim() !== "",
+  );
+  return { items, total, classes };
 }

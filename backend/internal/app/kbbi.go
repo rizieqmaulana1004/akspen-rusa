@@ -242,7 +242,7 @@ func (s *server) autocompleteKbbi(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"suggestions": out})
 }
 
-// GET /kbbi/list?kind=kbbi|tesaurus&q=&page=&per_page=
+// GET /kbbi/list?kind=kbbi|tesaurus&q=&page=&per_page=&class=&sort=az|za|pendek|panjang
 // Daftar kata buat dijelajahi, bukan cuma cari (Rizieq
 // 2026-12-25). Tesaurus hanya kata yang punya sinonim/antonim.
 func (s *server) listKbbi(w http.ResponseWriter, r *http.Request) {
@@ -256,6 +256,8 @@ func (s *server) listKbbi(w http.ResponseWriter, r *http.Request) {
 		kind = "kbbi"
 	}
 	q := normalizeKbbiQuery(r.URL.Query().Get("q"))
+	classFilter := strings.TrimSpace(r.URL.Query().Get("class"))
+	sortMode := r.URL.Query().Get("sort")
 	page, perPage := 1, 20
 	fmt.Sscanf(r.URL.Query().Get("page"), "%d", &page)
 	fmt.Sscanf(r.URL.Query().Get("per_page"), "%d", &perPage)
@@ -310,6 +312,53 @@ func (s *server) listKbbi(w http.ResponseWriter, r *http.Request) {
 		matched = append(matched, word)
 	}
 	sort.Strings(matched)
+	wordClassOf := func(k string) string {
+		if e, ok := custom[k]; ok && e.WordClass != "" {
+			return e.WordClass
+		}
+		if e, ok := ds.Entries[k]; ok {
+			return e.WordClass
+		}
+		return ""
+	}
+	classSet := map[string]bool{}
+	for _, k := range matched {
+		if c := wordClassOf(k); c != "" {
+			classSet[c] = true
+		}
+	}
+	classes := make([]string, 0, len(classSet))
+	for c := range classSet {
+		classes = append(classes, c)
+	}
+	sort.Strings(classes)
+	if classFilter != "" {
+		filtered := matched[:0]
+		for _, k := range matched {
+			if wordClassOf(k) == classFilter {
+				filtered = append(filtered, k)
+			}
+		}
+		matched = filtered
+	}
+	switch sortMode {
+	case "za":
+		sort.Sort(sort.Reverse(sort.StringSlice(matched)))
+	case "pendek":
+		sort.Slice(matched, func(i, j int) bool {
+			if len(matched[i]) != len(matched[j]) {
+				return len(matched[i]) < len(matched[j])
+			}
+			return matched[i] < matched[j]
+		})
+	case "panjang":
+		sort.Slice(matched, func(i, j int) bool {
+			if len(matched[i]) != len(matched[j]) {
+				return len(matched[i]) > len(matched[j])
+			}
+			return matched[i] < matched[j]
+		})
+	}
 	total := len(matched)
 	start := (page - 1) * perPage
 	if start > total {
@@ -352,6 +401,6 @@ func (s *server) listKbbi(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"kind": kind, "query": q, "page": page, "per_page": perPage,
-		"total": total, "items": items,
+		"total": total, "items": items, "classes": classes,
 	})
 }

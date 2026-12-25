@@ -4,7 +4,7 @@
 // penjelasan singkat + contoh. Dinamis dari server
 // (lib/glossary.ts); admin mengelola dari panel admin.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CategoryFilter } from "@/components/CategoryFilter";
 import { DictionaryPopup } from "@/components/DictionaryPopup";
 import {
@@ -13,13 +13,28 @@ import {
   type GlossaryTerm,
 } from "@/lib/glossary";
 
+const SORT_OPTIONS = [
+  { value: "az", label: "A–Z" },
+  { value: "za", label: "Z–A" },
+  { value: "kategori", label: "Kategori" },
+];
+function sortTerms(list: GlossaryTerm[], sort: string): GlossaryTerm[] {
+  const out = [...list];
+  if (sort === "za") out.sort((a, b) => b.term.localeCompare(a.term, "id"));
+  else if (sort === "kategori") out.sort((a, b) => a.category.localeCompare(b.category, "id") || a.term.localeCompare(b.term, "id"));
+  else out.sort((a, b) => a.term.localeCompare(b.term, "id"));
+  return out;
+}
+
 export function GlossarySection() {
   const [terms, setTerms] = useState<GlossaryTerm[] | null>(null);
   const [error, setError] = useState(false);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
-  const [limit, setLimit] = useState(24);
   const [selected, setSelected] = useState<GlossaryTerm | null>(null);
+  const [sort, setSort] = useState("az");
+  const [limit, setLimit] = useState(24);
+  const sentinelRef = useRef<HTMLLIElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -40,9 +55,20 @@ export function GlossarySection() {
     [terms],
   );
   const visible = useMemo(
-    () => filterGlossaryTerms(terms ?? [], query, category),
-    [terms, query, category],
+    () => sortTerms(filterGlossaryTerms(terms ?? [], query, category), sort),
+    [terms, query, category, sort],
   );
+  useEffect(() => { setLimit(24); }, [query, category, sort]);
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      (entries) => { if (entries[0]?.isIntersecting) setLimit((n) => n + 24); },
+      { root: el.closest("[data-scroll-box]"), rootMargin: "200px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [visible.length, limit]);
 
   return (
     <section id="kamus-istilah" aria-labelledby="kamus-istilah-title" className="scroll-mt-24">
@@ -64,7 +90,7 @@ export function GlossarySection() {
           id="kamus-istilah-input"
           type="search"
           value={query}
-          onChange={(e) => { setQuery(e.target.value); setLimit(24); }}
+          onChange={(e) => setQuery(e.target.value)}
           placeholder="Coba: POV, dialog tag, klimaks…"
           autoComplete="off"
           className="aks-input mt-0 min-w-0 flex-1"
@@ -74,8 +100,11 @@ export function GlossarySection() {
           title="Filter Kamus Istilah"
           categories={categories}
           value={category}
-          onChange={(cat) => { setCategory(cat); setLimit(24); }}
+          onChange={setCategory}
           countLabel={terms ? `${visible.length} istilah` : undefined}
+          sortOptions={SORT_OPTIONS}
+          sortValue={sort}
+          onSortChange={setSort}
         />
 
         {terms === null && !error ? (
@@ -94,7 +123,8 @@ export function GlossarySection() {
           </p>
         ) : (
           <>
-            <ul className="mt-2 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
+            <div data-scroll-box className="mt-2 max-h-[420px] overflow-y-auto overscroll-contain rounded-2xl border border-ink/10 px-2 dark:border-white/10 sm:max-h-[520px]">
+            <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
               {visible.slice(0, limit).map((term) => (
                 <li key={term.id || term.slug}>
                   <button
@@ -106,20 +136,17 @@ export function GlossarySection() {
                     <span className="min-w-0 flex-1 truncate font-reader text-[16px] font-bold text-ink dark:text-white">
                       {term.term}
                     </span>
-                    <span className="max-w-[40%] shrink-0 truncate rounded-md bg-ice-soft px-1.5 py-0.5 text-[11px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                      {term.category}
-                    </span>
                     <span aria-hidden="true" className="shrink-0 text-ink/35 dark:text-white/35">›</span>
                   </button>
                 </li>
               ))}
+              {visible.length > limit ? (
+                <li ref={sentinelRef} aria-hidden="true" className="py-3 text-center text-[13px] font-semibold text-ink/45 dark:text-white/45">
+                  Memuat lagi…
+                </li>
+              ) : null}
             </ul>
-            {visible.length > limit ? (
-              <button type="button" className="aks-btn-secondary mt-4"
-                onClick={() => setLimit((n) => n + 24)}>
-                {`Muat Lagi (${visible.length - limit} istilah lagi)`}
-              </button>
-            ) : null}
+            </div>
           </>
         )}
       </div>
