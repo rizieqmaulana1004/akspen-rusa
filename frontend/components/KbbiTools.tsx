@@ -17,6 +17,7 @@ import {
 } from "@/lib/kbbi";
 import { bentukBaku } from "@/lib/kataBaku";
 import { DictionaryList } from "@/components/DictionaryList";
+import { DictionaryPopup } from "@/components/DictionaryPopup";
 
 function Title({ id, children, sub }: { id: string; children: string; sub: string }) {
   return (
@@ -48,6 +49,7 @@ export function KbbiSection() {
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [state, setState] = useState<LookupState>({ kind: "idle" });
+  const [popupOpen, setPopupOpen] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestRef = useRef(0);
   const suggestRef = useRef(0);
@@ -80,14 +82,15 @@ export function KbbiSection() {
     }, 350);
   }
 
-  async function lookup(word: string) {
+  async function lookup(word: string, syncInput = true) {
     const clean = word.trim().toLowerCase();
     if (!clean) return;
+    setPopupOpen(true);
     // Batalkan autocomplete yang masih antre supaya dropdown
     // tidak muncul lagi di atas hasil.
     if (debounceRef.current) clearTimeout(debounceRef.current);
     suggestRef.current += 1;
-    setInput(clean);
+    if (syncInput) setInput(clean);
     setShowSuggestions(false);
     const request = ++requestRef.current;
     setState({ kind: "loading", word: clean });
@@ -97,11 +100,14 @@ export function KbbiSection() {
     }
   }
 
-  function reset() {
+  function closePopup() {
+    // Tutup popup saja: input + daftar kata di halaman tetap.
     requestRef.current += 1;
-    suggestRef.current += 1;
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    setInput(""); setSuggestions([]); setShowSuggestions(false); setState({ kind: "idle" });
+    setPopupOpen(false);
+    setState({ kind: "idle" });
+    setInput("");
+    setSuggestions([]);
+    setShowSuggestions(false);
   }
   function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -150,7 +156,7 @@ export function KbbiSection() {
                     <button
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => void lookup(word)}
+                      onClick={() => void lookup(word, false)}
                       className="flex min-h-[44px] w-full items-center break-words px-4 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft/70 dark:text-white/85 dark:hover:bg-white/[0.06]"
                     >
                       {word}
@@ -167,17 +173,20 @@ export function KbbiSection() {
           >
             {state.kind === "loading" ? "Mengecek…" : "Cek"}
           </button>
-          {input.trim() || state.kind !== "idle" ? <button type="button" onClick={reset} className="aks-btn-secondary shrink-0">Reset</button> : null}
         </form>
 
-        {state.kind === "loading" ? (
-          <p role="status" className="py-8 text-center text-sm font-semibold text-ink/60 dark:text-white/60">
-            {`Mencari “${state.word}” di KBBI…`}
-          </p>
-        ) : null}
-
-        {state.kind === "done" ? (
-          <div className="mt-5">
+        {popupOpen && state.kind !== "idle" ? (
+          <DictionaryPopup
+            eyebrow="Cek KBBI"
+            title={state.word}
+            onClose={closePopup}
+          >
+            {state.kind === "loading" ? (
+              <p role="status" className="py-8 text-center text-sm font-semibold text-ink/60 dark:text-white/60">
+                {`Mencari “${state.word}” di KBBI…`}
+              </p>
+            ) : (
+          <div>
             {/* Status kata baku lokal: tampil apa pun hasil API. */}
             {baku ? (
               <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm leading-6 text-danger dark:bg-danger/10 dark:text-danger-bright">
@@ -185,7 +194,7 @@ export function KbbiSection() {
                 {`Bentuk bakunya “${baku}”.`}{" "}
                 <button
                   type="button"
-                  onClick={() => void lookup(baku)}
+                  onClick={() => void lookup(baku, false)}
                   className="font-bold underline underline-offset-2"
                 >
                   {`Cek “${baku}”`}
@@ -208,7 +217,7 @@ export function KbbiSection() {
                 </p>
                 <button
                   type="button"
-                  onClick={() => void lookup(checkedWord)}
+                  onClick={() => void lookup(checkedWord, false)}
                   className="aks-btn-secondary mt-3"
                 >
                   Coba Lagi
@@ -235,7 +244,7 @@ export function KbbiSection() {
                         <li key={word}>
                           <button
                             type="button"
-                            onClick={() => void lookup(word)}
+                            onClick={() => void lookup(word, false)}
                             className="inline-flex min-h-[40px] items-center rounded-full border border-ice/40 bg-ice-soft/70 px-3.5 text-sm font-semibold text-ice-deep transition hover:border-ice dark:border-ice/30 dark:bg-ice/10 dark:text-ice-bright"
                           >
                             {word}
@@ -251,9 +260,6 @@ export function KbbiSection() {
             {state.result.kind === "found" ? (
               <article className="mt-4">
                 <h3 className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <span className="font-reader text-[26px] font-bold leading-tight text-ink dark:text-white">
-                    {state.result.entry.lemma}
-                  </span>
                   {state.result.entry.syllables ? (
                     <span className="text-sm font-semibold text-ink/55 dark:text-white/55">
                       {state.result.entry.syllables}
@@ -298,7 +304,7 @@ export function KbbiSection() {
                         <li key={word}>
                           <button
                             type="button"
-                            onClick={() => void lookup(word)}
+                            onClick={() => void lookup(word, false)}
                             className="inline-flex min-h-[40px] items-center rounded-full border border-ice/40 bg-ice-soft/70 px-3.5 text-sm font-semibold text-ice-deep transition hover:border-ice dark:border-ice/30 dark:bg-ice/10 dark:text-ice-bright"
                           >
                             {word}
@@ -330,8 +336,10 @@ export function KbbiSection() {
 
             <Attribution />
           </div>
+            )}
+          </DictionaryPopup>
         ) : null}
-        <DictionaryList kind="kbbi" query={input} onPick={(w) => void lookup(w)} onReset={reset} />
+        <DictionaryList kind="kbbi" query={input} onPick={(w) => void lookup(w, false)} />
       </div>
     </section>
   );

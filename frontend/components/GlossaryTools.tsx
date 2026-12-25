@@ -5,6 +5,7 @@
 // (lib/glossary.ts); admin mengelola dari panel admin.
 
 import { useEffect, useMemo, useState } from "react";
+import { DictionaryPopup } from "@/components/DictionaryPopup";
 import {
   fetchGlossaryTerms,
   filterGlossaryTerms,
@@ -17,6 +18,7 @@ export function GlossarySection() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [limit, setLimit] = useState(24);
+  const [selected, setSelected] = useState<GlossaryTerm | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -66,7 +68,6 @@ export function GlossarySection() {
           autoComplete="off"
           className="aks-input mt-0 min-w-0 flex-1"
         />
-        {query.trim() || category ? <button type="button" className="aks-btn-secondary shrink-0" onClick={() => { setQuery(""); setCategory(""); setLimit(24); }}>Reset</button> : null}
         </div>
         {categories.length > 1 ? (
           <ul aria-label="Kategori istilah" className="-mx-4 mt-3 flex flex-nowrap gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
@@ -110,10 +111,13 @@ export function GlossarySection() {
             </p>
             <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {visible.slice(0, limit).map((term) => (
-                <li
-                  key={term.id || term.slug}
-                  className="flex h-full flex-col rounded-2xl border border-ink/10 bg-ink/[0.02] px-4 py-4 dark:border-white/10 dark:bg-white/[0.03]"
-                >
+                <li key={term.id || term.slug} className="h-full">
+                  <button
+                    type="button"
+                    onClick={() => setSelected(term)}
+                    aria-label={`Lihat detail ${term.term}`}
+                    className="flex h-full w-full flex-col rounded-2xl border border-ink/10 bg-ink/[0.02] px-4 py-4 text-left transition hover:border-ice/50 dark:border-white/10 dark:bg-white/[0.03]"
+                  >
                   <h3 className="flex items-start justify-between gap-3">
                     <span className="min-w-0 break-words font-reader text-[18px] font-bold leading-snug text-ink dark:text-white">
                       {term.term}
@@ -130,6 +134,7 @@ export function GlossarySection() {
                       {term.example}
                     </p>
                   ) : null}
+                  </button>
                 </li>
               ))}
             </ul>
@@ -142,6 +147,22 @@ export function GlossarySection() {
           </>
         )}
       </div>
+      {selected ? (
+        <DictionaryPopup
+          eyebrow={`Kamus Istilah · ${selected.category}`}
+          title={selected.term}
+          onClose={() => setSelected(null)}
+        >
+          <p className="break-words text-[15px] leading-7 text-ink/85 dark:text-white/85">
+            {selected.definition}
+          </p>
+          {selected.example ? (
+            <p className="mt-3 break-words border-l-2 border-ice/50 pl-3 font-reader text-[15px] italic leading-7 text-ink/70 dark:text-white/70">
+              {selected.example}
+            </p>
+          ) : null}
+        </DictionaryPopup>
+      ) : null}
     </section>
   );
 }

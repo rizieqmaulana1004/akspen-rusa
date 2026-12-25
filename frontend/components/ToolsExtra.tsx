@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchGlossaryTerms, type GlossaryTerm } from "@/lib/glossary";
 import { lookupKbbi } from "@/lib/kbbi";
 import { DictionaryList } from "@/components/DictionaryList";
+import { DictionaryPopup } from "@/components/DictionaryPopup";
 import { generateNames, NAME_ORIGINS, NAME_ORIGIN_LABELS, NAME_ERAS, NAME_ERA_LABELS, type GeneratedName, type NameEra, type NameGender, type NameGenre } from "@/lib/nameGenerator";
 
 
@@ -32,13 +33,17 @@ export function TesaurusSection() {
   const [word, setWord] = useState("");
   const [result, setResult] = useState<{ lemma: string; synonyms: string[]; antonyms: string[] } | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "notfound" | "error">("idle");
+  const [popupOpen, setPopupOpen] = useState(false);
+  const [popupWord, setPopupWord] = useState("");
   const reqRef = useRef(0);
 
-  async function search(raw: string) {
+  async function search(raw: string, syncInput = true) {
     const q = raw.trim();
     if (!q) return;
     const req = ++reqRef.current;
-    setWord(q);
+    if (syncInput) setWord(q);
+    setPopupWord(q);
+    setPopupOpen(true);
     setState("loading");
     const res = await lookupKbbi(q);
     if (reqRef.current !== req) return;
@@ -67,43 +72,48 @@ export function TesaurusSection() {
           <button type="submit" className="aks-btn-primary shrink-0" disabled={state === "loading"}>
             {state === "loading" ? "Mencari…" : "Cari"}
           </button>
-          {word.trim() || result ? <button type="button" className="aks-btn-secondary shrink-0" onClick={() => { setWord(""); setResult(null); setState("idle"); }}>Reset</button> : null}
         </form>
-        {state === "notfound" && (
-          <p className="mt-4 text-sm text-ink/65 dark:text-white/65">
-            Kata itu belum ada di tesaurus. Coba bentuk dasarnya.
-          </p>
-        )}
-        {state === "error" && (
-          <p className="mt-4 text-sm font-semibold text-danger">
-            Server belum bisa dihubungi. Coba lagi sebentar.
-          </p>
-        )}
-        {result && (
-          <div className="mt-5 space-y-4">
+        {popupOpen ? (
+          <DictionaryPopup eyebrow="Tesaurus" title={result?.lemma ?? popupWord} onClose={() => { setPopupOpen(false); setWord(""); setResult(null); setState("idle"); }}>
+            {state === "loading" ? (
+              <p role="status" className="py-6 text-center text-sm font-semibold text-ink/60 dark:text-white/60">
+                Mencari padanan…
+              </p>
+            ) : state === "notfound" ? (
+              <p className="text-sm leading-6 text-ink/65 dark:text-white/65">
+                Kata itu belum ada di tesaurus. Coba bentuk dasarnya.
+              </p>
+            ) : state === "error" ? (
+              <p className="text-sm font-semibold text-danger">
+                Server belum bisa dihubungi. Coba lagi sebentar.
+              </p>
+            ) : result ? (
+          <div className="space-y-4">
             <div>
-              <h3 className="text-sm font-bold">Sinonim “{result.lemma}”</h3>
+              <h3 className="text-sm font-bold">Sinonim</h3>
               {result.synonyms.length ? (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {result.synonyms.map((w) => (
-                    <button key={w} type="button" className={chip} onClick={() => void search(w)}>{w}</button>
+                    <button key={w} type="button" className={chip} onClick={() => void search(w, false)}>{w}</button>
                   ))}
                 </div>
               ) : <p className="mt-1.5 text-sm text-ink/60 dark:text-white/60">Tidak tercatat.</p>}
             </div>
             <div>
-              <h3 className="text-sm font-bold">Antonim “{result.lemma}”</h3>
+              <h3 className="text-sm font-bold">Antonim</h3>
               {result.antonyms.length ? (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {result.antonyms.map((w) => (
-                    <button key={w} type="button" className={chip} onClick={() => void search(w)}>{w}</button>
+                    <button key={w} type="button" className={chip} onClick={() => void search(w, false)}>{w}</button>
                   ))}
                 </div>
               ) : <p className="mt-1.5 text-sm text-ink/60 dark:text-white/60">Tidak tercatat.</p>}
             </div>
           </div>
-        )}
-        <DictionaryList kind="tesaurus" query={word} onPick={(w) => void search(w)} onReset={() => { setWord(""); setResult(null); setState("idle"); }} />
+            ) : null}
+          </DictionaryPopup>
+        ) : null}
+        <DictionaryList kind="tesaurus" query={word} onPick={(w) => void search(w, false)} />
       </div>
     </section>
   );
@@ -274,6 +284,8 @@ export function KamusBahasaSection() {
   const [senses, setSenses] = useState<DictSense[] | null>(null);
   const [padanan, setPadanan] = useState("");
   const [state, setState] = useState<"idle" | "loading" | "notfound" | "error">("idle");
+  const [popupOpen, setPopupOpen] = useState(false);
+  const [popupWord, setPopupWord] = useState("");
   const reqRef = useRef(0);
 
   async function search(raw?: string) {
@@ -281,6 +293,8 @@ export function KamusBahasaSection() {
     if (!q) return;
     const req = ++reqRef.current;
     setWord(q);
+    setPopupWord(q);
+    setPopupOpen(true);
     setState("loading");
     setSenses(null);
     setPadanan("");
@@ -308,6 +322,7 @@ export function KamusBahasaSection() {
     setSenses(null);
     setPadanan("");
     setState("idle");
+    setPopupOpen(false);
   };
 
   const selectCls = "aks-input mt-0 min-h-[44px] min-w-0 flex-1";
@@ -337,21 +352,27 @@ export function KamusBahasaSection() {
           <button type="submit" className="aks-btn-primary shrink-0" disabled={state === "loading"}>
             {state === "loading" ? "Mencari…" : "Cari di Kamus"}
           </button>
-          {word.trim() || senses ? <button type="button" className="aks-btn-secondary shrink-0" onClick={() => { setWord(""); setSenses(null); setPadanan(""); setState("idle"); }}>Reset</button> : null}
         </form>
-        {state === "notfound" && (
-          <p className="mt-4 text-sm text-ink/65 dark:text-white/65">
-            Kata itu belum ada di kamus {fromName}. Coba bentuk dasarnya.
-          </p>
-        )}
-        {state === "error" && (
-          <p className="mt-4 text-sm font-semibold text-danger">
-            Kamus belum bisa dihubungi. Coba lagi sebentar.
-          </p>
-        )}
-        {senses && senses.length > 0 && (
-          <article className="mt-5">
-            <h3 className="break-words font-reader text-[26px] font-bold leading-tight">{word}</h3>
+        {popupOpen ? (
+          <DictionaryPopup
+            eyebrow={`Kamus Bahasa ${fromName}`}
+            title={popupWord}
+            onClose={() => setPopupOpen(false)}
+          >
+            {state === "loading" ? (
+              <p role="status" className="py-6 text-center text-sm font-semibold text-ink/60 dark:text-white/60">
+                Mencari di kamus…
+              </p>
+            ) : state === "notfound" ? (
+              <p className="text-sm leading-6 text-ink/65 dark:text-white/65">
+                Kata itu belum ada di kamus {fromName}. Coba bentuk dasarnya.
+              </p>
+            ) : state === "error" ? (
+              <p className="text-sm font-semibold text-danger">
+                Kamus belum bisa dihubungi. Coba lagi sebentar.
+              </p>
+            ) : senses && senses.length > 0 ? (
+          <article>
             <p className="text-[13px] font-semibold text-ink/55 dark:text-white/55">
               Bahasa {fromName}
               {padanan ? <> · padanan {toName}: <span className="text-ice-deep dark:text-ice-bright">{padanan}</span></> : null}
@@ -381,13 +402,14 @@ export function KamusBahasaSection() {
               Arti dari Wiktionary (CC BY-SA), diterjemahkan ke bahasa {toName}.
             </p>
           </article>
-        )}
-        {(!senses || senses.length === 0) && padanan && state === "idle" && (
-          <p className="mt-4 text-sm leading-6 text-ink/75 dark:text-white/75">
-            Arti kamus belum ketemu, padanan {toName}-nya:{" "}
-            <strong className="text-ice-deep dark:text-ice-bright">{padanan}</strong>
-          </p>
-        )}
+            ) : padanan ? (
+              <p className="text-sm leading-6 text-ink/75 dark:text-white/75">
+                Arti kamus belum ketemu, padanan {toName}-nya:{" "}
+                <strong className="text-ice-deep dark:text-ice-bright">{padanan}</strong>
+              </p>
+            ) : null}
+          </DictionaryPopup>
+        ) : null}
         <div className="mt-6 border-t border-ink/10 pt-4 dark:border-white/10">
           {COMMON_WORDS[from] ? (
             <>
@@ -513,6 +535,7 @@ export function KosakataSastraSection() {
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [limit, setLimit] = useState(20);
+  const [selected, setSelected] = useState<GlossaryTerm | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -542,7 +565,6 @@ export function KosakataSastraSection() {
           <input value={q} onChange={(e) => { setQ(e.target.value); setLimit(20); }}
             placeholder="Coba: sendu, senja, nestapa…"
             className="aks-input mt-0 min-w-0 flex-1" aria-label="Cari kosakata sastra" />
-          {q.trim() || category ? <button type="button" className="aks-btn-secondary shrink-0" onClick={() => { setQ(""); setCategory(""); setLimit(20); }}>Reset</button> : null}
         </div>
         <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:px-0">
           {["", ...categories].map((c) => (
@@ -572,8 +594,9 @@ export function KosakataSastraSection() {
             </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               {shown.slice(0, limit).map((t) => (
-                <article key={t.id}
-                  className="rounded-2xl bg-ink/[0.04] px-4 py-3.5 dark:bg-white/[0.06]">
+                <button key={t.id} type="button" onClick={() => setSelected(t)}
+                  aria-label={`Lihat detail ${t.term}`}
+                  className="rounded-2xl bg-ink/[0.04] px-4 py-3.5 text-left transition hover:ring-1 hover:ring-ice/50 dark:bg-white/[0.06]">
                   <p className="flex flex-wrap items-baseline gap-x-2">
                     <span className="min-w-0 break-words font-reader text-lg font-bold">{t.term}</span>
                     <span className="text-[11px] font-bold uppercase tracking-wide text-ice-deep dark:text-ice-bright">
@@ -586,7 +609,7 @@ export function KosakataSastraSection() {
                       {t.example}
                     </p>
                   )}
-                </article>
+                </button>
               ))}
             </div>
             {shown.length > limit && (
@@ -603,6 +626,22 @@ export function KosakataSastraSection() {
           </>
         )}
       </div>
+      {selected ? (
+        <DictionaryPopup
+          eyebrow={`Kosakata Sastra · ${selected.category}`}
+          title={selected.term}
+          onClose={() => setSelected(null)}
+        >
+          <p className="break-words text-[15px] leading-7 text-ink/85 dark:text-white/85">
+            {selected.definition}
+          </p>
+          {selected.example ? (
+            <p className="mt-3 break-words border-l-2 border-ice/50 pl-3 font-reader text-[15px] italic leading-7 text-ink/70 dark:text-white/70">
+              {selected.example}
+            </p>
+          ) : null}
+        </DictionaryPopup>
+      ) : null}
     </section>
   );
 }
