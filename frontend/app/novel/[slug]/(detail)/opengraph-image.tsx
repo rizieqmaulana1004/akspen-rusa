@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { LOGO_LEFT_PATH, LOGO_RIGHT_PATH } from "@/components/Logo";
+import { LOGO_DATA_URI } from "@/lib/logoImage";
 import { fetchNovelDetail } from "@/lib/api";
 import { usableCoverUrl } from "@/lib/coverArt";
 import { dictionaries } from "@/lib/dictionaries";
@@ -20,15 +20,11 @@ import { isAdultNovel } from "@/lib/tags";
 // Novel tak ditemukan / 18+ tersembunyi / draf privat -> kartu
 // generik Novelovia, tidak pernah membocorkan judul/cover 18+.
 
-export const alt = "Novelovia";
+export const alt = "AKSPEN RUSA";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export const dynamic = "force-dynamic";
 
-function markDataUri(palette: ShareCardPalette): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="#38BDF8" d="${LOGO_LEFT_PATH}"/><path fill="${palette.logoInk}" d="${LOGO_RIGHT_PATH}"/></svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-}
 
 const GENRE_LABEL_KEY: Record<string, keyof (typeof dictionaries)["id"]> = {
   romance: "genreRomance",
@@ -93,7 +89,7 @@ function Wordmark({
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={markDataUri(palette)} width={44} height={44} alt="" />
+      <img src={LOGO_DATA_URI} width={48} height={54} alt="" />
       <div
         style={{
           display: "flex",
@@ -103,9 +99,9 @@ function Wordmark({
           color: palette.text,
         }}
       >
-        <div style={{ display: "flex" }}>Novelo</div>
-        <div style={{ display: "flex", color: palette.accent }}>v</div>
-        <div style={{ display: "flex" }}>ia</div>
+        <div style={{ display: "flex" }}>AKSPEN&nbsp;</div>
+        <div style={{ display: "flex", color: palette.accent }}>RUSA</div>
+        
       </div>
     </div>
   );
@@ -278,7 +274,7 @@ function genericCard() {
       >
         <div style={{ display: "flex", alignItems: "center", gap: 36 }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={markDataUri(palette)} width={190} height={190} alt="" />
+          <img src={LOGO_DATA_URI} width={210} height={235} alt="" />
           <div
             style={{
               display: "flex",
@@ -288,9 +284,9 @@ function genericCard() {
               color: palette.text,
             }}
           >
-            <div style={{ display: "flex" }}>Novelo</div>
-            <div style={{ display: "flex", color: "#38BDF8" }}>v</div>
-            <div style={{ display: "flex" }}>ia</div>
+            <div style={{ display: "flex" }}>AKSPEN&nbsp;</div>
+            <div style={{ display: "flex", color: palette.accent }}>RUSA</div>
+            
           </div>
         </div>
         <div

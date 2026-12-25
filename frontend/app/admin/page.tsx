@@ -1,11 +1,19 @@
 "use client";
 
-// Admin entry point: the work inbox at /admin. Every other
-// console section is a real route /admin/<section>; legacy
-// /admin?section=… URLs redirect there (AdminDashboardClient).
+// Panel Admin AKSPEN RUSA di /admin (Rizieq, 2026-12-25):
+// bank data materi/member/event/pengajuan/pengumuman/arsip.
+// Menu Admin disembunyikan dari pengunjung/member (AppShell);
+// halaman ini sendiri ter-guard AdminGuard (admin/super_admin
+// saja) dan API admin di backend tetap menolak role lain.
+// /admin/bank-data redirect ke sini.
 
-import { AdminDashboardClient } from "@/components/AdminDashboardClient";
+import { AdminBankData } from "@/components/AdminBankData";
+import { AdminGuard } from "@/components/AdminUi";
 
 export default function AdminPage() {
-  return <AdminDashboardClient />;
+  return (
+    <AdminGuard>
+      <AdminBankData />
+    </AdminGuard>
+  );
 }

@@ -1,12 +1,11 @@
 import { ImageResponse } from "next/og";
-import { LOGO_LEFT_PATH, LOGO_RIGHT_PATH } from "@/components/Logo";
+import { LOGO_DATA_URI } from "@/lib/logoImage";
 
-// Open Graph image, generated at runtime (repo stays text-only).
-export const alt = "Novelovia — Serial Novels, Worldwide";
+// Open Graph image: AKSPEN RUSA emblem on navy (identity colors),
+// emblem at its own 340x380 ratio.
+export const alt = "AKSPEN RUSA — Komunitas Aksara Pena Seluruh Indonesia";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
-
-const markSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="#38BDF8" d="${LOGO_LEFT_PATH}"/><path fill="#FFFFFF" d="${LOGO_RIGHT_PATH}"/></svg>`;
 
 export default function OpengraphImage() {
   return new ImageResponse(
@@ -19,40 +18,35 @@ export default function OpengraphImage() {
           justifyContent: "center",
           width: "100%",
           height: "100%",
-          backgroundColor: "#111113",
+          backgroundColor: "#0a2350",
           fontFamily: "sans-serif",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 36 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 44 }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={`data:image/svg+xml;utf8,${encodeURIComponent(markSvg)}`}
-            width={190}
-            height={190}
-            alt=""
-          />
+          <img src={LOGO_DATA_URI} width={300} height={335} alt="" />
           <div
             style={{
               display: "flex",
-              fontSize: 118,
-              fontWeight: 800,
-              letterSpacing: -2,
-              color: "#FFFFFF",
+              flexDirection: "column",
+              color: "#ffffff",
             }}
           >
-            Novelo<span style={{ color: "#38BDF8" }}>v</span>ia
+            <div style={{ display: "flex", fontSize: 104, fontWeight: 800, letterSpacing: -2 }}>
+              AKSPEN&nbsp;<span style={{ color: "#7cc4ff" }}>RUSA</span>
+            </div>
+            <div
+              style={{
+                display: "flex",
+                marginTop: 26,
+                fontSize: 38,
+                fontWeight: 600,
+                color: "#c7ddf5",
+              }}
+            >
+              Komunitas Aksara Pena Seluruh Indonesia
+            </div>
           </div>
-        </div>
-        <div
-          style={{
-            display: "flex",
-            marginTop: 34,
-            fontSize: 40,
-            fontWeight: 600,
-            color: "#A1A1AA",
-          }}
-        >
-          Serial Novels, Worldwide
         </div>
       </div>
     ),

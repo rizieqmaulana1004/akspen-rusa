@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Modal } from "@/components/UiPrimitives";
 import { NovelCover } from "@/components/NovelCover";
-import { LOGO_LEFT_PATH, LOGO_RIGHT_PATH } from "@/components/Logo";
+import { LOGO_DATA_URI } from "@/lib/logoImage";
 import { ApiError, fetchNovelDetail, updateShareCard } from "@/lib/api";
 import { genreLabel, useI18n, type Dict } from "@/lib/i18n";
 import { withLocale } from "@/lib/locale";
@@ -74,7 +74,7 @@ export function shareLayoutLabel(t: Dict, layout: ShareCardLayout): string {
   return t[LAYOUT_LABEL_KEY[layout]];
 }
 
-/** Logo Novelovia di atas ground kartu (warna mengikuti tema). */
+/** Logo AKSPEN RUSA di atas ground kartu. */
 function CardLogo({
   palette,
   markClassName = "h-[clamp(18px,4.8cqw,26px)] w-[clamp(18px,4.8cqw,26px)]",
@@ -86,15 +86,18 @@ function CardLogo({
 }) {
   return (
     <span className="inline-flex min-w-0 shrink-0 items-center gap-[1.6cqw]">
-      <svg viewBox="0 0 100 100" aria-hidden="true" className={`shrink-0 ${markClassName}`}>
-        <path fill="#38BDF8" d={LOGO_LEFT_PATH} />
-        <path fill={palette.logoInk} d={LOGO_RIGHT_PATH} />
-      </svg>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={LOGO_DATA_URI}
+        alt=""
+        aria-hidden="true"
+        className={`shrink-0 object-contain ${markClassName}`}
+      />
       <span
         className={`font-display font-bold leading-none tracking-[-0.02em] ${wordmarkClassName}`}
         style={{ color: palette.text }}
       >
-        Novelo<span style={{ color: palette.accent }}>v</span>ia
+        AKSPEN <span style={{ color: palette.accent }}>RUSA</span>
       </span>
     </span>
   );

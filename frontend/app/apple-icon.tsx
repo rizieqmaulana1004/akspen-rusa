@@ -1,24 +1,26 @@
 import { ImageResponse } from "next/og";
-import { LOGO_LEFT_PATH, LOGO_RIGHT_PATH } from "@/components/Logo";
+import { LOGO_DATA_URI } from "@/lib/logoImage";
 
-// Apple touch icon, generated at runtime so the repo stays SVG/text-only
-// (GitHub snapshot push is UTF-8-only; a PNG file would not be pushed).
+// Apple touch icon: AKSPEN RUSA emblem on white, emblem kept at its
+// own 340x380 ratio inside the square (never stretched).
 export const size = { width: 180, height: 180 };
 export const contentType = "image/png";
-
-const markSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#1C1C1F"/><g transform="translate(15 15) scale(0.7)"><path fill="#38BDF8" d="${LOGO_LEFT_PATH}"/><path fill="#FFFFFF" d="${LOGO_RIGHT_PATH}"/></g></svg>`;
 
 export default function AppleIcon() {
   return new ImageResponse(
     (
-      <div style={{ display: "flex", width: "100%", height: "100%" }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          width: "100%",
+          height: "100%",
+          backgroundColor: "#ffffff",
+        }}
+      >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={`data:image/svg+xml;utf8,${encodeURIComponent(markSvg)}`}
-          width={180}
-          height={180}
-          alt=""
-        />
+        <img src={LOGO_DATA_URI} width={150} height={168} alt="" />
       </div>
     ),
     size,

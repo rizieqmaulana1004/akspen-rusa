@@ -1,11 +1,9 @@
 import { ImageResponse } from "next/og";
-import { LOGO_LEFT_PATH, LOGO_RIGHT_PATH } from "@/components/Logo";
+import { LOGO_DATA_URI } from "@/lib/logoImage";
 
-// PWA install icons (192/512), generated like apple-icon.tsx so the
-// repo stays text-only (snapshot push is UTF-8-only). Any other size
-// is a 404 — this is not a general image resizer.
-const markSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#1C1C1F"/><g transform="translate(15 15) scale(0.7)"><path fill="#38BDF8" d="${LOGO_LEFT_PATH}"/><path fill="#FFFFFF" d="${LOGO_RIGHT_PATH}"/></g></svg>`;
-
+// PWA install icons (192/512): AKSPEN RUSA emblem on white with
+// maskable-safe padding, emblem at its own 340x380 ratio. Any
+// other size is a 404 — this is not a general image resizer.
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ size: string }> },
@@ -15,16 +13,22 @@ export async function GET(
   if (size === null) {
     return new Response("not found", { status: 404 });
   }
+  const markHeight = Math.round(size * 0.78);
+  const markWidth = Math.round(markHeight * (340 / 380));
   return new ImageResponse(
     (
-      <div style={{ display: "flex", width: "100%", height: "100%" }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          width: "100%",
+          height: "100%",
+          backgroundColor: "#ffffff",
+        }}
+      >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={`data:image/svg+xml;utf8,${encodeURIComponent(markSvg)}`}
-          width={size}
-          height={size}
-          alt=""
-        />
+        <img src={LOGO_DATA_URI} width={markWidth} height={markHeight} alt="" />
       </div>
     ),
     {

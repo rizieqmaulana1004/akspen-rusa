@@ -176,7 +176,7 @@ function useNavItems(): NavItem[] {
       },
     ];
   }
-  // AKSPEN RUSA main menu — same five destinations on desktop
+  // AKSPEN RUSA main menu — same four destinations on desktop
   // and the phone bottom pill. On a studio.* host the links point
   // back at the root domain; the menu itself never changes.
   const hrefFor = onStudioHost ? rootHref : (path: string) => path;
@@ -205,13 +205,10 @@ function useNavItems(): NavItem[] {
       icon: ICONS.events,
       active: pathname.startsWith("/acara"),
     },
-    {
-      href: hrefFor("/admin"),
-      label: t.navAdmin,
-      shortLabel: t.navAdmin,
-      icon: ICONS.admin,
-      active: pathname.startsWith("/admin"),
-    },
+    // Panel Admin (/admin) sengaja TIDAK ada di menu utama:
+    // disembunyikan dari pengunjung/member (Rizieq, 2026-12-25).
+    // Role admin ke atas melihatnya lewat nav staff di atas dan
+    // menu profil; /admin sendiri ter-guard AdminGuard + API.
   ];
 }
 
@@ -462,7 +459,7 @@ function SlimFooter() {
     return (
       <footer className={`border-t border-ink/10 dark:border-white/10 ${isReader ? "mt-8 pb-24" : "mt-16"}`}>
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-6 sm:px-6 lg:px-8">
-          <Logo markClassName="h-7 w-7" wordmarkClassName="text-[20px]" />
+          <Logo markClassName="h-11 w-11" wordmarkClassName="text-[20px]" />
           <p className="text-[13px] text-ink/55 dark:text-white/55">
             {`© ${year} AKSPEN RUSA. ${t.footerRights}`}
           </p>
@@ -505,7 +502,7 @@ function SlimFooter() {
     <footer className="mt-16 border-t border-ink/10 dark:border-white/10">
       <div className="mx-auto w-full max-w-7xl px-4 pb-28 pt-10 text-center sm:px-6 lg:px-8 lg:pb-10">
         <div className="flex justify-center">
-          <Logo markClassName="h-8 w-8" wordmarkClassName="text-[22px]" />
+          <Logo markClassName="h-14 w-14" wordmarkClassName="text-[22px]" />
         </div>
         <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-ink/60 dark:text-white/60">
           {t.footerTagline}
@@ -898,7 +895,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               aria-label="AKSPEN RUSA"
               className="inline-flex min-h-[44px] shrink-0 items-center gap-1 sm:gap-1.5 lg:gap-2"
             >
-              <LogoMark className="h-6 w-6 sm:h-7 sm:w-7 lg:h-8 lg:w-8" />
+              <LogoMark className="h-9 w-9 sm:h-10 sm:w-10" />
               <LogoWordmark className="text-[13px] sm:text-[16px] lg:text-[20px]" />
             </Link>
             {!isStaff && <InlineNav />}
