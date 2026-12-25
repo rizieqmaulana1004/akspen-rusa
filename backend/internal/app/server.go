@@ -331,6 +331,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			Post("/akspen-materials/{slug}/quiz/submit", s.submitAkspenMaterialQuiz)
 		r.With(s.requireAuth, s.rateLimit("akspen-exam-read", 300, time.Minute, userKey)).
 			Get("/akspen-materials/{slug}/practice", s.getAkspenMaterialPractice)
+		r.With(s.requireAuth, s.rateLimit("akspen-exam-read", 300, time.Minute, userKey)).
+			Get("/akspen-practices", s.listAkspenPractices)
 		r.With(s.requireAuth, s.rateLimit("akspen-practice-submit", 30, time.Hour, userKey)).
 			Post("/akspen-materials/{slug}/practice/submit", s.submitAkspenMaterialPractice)
 

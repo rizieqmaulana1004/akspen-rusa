@@ -18,7 +18,7 @@ import {
 
 // Pivot belajar AKSPEN (2026-12-25): katalog novel publik
 // dihapus — route novel/jelajahi/library redirect ke /materi.
-// Studio Nulis pribadi dibuka lagi (2026-12-25): /studio,
+// Studio Sastra pribadi dibuka lagi (2026-12-25): /studio,
 // /studio/writer, /studio/novels, /studio/write adalah ruang
 // karya pribadi member (tidak bisa publish ke publik), bukan
 // katalog. /studio/materi tetap ruang admin menulis materi.

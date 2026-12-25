@@ -71,7 +71,7 @@ function HeroBelajar() {
             Mulai dari Materi
           </Link>
           <Link href="/studio/writer" className="aks-btn-primary px-3 shadow-lift sm:px-5">
-            Studio Nulis
+            Studio Sastra
           </Link>
           <Link
             href="/tools"

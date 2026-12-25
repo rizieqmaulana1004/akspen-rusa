@@ -53,7 +53,7 @@ export function UnderlineTabs<T extends string>({
    *  Maulana 2026-12-17). Tanpa prop ini tampilan persis seperti
    *  sebelumnya (Kontrak tidak berubah). */
   trailing?: ReactNode;
-  /** Tab rata selebar halaman (Rizieq 2026-12-18, Studio Penulis):
+  /** Tab rata selebar halaman (Rizieq 2026-12-18, Studio Sastra):
    *  tiap tab sama lebar mengisi penuh kolom konten, ikon+label
    *  rata tengah, indikator aktif selebar tabnya. Tanpa prop ini
    *  tab selebar isinya rata kiri seperti sebelumnya, jadi

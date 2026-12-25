@@ -19,7 +19,7 @@
 //     at the bottom; a nav bar would cover it.
 //   - auth pages: focused screens, no app chrome competing with
 //     the form (and the keyboard).
-//   - Studio Penulis (/studio/writer*): WriterStudio punya
+//   - Studio Sastra (/studio/writer*): WriterStudio punya
 //     floating pill sendiri. Gerbang /studio, daftar karya
 //     /studio/novels*, dan /studio/materi* TIDAK punya pill
 //     sendiri, jadi pill global tetap tampil di sana (audit HP

@@ -2,7 +2,7 @@
 
 // App shell — AKSPEN RUSA navigation (pivot belajar
 //   2026-12-25): main menu is Beranda / Materi (/materi) /
-//   Tools Belajar (/tools) / Studio Nulis (/studio/writer,
+//   Tools Belajar (/tools) / Studio Sastra (/studio/writer,
 //   karya pribadi member, tidak bisa publish) / Event (/acara)
 //   / Admin (/admin, staff only), inline in the desktop top
 //   pill and as the phone bottom pill. Katalog novel publik

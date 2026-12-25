@@ -11,7 +11,7 @@
 //      untuk peninjauan admin, bukan larangan otomatis).
 //
 // Deteksi ini tidak pernah memblokir membaca dan dilewati di
-// Studio Penulis serta halaman admin, supaya penulis dan pengelola
+// Studio Sastra serta halaman admin, supaya penulis dan pengelola
 // yang bekerja wajar tidak ikut terkena.
 
 import { stripLocalePrefix } from "./locale.ts";

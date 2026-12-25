@@ -15,7 +15,7 @@ const section = hub.slice(
   hub.indexOf("{gateSections.length > 0"),
 );
 
-test("gateway box: Studio Penulis only, no other creator roles", () => {
+test("gateway box: Studio Sastra only, no other creator roles", () => {
   assert.ok(section.includes("aspect-[16/10]"), "box is 16:10, not too tall");
   // Rizieq 2026-12-20: isi kotak peran rata tengah.
   assert.equal(
@@ -57,7 +57,7 @@ test("writer stats/performance live in writer studio, not hub", () => {
   }
   // Maulana (2026-12-17): tab Karya hanya tombol, Kelola Karya,
   // Jadwal Rilis, Analisis Karya (Fanshub ke Chat 2026-12-18) — Antrean/Lowongan/Ruang Kerja lama
-  // dihapus dari Studio Penulis.
+  // dihapus dari Studio Sastra.
   for (const gone of ["const queueContent", "const jobsContent", "const workspaceContent"]) {
     assert.ok(!hub.includes(gone), `${gone} removed`);
   }

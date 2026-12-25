@@ -16,6 +16,7 @@ package app
 //   GET  /akspen-materials/{slug}/quiz            member
 //   POST /akspen-materials/{slug}/quiz/submit     member {answers:[int]}
 //   GET  /akspen-materials/{slug}/practice        member
+//   GET  /akspen-practices                        member (daftar praktik)
 //   POST /akspen-materials/{slug}/practice/submit member {body} -> 201
 //   GET  /akspen-badge-paths                      publik (optionalAuth)
 //   GET/PUT /admin/akspen-materials/{id}/quiz     admin materi
@@ -1030,6 +1031,75 @@ func (s *server) getAkspenMaterialPractice(w http.ResponseWriter, r *http.Reques
 		"practice": practice, "my_submissions": submissions,
 		"has_quiz": hasQuiz, "quiz_passed": !hasQuiz || quizPassed,
 	})
+}
+
+// GET /akspen-practices — kumpulan Ujian Praktik member: semua
+// materi published yang praktiknya aktif + status kiriman
+// terakhir member (not_started|pending|passed|failed) +
+// gerbang quiz. Halaman /praktik mengklik item ke popup
+// praktik materi terkait (?praktik=1).
+func (s *server) listAkspenPractices(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT m.slug, m.title, m.summary, m.image_url, m.level,
+		        COALESCE(t.name, ''), pr.prompt, pr.min_words, pr.max_words,
+		        COALESCE(sub.status, 'not_started'),
+		        sub.total_score, sub.max_score, sub.created_at,
+		        NOT EXISTS (SELECT 1 FROM akspen_quiz_questions q
+		                     WHERE q.material_id = m.id)
+		        OR EXISTS (SELECT 1 FROM akspen_quiz_attempts qa
+		                    WHERE qa.user_id = $1 AND qa.material_id = m.id
+		                      AND qa.passed)
+		   FROM akspen_materials m
+		   JOIN akspen_material_practice pr
+		     ON pr.material_id = m.id AND pr.enabled
+		   LEFT JOIN akspen_material_types t ON t.id = m.type_id
+		   LEFT JOIN LATERAL (
+		     SELECT status, total_score, max_score, created_at
+		       FROM akspen_practice_submissions
+		      WHERE user_id = $1 AND material_id = m.id
+		      ORDER BY created_at DESC, id DESC LIMIT 1
+		   ) sub ON true
+		  WHERE m.status = 'published'
+		  ORDER BY m.sort_order, m.title`, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	type item struct {
+		MaterialSlug string     `json:"material_slug"`
+		Title        string     `json:"title"`
+		Summary      string     `json:"summary"`
+		ImageURL     string     `json:"image_url"`
+		Level        string     `json:"level"`
+		TypeName     string     `json:"type_name"`
+		Prompt       string     `json:"prompt"`
+		MinWords     int        `json:"min_words"`
+		MaxWords     int        `json:"max_words"`
+		Status       string     `json:"status"`
+		TotalScore   *int       `json:"total_score"`
+		MaxScore     *int       `json:"max_score"`
+		SubmittedAt  *time.Time `json:"submitted_at"`
+		QuizPassed   bool       `json:"quiz_passed"`
+	}
+	items := []item{}
+	for rows.Next() {
+		var it item
+		if err := rows.Scan(&it.MaterialSlug, &it.Title, &it.Summary,
+			&it.ImageURL, &it.Level, &it.TypeName, &it.Prompt,
+			&it.MinWords, &it.MaxWords, &it.Status, &it.TotalScore,
+			&it.MaxScore, &it.SubmittedAt, &it.QuizPassed); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		items = append(items, it)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"practices": items})
 }
 
 // POST /akspen-materials/{slug}/practice/submit {body} -> 201.

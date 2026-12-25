@@ -66,7 +66,7 @@ test("badge counts: cover+audio pending included, closed jobs excluded", () => {
   });
 });
 
-test("author offers href stays in Studio Penulis", () => {
+test("author offers href stays in Studio Sastra", () => {
   assert.equal(writerOffersHref(), "/studio/writer?tab=offers");
   assert.equal(
     writerOffersHref("fanfic"),
@@ -82,7 +82,7 @@ test("writer studio has no offers tab; gate has no offers or payout", () => {
   const hub = read("components/StudioHubClient.tsx");
   const writer = read("components/WriterStudio.tsx");
   // AKSPEN: Penawaran (fanfic/adaptasi/marketplace) dicabut.
-  // Studio Penulis hanya Beranda/Karya/Statistik; tidak ada
+  // Studio Sastra hanya Beranda/Karya/Statistik; tidak ada
   // badge penawaran, dan gerbang tidak membawa baris penawaran,
   // kontrak worker, atau saldo/Tarik.
   assert.ok(!writer.includes("countWriterOffers"), "no writer offer badge");

@@ -2,12 +2,12 @@
 
 // Studio hub (/studio, studio.<domain>/ ) + Writer studio
 // (/studio/writer, studio.<domain>/writer). AKSPEN RUSA keeps
-// only Studio Penulis (Rizieq, 2026-12-25: "role creator
+// only Studio Sastra (Rizieq, 2026-12-25: "role creator
 // lainnya juga gada"): the gateway is greeting, the Penulis
 // door, and Buku yang terbit. No Editor/Translator/Ilustrator/Voice Over
 // cards, no Pekerjaan/marketplace, no worker contracts, no
 // incoming creator offers. Old ?section=writer links redirect
-// to Studio Penulis; other role sections stay on the gateway.
+// to Studio Sastra; other role sections stay on the gateway.
 
 import { useRouter } from "next/navigation";
 import {
@@ -193,7 +193,7 @@ export function StudioHubClient({
   const [gateRole, setGateRole] = useState<StudioGateRole | null>(null);
   useEffect(() => {
     const raw = new URLSearchParams(window.location.search).get("gate");
-    // Only Studio Penulis exists in AKSPEN; a stale ?gate=<role>
+    // Only Studio Sastra exists in AKSPEN; a stale ?gate=<role>
     // for a removed studio explains nothing here.
     setGateRole(raw === "writer" ? raw : null);
   }, []);
@@ -314,7 +314,7 @@ export function StudioHubClient({
     const chapters =
       novelChapters.find((entry) => entry.novel.slug === novel.slug)
         ?.chapters ?? [];
-    // Same resolver at the gate and in Studio Penulis: marker
+    // Same resolver at the gate and in Studio Sastra: marker
     // chapter when it still exists, else highest chapter
     // (drafts included), "new" only for a chapter-less novel,
     // null when chapters exist but numbers are unknown.
@@ -404,7 +404,7 @@ export function StudioHubClient({
   }
 
   const pageTitle = isWriterStudio
-    ? s2("writerStudioTitle", "Studio Nulis", "Writing Studio")
+    ? s2("writerStudioTitle", "Studio Sastra", "Literature Studio")
     : t.studioTitle;
   if (authLoading) {
     return (
@@ -446,15 +446,15 @@ export function StudioHubClient({
       activateHint: t.hubActivateWriter,
       active: activeSections.writer,
       studioHref: "/studio/writer",
-      openLabel: s2("openWriterStudio", "Buka Studio Penulis", "Open Writer Studio"),
+      openLabel: s2("openWriterStudio", "Buka Studio Sastra", "Open Literature Studio"),
     },
   ];
-  // Creator gateway: greeting, the Studio Penulis door,
+  // Creator gateway: greeting, the Studio Sastra door,
   // Buku yang terbit.
   // Desktop sidebar left; phone cards.
   const publishedBooks = novels ?? [];
   const penName = user.penName?.trim() || user.displayName;
-  // Gate (AKSPEN): Halo, Masuk Studio Penulis, Buku yang
+  // Gate (AKSPEN): Halo, Masuk Studio Sastra, Buku yang
   // terbit. No worker
   // contracts, no Pekerjaan, no other creator roles.
   const gateSections: ReactNode[] = [];

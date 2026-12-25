@@ -421,6 +421,54 @@ export async function fetchBadgePaths(): Promise<BadgePath[]> {
   });
 }
 
+
+// ---------------------------------------------------------------------------
+// Member: kumpulan Ujian Praktik (/praktik)
+// ---------------------------------------------------------------------------
+
+export interface PracticeListItem {
+  material_slug: string;
+  title: string;
+  summary: string;
+  image_url: string;
+  level: string;
+  type_name: string;
+  prompt: string;
+  min_words: number;
+  max_words: number;
+  status: PracticeStatus;
+  total_score: number | null;
+  max_score: number | null;
+  submitted_at: string | null;
+  quiz_passed: boolean;
+}
+
+export async function fetchPractices(): Promise<PracticeListItem[]> {
+  const data = await authFetch<Record<string, unknown>>(
+    "/api/v1/akspen-practices",
+  );
+  return arr(data.practices).map((raw) => {
+    const o = obj(raw);
+    return {
+      material_slug: str(o.material_slug),
+      title: str(o.title),
+      summary: str(o.summary),
+      image_url: str(o.image_url),
+      level: str(o.level),
+      type_name: str(o.type_name),
+      prompt: str(o.prompt),
+      min_words: num(o.min_words),
+      max_words: num(o.max_words),
+      status: str(o.status) || "not_started",
+      total_score: typeof o.total_score === "number" ? o.total_score : null,
+      max_score: typeof o.max_score === "number" ? o.max_score : null,
+      submitted_at:
+        typeof o.submitted_at === "string" ? o.submitted_at : null,
+      quiz_passed: o.quiz_passed === true,
+    };
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Admin berizin materi: quiz + praktik per materi (Studio Materi)
 // ---------------------------------------------------------------------------

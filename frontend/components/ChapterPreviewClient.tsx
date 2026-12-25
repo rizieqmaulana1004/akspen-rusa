@@ -3,7 +3,7 @@
 // Dedicated chapter preview page (Maulana, 2026-12-15): preview is
 // its own full page like the reader, not a modal over the editor.
 // Floating pill header: Kembali ke Studio + badge Pribadi.
-// Studio Nulis pribadi tidak punya tombol terbitkan.
+// Studio Sastra pribadi tidak punya tombol terbitkan.
 
 import { useEffect, useState } from "react";
 import Link from "@/components/LocaleLink";

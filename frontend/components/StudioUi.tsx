@@ -772,7 +772,7 @@ export function ChapterEditorForm({
       setError(t.studioErrChapterFields);
       return;
     }
-    // Studio Nulis pribadi: bab selalu draf pribadi, tidak ada
+    // Studio Sastra pribadi: bab selalu draf pribadi, tidak ada
     // toggle/dialog terbitkan.
     setBusy(true);
     setError(null);

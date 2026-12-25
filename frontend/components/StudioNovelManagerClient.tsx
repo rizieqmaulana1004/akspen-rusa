@@ -456,8 +456,8 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="max-w-xl text-sm font-semibold text-ink/70 dark:text-white/70">
               {lang === "id"
-                ? "Karya pribadi: hanya kamu yang bisa melihatnya, tidak tampil di katalog mana pun. Bagikan sebagai file lewat Export di Studio Nulis."
-                : "Private work: only you can see it; it never appears in any catalog. Share it as a file via Export in Studio Nulis."}
+                ? "Karya pribadi: hanya kamu yang bisa melihatnya, tidak tampil di katalog mana pun. Bagikan sebagai file lewat Export di Studio Sastra."
+                : "Private work: only you can see it; it never appears in any catalog. Share it as a file via Export in Studio Sastra."}
             </p>
           </div>
         </AccordionSection>
@@ -600,7 +600,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
       {/* Lisensi fanfic lama dicabut dari sini: Izin Adaptasi di
           bawah mencakup kind fanfic (sinkron server-side ke
           fanfic_licenses); tawaran fanfic diputuskan di tab
-          Penawaran Studio Penulis, bukan dobel di pengelola novel. */}
+          Penawaran Studio Sastra, bukan dobel di pengelola novel. */}
 
       </div>
     </div>

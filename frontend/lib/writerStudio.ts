@@ -148,7 +148,7 @@ export const TITLE_MAX_WORDS = 15;
 
 /**
  * "Lanjutkan Menulis" chapter, one logic for the Studio gate
- * and Studio Penulis (audit 2026-12-24: the gate said "Bab
+ * and Studio Sastra (audit 2026-12-24: the gate said "Bab
  * baru" for a novel with a draft chapter 12 because it never
  * loaded chapters and ignored latestChapterNumber).
  * Returns the chapter number as a string, "new" only when the

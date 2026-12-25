@@ -3937,7 +3937,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       const cleanSnapTitle = stripChapterTitlePrefix(snap.title);
       const hasRealTitle =
         cleanSnapTitle.length > 0 && !PLACEHOLDER_TITLES.includes(cleanSnapTitle);
-      // Studio Nulis pribadi: autosave selalu draf pribadi,
+      // Studio Sastra pribadi: autosave selalu draf pribadi,
       // tidak pernah publish/jadwal ke publik.
       const wantPublish = false;
       const rawBody = serializeBody();
@@ -4881,7 +4881,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     await saveNow({ manual: true });
   }, [saveNow]);
 
-  // Studio Nulis pribadi: perubahan disimpan sebagai draf
+  // Studio Sastra pribadi: perubahan disimpan sebagai draf
   // pribadi lewat autosave, tidak ada versi terbit.
   const publishChanges = useCallback(async () => {
     if (pendingBusy) return;

@@ -2,7 +2,7 @@
 // kontrak aktif/hasil saran/pendapatan bulan ini, Pekerjaan,
 // Statistik berdasarkan waktu, Analisis berdasarkan karya;
 // editor cuma lihat + sarankan ubah/komentar, server menolak
-// autosave langsung. Kerangka disamakan Studio Penulis
+// autosave langsung. Kerangka disamakan Studio Sastra
 // (2026-12-21): tab pill Beranda|Pekerjaan|Statistik rata halaman
 // (Pekerjaan menggantikan tab Karya: Terima Job Baru + Studio
 // Kerja, tanpa Buat Novel/Fanfic/Import/Export), tanpa sidebar

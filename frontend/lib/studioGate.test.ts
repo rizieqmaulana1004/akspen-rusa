@@ -11,7 +11,7 @@ import {
   studioRouteRequirement,
 } from "./studioGate.ts";
 
-test("member login boleh masuk Studio Nulis pribadi tanpa role author", () => {
+test("member login boleh masuk Studio Sastra pribadi tanpa role author", () => {
   for (const path of [
     "/studio/writer",
     "/studio/novels",
@@ -45,7 +45,7 @@ test("member login boleh masuk Studio Nulis pribadi tanpa role author", () => {
 });
 
 test("inherited worker roles never count as a studio role", () => {
-  // AKSPEN keeps only Studio Penulis: editor/translator/
+  // AKSPEN keeps only Studio Sastra: editor/translator/
   // illustrator/voice_over in the /me payload open nothing.
   assert.deepEqual(studioRolesOf(["reader", "editor"]), []);
   assert.deepEqual(
@@ -60,7 +60,7 @@ test("inherited worker roles never count as a studio role", () => {
   assert.equal(hasAnyStudioRole(["author"]), true);
 });
 
-test("author passes Studio Penulis surfaces", () => {
+test("author passes Studio Sastra surfaces", () => {
   const roles = ["author", "editor", "translator", "illustrator", "voice_over"];
   for (const path of [
     "/studio",
@@ -101,7 +101,7 @@ test("only the writer role has an activation path", () => {
   assert.equal(studioRoleFromActivateParam(null), null);
 });
 
-test("fresh creator langsung masuk Studio Nulis pribadi", () => {
+test("fresh creator langsung masuk Studio Sastra pribadi", () => {
   // Derived "creator" is not Penulis: writer studio bounces to
   // the gateway, creating the first novel stays open.
   assert.equal(studioGateDecision(["creator"], "/studio/writer").kind, "allow");

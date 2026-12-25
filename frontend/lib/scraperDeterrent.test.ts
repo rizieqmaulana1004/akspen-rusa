@@ -1,5 +1,5 @@
 // Peringatan anti-copas AKSPEN RUSA: deteksi DevTools hanya
-// menyala pada selisih ukuran jendela yang besar, Studio Penulis
+// menyala pada selisih ukuran jendela yang besar, Studio Sastra
 // dan admin dikecualikan, dan peringatannya berbahasa Indonesia.
 // Run: node --test lib/scraperDeterrent.test.ts
 import assert from "node:assert/strict";

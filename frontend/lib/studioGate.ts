@@ -11,7 +11,7 @@
 // which explains how the role activates. Multi-role accounts pass
 // every studio whose role they hold; nothing locks them to one.
 //
-// AKSPEN RUSA Studio Nulis pribadi (2026-12-25): semua member
+// AKSPEN RUSA Studio Sastra pribadi (2026-12-25): semua member
 // login boleh masuk writer/novels/write untuk karya pribadinya
 // sendiri — tidak perlu role author dulu, karya pertama dibuat
 // di sana dan tidak bisa publish ke publik. Guest tetap

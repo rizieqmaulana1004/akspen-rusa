@@ -262,7 +262,7 @@ test("middleware: prefix lama redirect 308 tanpa prefix, query utuh", () => {
   assert.ok(mw.includes("isLocaleExemptPath(pathname)"));
   // Novel/profile existence checks run on the stripped path.
   assert.ok(mw.includes("rest.match(/^\\/@([^/]+)\\/?$/)"));
-  // Katalog novel publik mati ke Materi; Studio Nulis pribadi
+  // Katalog novel publik mati ke Materi; Studio Sastra pribadi
   // tidak ikut redirect.
   assert.ok(mw.includes("deadNovelRoute"));
   assert.ok(!mw.includes("/^\\/studio\\/(writer|novels|write)"));

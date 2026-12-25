@@ -1,8 +1,8 @@
 "use client";
 
-// Studio Nulis pribadi: Beranda + Karya. Pill HP lengkap
-// Beranda · Karya · + (langsung form Novel Baru) · Materi ·
-// Tools (Rizieq, 2026-12-26: fill tetap, tapi item jangan
+// Studio Sastra pribadi: Beranda + Karya. Pill HP lengkap
+// Beranda · Karya · + (langsung form Novel Baru) ·
+// Praktik · Tools (Rizieq, 2026-12-26: fill tetap, tapi item jangan
 // cuma Beranda + + kosong); desktop sidebar yang sama.
 // Karya pribadi tanpa metrik publik: bab, kata, dan terakhir
 // diubah saja.
@@ -868,7 +868,7 @@ export function WriterStudio({
   // Desktop lg+: lebar mengisi halaman (shell max-w-7xl).
   return (
     <div className="mx-auto w-full max-w-[880px] min-w-0 pb-28 pt-6 sm:pt-8 lg:grid lg:max-w-none lg:grid-cols-[auto_minmax(0,1fr)] lg:items-start lg:gap-8 lg:pb-16 lg:pt-10">
-      {/* Pill lengkap: Beranda · Karya · + · Materi · Tools.
+      {/* Pill lengkap: Beranda · Karya · + · Praktik · Tools.
           + langsung ke form Novel Baru (satu-satunya pilihan,
           tanpa modal perantara). Fill hanya item aktif dan +.
           Sidebar desktop urutan yang sama. */}
@@ -881,7 +881,7 @@ export function WriterStudio({
           { key: "works", label: t.wr2TabWorks, icon: STUDIO_NAV_ICONS.book, active: tab === "works", onClick: () => go("works") },
         ]}
         right={[
-          { key: "materi", label: lang === "id" ? "Materi" : "Materials", icon: STUDIO_NAV_ICONS.materi, active: false, onClick: () => router.push("/materi") },
+          { key: "praktik", label: lang === "id" ? "Praktik" : "Practice", icon: STUDIO_NAV_ICONS.praktik, active: false, onClick: () => router.push("/praktik") },
           { key: "tools", label: "Tools", icon: STUDIO_NAV_ICONS.tools, active: false, onClick: () => router.push("/tools") },
         ]}
       />

@@ -1,4 +1,4 @@
-// Bahasa novel yang didukung form Studio Penulis.
+// Bahasa novel yang didukung form Studio Sastra.
 export const NOVEL_LANGUAGES = [
   "id",
   "en",

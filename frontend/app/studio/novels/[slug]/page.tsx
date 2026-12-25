@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 
-// Studio Nulis pribadi: tidak ada detail novel publik.
+// Studio Sastra pribadi: tidak ada detail novel publik.
 // Kelola judul, bab, editor, dan export dari modal Kelola
-// Karya di Studio Nulis — slug diteruskan sebagai ?manage=
+// Karya di Studio Sastra — slug diteruskan sebagai ?manage=
 // supaya modal karya yang dimaksud langsung terbuka di
 // tab Karya, bukan redirect polos yang kehilangan konteks.
 export default async function StudioNovelPage({
