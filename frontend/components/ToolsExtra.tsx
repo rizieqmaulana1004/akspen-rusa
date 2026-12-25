@@ -151,12 +151,33 @@ const COMMON_WORDS: Record<string, string[]> = {
 };
 
 function stripHtmlText(html: string): string {
-  return html.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+  const noTags = html
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]*>/g, " ");
+  const decoded = typeof document !== "undefined"
+    ? (() => { const t = document.createElement("textarea"); t.innerHTML = noTags; return t.value; })()
+    : noTags;
+  return decoded
+    .replace(/\{\{[^}]*\}\}/g, " ")
+    .replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2")
+    .replace(/\s+/g, " ")
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .trim();
 }
 
-interface DictSense { pos: string; definitions: { text: string; examples: string[] }[] }
+interface DictSense { pos: string; definitions: { text: string; examples: { text: string; gloss: string }[] }[] }
 
-async function fetchDictionary(word: string, from: string): Promise<DictSense[]> {
+/* Arti Wiktionary Inggris diterjemahkan ke bahasa tujuan, jangan
+   tampil Inggris mentah (Rizieq 2026-12-25). */
+const POS_ID: Record<string, string> = {
+  Noun: "Nomina", Verb: "Verba", Adjective: "Adjektiva", Adverb: "Adverbia",
+  Pronoun: "Pronomina", Preposition: "Preposisi", Conjunction: "Konjungsi",
+  Interjection: "Interjeksi", Numeral: "Numeralia", Particle: "Partikel",
+  ProperNoun: "Nama diri", "Proper noun": "Nama diri", Phrase: "Frasa",
+  Prefix: "Prefiks", Suffix: "Sufiks", Determiner: "Determinator",
+};
+
+async function fetchDictionary(word: string, from: string): Promise<{ senses: DictSense[]; defLang: string }> {
   const code = from === "zh-CN" ? "zh" : from;
   // 1) Wiktionary Inggris: entri semua bahasa, arti bahasa Inggris.
   try {
@@ -171,15 +192,18 @@ async function fetchDictionary(word: string, from: string): Promise<DictSense[]>
       const sections = data[code] ?? (code === "id" ? data["ms"] : undefined) ?? [];
       const senses = sections.map((sec) => ({
         pos: sec.partOfSpeech ?? "",
-        definitions: (sec.definitions ?? []).slice(0, 5).map((d) => ({
+        definitions: (sec.definitions ?? []).slice(0, 4).map((d) => ({
           text: stripHtmlText(d.definition ?? ""),
-          examples: [
-            ...(d.examples ?? []),
-            ...(d.parsedExamples ?? []).map((e) => stripHtmlText(e.example ?? "")),
-          ].filter(Boolean).slice(0, 2),
+          examples: (d.parsedExamples ?? []).length > 0
+            ? (d.parsedExamples ?? []).map((e) => ({
+                text: stripHtmlText(e.example ?? ""),
+                gloss: stripHtmlText((e as { translation?: string }).translation ?? ""),
+              })).filter((e) => e.text).slice(0, 2)
+            : (d.examples ?? []).map((ex) => ({ text: stripHtmlText(ex), gloss: "" }))
+                .filter((e) => e.text).slice(0, 2),
         })).filter((d) => d.text),
       })).filter((s) => s.definitions.length > 0);
-      if (senses.length > 0) return senses;
+      if (senses.length > 0) return { senses, defLang: "en" };
     }
   } catch { /* lanjut fallback */ }
   // 2) Edisi Wiktionary bahasa asal: ringkasan teks.
@@ -194,20 +218,47 @@ async function fetchDictionary(word: string, from: string): Promise<DictSense[]>
       const lines = extract.split("\n").map((l) => l.trim())
         .filter((l) => l && !l.startsWith("==") && l.length > 3).slice(1, 7);
       if (lines.length > 0) {
-        return [{ pos: "", definitions: lines.map((text) => ({ text, examples: [] })) }];
+        return { senses: [{ pos: "", definitions: lines.map((text) => ({ text, examples: [] })) }], defLang: code };
       }
     }
   } catch { /* tidak ada */ }
-  return [];
+  return { senses: [], defLang: "en" };
 }
 
 async function translateText(text: string, from: string, to: string): Promise<string> {
+  if (!text.trim() || from === to) return text;
+  try {
+    const res = await fetch(
+      `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(from)}&tl=${encodeURIComponent(to)}&dt=t&q=${encodeURIComponent(text)}`,
+    );
+    if (res.ok) {
+      const data = (await res.json()) as [ [string][] ];
+      const out = (data[0] ?? []).map((seg) => seg[0] ?? "").join("").trim();
+      if (out) return out;
+    }
+  } catch { /* fallback MyMemory */ }
   const res = await fetch(
     `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${encodeURIComponent(from)}|${encodeURIComponent(to)}`,
   );
   if (!res.ok) throw new Error("http");
   const data = (await res.json()) as { responseData?: { translatedText?: string } };
-  return data.responseData?.translatedText?.trim() ?? "";
+  const out = data.responseData?.translatedText?.trim() ?? "";
+  return /MYMEMORY WARNING/i.test(out) ? "" : out;
+}
+
+async function localizeSenses(senses: DictSense[], defLang: string, to: string): Promise<DictSense[]> {
+  if (defLang === to) return senses;
+  return Promise.all(senses.map(async (sense) => ({
+    pos: to === "id" && POS_ID[sense.pos] ? POS_ID[sense.pos]
+      : sense.pos ? await translateText(sense.pos, defLang, to).catch(() => sense.pos) : "",
+    definitions: await Promise.all(sense.definitions.map(async (d) => ({
+      text: await translateText(d.text, defLang, to).catch(() => d.text),
+      examples: await Promise.all(d.examples.map(async (ex) => ({
+        text: ex.text,
+        gloss: ex.gloss ? await translateText(ex.gloss, defLang, to).catch(() => ex.gloss) : "",
+      }))),
+    }))),
+  })));
 }
 
 export function KamusBahasaSection() {
@@ -226,10 +277,11 @@ export function KamusBahasaSection() {
     setSenses(null);
     setPadanan("");
     try {
-      const [found, trans] = await Promise.all([
+      const [dict, trans] = await Promise.all([
         fetchDictionary(q, from),
         from !== to ? translateText(q, from, to).catch(() => "") : Promise.resolve(""),
       ]);
+      const found = await localizeSenses(dict.senses, dict.defLang, to);
       setSenses(found);
       setPadanan(trans);
       setState(found.length > 0 || trans ? "idle" : "notfound");
@@ -296,7 +348,7 @@ export function KamusBahasaSection() {
                       {d.text}
                       {d.examples.map((ex, k) => (
                         <span key={k} className="mt-0.5 block font-reader italic text-ink/60 dark:text-white/60">
-                          “{ex}”
+                          “{ex.text}”{ex.gloss ? <> — {ex.gloss}</> : null}
                         </span>
                       ))}
                     </li>
@@ -305,7 +357,7 @@ export function KamusBahasaSection() {
               </div>
             ))}
             <p className="mt-4 border-t border-ink/10 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/10 dark:text-white/50">
-              Arti dari Wiktionary (CC BY-SA), padanan dari MyMemory.
+              Arti dari Wiktionary (CC BY-SA), diterjemahkan ke bahasa {toName}.
             </p>
           </article>
         )}
@@ -406,7 +458,7 @@ export function TranslateSection() {
           </div>
         )}
         <p className="mt-4 border-t border-ink/10 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/10 dark:text-white/50">
-          Terjemahan dari API gratis MyMemory, hasil bisa kurang tepat untuk kalimat panjang.
+          Terjemahan otomatis gratis, hasil bisa kurang tepat untuk kalimat panjang.
         </p>
       </div>
     </section>
