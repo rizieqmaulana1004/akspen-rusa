@@ -103,7 +103,6 @@ export function MateriDetailClient({ slug }: { slug: string }) {
       value: materi.duration || "—",
       icon: <ClockIcon className="h-5 w-5 shrink-0 text-ice-bright" />,
     },
-    { label: "Status", value: hold ? "Segera" : "Terbit" },
   ];
 
   const renderActions = (onDark: boolean) => (
@@ -202,7 +201,7 @@ export function MateriDetailClient({ slug }: { slug: string }) {
             </div>
           </div>
           {/* Statistik di bar bawah panel header, rata halaman. */}
-          <dl className="mt-4 grid w-full grid-cols-4 gap-2 border-t border-white/15 pt-4 sm:gap-3">
+          <dl className="mt-4 grid w-full grid-cols-3 gap-2 border-t border-white/15 pt-4 sm:gap-3">
             {stats.map((stat) => (
               <div key={stat.label} className="min-w-0 text-center">
                 <dt className="text-[11px] font-bold uppercase tracking-[0.06em] text-white/60">
@@ -265,11 +264,6 @@ export function MateriDetailClient({ slug }: { slug: string }) {
                     {materi.level}
                   </span>
                 )}
-                <span
-                  className={`${CLASSIFICATION_CHIP} bg-ink/[0.06] text-ink/80 dark:bg-white/[0.08] dark:text-white/80`}
-                >
-                  {hold ? "Segera" : "Terbit"}
-                </span>
                 {materi.keywords.map((keyword) => (
                   <Link
                     key={keyword}

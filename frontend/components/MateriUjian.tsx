@@ -93,6 +93,8 @@ function HasilStat({
 function TesPemahaman({
   slug,
   quiz,
+  sessionId,
+  onRetry,
   my,
   loggedIn,
   readingWordsPerMinute,
@@ -103,6 +105,8 @@ function TesPemahaman({
 }: {
   slug: string;
   quiz: MateriQuiz;
+  sessionId: string;
+  onRetry: () => Promise<void>;
   my: MyQuiz | null;
   loggedIn: boolean;
   /** Kecepatan baca materi (kata/menit), dihitung reader saat
@@ -138,7 +142,9 @@ function TesPemahaman({
     cardRef.current?.focus({ preventScroll: true });
   }, [phase, index]);
 
-  const mulai = () => {
+  const mulai = async () => {
+    // Ulang tes = sesi baru, urutan pilihan diacak lagi server.
+    if (result) await onRetry();
     setAnswers(Array.from({ length: total }, () => null));
     setIndex(0);
     setResult(null);
@@ -151,7 +157,7 @@ function TesPemahaman({
     setBusy(true);
     setError("");
     try {
-      const r = await submitMateriQuiz(slug, answers as number[]);
+      const r = await submitMateriQuiz(slug, answers as number[], sessionId);
       setResult(r);
       setPhase("hasil");
       onResult(r);
@@ -674,6 +680,7 @@ export function MateriUjian({
   const { user, loading: authLoading } = useAuth();
   const loggedIn = Boolean(user);
   const [quiz, setQuiz] = useState<MateriQuiz | null>(null);
+  const [sessionId, setSessionId] = useState("");
   const [my, setMy] = useState<MyQuiz | null>(null);
   const [practice, setPractice] = useState<MateriPractice | null>(null);
   const [submissions, setSubmissions] = useState<PracticeSubmission[]>([]);
@@ -705,6 +712,7 @@ export function MateriUjian({
       if (!alive) return;
       if (q.status === "fulfilled") {
         setQuiz(q.value.quiz);
+        setSessionId(q.value.sessionId);
         setMy(q.value.my);
         if (q.value.my?.passed) setQuizPassed(true);
       }
@@ -758,6 +766,12 @@ export function MateriUjian({
     <>
       {adaTes && quiz && quizOpen ? (
         <TesPemahaman
+          sessionId={sessionId}
+          onRetry={async () => {
+            const fresh = await fetchMateriQuiz(slug, loggedIn);
+            setQuiz(fresh.quiz);
+            setSessionId(fresh.sessionId);
+          }}
           slug={slug}
           quiz={quiz}
           my={my}

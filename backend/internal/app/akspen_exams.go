@@ -30,6 +30,8 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -810,11 +812,43 @@ func (s *server) getAkspenMaterialQuiz(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var quizOut *akspenQuiz
+	sessionID := ""
 	if len(quiz.Questions) > 0 {
+		// Acak urutan pilihan per sesi di server; pemetaan
+		// disimpan supaya penilaian submit memakai urutan
+		// yang dilihat member, bukan pola kunci tersimpan.
+		order := make([][]int, len(quiz.Questions))
+		for i, q := range quiz.Questions {
+			perm := make([]int, len(q.Options))
+			for j := range perm {
+				perm[j] = j
+			}
+			for j := len(perm) - 1; j > 0; j-- {
+				var b [8]byte
+				_, _ = rand.Read(b[:])
+				k := int(binary.LittleEndian.Uint64(b[:]) % uint64(j+1))
+				perm[j], perm[k] = perm[k], perm[j]
+			}
+			order[i] = perm
+			shuffled := make([]string, len(q.Options))
+			for pos, orig := range perm {
+				shuffled[pos] = q.Options[orig]
+			}
+			quiz.Questions[i].Options = shuffled
+		}
+		orderJSON, _ := json.Marshal(order)
+		err = s.pool.QueryRow(ctx,
+			`INSERT INTO akspen_quiz_sessions (user_id, material_id, option_order)
+			 VALUES ($1, $2, $3) RETURNING id::text`,
+			u.ID, materialID, orderJSON).Scan(&sessionID)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
 		quizOut = &quiz
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"quiz": quizOut,
+		"quiz": quizOut, "session_id": sessionID,
 		"my": map[string]any{
 			"attempts": attempts, "best_score": bestScore,
 			"passed": passed,
@@ -829,7 +863,8 @@ func (s *server) getAkspenMaterialQuiz(w http.ResponseWriter, r *http.Request) {
 func (s *server) submitAkspenMaterialQuiz(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	var body struct {
-		Answers []int `json:"answers"`
+		Answers   []int  `json:"answers"`
+		SessionID string `json:"session_id"`
 	}
 	if !decodeStrict(w, r, &body, 16384, false) {
 		return
@@ -871,8 +906,44 @@ func (s *server) submitAkspenMaterialQuiz(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, code)
 		return
 	}
+	// Jawaban member adalah posisi di urutan acak sesi;
+	// petakan balik ke indeks asli sebelum dinilai. Sesi wajib
+	// milik member+materi ini dan sekali pakai.
+	if !uuidRe.MatchString(body.SessionID) {
+		writeError(w, http.StatusBadRequest, "invalid_session")
+		return
+	}
+	var orderRaw []byte
+	err = tx.QueryRow(ctx,
+		`UPDATE akspen_quiz_sessions SET used_at = now()
+		  WHERE id = $1 AND user_id = $2 AND material_id = $3
+		    AND used_at IS NULL
+		    AND created_at > now() - interval '2 hours'
+		  RETURNING option_order`,
+		body.SessionID, u.ID, materialID).Scan(&orderRaw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusBadRequest, "invalid_session")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	var order [][]int
+	if json.Unmarshal(orderRaw, &order) != nil || len(order) != len(quiz.Questions) {
+		writeError(w, http.StatusBadRequest, "invalid_session")
+		return
+	}
+	mapped := make([]int, len(body.Answers))
+	for i, pos := range body.Answers {
+		if pos < 0 || pos >= len(order[i]) {
+			writeError(w, http.StatusBadRequest, "invalid_answers")
+			return
+		}
+		mapped[i] = order[i][pos]
+	}
 	correct, total, percent, passed := scoreAkspenQuiz(
-		body.Answers, quiz.Questions, quiz.PassScore)
+		mapped, quiz.Questions, quiz.PassScore)
 	answersJSON, _ := json.Marshal(body.Answers)
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO akspen_quiz_attempts

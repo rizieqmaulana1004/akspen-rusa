@@ -236,16 +236,22 @@ function DropdownPanel({
   label,
   children,
   className = "sm:w-[304px]",
+  darker = false,
 }: {
   label: string;
   children: ReactNode;
   className?: string;
+  darker?: boolean;
 }) {
   return (
     <div
       role="menu"
       aria-label={label}
-      className={`aks-dropdown aks-menu-panel fixed inset-x-3 top-[72px] z-50 w-auto max-w-none rounded-lg border border-ink/10 bg-white/85 p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/85 sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-w-[calc(100vw-32px)] ${className}`}
+      className={`aks-dropdown aks-menu-panel fixed inset-x-3 top-[72px] z-50 w-auto max-w-none rounded-lg border p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-w-[calc(100vw-32px)] ${
+        darker
+          ? "border-ink/20 bg-white/95 dark:border-white/15 dark:bg-graphite/95"
+          : "border-ink/10 bg-white/85 dark:border-white/10 dark:bg-graphite-surface/85"
+      } ${className}`}
     >
       {children}
     </div>
@@ -948,7 +954,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   />
                 </button>
                 {openMenu === "profile" && (
-                  <DropdownPanel label={t.profileLabel} className="rounded-2xl sm:w-[320px]">
+                  <DropdownPanel label={t.profileLabel} darker className="rounded-2xl sm:w-[320px]">
                     {/* Identity — variant B blur header (Rizieq,
                         2026-12-20): dark ice-blurred ground like
                         detail/hero, framed avatar, white name.
@@ -972,7 +978,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                             onError={(e) => { e.currentTarget.style.display = "none"; }}
                             className="absolute inset-0 h-full w-full scale-110 object-cover blur-md"
                           />
-                          <span aria-hidden="true" className="absolute inset-0 bg-graphite/60" />
+                          <span aria-hidden="true" className="absolute inset-0 bg-graphite/75" />
                         </>
                       ) : (
                         <>

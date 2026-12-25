@@ -28,6 +28,7 @@ export interface MyQuiz {
 
 export interface QuizResponse {
   quiz: MateriQuiz | null;
+  sessionId: string;
   my: MyQuiz | null;
 }
 
@@ -265,6 +266,7 @@ export async function fetchMateriQuiz(
   const quiz = data.quiz ? obj(data.quiz) : null;
   const my = data.my ? obj(data.my) : null;
   return {
+    sessionId: str(data.session_id),
     quiz: quiz
       ? {
           pass_score: num(quiz.pass_score),
@@ -291,10 +293,11 @@ export async function fetchMateriQuiz(
 export async function submitMateriQuiz(
   slug: string,
   answers: number[],
+  sessionId: string,
 ): Promise<QuizSubmitResult> {
   const data = await authFetch<Record<string, unknown>>(
     `${materiPath(slug)}/quiz/submit`,
-    { method: "POST", body: JSON.stringify({ answers }) },
+    { method: "POST", body: JSON.stringify({ answers, session_id: sessionId }) },
   );
   return {
     score_percent: num(data.score_percent),
