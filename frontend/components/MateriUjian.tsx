@@ -100,7 +100,6 @@ function TesPemahaman({
   readingWordsPerMinute,
   hasPractice,
   onResult,
-  onOpenPractice,
   onClose,
 }: {
   slug: string;
@@ -116,7 +115,6 @@ function TesPemahaman({
    *  berikutnya di hasil jadi "Ujian Praktik", bukan lanjut. */
   hasPractice: boolean;
   onResult: (result: QuizSubmitResult) => void;
-  onOpenPractice: () => void;
   onClose: () => void;
 }) {
   const [phase, setPhase] = useState<QuizPhase>("intro");
@@ -138,9 +136,10 @@ function TesPemahaman({
   // Tiap ganti fase/soal, panel modal balik ke atas dan fokus
   // tetap di dalam dialog (tombol yang diklik unmount).
   useEffect(() => {
-    cardRef.current?.scrollIntoView({ block: "start" });
+    // Fokus saja, tanpa scrollIntoView: scroll paksa bikin
+    // popup HP loncat/ilang-ilangan pas dipencet.
     cardRef.current?.focus({ preventScroll: true });
-  }, [phase, index]);
+  }, [phase]);
 
   const mulai = async () => {
     // Ulang tes = sesi baru, urutan pilihan diacak lagi server.
@@ -181,6 +180,7 @@ function TesPemahaman({
       onClose={onClose}
       closeDisabled={!canClose}
       closeOnBack
+      closeOnBackdrop={false}
       frosted
       panelClassName="max-w-lg"
     >
@@ -201,7 +201,7 @@ function TesPemahaman({
       <span aria-hidden="true" className="mt-2.5 block h-[3px] w-12 rounded-full bg-ice" />
 
       {phase === "intro" ? (
-        <div className="aks-panel-in">
+        <div >
           <p className="mt-3 text-sm leading-6 text-ink/65 dark:text-white/65">
             {`${total} soal pilihan ganda. Nilai lulus ${quiz.pass_score}. Kerjakan santai, bisa diulang kalau belum lulus.`}
           </p>
@@ -221,9 +221,14 @@ function TesPemahaman({
             <p role="alert" className="mt-4 text-sm font-semibold text-danger">{error}</p>
           ) : null}
           {loggedIn ? (
-            <button type="button" onClick={mulai} className="aks-btn-primary mt-5 w-full shadow-lift sm:w-auto">
-              {my?.passed ? "Ulangi Tes" : "Mulai Tes"}
-            </button>
+            <div className="mt-5 flex gap-2.5">
+              <button type="button" onClick={onClose} className="aks-btn-secondary">
+                Tutup
+              </button>
+              <button type="button" onClick={mulai} className="aks-btn-primary flex-1 shadow-lift sm:flex-none">
+                {my?.passed ? "Ulangi Tes" : "Mulai Tes"}
+              </button>
+            </div>
           ) : (
             <div className="mt-5">
               <p className="text-sm font-semibold text-ink/70 dark:text-white/70">
@@ -259,7 +264,7 @@ function TesPemahaman({
             {`Soal ${index + 1} dari ${total} · ${answered} terjawab`}
           </p>
 
-          <div key={index} className="aks-panel-in">
+          <div key={index} >
             <p className="mt-4 whitespace-pre-line break-words font-reader text-[19px] font-bold leading-snug text-ink dark:text-white">
               {current.question}
             </p>
@@ -344,7 +349,7 @@ function TesPemahaman({
       ) : null}
 
       {phase === "hasil" && result ? (
-        <div className="aks-panel-in text-center">
+        <div className="text-center">
           <p
             className={`mt-4 font-reader text-[56px] font-bold leading-none tabular-nums ${
               result.passed
@@ -408,13 +413,9 @@ function TesPemahaman({
           ) : null}
           <div className="mt-6 grid grid-cols-2 gap-2.5">
             {hasPractice ? (
-              <button
-                type="button"
-                onClick={onOpenPractice}
-                className="aks-btn-primary col-span-2 shadow-lift"
-              >
+              <Link href="/praktik" className="aks-btn-primary col-span-2 shadow-lift">
                 Ujian Praktik
-              </button>
+              </Link>
             ) : (
               <Link href="/materi" className="aks-btn-primary col-span-2 shadow-lift">
                 Lanjut Materi Berikutnya
@@ -492,6 +493,7 @@ function Praktik({
       label="Ujian Praktik"
       onClose={onClose}
       closeOnBack
+      closeOnBackdrop={false}
       frosted
       panelClassName="max-w-2xl"
     >
@@ -774,12 +776,6 @@ export function MateriUjian({
     }
   };
 
-  // Dari popup hasil ke popup praktik: tutup tes, buka praktik.
-  const handleOpenPractice = () => {
-    onCloseQuiz();
-    setPracticeOpen(true);
-  };
-
   const kirimanTerakhir = [...submissions].sort((a, b) =>
     b.created_at.localeCompare(a.created_at),
   )[0];
@@ -801,7 +797,6 @@ export function MateriUjian({
           readingWordsPerMinute={readingWordsPerMinute}
           hasPractice={adaPraktik}
           onResult={handleQuizResult}
-          onOpenPractice={handleOpenPractice}
           onClose={onCloseQuiz}
         />
       ) : null}
@@ -842,13 +837,9 @@ export function MateriUjian({
                 <StatusChip status={kirimanTerakhir.status} />
               </div>
             ) : null}
-            <button
-              type="button"
-              onClick={() => setPracticeOpen(true)}
-              className="aks-btn-primary mt-5 w-full shadow-lift sm:w-auto"
-            >
+            <Link href="/praktik" className="aks-btn-primary mt-5 w-full shadow-lift sm:w-auto">
               Ujian Praktik
-            </button>
+            </Link>
           </section>
         </div>
       ) : null}

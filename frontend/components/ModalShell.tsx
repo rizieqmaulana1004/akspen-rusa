@@ -17,6 +17,7 @@ export function ModalShell({
   onClose,
   closeDisabled = false,
   closeOnBack = false,
+  closeOnBackdrop = true,
   layer = "modal",
   panelClassName = "max-w-md",
   frosted = false,
@@ -36,6 +37,10 @@ export function ModalShell({
    * (Filter "Terapkan") is never undone by history.back().
    */
   closeOnBack?: boolean;
+  /** False: klik backdrop tidak menutup (popup ujian — tap di
+   *  HP sering meleset ke backdrop dan popup terasa
+   *  ilang-ilangan). Tutup hanya lewat X/Tutup/Escape/back. */
+  closeOnBackdrop?: boolean;
   /**
    * Official z-scale layer (tailwind.config.ts): "modal" (80) for
    * ordinary dialogs, "confirm" (100) for the confirmation that
@@ -169,8 +174,11 @@ export function ModalShell({
       role="dialog"
       aria-modal="true"
       aria-label={label}
-      onClick={() => {
-        if (!closeDisabled && !closing) onClose();
+      onClick={(e) => {
+        // Hanya klik yang benar-benar di backdrop, bukan yang
+        // merambat dari isi panel.
+        if (e.target !== e.currentTarget) return;
+        if (closeOnBackdrop && !closeDisabled && !closing) onClose();
       }}
     >
       {aboveFloatingNav && (
@@ -184,6 +192,8 @@ export function ModalShell({
         tabIndex={-1}
         className={`aks-modal-panel relative max-h-[calc(100dvh-1rem)] w-full overflow-y-auto overscroll-contain border border-ink/10 p-5 ${frosted ? "rounded-[28px] bg-white/85 backdrop-blur-2xl dark:bg-graphite-surface/85" : "rounded-lg bg-white dark:bg-graphite-surface"} pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lift outline-none dark:border-white/10 sm:max-h-[92dvh] sm:p-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] [@media(max-height:600px)]:my-auto [@media(max-height:600px)]:max-h-[calc(100dvh-1rem)] [@media(max-height:600px)]:p-4 [@media(max-height:600px)]:pb-[max(1rem,env(safe-area-inset-bottom))] ${panelClassName}`}
         onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+        style={{ touchAction: "manipulation" }}
       >
         {children}
       </div>
