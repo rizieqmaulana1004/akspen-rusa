@@ -1404,10 +1404,10 @@
   /* Dropdown profil: lebih pekat supaya teks halaman di
      belakangnya tidak tembus terbaca (audit visual). */
   .aks-dropdown-darker {
-    background-color: rgb(255 255 255 / 0.94) !important;
+    background-color: rgb(255 255 255 / 0.98) !important;
   }
   .dark .aks-dropdown-darker {
-    background-color: rgb(24 28 36 / 0.94) !important;
+    background-color: rgb(24 28 36 / 0.98) !important;
   }
   .aks-dropdown {
     transform-origin: top right;
