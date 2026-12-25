@@ -23,10 +23,8 @@ import {
 import { humanizeKey } from "@/lib/apiShape";
 import { CoverUpload } from "./CoverUpload";
 import { AccordionPanel } from "./UiPrimitives";
-import { PublishDialog } from "./PublishDialog";
 import {
   chapterTooShortDetail,
-  missingChapterWords,
 } from "@/lib/chapterPublish";
 import {
   countSynopsisWords,
@@ -762,7 +760,6 @@ export function ChapterEditorForm({
   const [value, setValue] = useState<ChapterFormValue>(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showPublish, setShowPublish] = useState(false);
   const words = countWords(value.body);
 
   async function handleSubmit(e: FormEvent) {
@@ -775,16 +772,12 @@ export function ChapterEditorForm({
       setError(t.studioErrChapterFields);
       return;
     }
-    // Publishing a not-yet-published chapter goes through the
-    // explicit publish-time dialog first.
-    if (mode !== "editor" && value.isPublished && !initial.isPublished) {
-      setShowPublish(true);
-      return;
-    }
+    // Studio Nulis pribadi: bab selalu draf pribadi, tidak ada
+    // toggle/dialog terbitkan.
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ ...value, isLocked: false });
+      await onSubmit({ ...value, isLocked: false, isPublished: false, scheduledAt: null });
     } catch (err) {
       setError(studioErrorMessage(t, err));
     } finally {
@@ -792,12 +785,6 @@ export function ChapterEditorForm({
     }
   }
 
-  const toggleRow =
-    "flex min-h-[48px] cursor-pointer items-center justify-between gap-3 border-y aks-divider px-1 py-2";
-  // Proper switch shape for the publish/locked toggles: pill track +
-  // sliding knob (native checkbox semantics kept for a11y/forms).
-  const switchClass =
-    "relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full bg-ink/[0.08] ring-1 ring-ink/15 transition-colors duration-300 after:absolute after:left-1 after:top-1 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-card after:ring-1 after:ring-ink/10 after:transition-transform after:duration-300 checked:bg-ice-calm checked:after:translate-x-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice-deep/60 dark:bg-graphite-raised dark:ring-white/20 dark:after:bg-graphite-muted dark:after:ring-white/25 dark:checked:bg-ice-calm dark:checked:after:bg-ice-bright";
 
   return (
     <form onSubmit={handleSubmit} className="grid gap-4" noValidate>
@@ -838,9 +825,6 @@ export function ChapterEditorForm({
           </label>
           <span className="aks-meta font-semibold tabular-nums" aria-live="polite">
             {`${new Intl.NumberFormat(lang === "id" ? "id-ID" : "en-US").format(words)} ${t.words}`}
-            {!initial.isPublished && missingChapterWords(words) > 0
-              ? ` · ${t.pubMinWordsShort.replace("{missing}", new Intl.NumberFormat(lang === "id" ? "id-ID" : "en-US").format(missingChapterWords(words)))}`
-              : ""}
           </span>
         </div>
         <textarea
@@ -852,19 +836,9 @@ export function ChapterEditorForm({
         />
       </div>
       {mode !== "editor" && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className={toggleRow}>
-            <span className="aks-h3">
-              {t.studioPublishToggle}
-            </span>
-            <input
-              type="checkbox"
-              checked={value.isPublished}
-              onChange={(e) => setValue((v) => ({ ...v, isPublished: e.target.checked }))}
-              className={switchClass}
-            />
-          </label>
-        </div>
+        <p className="text-sm leading-6 text-ink/60 dark:text-white/60">
+          Draf pribadi: hanya kamu yang bisa melihat bab ini.
+        </p>
       )}
       {error && <ErrorBox message={error} />}
       <div className="flex flex-wrap gap-2">
@@ -882,23 +856,6 @@ export function ChapterEditorForm({
           </button>
         )}
       </div>
-      {showPublish && (
-        <PublishDialog
-          initialScheduledAt={value.scheduledAt}
-          wordCount={words}
-          onCancel={() => setShowPublish(false)}
-          onConfirm={(scheduledAt) => {
-            setShowPublish(false);
-            const next = { ...value, isLocked: false, isPublished: true, scheduledAt };
-            setValue(next);
-            setBusy(true);
-            setError(null);
-            void onSubmit(next)
-              .catch((err) => setError(studioErrorMessage(t, err)))
-              .finally(() => setBusy(false));
-          }}
-        />
-      )}
     </form>
   );
 }

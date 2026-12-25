@@ -1,12 +1,12 @@
 "use client";
 
 // Cek KBBI, kata baku, sinonim, dan cek ejaan PUEBI/EYD
-// buat Tools Belajar. Makna/sinonim dari API JSON gratis
-// kbbi.net (cadangan raf555 kbbi-api), hasil di-cache client
-// (lib/kbbi.ts); kata baku + ejaan rule-based lokal tetap
-// jalan walau API mati. Data KBBI © Badan Pengembangan dan
-// Pembinaan Bahasa, dipakai nonkomersial buat komunitas
-// belajar — atribusi kecil di bawah hasil.
+// buat Tools Belajar. Makna/sinonim dari dataset KBBI lokal
+// di server AKSPEN sendiri (lib/kbbi.ts), tanpa API luar;
+// kata baku + ejaan rule-based lokal tetap jalan walau server
+// mati. Data KBBI © Badan Pengembangan dan Pembinaan Bahasa,
+// dipakai nonkomersial buat komunitas belajar — atribusi
+// kecil di bawah hasil.
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { checkEjaan } from "@/lib/ejaan";
@@ -29,30 +29,14 @@ function Title({ id, children, sub }: { id: string; children: string; sub: strin
   );
 }
 
-function Attribution({ source }: { source?: "kbbi.net" | "raf555" }) {
+function Attribution() {
   return (
     <p className="mt-4 border-t border-ink/10 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/10 dark:text-white/50">
       Data KBBI © Badan Pengembangan dan Pembinaan Bahasa,
       ditampilkan nonkomersial untuk komunitas belajar AKSPEN
       RUSA
-      {source === "raf555" ? (
-        <>
-          {" "}lewat API cadangan{" "}
-          <a href="https://kbbi.raf555.dev" target="_blank" rel="noreferrer noopener" className="aks-link">
-            raf555 kbbi-api
-          </a>
-          .
-        </>
-      ) : (
-        <>
-          {" "}lewat API gratis{" "}
-          <a href="https://www.kbbi.net" target="_blank" rel="noreferrer noopener" className="aks-link">
-            kbbi.net
-          </a>
-          .
-        </>
-      )}{" "}
-      Hasil di-cache di browsermu biar tidak membebani API.
+      Dataset lokal di server AKSPEN RUSA (tanpa API luar).
+      Hasil di-cache di browsermu.
     </p>
   );
 }
@@ -115,13 +99,15 @@ export function KbbiSection() {
   }
 
   const checkedWord = state.kind === "idle" ? "" : state.word;
-  const baku = checkedWord ? bentukBaku(checkedWord) : null;
+  const baku =
+    (state.kind === "done" ? state.result.baku : null) ??
+    (checkedWord ? bentukBaku(checkedWord) : null);
 
   return (
     <section id="kbbi" aria-labelledby="kbbi-title" className="scroll-mt-24">
       <Title
         id="kbbi-title"
-        sub="Cek makna, kelas kata, kata baku, dan sinonim satu kata. Ketik lalu pilih saran, atau langsung tekan Cek."
+        sub="Makna, kata baku, dan sinonim satu kata."
       >
         Cek KBBI, Kata Baku &amp; Sinonim
       </Title>
@@ -202,7 +188,7 @@ export function KbbiSection() {
             {state.result.kind === "unavailable" ? (
               <div role="alert" className="mt-4 rounded-xl border border-ink/10 px-4 py-4 dark:border-white/10">
                 <p className="text-[15px] font-bold text-ink dark:text-white">
-                  KBBI sedang tidak bisa dihubungi
+                  Server sedang tidak bisa dihubungi
                 </p>
                 <p className="mt-1 text-sm leading-6 text-ink/70 dark:text-white/70">
                   {state.result.message}
@@ -217,12 +203,14 @@ export function KbbiSection() {
               </div>
             ) : null}
 
-            {state.result.kind === "not-found" ? (
+            {state.result.kind === "not-found" || (state.result.kind === "unavailable" && state.result.suggestions.length > 0) ? (
               <div className="mt-4">
                 <p className="text-sm leading-6 text-ink/75 dark:text-white/75">
-                  {baku
-                    ? `“${checkedWord}” memang tidak ada di KBBI karena tidak baku.`
-                    : `“${checkedWord}” tidak ditemukan sebagai entri KBBI. Mungkin salah eja, bentuk berimbuhan, atau kata serapan yang belum dibakukan.`}
+                  {state.result.kind === "unavailable"
+                    ? "Sambil menunggu server, bentuk bakunya:"
+                    : baku
+                      ? `“${checkedWord}” memang tidak ada di KBBI karena tidak baku.`
+                      : `“${checkedWord}” tidak ditemukan sebagai entri KBBI. Mungkin salah eja, bentuk berimbuhan, atau kata serapan yang belum dibakukan.`}
                 </p>
                 {state.result.suggestions.length > 0 ? (
                   <>
@@ -327,13 +315,7 @@ export function KbbiSection() {
               </article>
             ) : null}
 
-            <Attribution
-              source={
-                state.result.kind === "found"
-                  ? state.result.entry.source
-                  : undefined
-              }
-            />
+            <Attribution />
           </div>
         ) : null}
       </div>
@@ -353,7 +335,7 @@ export function EjaanSection() {
     <section id="cek-ejaan" aria-labelledby="cek-ejaan-title" className="scroll-mt-24">
       <Title
         id="cek-ejaan-title"
-        sub="Tempel paragraf latihanmu, periksa kaidah dasar PUEBI/EYD: kata baku, di-/ke-, kapital, tanda baca, partikel. Rule-based di browser, teksmu tidak dikirim ke mana pun."
+        sub="Periksa ejaan paragraf latihanmu."
       >
         Cek Ejaan PUEBI/EYD
       </Title>

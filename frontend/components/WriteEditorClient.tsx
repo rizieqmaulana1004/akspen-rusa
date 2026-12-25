@@ -64,7 +64,6 @@ import {
 } from "@/lib/apiRetry";
 import { LoginPrompt } from "@/components/MarketplaceUi";
 import { studioErrorMessage } from "@/components/StudioUi";
-import { PublishDialog } from "@/components/PublishDialog";
 import {
   MIN_CHAPTER_WORDS,
   missingChapterWords,
@@ -251,7 +250,6 @@ import {
   fetchStudioChapters,
   patchBibleEntry,
   patchChapter,
-  publishPendingEdit,
   discardPendingEdit,
   patchDocument,
   type BibleEntry,
@@ -2052,11 +2050,7 @@ onClick={() => loadDocBody(meta)}
                                 : "bg-ink/[0.05] text-ink/55 dark:bg-white/[0.07] dark:text-white/55"
                           }`}
                         >
-                          {scheduled
-                            ? L("Terjadwal", "Scheduled")
-                            : c.isPublished
-                              ? L("Terbit", "Published")
-                              : L("Draf", "Draft")}
+                          {L("Draf pribadi", "Private draft")}
                         </span>
                       </Link>
                     </li>
@@ -3943,15 +3937,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       const cleanSnapTitle = stripChapterTitlePrefix(snap.title);
       const hasRealTitle =
         cleanSnapTitle.length > 0 && !PLACEHOLDER_TITLES.includes(cleanSnapTitle);
-      const wantPublish = opts?.publish
-        ? true
-        : opts?.unpublish
-          ? false
-          : snap.settings.isPublished;
-      if (wantPublish && !hasRealTitle) {
-        blockPublishForTitle();
-        return false;
-      }
+      // Studio Nulis pribadi: autosave selalu draf pribadi,
+      // tidak pernah publish/jadwal ke publik.
+      const wantPublish = false;
       const rawBody = serializeBody();
       const bodyToSave = splitLongParagraphs(rawBody);
       const currentNumber = chapterNumberRef.current;
@@ -4049,7 +4037,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             isPublished: wantPublish,
             authorNote: snap.settings.authorNote,
             wordTarget: snap.settings.wordTarget,
-            scheduledAt: snap.settings.scheduledAt,
+            scheduledAt: null,
             baseUpdatedAt: baseUpdatedAtRef.current ?? undefined,
           });
         } else {
@@ -4062,7 +4050,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             isPublished: wantPublish,
             authorNote: snap.settings.authorNote,
             wordTarget: snap.settings.wordTarget,
-            scheduledAt: snap.settings.scheduledAt,
+            scheduledAt: null,
             // Optimistic concurrency: stale base -> ChapterConflictError
             // instead of clobbering a newer edit. Force = author chose
             // "keep mine" in the conflict banner.
@@ -4722,69 +4710,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
   const runBulkAction = useCallback(
     async (action: ChapterBulkAction) => {
+      if (action !== "draft") return;
       if (bulkSelected.length === 0 || bulkBusy) return;
-      const bulkScheduleIso = (() => {
-        const m = bulkSchedule.match(
-          /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/,
-        );
-        return m
-          ? schedulePartsToIso({
-              year: Number(m[1]),
-              month: Number(m[2]),
-              day: Number(m[3]),
-              hour: Number(m[4]),
-              minute: Number(m[5]),
-            })
-          : null;
-      })();
-      if (action === "schedule") {
-        if (!bulkScheduleIso || new Date(bulkScheduleIso).getTime() <= Date.now()) {
-          setToolsNotice(
-            s2(
-              "bulkScheduleFuture",
-              "Pilih waktu jadwal di masa depan dulu.",
-              "Pick a future schedule time first.",
-            ),
-          );
-          return;
-        }
-      }
-      // Publish/schedule word floor: warn before sending when a
-      // selected chapter is under 700 words (the backend rejects
-      // the whole batch otherwise). Bulk publish of an already-live
-      // chapter is a no-op and exempt; bulk schedule moves even a
-      // live chapter into a future go-live, so it is not. The open
-      // chapter uses the live editor count, others the saved one.
-      if (action !== "draft") {
-        const short = chapters.filter(
-          (c) =>
-            bulkSelected.includes(c.id) &&
-            !(
-              action === "publish" &&
-              c.isPublished &&
-              !(
-                c.scheduledAt &&
-                new Date(c.scheduledAt).getTime() > Date.now()
-              )
-            ) &&
-            missingChapterWords(
-              c.number === chapterNumberRef.current
-                ? wordCount
-                : c.wordCount,
-            ) > 0,
-        );
-        if (short.length > 0) {
-          setToolsNotice(
-            s2(
-              "bulkTooShort",
-              "{count} bab terpilih belum mencapai 700 kata, jadi belum bisa diterbitkan/dijadwalkan.",
-              "{count} selected chapters have not reached 700 words yet, so they cannot be published/scheduled.",
-              { count: short.length },
-            ),
-          );
-          return;
-        }
-      }
       setBulkBusy(true);
       try {
         if (dirtyRef.current) {
@@ -4794,8 +4721,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         await bulkChapterAction(slug, {
           ids: bulkSelected,
           action,
-          scheduledAt:
-            action === "schedule" ? (bulkScheduleIso ?? undefined) : undefined,
+          scheduledAt: undefined,
         });
         const fresh = await fetchStudioChapters(slug).catch(() => null);
         if (fresh) {
@@ -4841,7 +4767,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   // ⋯ menu actions for one chapter: publish / draft / delete.
   const runChapterMenuAction = useCallback(
     async (action: "publish" | "draft", chapter: StudioChapterMeta) => {
-      if (chapterMenuBusy) return;
+      if (action !== "draft" || chapterMenuBusy) return;
       setChapterMenuBusy(true);
       setChapterActionNotice(null);
       try {
@@ -4869,10 +4795,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         setChapterMenu(null);
         setChapterActionNotice({
           kind: "ok",
-          message:
-            action === "publish"
-              ? s2("chapterPublished", "Bab diterbitkan.", "Chapter published.")
-              : s2("chapterDrafted", "Bab dijadikan draf.", "Chapter moved to draft."),
+          message: s2("chapterDrafted", "Bab dijadikan draf pribadi.", "Chapter moved to private draft."),
         });
       } catch (err) {
         setChapterMenu(null);
@@ -4955,69 +4878,32 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
   const publishToggle = useCallback(async () => {
     if (pageKindRef.current !== "chapter") return;
-    if (settings.isPublished && !isScheduled) {
-      // Live chapter: the top button moves it back to draft.
-      await saveNow({ unpublish: true, manual: true });
-    } else {
-      // Draft or scheduled: dialog first — Publish Now or Schedule
-      // Publish (Rizieq, 2026-12-18), plus free/locked + price.
-      // A scheduled chapter can reschedule or go live now here;
-      // moving it to draft stays in the chapter menu.
-      setShowPublish(true);
-    }
-  }, [isScheduled, saveNow, settings.isPublished]);
+    await saveNow({ manual: true });
+  }, [saveNow]);
 
-  // Terbitkan Perubahan (000082): flush autosave into the pending
-  // draft first, then publish it over the live version.
+  // Studio Nulis pribadi: perubahan disimpan sebagai draf
+  // pribadi lewat autosave, tidak ada versi terbit.
   const publishChanges = useCallback(async () => {
-    const number = chapterNumberRef.current;
-    if (number === null || pendingBusy) return;
-    if (missingChapterWords(wordCount) > 0) {
-      setChapterActionNotice({
-        kind: "error",
-        message: s2(
-          "pendingTooShort",
-          "Perubahan belum bisa diterbitkan: bab terbit minimal 700 kata (kurang {missing} kata). Pembaca masih membaca versi terbit.",
-          "Changes cannot be published yet: a published chapter needs at least 700 words ({missing} more). Readers still see the published version.",
-          { missing: missingChapterWords(wordCount) },
-        ),
-      });
-      return;
-    }
+    if (pendingBusy) return;
     setPendingBusy(true);
     try {
       const saved = await saveNow({ manual: true });
-      if (!saved) return;
-      const chapter = await publishPendingEdit(slug, number);
-      hasPendingEditRef.current = false;
-      setHasPendingEdit(false);
-      baseUpdatedAtRef.current = chapter.updatedAt || baseUpdatedAtRef.current;
-      setChapters((prev) =>
-        prev.map((c) => (c.number === chapter.number ? chapter : c)),
-      );
-      setChapterActionNotice({
-        kind: "ok",
-        message: s2(
-          "pendingPublished",
-          "Perubahan diterbitkan. Pembaca sekarang membaca versi terbaru.",
-          "Changes published. Readers now see the latest version.",
-        ),
-      });
-    } catch (err) {
-      setChapterActionNotice({
-        kind: "error",
-        message:
-          studioErrorMessage(t, err) ||
-          s2(
-            "pendingPublishError",
-            "Perubahan belum bisa diterbitkan. Pembaca masih membaca versi terbit.",
-            "Changes could not be published yet. Readers still see the published version.",
+      if (saved) {
+        hasPendingEditRef.current = false;
+        setHasPendingEdit(false);
+        setChapterActionNotice({
+          kind: "ok",
+          message: s2(
+            "pendingSavedPrivate",
+            "Tersimpan sebagai draf pribadi di akunmu.",
+            "Saved as a private draft in your account.",
           ),
-      });
+        });
+      }
     } finally {
       setPendingBusy(false);
     }
-  }, [pendingBusy, s2, saveNow, slug, t, wordCount]);
+  }, [pendingBusy, s2, saveNow]);
 
   // Buang Perubahan (000082): drop the pending draft and reload
   // the live version into the editor.
@@ -5049,22 +4935,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   }, [clearBackup, confirm, pendingBusy, s2, slug]);
 
   const confirmPublish = useCallback(
-    (scheduledAt: string | null) => {
+    (_scheduledAt: string | null) => {
       setShowPublish(false);
-      setSettings((prev) => ({
-        ...prev,
-        isLocked: false,
-        scheduledAt,
-      }));
-      snapshotRef.current = {
-        ...snapshotRef.current,
-        settings: {
-          ...snapshotRef.current.settings,
-          isLocked: false,
-          scheduledAt,
-        },
-      };
-      void saveNow({ publish: true, manual: true });
+      void saveNow({ manual: true });
     },
     [saveNow],
   );
@@ -6204,12 +6077,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     if (menu.kind === "slash") {
       // Sorted by group: appended extra commands used to interleave
       // groups and repeat category headings.
-      const catalog =
-        pageKind === "chapter"
-          ? [...SLASH_COMMANDS, ...extraSlashCommands]
-          : [...SLASH_COMMANDS, ...extraSlashCommands].filter(
-              (cmd) => cmd.id !== "preview" && cmd.id !== "publish",
-            );
+      const catalog = [...SLASH_COMMANDS, ...extraSlashCommands].filter(
+        (cmd) => cmd.id !== "publish" && (pageKind === "chapter" || cmd.id !== "preview"),
+      );
       return sortCommandsByGroup(filterCommands(catalog, menu.query));
     }
     if (menu.kind === "format") return filterCommands(FORMAT_COMMANDS, menu.query);
@@ -7089,15 +6959,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           setRightPanel("comfort");
           break;
         case "publish":
-          if (
-            pageKindRef.current === "chapter" &&
-            (!snapshotRef.current.settings.isPublished ||
-              (snapshotRef.current.settings.scheduledAt &&
-                new Date(snapshotRef.current.settings.scheduledAt).getTime() >
-                  Date.now()))
-          ) {
-            setShowPublish(true);
-          }
+          void saveNow({ manual: true });
           break;
         case "focus":
           setFocusMode(true);
@@ -7352,7 +7214,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           isChapter: snap.pageKind === "chapter",
           isPublished: snap.settings.isPublished,
           isLocked: false,
-          scheduledAt: snap.settings.scheduledAt,
+          scheduledAt: null,
           hasPendingEdit: hasPendingEditRef.current,
         }),
       );
@@ -8906,7 +8768,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {chapter.hasPendingEdit && (
               <span
                 className="aks-badge shrink-0 !rounded-full !px-2 !py-[3px] !text-[10px] bg-warning/15 text-warning dark:bg-warning/15 dark:text-warning-bright"
-                title={s2("pendingBadge", "Ada perubahan belum diterbitkan", "Unpublished changes")}
+                title={s2("pendingBadge", "Ada perubahan tersimpan", "Saved changes")}
               >
                 {s2("pendingShort", "Perubahan", "Edited")}
               </span>
@@ -8931,13 +8793,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   : undefined
               }
             >
-              {scheduled
-                ? s2("scheduledBadge", "Terjadwal", "Scheduled")
-                : chapter.isPublished
-                  ? t.studioPublished
-                  : lang === "id"
-                    ? "Draf"
-                    : "Draft"}
+              {lang === "id" ? "Draf pribadi" : "Private draft"}
             </span>
           </button>
           {!bulkMode && (
@@ -9356,13 +9212,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 ? documentKindLabel(t, documentKind)
                 : pageKind === "blank"
                   ? t.wrNewPageTitle
-                  : isScheduled
-                    ? s2("scheduledBadge", "Terjadwal", "Scheduled")
-                    : settings.isPublished
-                      ? t.wrPublishedBtn
-                      : lang === "id"
-                        ? "Draf"
-                        : "Draft"}
+                  : lang === "id"
+                    ? "Draf pribadi"
+                    : "Private draft"}
             </span>
           </div>
           )}
@@ -9490,16 +9342,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           {pageKind === "chapter" && (
           <button
             type="button"
-            onClick={() => {
-              if (settings.isPublished && !isScheduled && hasPendingEdit) {
-                void publishChanges();
-              } else if (!(settings.isPublished && !isScheduled)) {
-                void publishToggle();
-              }
-            }}
+            onClick={() => void publishToggle()}
             aria-label={
               settings.isPublished && !isScheduled
-                ? `${t.wrPublishedBtn} — ${t.wrUnpublish}: ⋯`
+                ? "Draf pribadi: ⋯"
                 : undefined
             }
             title={
@@ -9514,13 +9360,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             }
             className="inline-flex min-h-[44px] shrink-0 items-center justify-center whitespace-nowrap px-2 text-sm font-bold leading-none text-ice-deep transition hover:text-ice-calm active:scale-[0.98] dark:text-ice-bright"
           >
-            {isScheduled
-              ? s2("scheduledBadge", "Terjadwal", "Scheduled")
-              : settings.isPublished && hasPendingEdit
-                ? s2("pendingPublish", "Terbitkan Perubahan", "Publish Changes")
-                : settings.isPublished
-                  ? `✓ ${t.wrPublishedBtn}`
-                  : t.wrPublish}
+            {"✓ Pribadi"}
           </button>
           )}
         </header>
@@ -9532,8 +9372,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {`${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words}`}
           </span>
           {pageKind === "chapter" && (
-            <button type="button" onClick={() => { if (settings.isPublished && !isScheduled && hasPendingEdit) void publishChanges(); else if (!(settings.isPublished && !isScheduled)) void publishToggle(); }} className="inline-flex min-h-[44px] items-center whitespace-nowrap px-2 text-sm font-bold text-ice-deep transition hover:text-ice-calm active:scale-[0.98] dark:text-ice-bright">
-              {isScheduled ? s2("scheduledBadge", "Terjadwal", "Scheduled") : settings.isPublished && hasPendingEdit ? s2("pendingPublish", "Terbitkan Perubahan", "Publish Changes") : settings.isPublished ? `✓ ${t.wrPublishedBtn}` : t.wrPublish}
+            <button type="button" onClick={() => void publishToggle()} className="inline-flex min-h-[44px] items-center whitespace-nowrap px-2 text-sm font-bold text-ice-deep transition hover:text-ice-calm active:scale-[0.98] dark:text-ice-bright">
+              {"✓ Pribadi"}
             </button>
           )}
           <button type="button" onClick={() => setFocusMode(false)} aria-label={s2("exitFocus", "Keluar mode fokus", "Exit focus mode")} className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-ice-deep transition hover:bg-ice-soft active:scale-[0.98] dark:text-ice-bright dark:hover:bg-white/10">
@@ -9544,20 +9384,20 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
       {/* Draf perubahan bab terbit (000082): badge + publish/discard.
           Readers keep the live version until Terbitkan Perubahan. */}
-      {pageKind === "chapter" && hasPendingEdit && settings.isPublished && !isScheduled && !focusMode && (
+      {pageKind === "chapter" && hasPendingEdit && !focusMode && (
         <div
           role="status"
           className="aks-fade-in z-20 mx-3 mt-1.5 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-[20px] border border-warning/25 bg-warning/10 px-4 py-2 backdrop-blur dark:border-warning-bright/20 dark:bg-warning/10"
         >
           <span className="inline-flex items-center gap-1.5 text-xs font-bold text-warning dark:text-warning-bright">
             <span aria-hidden="true" className="h-2 w-2 rounded-full bg-warning" />
-            {s2("pendingBadge", "Ada perubahan belum diterbitkan", "Unpublished changes")}
+            {s2("pendingBadge", "Ada perubahan tersimpan", "Saved changes")}
           </span>
           <span className="min-w-0 flex-1 text-xs font-medium text-ink/60 dark:text-white/60">
             {s2(
               "pendingHint",
-              "Pembaca masih membaca versi terbit.",
-              "Readers still see the published version.",
+              "Perubahan ini hanya terlihat olehmu.",
+              "Only you can see these changes.",
             )}
           </span>
           <button
@@ -9575,8 +9415,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             className="inline-flex min-h-[36px] items-center rounded-full bg-ice-deep px-3.5 text-[13px] font-bold text-white transition hover:bg-ice-calm active:scale-[0.98] disabled:opacity-50"
           >
             {pendingBusy
-              ? s2("pendingPublishing", "Menerbitkan…", "Publishing…")
-              : s2("pendingPublish", "Terbitkan Perubahan", "Publish Changes")}
+              ? s2("pendingPublishing", "Menyimpan…", "Saving…")
+              : "Simpan sebagai draf pribadi"}
           </button>
         </div>
       )}
@@ -9590,29 +9430,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       {!isStructureDoc && !focusMode && (
       <div className="z-20 mx-3 mt-1.5 flex shrink-0 items-center gap-3 rounded-full bg-white/70 px-4 py-1.5 backdrop-blur dark:bg-graphite/70 text-xs font-semibold text-ink/65 dark:text-white/65 sm:px-4">
         <span role="status" className="min-w-0 truncate tabular-nums">
-          {pageKind === "chapter"
-            ? missingChapterWords(wordCount) > 0
-              ? `${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")}/${MIN_CHAPTER_WORDS} ${t.words} · ${t.pubMinWordsShort.replace("{missing}", missingChapterWords(wordCount).toLocaleString(lang === "id" ? "id-ID" : "en-US"))}`
-              : `${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words} · ✓ ${MIN_CHAPTER_WORDS}`
-            : `${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words}`}
+          {`${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words} · Draf pribadi`}
         </span>
-        {pageKind === "chapter" && (
-          <span
-            aria-hidden="true"
-            className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-ice-deep/15 dark:bg-white/15 sm:w-28"
-          >
-            <span
-              className={`block h-full rounded-full transition-[width] duration-300 ${
-                missingChapterWords(wordCount) > 0
-                  ? "bg-gold"
-                  : "bg-success"
-              }`}
-              style={{
-                width: `${Math.min(100, (wordCount / MIN_CHAPTER_WORDS) * 100)}%`,
-              }}
-            />
-          </span>
-        )}
       </div>
       )}
 
@@ -10666,15 +10485,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         </button>
       )}
 
-      {showPublish && (
-        <PublishDialog
-          initialScheduledAt={settings.scheduledAt}
-          wordCount={wordCount}
-          onCancel={() => setShowPublish(false)}
-          onConfirm={confirmPublish}
-        />
-      )}
-
       {/* New-page type picker: "+ Tambah" opened a blank page, this
           popup asks what it becomes (Maulana, 2026-12-13). */}
       {pickerOpen && (
@@ -10973,37 +10783,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       <button
                         type="button"
                         disabled={bulkBusy || bulkSelected.length === 0}
-                        onClick={() => void runBulkAction("publish")}
-                        className="aks-btn-primary aks-btn-sm !rounded-full disabled:opacity-50"
-                      >
-                        {t.wrPublish}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={bulkBusy || bulkSelected.length === 0}
                         onClick={() => void runBulkAction("draft")}
                         className="aks-btn-secondary aks-btn-sm !rounded-full disabled:opacity-50"
                       >
                         {s2("bulkDraft", "Jadikan Draf", "Move to Draft")}
                       </button>
                     </div>
-                    <label className="mt-3 block text-xs font-semibold uppercase tracking-wide text-ink/55 dark:text-white/55">
-                      {s2("bulkScheduleLabel", "Jadwalkan terbit (WIB)", "Schedule release (WIB)")}
-                      <input
-                        type="datetime-local"
-                        value={bulkSchedule}
-                        onChange={(e) => setBulkSchedule(e.target.value)}
-                        className="mt-1.5 min-h-[42px] w-full rounded-full border border-transparent bg-ink/[0.04] px-4 py-2 text-sm font-medium text-ink outline-none transition duration-200 focus:border-ice/40 focus:ring-2 focus:ring-ice/25 dark:bg-white/[0.06] dark:text-white"
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      disabled={bulkBusy || bulkSelected.length === 0}
-                      onClick={() => void runBulkAction("schedule")}
-                      className="aks-btn-primary aks-btn-sm mt-2 w-full !rounded-full disabled:opacity-50"
-                    >
-                      {s2("bulkSchedule", "Jadwalkan", "Schedule")}
-                    </button>
                   </div>
                 )}
                 <ul className="space-y-1">{chapters.map(chapterListItem)}</ul>
@@ -11249,55 +11034,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             style={{ top: chapterMenu.top, left: chapterMenu.left }}
             className="aks-popover fixed z-[66] w-52 rounded-[24px] border border-ink/[0.06] bg-white/85 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/85"
           >
-            <button
-              type="button"
-              role="menuitem"
-              disabled={
-                chapterMenuBusy ||
-                (chapterMenu.chapter.isPublished &&
-                  !(
-                    chapterMenu.chapter.scheduledAt &&
-                    new Date(chapterMenu.chapter.scheduledAt).getTime() >
-                      Date.now()
-                  )) ||
-                missingChapterWords(
-                  chapterMenu.chapter.number === chapterNumber
-                    ? wordCount
-                    : chapterMenu.chapter.wordCount,
-                ) > 0
-              }
-              onClick={() => void runChapterMenuAction("publish", chapterMenu.chapter)}
-              className="flex min-h-[44px] w-full items-center rounded-2xl px-3.5 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep disabled:opacity-40 dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-            >
-              {chapterMenu.chapter.scheduledAt &&
-              new Date(chapterMenu.chapter.scheduledAt).getTime() > Date.now()
-                ? s2("publishNow", "Terbitkan Sekarang", "Publish Now")
-                : t.wrPublish}
-            </button>
-            {missingChapterWords(
-              chapterMenu.chapter.number === chapterNumber
-                ? wordCount
-                : chapterMenu.chapter.wordCount,
-            ) > 0 &&
-              !(
-                chapterMenu.chapter.isPublished &&
-                !(
-                  chapterMenu.chapter.scheduledAt &&
-                  new Date(chapterMenu.chapter.scheduledAt).getTime() >
-                    Date.now()
-                )
-              ) && (
-                <p className="px-3 pb-1.5 text-xs font-semibold text-ink/55 dark:text-white/55">
-                  {t.pubMinWordsShort.replace(
-                    "{missing}",
-                    missingChapterWords(
-                      chapterMenu.chapter.number === chapterNumber
-                        ? wordCount
-                        : chapterMenu.chapter.wordCount,
-                    ).toLocaleString(lang === "id" ? "id-ID" : "en-US"),
-                  )}
-                </p>
-              )}
             <button
               type="button"
               role="menuitem"

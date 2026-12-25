@@ -2,13 +2,11 @@
 
 // Dedicated chapter preview page (Maulana, 2026-12-15): preview is
 // its own full page like the reader, not a modal over the editor.
-// Floating pill header carries Kembali ke Studio + Terbitkan (the existing
-// publish flow: free/locked dialog, 700-word minimum enforced by
-// PublishDialog and again server-side).
+// Floating pill header: Kembali ke Studio + badge Pribadi.
+// Studio Nulis pribadi tidak punya tombol terbitkan.
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "@/components/LocaleLink";
-import { PublishDialog } from "@/components/PublishDialog";
 import {
   FormattedBlock,
   countWords,
@@ -21,12 +19,7 @@ import {
   chapterPreviewKey,
   type ChapterPreviewPayload,
 } from "@/lib/chapterPreview";
-import {
-  fetchMyNovels,
-  fetchStudioChapter,
-  patchChapter,
-  publishPendingEdit,
-} from "@/lib/studio";
+import { fetchMyNovels, fetchStudioChapter } from "@/lib/studio";
 
 export function ChapterPreviewClient({
   slug,
@@ -38,9 +31,6 @@ export function ChapterPreviewClient({
   const { t, lang } = useI18n();
   const [payload, setPayload] = useState<ChapterPreviewPayload | null>(null);
   const [loadError, setLoadError] = useState(false);
-  const [showPublish, setShowPublish] = useState(false);
-  const [publishing, setPublishing] = useState(false);
-  const [publishError, setPublishError] = useState<string | null>(null);
   // Rizieq 2026-12-20: satu pintu keluar saja di atas, labelnya
   // Kembali ke Studio (ke pengelola novel), tombol dobel di bawah
   // dihapus.
@@ -102,52 +92,6 @@ export function ChapterPreviewClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, chapterParam, chapterNumber, isDocument]);
 
-  const confirmPublish = useCallback(
-    async (scheduledAt: string | null) => {
-      if (!Number.isFinite(chapterNumber)) return;
-      setShowPublish(false);
-      setPublishing(true);
-      setPublishError(null);
-      try {
-        await patchChapter(slug, chapterNumber, {
-          isPublished: true,
-          isLocked: false,
-          scheduledAt,
-        });
-        setPayload((prev) =>
-          prev
-            ? {
-                ...prev,
-                isPublished: true,
-                isLocked: false,
-                scheduledAt,
-              }
-            : prev,
-        );
-      } catch {
-        setPublishError(t.wrSaveError);
-      } finally {
-        setPublishing(false);
-      }
-    },
-    [chapterNumber, slug, t],
-  );
-
-  // Terbitkan Perubahan (000082): preview shows the pending draft;
-  // publishing swaps it over the live version readers see.
-  const publishChanges = useCallback(async () => {
-    if (!Number.isFinite(chapterNumber)) return;
-    setPublishing(true);
-    setPublishError(null);
-    try {
-      await publishPendingEdit(slug, chapterNumber);
-      setPayload((prev) => (prev ? { ...prev, hasPendingEdit: false } : prev));
-    } catch {
-      setPublishError(t.wrSaveError);
-    } finally {
-      setPublishing(false);
-    }
-  }, [chapterNumber, slug, t]);
 
   const lines = (payload?.body ?? "")
     .split("\n")
@@ -168,55 +112,12 @@ export function ChapterPreviewClient({
             {t.wrPreview}
           </span>
           <span className="flex-1 sm:hidden" />
-          {!isDocument && payload?.isChapter &&
-            (payload.isPublished && payload.hasPendingEdit ? (
-              <span className="flex shrink-0 items-center gap-2">
-                <span className="aks-badge !rounded-full !px-2.5 !py-1 bg-warning/15 text-warning dark:bg-warning/15 dark:text-warning-bright max-sm:hidden">
-                  {lang === "id"
-                    ? "Perubahan belum diterbitkan"
-                    : "Unpublished changes"}
-                </span>
-                <button
-                  type="button"
-                  disabled={publishing || !Number.isFinite(chapterNumber)}
-                  onClick={() => void publishChanges()}
-                  className="inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap px-2 text-sm font-bold text-ice-deep transition hover:text-ice-calm active:scale-[0.98] disabled:opacity-50 dark:text-ice-bright"
-                >
-                  {publishing
-                    ? t.wrSaving
-                    : lang === "id"
-                      ? "Terbitkan Perubahan"
-                      : "Publish Changes"}
-                </button>
-              </span>
-            ) : payload.isPublished &&
-            !(
-              payload.scheduledAt &&
-              new Date(payload.scheduledAt).getTime() > Date.now()
-            ) ? (
-              <span className="aks-badge aks-badge-success !rounded-full !px-2.5 !py-1">
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5"><path d="m5 13 4 4L19 7" /></svg>
-                {t.wrPublishedBtn}
-              </span>
-            ) : (
-              <button
-                type="button"
-                disabled={publishing || !Number.isFinite(chapterNumber)}
-                onClick={() => setShowPublish(true)}
-                className="inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap px-2 text-sm font-bold text-ice-deep transition hover:text-ice-calm active:scale-[0.98] disabled:opacity-50 dark:text-ice-bright"
-              >
-                {publishing ? t.wrSaving : t.wrPublish}
-              </button>
-            ))}
+          {!isDocument && payload?.isChapter && (
+            <span className="aks-badge !rounded-full !px-2.5 !py-1">
+              {lang === "id" ? "Draf pribadi" : "Private draft"}
+            </span>
+          )}
         </div>
-        {publishError && (
-          <p
-            role="alert"
-            className="mx-auto mt-2 w-full max-w-[820px] rounded-full bg-danger-soft px-4 py-2 text-center text-sm font-medium text-danger dark:bg-danger/10 dark:text-danger-bright"
-          >
-            {publishError}
-          </p>
-        )}
       </header>
 
       <main className="aks-page-in mx-auto w-full max-w-[760px] px-5 pb-[calc(4rem+env(safe-area-inset-bottom))] pt-10 sm:px-8">
@@ -273,14 +174,6 @@ export function ChapterPreviewClient({
         )}
       </main>
 
-      {!isDocument && showPublish && payload && (
-        <PublishDialog
-          initialScheduledAt={payload.scheduledAt}
-          wordCount={payload.wordCount}
-          onCancel={() => setShowPublish(false)}
-          onConfirm={(scheduledAt) => void confirmPublish(scheduledAt)}
-        />
-      )}
     </div>
   );
 }

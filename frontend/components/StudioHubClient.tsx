@@ -444,9 +444,7 @@ export function StudioHubClient({
   // Real data only: author stats and own novels.
   const totals = novelTotals(novels ?? []);
   const top = topNovels(novels ?? [], 5);
-  const publishedBooks = (novels ?? []).filter(
-    (novel) => novel.publishedChapters > 0,
-  );
+  const publishedBooks = novels ?? [];
   const novelPerfBlock = activeSections.writer ? (
     <section aria-label={t.hubDashNovelsTitle} className="mt-10">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -536,12 +534,12 @@ export function StudioHubClient({
     gateSections.push(
     <section
       key="published-books"
-      aria-label={s2("hubPublishedBooks", "Buku yang terbit", "Published books")}
+      aria-label={s2("hubPublishedBooks", "Karya pribadi", "Private works")}
       className="min-w-0"
     >
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <h2 className="aks-h2">
-          {s2("hubPublishedBooks", "Buku yang terbit", "Published books")}
+          {s2("hubPublishedBooks", "Karya pribadi", "Private works")}
         </h2>
         <PendingLink
           href={creatorHrefForHost("/studio/writer?tab=works")}
@@ -555,8 +553,8 @@ export function StudioHubClient({
           <span className="aks-empty-title">
             {s2(
               "hubNoPublishedBooks",
-              "Belum ada buku yang terbit.",
-              "No published books yet.",
+              "Belum ada karya pribadi.",
+              "No private works yet.",
             )}
           </span>
         </p>
@@ -575,10 +573,10 @@ export function StudioHubClient({
                   <span className="aks-meta block truncate">
                     {s2(
                       "hubChaptersPublished",
-                      "{count} bab terbit",
-                      "{count} published chapters",
+                      "{count} bab",
+                      "{count} chapters",
                       {
-                        count: formatCount(novel.publishedChapters, lang),
+                        count: formatCount(novel.publishedChapters + novel.draftChapters, lang),
                       },
                     )}
                   </span>
@@ -738,8 +736,8 @@ export function StudioHubClient({
             {activeRoles.map((role) => {
               const stat = `${s2("hubWorksCount", "{count} karya", "{count} works", {
                 count: formatCount(novels?.length ?? 0, lang),
-              })} · ${s2("hubChaptersPublished", "{count} bab terbit", "{count} published chapters", {
-                count: formatCount(chaptersPublished, lang),
+              })} · ${s2("hubChaptersPublished", "{count} bab", "{count} chapters", {
+                count: formatCount(chaptersPublished + (novels ?? []).reduce((sum, n) => sum + n.draftChapters, 0), lang),
               })}`;
               return (
                 <li key={role.section} className="min-w-0">

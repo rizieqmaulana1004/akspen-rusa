@@ -98,12 +98,12 @@ const ICONS = {
   download: "M12 4v12m0 0 4-4m-4 4-4-4M4 20h16",
 };
 
-/** "terbit (+draf)" — one format for every chapter-count cell. */
+/** Total bab karya pribadi — satu format buat semua sel hitungan. */
 function chapterCountLabel(
   novel: Pick<StudioNovel, "publishedChapters" | "draftChapters">,
   lang: Parameters<typeof formatCount>[1],
 ): string {
-  return `${formatCount(novel.publishedChapters, lang)}${novel.draftChapters > 0 ? ` (+${formatCount(novel.draftChapters, lang)})` : ""}`;
+  return formatCount(novel.publishedChapters + novel.draftChapters, lang);
 }
 
 function Icon({ d, className = "h-5 w-5" }: { d: string; className?: string }) {
@@ -726,9 +726,7 @@ function WorksTable({
     return <p className="aks-card aks-meta mt-3 px-4 py-5 text-center">{t.wr2NoWorks}</p>;
   }
   const statusLabel = (novel: StudioNovel) =>
-    !novel.isPublic
-      ? t.wr2Draft
-      : novel.status === "completed"
+    novel.status === "completed"
         ? t.wr2StatusCompleted
         : novel.status === "hiatus"
           ? t.wr2StatusHiatus
@@ -1026,8 +1024,8 @@ function ManageNovelModal({
             </button>
           )}
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <span className={`aks-badge ${current.isPublic ? "text-ice-deep dark:text-ice-bright" : "text-ink/55 dark:text-white/55"}`}>
-              {current.isPublic ? t.wr2Published : t.wr2Draft}
+            <span className="aks-badge text-ink/55 dark:text-white/55">
+              Pribadi
             </span>
             <select
               aria-label={t.statusLabel}
@@ -1047,20 +1045,9 @@ function ManageNovelModal({
               <option value="hiatus">{t.wr2StatusHiatus}</option>
             </select>
           </div>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                const updated = await patchNovel(current.slug, { isPublic: !current.isPublic });
-                setCurrent(updated);
-              })
-            }
-            className={`${current.isPublic ? "aks-btn-secondary" : "aks-btn-primary"} mt-3 inline-flex min-h-[44px] items-center gap-2`}
-          >
-            <Icon d={current.isPublic ? ICONS.eyeOff : ICONS.eye} className="h-[18px] w-[18px]" />
-            {current.isPublic ? t.wr2Unpublish : t.wr2Publish}
-          </button>
+          <p className="mt-3 text-sm leading-6 text-ink/60 dark:text-white/60">
+            Karya pribadi: hanya kamu yang bisa melihatnya. Bagikan sebagai file lewat Export.
+          </p>
         </div>
       </div>
 
@@ -1308,18 +1295,11 @@ function ManageNovelModal({
                 </span>
                 <span className="sr-only">{" · "}</span>
                 <span className="aks-badge shrink-0">
-                  {chapter.scheduledAt &&
-                  new Date(chapter.scheduledAt).getTime() > Date.now()
+                  {chapter.hasPendingEdit
                     ? lang === "id"
-                      ? "Terjadwal"
-                      : "Scheduled"
-                    : chapter.hasPendingEdit
-                      ? lang === "id"
-                        ? "Perubahan"
-                        : "Edited"
-                      : chapter.isPublished
-                        ? t.wr2Published
-                        : t.wr2Draft}
+                      ? "Perubahan"
+                      : "Edited"
+                    : "Draf pribadi"}
                 </span>
                 {confirmDelete === chapter.number ? (
                   <>
@@ -1629,7 +1609,7 @@ function CreateChoiceModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Pick a work, export in the existing txt/md formats. */
+/** Pilih karya, export PDF/DOC/TXT/MD/EPUB dari server. */
 function ExportPickerModal({
   novels,
   onClose,
@@ -1669,12 +1649,12 @@ function ExportPickerModal({
         <ul className="mt-3 max-h-[55dvh] divide-y divide-ink/[0.07] overflow-y-auto dark:divide-white/[0.07]">
           {novels.map((novel) => (
             <li key={novel.id} className="py-2.5">
-              <div className="flex min-w-0 items-center gap-3">
-              <span className="min-w-0 grow truncate font-semibold text-ink dark:text-white">
+              <div className="min-w-0">
+              <span className="block truncate font-semibold text-ink dark:text-white">
                 {novel.title}
               </span>
-              <span className="flex shrink-0 gap-2">
-              {(["txt", "md"] as NovelExportFormat[]).map((format) => (
+              <span className="mt-2 flex flex-wrap gap-2">
+              {(["pdf", "doc", "txt", "md", "epub"] as NovelExportFormat[]).map((format) => (
                 <button
                   key={format}
                   type="button"
@@ -2022,7 +2002,7 @@ export function WriterStudio({
             <div className="min-w-0">
               <h2 className="aks-h2">{t.wr2TabWorks}</h2>
               <p className="aks-meta mt-1 font-semibold tabular-nums">
-                {`${formatCount(novels.length, lang)} ${lang === "id" ? "karya" : "works"} · ${formatCount(novels.reduce((sum, n) => sum + n.publishedChapters, 0), lang)} ${lang === "id" ? "bab terbit" : "published chapters"} · ${formatCount(novels.reduce((sum, n) => sum + n.draftChapters, 0), lang)} ${lang === "id" ? "draf" : "drafts"}`}
+                {`${formatCount(novels.length, lang)} ${lang === "id" ? "karya" : "works"} · ${formatCount(novels.reduce((sum, n) => sum + n.publishedChapters + n.draftChapters, 0), lang)} ${lang === "id" ? "bab draf pribadi" : "private draft chapters"}`}
               </p>
             </div>
           </div>

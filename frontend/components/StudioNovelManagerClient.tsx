@@ -44,11 +44,6 @@ import {
   type NovelFormValue,
 } from "./StudioUi";
 import { PendingLink } from "./PendingLink";
-import {
-  ShareCardEditor,
-  shareLayoutLabel,
-  shareThemeLabel,
-} from "./ShareNovel";
 
 export function StudioNovelManagerClient({ slug }: { slug: string }) {
   const { t, lang } = useI18n();
@@ -153,14 +148,6 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
         <h1 className="aks-page-title min-w-0 flex-1 basis-64 break-words">
           {novel.title}
         </h1>
-      )}
-      {novel && novel.isPublic && (
-        <PendingLink
-          href={`/novel/${encodeURIComponent(novel.id)}`}
-          className="inline-flex min-h-[44px] shrink-0 items-center px-1 text-[13px] font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
-        >
-          {t.studioViewPublic}
-        </PendingLink>
       )}
     </div>
   );
@@ -346,21 +333,9 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                   <span className="block aks-meta">
                     {`${formatCount(chapter.wordCount, lang)} ${t.words}`}
                     {" · "}
-                    {chapter.isPublished &&
-                    chapter.scheduledAt &&
-                    new Date(chapter.scheduledAt).getTime() > Date.now()
-                      ? t.wrScheduledAt.replace(
-                          "{date}",
-                          new Date(chapter.scheduledAt).toLocaleString(
-                            lang === "id" ? "id-ID" : "en-US",
-                            { timeZone: "Asia/Jakarta" },
-                          ),
-                        )
-                      : chapter.isPublished
-                        ? t.studioPublished
-                        : t.studioDraft}
+                    {"Draf pribadi"}
                     {chapter.hasPendingEdit &&
-                      ` · ${lang === "id" ? "ada perubahan belum diterbitkan" : "unpublished changes"}`}
+                      ` · ${lang === "id" ? "ada perubahan tersimpan" : "saved changes"}`}
                   </span>
                 </span>
                 <span className="flex w-full items-center gap-1 sm:w-auto">
@@ -411,10 +386,8 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                   title: value.title,
                   body: value.body,
                   isLocked: false,
-                  isPublished: value.isPublished,
-                  ...(value.scheduledAt !== undefined
-                    ? { scheduledAt: value.scheduledAt }
-                    : {}),
+                  isPublished: false,
+                  scheduledAt: null,
                 });
                 setChapters((prev) =>
                   (prev ?? []).map((c) => (c.number === updated.number ? updated : c)),
@@ -424,8 +397,8 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                 setNotice(
                   updated.hasPendingEdit
                     ? lang === "id"
-                      ? "Tersimpan sebagai draf perubahan — pembaca masih membaca versi terbit. Terbitkan perubahan dari editor."
-                      : "Saved as a pending draft — readers still see the published version. Publish the changes from the editor."
+                      ? "Tersimpan sebagai draf pribadi di akunmu."
+                      : "Saved as a private draft in your account."
                     : t.studioChapterSaved,
                 );
               }}
@@ -457,8 +430,8 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                   title: value.title,
                   body: value.body,
                   isLocked: false,
-                  isPublished: value.isPublished,
-                  scheduledAt: value.scheduledAt,
+                  isPublished: false,
+                  scheduledAt: null,
                 });
                 setChapters((prev) =>
                   [...(prev ?? []), created].sort((a, b) => a.number - b.number),
@@ -476,42 +449,16 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
       {novel && (
         <AccordionSection
           title={t.visibilityLabel}
-          summary={novel.isPublic ? (lang === "id" ? "Publik" : "Public") : lang === "id" ? "Privat" : "Private"}
+          summary={lang === "id" ? "Pribadi" : "Private"}
           open={openSection === "visibility"}
           onToggle={() => setOpenSection(openSection === "visibility" ? null : "visibility")}
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="max-w-xl text-sm font-semibold text-ink/70 dark:text-white/70">
-              {novel.isPublic
-                ? lang === "id"
-                  ? "Tampil di katalog dan pencarian."
-                  : "Shown in the catalog and search."
-                : lang === "id"
-                  ? "Hanya kamu yang bisa melihatnya. Publik otomatis saat bab pertama terbit."
-                  : "Only you can see it. Goes public automatically when the first chapter is published."}
+              {lang === "id"
+                ? "Karya pribadi: hanya kamu yang bisa melihatnya, tidak tampil di katalog mana pun. Bagikan sebagai file lewat Export di Studio Nulis."
+                : "Private work: only you can see it; it never appears in any catalog. Share it as a file via Export in Studio Nulis."}
             </p>
-            <button
-              type="button"
-              disabled={savingMeta}
-              onClick={async () => {
-                setSavingMeta(true);
-                setError(null);
-                try {
-                  const updated = await patchNovel(slug, { isPublic: !novel.isPublic });
-                  setNovel((prev) => (prev ? { ...prev, ...updated } : updated));
-                  setNotice(t.studioSaved);
-                } catch (err) {
-                  setError(studioErrorMessage(t, err));
-                } finally {
-                  setSavingMeta(false);
-                }
-              }}
-              className="aks-btn-secondary"
-            >
-              {novel.isPublic
-                ? lang === "id" ? "Jadikan Privat" : "Make Private"
-                : lang === "id" ? "Tampilkan Publik" : "Make Public"}
-            </button>
           </div>
         </AccordionSection>
       )}
@@ -649,29 +596,6 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
         </AccordionSection>
       )}
 
-      {novel && (
-        <AccordionSection
-          title={t["share.cardTitle"]}
-          summary={`${shareThemeLabel(t, novel.shareCard.theme)} · ${shareLayoutLabel(t, novel.shareCard.layout)}`}
-          open={openSection === "share-card"}
-          onToggle={() => setOpenSection(openSection === "share-card" ? null : "share-card")}
-        >
-          <ShareCardEditor
-            slug={novel.slug}
-            novel={{
-              title: novel.title,
-              authorName: user?.penName?.trim() || user?.displayName || "AKSPEN RUSA",
-              genreLabel: studioGenreLabel(t, novel.genre),
-              synopsis: novel.synopsis,
-              coverUrl: novel.coverUrl,
-            }}
-            initial={novel.shareCard}
-            onSaved={(card) =>
-              setNovel((prev) => (prev ? { ...prev, shareCard: card } : prev))
-            }
-          />
-        </AccordionSection>
-      )}
 
       {/* Lisensi fanfic lama dicabut dari sini: Izin Adaptasi di
           bawah mencakup kind fanfic (sinkron server-side ke

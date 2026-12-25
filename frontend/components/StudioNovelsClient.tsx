@@ -199,16 +199,12 @@ export function StudioNovelsClient() {
                         {novel.title}
                       </h2>
                       <NovelStatusBadge status={novel.status} />
-                      {!novel.isPublic && (
-                        <span className="aks-badge bg-ink/[0.06] text-ink/60 dark:bg-white/10 dark:text-white/60">
-                          {t.studioFilterDraft}
-                        </span>
-                      )}
+                      <span className="aks-badge bg-ink/[0.06] text-ink/60 dark:bg-white/10 dark:text-white/60">
+                        Pribadi
+                      </span>
                     </div>
                     <p className="mt-0.5 aks-meta">
-                      {`${novel.publishedChapters} ${t.studioPublishedChapters.toLowerCase()}`}
-                      {novel.draftChapters > 0 &&
-                        ` · ${novel.draftChapters} ${t.studioDraftChapters.toLowerCase()}`}
+                      {`${novel.publishedChapters + novel.draftChapters} bab draf pribadi`}
                       {` · ${formatCount(novel.readsCount, lang)} ${t.readersLabel}`}
                       {formatLikeRating(novel) && (
                         <>
@@ -232,14 +228,6 @@ export function StudioNovelsClient() {
                       className="inline-flex min-h-[44px] items-center px-2 text-sm font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
                     >
                       {t.studioManage}
-                    </PendingLink>
-                    <PendingLink
-                      href={`/novel/${encodeURIComponent(novel.id)}`}
-                      aria-label={t.studioViewPublic}
-                      title={t.studioViewPublic}
-                      className="hidden min-h-[44px] items-center px-2 text-sm font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright sm:inline-flex"
-                    >
-                      {t.studioViewPublic}
                     </PendingLink>
                   </div>
                 </li>
