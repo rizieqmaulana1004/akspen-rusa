@@ -114,11 +114,26 @@ export function isAdminRole(role: Role | undefined | null): boolean {
   return role === "admin" || role === "super_admin";
 }
 
+export function toProfileStats(raw: unknown): ProfileStats {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  return {
+    followers: num(r.followers),
+    following: num(r.following),
+    likes: num(r.likes),
+    novels: num(r.novels),
+    practicePassed: num(r.practice_passed ?? r.practicePassed),
+    practiceRating: num(r.practice_rating ?? r.practiceRating),
+  };
+}
+
 export interface ProfileStats {
   followers: number;
   following: number;
   likes: number;
   novels: number;
+  practicePassed?: number;
+  practiceRating?: number;
 }
 
 /** Pembaca vs Creator grouping (staff stay admin/super_admin). */
@@ -435,7 +450,7 @@ function toUser(api: ApiUser, emailVerifiedFallback?: boolean): User {
     bannerUrl: api.banner_url ?? null,
     phoneNumber: api.phone_number ?? null,
     socialLinks: api.social_links ?? {},
-    stats: api.stats,
+    stats: api.stats ? toProfileStats(api.stats) : undefined,
     email: api.email,
     role: toRole(api.role),
     roles: api.roles,

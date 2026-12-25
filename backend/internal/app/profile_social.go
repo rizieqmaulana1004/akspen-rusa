@@ -72,8 +72,15 @@ func (s *server) loadProfileStats(ctx context.Context, userID string) (profileSt
 		    WHERE n.author_id = $1 AND n.deleted_at IS NULL
 		      AND n.takedown_at IS NULL),
 		  (SELECT COUNT(*) FROM novels n
-		    WHERE n.author_id = $1 AND `+publicNovelPredicate+`)`, userID).
-		Scan(&stats.Followers, &stats.Following, &stats.Likes, &stats.Novels)
+		    WHERE n.author_id = $1 AND `+publicNovelPredicate+`),
+		  (SELECT COUNT(*) FROM akspen_practice_submissions
+		    WHERE user_id = $1 AND status = 'passed'),
+		  COALESCE((SELECT AVG(100.0 * total_score / NULLIF(max_score, 0))
+		    FROM akspen_practice_submissions
+		   WHERE user_id = $1 AND status IN ('passed','failed')
+		     AND total_score IS NOT NULL AND max_score > 0), 0)`, userID).
+		Scan(&stats.Followers, &stats.Following, &stats.Likes, &stats.Novels,
+			&stats.PracticePassed, &stats.PracticeRating)
 	return stats, err
 }
 

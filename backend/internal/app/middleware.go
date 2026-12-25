@@ -32,6 +32,10 @@ type profileStats struct {
 	Following int64 `json:"following"`
 	Likes     int64 `json:"likes"`
 	Novels    int64 `json:"novels"`
+	// AKSPEN: lulus ujian praktik + rating penilaian keseluruhan
+	// (rata-rata persen skor praktik yang sudah dinilai).
+	PracticePassed int64   `json:"practice_passed"`
+	PracticeRating float64 `json:"practice_rating"`
 }
 
 type user struct {

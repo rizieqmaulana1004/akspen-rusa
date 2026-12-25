@@ -1022,8 +1022,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                       {user.stats && (
                         <dl className="relative mt-3.5 grid grid-cols-3 gap-2 border-t border-white/15 pt-3 text-center">
                           {([
-                            [user.stats.followers, "Pengikut"],
-                            [user.stats.following, "Mengikuti"],
+                            [user.stats.practicePassed ?? 0, "Lulus Praktik"],
+                            [
+                              user.stats.practiceRating
+                                ? Math.round(user.stats.practiceRating)
+                                : 0,
+                              "Rating %",
+                            ],
                             [user.achievements?.badges.length ?? 0, "Badge"],
                           ] as const).map(([value, label]) => (
                             <div key={label} className="min-w-0">

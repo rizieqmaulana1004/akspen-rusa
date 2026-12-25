@@ -218,9 +218,12 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               className="aspect-[15/4] w-full object-cover sm:aspect-[4/1]"
             />
           ) : (
-            <div aria-hidden="true" className="relative aspect-[15/4] w-full sm:aspect-[4/1]">
-              <span className="absolute -right-10 -top-16 h-48 w-48 rounded-full bg-ice/40 blur-2xl" />
-              <span className="absolute -bottom-16 left-16 h-36 w-36 rounded-full bg-ice-bright/25 blur-2xl" />
+            <div className="relative flex aspect-[15/4] w-full items-center justify-center overflow-hidden bg-navy sm:aspect-[4/1]">
+              <span aria-hidden="true" className="absolute -right-10 -top-16 h-48 w-48 rounded-full bg-ice/40 blur-2xl" />
+              <span aria-hidden="true" className="absolute -bottom-16 left-16 h-36 w-36 rounded-full bg-ice-bright/25 blur-2xl" />
+              <span className="relative font-reader text-2xl font-bold tracking-[0.18em] text-white sm:text-4xl">
+                AKSPEN RUSA
+              </span>
             </div>
           )}
         </div>
@@ -442,13 +445,18 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             dan tanpa suka (pivot belajar). */}
         <dl className="mt-4 grid grid-cols-4 content-center gap-2 border-y border-ink/10 py-3.5 text-center dark:border-white/10 sm:gap-3">
           {[
-            [profile.stats.followers, "Pengikut"],
-            [profile.stats.following, "Mengikuti"],
+            [profile.stats.practicePassed ?? 0, "Lulus Praktik"],
+            [
+              profile.stats.practiceRating
+                ? `${Math.round(profile.stats.practiceRating)}%`
+                : "—",
+              "Rating Penilaian",
+            ],
             [profile.akspenBadges.length, "Badge Jalur"],
             [profile.achievements?.badges.length ?? 0, "Pencapaian"],
           ].map(([value, label]) => (
             <div key={String(label)} className="min-w-0">
-              <dd className="aks-stat-num">{formatCount(Number(value), lang)}</dd>
+              <dd className="aks-stat-num">{typeof value === "string" ? value : formatCount(Number(value), lang)}</dd>
               <dt className="aks-stat-label break-words text-[10px] min-[360px]:text-[11px]">{label}</dt>
             </div>
           ))}

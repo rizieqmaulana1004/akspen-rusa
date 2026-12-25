@@ -35,6 +35,7 @@ import {
   authFetch,
   fetchSessionResponse,
   resolveCoverUrl,
+  toProfileStats,
   type ProfileStats,
 } from "./api";
 import {
@@ -241,9 +242,9 @@ export async function fetchPublicProfile(id: string): Promise<PublicProfile> {
     penName: p.pen_name ?? "",
     bio: p.bio ?? "",
     avatarUrl: resolveCoverUrl(p.avatar_url),
-    bannerUrl: resolveCoverUrl(p.banner_url),
+    bannerUrl: p.banner_url && /novelovia/i.test(p.banner_url) ? null : resolveCoverUrl(p.banner_url),
     socialLinks: p.social_links ?? {},
-    stats: p.stats ?? { followers: 0, following: 0, likes: 0, novels: 0 },
+    stats: toProfileStats(p.stats),
     isFollowing: Boolean(p.is_following),
     role: p.role,
     roles: p.roles ?? [p.role],

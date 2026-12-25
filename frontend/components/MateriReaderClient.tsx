@@ -42,6 +42,7 @@ export function MateriReaderClient({ slug }: { slug: string }) {
   const [readingWordsPerMinute, setReadingWordsPerMinute] =
     useState<number | null>(null);
   const openedAtRef = useRef<{ slug: string; at: number } | null>(null);
+  const maxScrollRef = useRef(0);
 
   const closeQuiz = useCallback(() => setQuizOpen(false), []);
 
@@ -51,6 +52,7 @@ export function MateriReaderClient({ slug }: { slug: string }) {
     setQuizOpen(false);
     setReadingWordsPerMinute(null);
     openedAtRef.current = null;
+    maxScrollRef.current = 0;
   }, [slug]);
 
   // Waktu buka artikel = saat artikelnya benar-benar tampil,
@@ -81,9 +83,10 @@ export function MateriReaderClient({ slug }: { slug: string }) {
         ticking = false;
         const y = window.scrollY;
         const max = document.documentElement.scrollHeight - window.innerHeight;
-        setScrollPercent(
-          max > 0 ? Math.min(100, Math.max(0, Math.round((y / max) * 100))) : 100,
-        );
+        const pct =
+          max > 0 ? Math.min(100, Math.max(0, Math.round((y / max) * 100))) : 100;
+        if (pct > maxScrollRef.current) maxScrollRef.current = pct;
+        setScrollPercent(pct);
         const delta = y - lastYRef.current;
         if (y < 80) setBarVisible(true);
         else if (delta > 8) setBarVisible(false);
@@ -141,9 +144,22 @@ export function MateriReaderClient({ slug }: { slug: string }) {
         openedAtRef.current?.slug === materi.slug
           ? openedAtRef.current.at
           : Date.now();
-      const elapsedMinutes =
-        Math.max(Date.now() - openedAt, 1000) / 60_000;
-      setReadingWordsPerMinute(Math.round(totalWords / elapsedMinutes));
+      // Wajar: hanya kata yang benar-benar dilewati scroll yang
+      // dihitung, dan kecepatan dibatasi 500 kata/menit (di atas
+      // itu skimming, bukan membaca). Materi pendek yang dibuka
+      // lalu langsung tes tidak lagi tampil 978 kata/menit.
+      const scrolledWords = Math.max(
+        1,
+        Math.round((totalWords * Math.max(maxScrollRef.current, 10)) / 100),
+      );
+      const elapsedMinutes = Math.max(
+        (Date.now() - openedAt) / 60_000,
+        scrolledWords / 500,
+        0.05,
+      );
+      setReadingWordsPerMinute(
+        Math.min(500, Math.round(scrolledWords / elapsedMinutes)),
+      );
     }
     setQuizOpen(true);
   };
