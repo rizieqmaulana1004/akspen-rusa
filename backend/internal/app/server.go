@@ -286,6 +286,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.With(s.optionalAuth).Get("/akspen-materials", s.listAkspenMaterials)
 			r.With(s.optionalAuth).Get("/akspen-materials/{slug}", s.getAkspenMaterial)
 			r.With(s.optionalAuth).Get("/akspen-home", s.getAkspenHome)
+			r.With(s.optionalAuth).Get("/akspen-tools-config", s.getAkspenToolsConfig)
 			// Kamus Istilah Kepenulisan (000104) + Cek KBBI
 			// lokal (dataset GitHub di server, tanpa API luar).
 			r.With(s.optionalAuth, s.rateLimit("akspen-glossary", 300, time.Minute, ipKey)).
@@ -905,6 +906,12 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 				Post("/admin/email/send", s.adminSendEmail)
 			r.Get("/admin/email/messages", s.adminListEmails)
 			r.Patch("/admin/email/messages/{id}/read", s.adminMarkEmailRead)
+			r.Put("/admin/akspen-tools-config", s.adminPutAkspenToolsConfig)
+			r.Get("/admin/akspen-ai-config", s.adminGetAkspenAIConfig)
+			r.Put("/admin/akspen-ai-config", s.adminPutAkspenAIConfig)
+			r.Get("/admin/akspen-kamus-custom", s.adminListKamusCustom)
+			r.Post("/admin/akspen-kamus-custom", s.adminUpsertKamusCustom)
+			r.Delete("/admin/akspen-kamus-custom/{id}", s.adminDeleteKamusCustom)
 			r.Get("/admin/akspen-home", s.getAkspenHome)
 			r.Put("/admin/akspen-home", s.adminPutAkspenHome)
 			r.Get("/admin/overview", s.adminOverview)

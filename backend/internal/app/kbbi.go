@@ -26,6 +26,7 @@ import (
 )
 
 // Dataset disimpan base64 teks supaya bisa ikut snapshot push.
+//
 //go:embed kbbidata/kbbi.json.gz.b64
 var kbbiDatasetB64 string
 
@@ -165,6 +166,29 @@ func (s *server) lookupKbbi(w http.ResponseWriter, r *http.Request) {
 	if q == "" || len(q) > 80 {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"found": false, "query": q, "suggestions": []string{},
+		})
+		return
+	}
+	if custom := s.kamusCustomEntry(r.Context(), q); custom != nil {
+		meanings := []map[string]any{}
+		if custom.Meaning != "" {
+			meanings = append(meanings, map[string]any{
+				"word_class": custom.WordClass, "examples": []string{}, "definition": custom.Meaning,
+			})
+		}
+		var baku any
+		if custom.StandardForm != "" && custom.StandardForm != q {
+			baku = custom.StandardForm
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"found": true, "query": q, "baku": baku,
+			"entry": map[string]any{
+				"lemma": q, "syllables": "", "phonetic": "",
+				"meanings": meanings,
+				"synonyms": custom.Synonyms, "antonyms": custom.Antonyms,
+				"etymology": "", "source": "admin",
+			},
+			"suggestions": ds.suggestions(q, 6),
 		})
 		return
 	}

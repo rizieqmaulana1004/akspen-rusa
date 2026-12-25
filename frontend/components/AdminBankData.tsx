@@ -22,6 +22,8 @@ import { AdminAkspenHome, AdminAkspenMateri } from "@/components/AdminAkspen";
 import { AdminAntreanPraktik, AdminJalurBadge } from "@/components/AdminUjian";
 import { AdminEmail } from "@/components/AdminEmail";
 import { AdminGlossary } from "@/components/AdminGlossary";
+import { AdminAiConfig, AdminKamus, AdminToolsConfig } from "@/components/AdminToolsAi";
+import { AdminMateriList } from "@/components/AdminMateriList";
 import { AdminSections } from "@/components/AdminNovelsSections";
 import {
   AdminMateriAccess,
@@ -244,6 +246,9 @@ type PanelId =
   | "materi"
   | "antrean-praktik"
   | "jalur-badge"
+  | "kamus"
+  | "tools"
+  | "ai"
   | "kamus-istilah"
   | "beranda"
   | "section-beranda"
@@ -260,7 +265,9 @@ const NAV: { id: PanelId; label: string; icon: string; contoh?: boolean }[] = [
   { id: "materi", label: "Materi", icon: "M5 4h11l3 3v13H5zM9 9h6M9 13h6" },
   { id: "antrean-praktik", label: "Antrean Praktik", icon: "M5 4h14v16H5zM9 9l2 2 4-4M9 15h6" },
   { id: "jalur-badge", label: "Jalur Badge", icon: "M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM8.5 14 6.5 21l5.5-3 5.5 3-2-7" },
-  { id: "kamus-istilah", label: "Kamus Istilah", icon: "M5 4h11l3 3v13H5zM9 9h6M9 13h4" },
+  { id: "kamus", label: "Kelola Kamus", icon: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z" },
+  { id: "tools", label: "Atur Tools", icon: "M14.7 6.3a4 4 0 0 0-5.4 5L3 17.6V21h3.4l6.3-6.3a4 4 0 0 0 5-5.4l-2.8 2.8-2.1-.7-.7-2.1z" },
+  { id: "ai", label: "Konfigurasi AI", icon: "M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" },
   { id: "beranda", label: "Konfigurasi Beranda", icon: "M4 11l8-7 8 7M6 9v11h12V9" },
   { id: "section-beranda", label: "Section Beranda", icon: "M4 5h16M4 10h16M4 15h10M4 20h13" },
   { id: "email", label: "Email", icon: "M4 6h16v12H4zM4 7l8 6 8-6" },
@@ -401,7 +408,7 @@ function SidebarIsi({
         ))}
       </nav>
       <p className="mt-3 shrink-0 border-t border-ink/[0.07] px-3.5 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/[0.07] dark:text-white/50">
-        Materi, Antrean Praktik, Jalur Badge, Konfigurasi Beranda, Section Beranda, Novel, Email, dan Kode Akses dinamis dari server.
+        Materi, praktik, jalur badge, kamus, tools, AI, Beranda, Email, dan Kode Akses dinamis dari server.
       </p>
     </div>
   );
@@ -417,7 +424,9 @@ export function AdminBankData() {
           n.id !== "materi" &&
           n.id !== "antrean-praktik" &&
           n.id !== "jalur-badge" &&
-          n.id !== "kamus-istilah",
+          n.id !== "kamus" &&
+          n.id !== "tools" &&
+          n.id !== "ai",
       );
   const [panel, setPanel] = useState<PanelId>("ringkasan");
   const [query, setQuery] = useState("");
@@ -486,7 +495,9 @@ export function AdminBankData() {
       (panel === "materi" ||
         panel === "antrean-praktik" ||
         panel === "jalur-badge" ||
-        panel === "kamus-istilah")
+        panel === "kamus" ||
+        panel === "tools" ||
+        panel === "ai")
     ) {
       setPanel("ringkasan");
     }
@@ -588,7 +599,7 @@ export function AdminBankData() {
             {panel === "ringkasan" ? (
               <section className="aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6">
                 <p className="text-sm leading-6 text-ink/65 dark:text-white/65">
-                  Materi, antrean praktik, jalur badge, konfigurasi Beranda, section Beranda, Email, dan Kode Akses sudah dinamis dari server.
+                  Materi, antrean praktik, jalur badge, kamus, tools, konfigurasi AI, Beranda, Email, dan Kode Akses sudah dinamis dari server.
                   Member, event, pengajuan, pengumuman, dan arsip masih contoh.
                 </p>
                 <ul className="aks-stagger mt-5 space-y-1.5">
@@ -623,13 +634,16 @@ export function AdminBankData() {
               <>
                 <AdminMateriAccess />
                 <AdminAkspenMateri />
+                <AdminMateriList />
               </>
             ) : null}
             {panel === "antrean-praktik" && bolehMateri ? (
               <AdminAntreanPraktik />
             ) : null}
             {panel === "jalur-badge" && bolehMateri ? <AdminJalurBadge /> : null}
-            {panel === "kamus-istilah" && bolehMateri ? <AdminGlossary /> : null}
+            {panel === "kamus" && bolehMateri ? <AdminKamus /> : null}
+            {panel === "tools" && bolehMateri ? <AdminToolsConfig /> : null}
+            {panel === "ai" && bolehMateri ? <AdminAiConfig /> : null}
             {panel === "beranda" ? <AdminAkspenHome /> : null}
             {panel === "section-beranda" ? <AdminSections /> : null}
             {panel === "email" ? <AdminEmail /> : null}

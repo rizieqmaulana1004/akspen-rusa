@@ -154,7 +154,8 @@ func (s *server) akspenAIChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Fail closed dan jelas: tanpa key tidak ada jawaban karangan.
-	if strings.TrimSpace(s.cfg.GeminiAPIKey) == "" {
+	aiCfg := s.effectiveAIConfig(r.Context())
+	if strings.TrimSpace(aiCfg.APIKey) == "" {
 		writeError(w, http.StatusServiceUnavailable, "ai_not_configured")
 		return
 	}
@@ -171,7 +172,7 @@ func (s *server) akspenAIChat(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	store := s.aiStore()
-	limit := s.akspenAIDailyLimit()
+	limit := aiCfg.DailyLimit
 
 	history, err := store.recentMessages(ctx, u.ID, akspenAIContextMessages)
 	if err != nil {
@@ -200,7 +201,7 @@ func (s *server) akspenAIChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reply, err := s.geminiClient().generate(ctx,
+	reply, err := s.aiGenerate(ctx, aiCfg,
 		akspenAISystemPrompt(relatedMaterialsOf(materials, related)),
 		history, message)
 	if err != nil {
@@ -273,8 +274,8 @@ func (s *server) akspenAIHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"messages":   messages,
-		"configured": strings.TrimSpace(s.cfg.GeminiAPIKey) != "",
-		"usage":      akspenAIUsageOf(used, s.akspenAIDailyLimit()),
+		"configured": s.effectiveAIConfig(ctx).APIKey != "",
+		"usage":      akspenAIUsageOf(used, s.effectiveAIConfig(ctx).DailyLimit),
 	})
 }
 
@@ -594,6 +595,78 @@ func (c geminiClient) generate(ctx context.Context, system string,
 		}
 	}
 	reply := strings.TrimSpace(text.String())
+	if reply == "" {
+		return "", errGeminiEmpty
+	}
+	return reply, nil
+}
+
+// aiGenerate memilih provider dari konfigurasi admin.
+func (s *server) aiGenerate(ctx context.Context, cfg akspenAIConfig,
+	system string, history []akspenAIMessage, message string) (string, error) {
+	if cfg.Provider == "openai" {
+		return openAIGenerate(ctx, cfg, system, history, message)
+	}
+	base := strings.TrimSuffix(strings.TrimSpace(cfg.BaseURL), "/")
+	if base == "" {
+		base = strings.TrimSuffix(strings.TrimSpace(s.cfg.GeminiBaseURL), "/")
+	}
+	if base == "" {
+		base = geminiDefaultBaseURL
+	}
+	client := geminiClient{apiKey: cfg.APIKey, model: cfg.Model,
+		baseURL: base, httpClient: &http.Client{Timeout: 45 * time.Second}}
+	return client.generate(ctx, system, history, message)
+}
+
+func openAIGenerate(ctx context.Context, cfg akspenAIConfig,
+	system string, history []akspenAIMessage, message string) (string, error) {
+	base := strings.TrimSuffix(strings.TrimSpace(cfg.BaseURL), "/")
+	if base == "" {
+		base = "https://api.openai.com/v1"
+	}
+	messages := []map[string]string{{"role": "system", "content": system}}
+	for _, m := range history {
+		role := "user"
+		if m.Role == "assistant" {
+			role = "assistant"
+		}
+		messages = append(messages, map[string]string{
+			"role": role, "content": m.Content})
+	}
+	messages = append(messages, map[string]string{
+		"role": "user", "content": message})
+	raw, _ := json.Marshal(map[string]any{
+		"model": cfg.Model, "messages": messages,
+		"temperature": 0.7, "max_tokens": 1024,
+	})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		base+"/chat/completions", bytes.NewReader(raw))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+cfg.APIKey)
+	resp, err := (&http.Client{Timeout: 45 * time.Second}).Do(req)
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", errGeminiUpstream, err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("%w: status %d", errGeminiUpstream, resp.StatusCode)
+	}
+	var parsed struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if json.Unmarshal(body, &parsed) != nil || len(parsed.Choices) == 0 {
+		return "", errGeminiEmpty
+	}
+	reply := strings.TrimSpace(parsed.Choices[0].Message.Content)
 	if reply == "" {
 		return "", errGeminiEmpty
 	}

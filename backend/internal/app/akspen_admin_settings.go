@@ -1,0 +1,334 @@
+package app
+
+// Panel admin rombak (000110): pengaturan Tools (tampil/urutan),
+// konfigurasi AI (provider/model/key/batas harian; key write-only,
+// tidak pernah dikembalikan API), dan entri kamus kustom admin
+// sebagai overlay dataset KBBI lokal (KBBI + tesaurus).
+// Kamus bahasa dunia memakai API gratis dari browser; admin
+// mengatur bahasa bawaan lewat settings kamus_bahasa.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+)
+
+type akspenToolSetting struct {
+	Slug    string `json:"slug"`
+	Visible bool   `json:"visible"`
+	Sort    int    `json:"sort"`
+}
+
+var akspenToolSlugs = []string{
+	"tanya-ai", "kbbi", "tesaurus", "kamus-bahasa",
+	"kosakata-sastra", "kamus-istilah", "cek-ejaan",
+	"hitung-kata", "analisis-dialog", "nama-tokoh",
+	"prompt-latihan",
+}
+
+func defaultAkspenTools() []akspenToolSetting {
+	out := make([]akspenToolSetting, len(akspenToolSlugs))
+	for i, slug := range akspenToolSlugs {
+		out[i] = akspenToolSetting{Slug: slug, Visible: true, Sort: (i + 1) * 10}
+	}
+	return out
+}
+
+type akspenAIConfig struct {
+	Provider   string `json:"provider"` // gemini | openai
+	Model      string `json:"model"`
+	APIKey     string `json:"api_key,omitempty"` // write-only
+	BaseURL    string `json:"base_url,omitempty"`
+	DailyLimit int    `json:"daily_limit"`
+}
+
+func (s *server) akspenSetting(ctx context.Context, key string, dst any) error {
+	var raw []byte
+	err := s.pool.QueryRow(ctx,
+		`SELECT value FROM akspen_settings WHERE key = $1`, key).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, dst)
+}
+
+func (s *server) putAkspenSetting(ctx context.Context, key string, v any) error {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	_, err = s.pool.Exec(ctx,
+		`INSERT INTO akspen_settings (key, value, updated_at)
+		 VALUES ($1, $2, now())
+		 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+		key, raw)
+	return err
+}
+
+// Konfigurasi AI efektif: settings admin menimpa env.
+func (s *server) effectiveAIConfig(ctx context.Context) akspenAIConfig {
+	cfg := akspenAIConfig{
+		Provider: "gemini", Model: strings.TrimSpace(s.cfg.GeminiModel),
+		APIKey:     strings.TrimSpace(s.cfg.GeminiAPIKey),
+		DailyLimit: s.akspenAIDailyLimit(),
+	}
+	if cfg.Model == "" {
+		cfg.Model = "gemini-2.0-flash"
+	}
+	var saved akspenAIConfig
+	if s.pool != nil {
+		_ = s.akspenSetting(ctx, "ai", &saved)
+	}
+	if saved.Provider != "" {
+		cfg.Provider = saved.Provider
+	}
+	if saved.Model != "" {
+		cfg.Model = saved.Model
+	}
+	if saved.APIKey != "" {
+		cfg.APIKey = saved.APIKey
+	}
+	if saved.BaseURL != "" {
+		cfg.BaseURL = saved.BaseURL
+	}
+	if saved.DailyLimit >= 1 {
+		cfg.DailyLimit = saved.DailyLimit
+	}
+	return cfg
+}
+
+// GET /akspen-tools-config — publik: urutan + tampil tools.
+func (s *server) getAkspenToolsConfig(w http.ResponseWriter, r *http.Request) {
+	tools := defaultAkspenTools()
+	if s.pool != nil {
+		var saved []akspenToolSetting
+		if err := s.akspenSetting(r.Context(), "tools", &saved); err == nil && len(saved) > 0 {
+			tools = saved
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tools": tools})
+}
+
+func (s *server) adminPutAkspenToolsConfig(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionMaterialsWrite) {
+		return
+	}
+	var body struct {
+		Tools []akspenToolSetting `json:"tools"`
+	}
+	if !decodeStrict(w, r, &body, 16384, false) {
+		return
+	}
+	known := map[string]bool{}
+	for _, slug := range akspenToolSlugs {
+		known[slug] = true
+	}
+	seen := map[string]bool{}
+	for _, t := range body.Tools {
+		if !known[t.Slug] || seen[t.Slug] {
+			writeError(w, http.StatusBadRequest, "invalid_tools")
+			return
+		}
+		seen[t.Slug] = true
+	}
+	if len(body.Tools) != len(akspenToolSlugs) {
+		writeError(w, http.StatusBadRequest, "invalid_tools")
+		return
+	}
+	if err := s.putAkspenSetting(r.Context(), "tools", body.Tools); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tools": body.Tools})
+}
+
+// GET /admin/akspen-ai-config — Super User saja; key tidak tampil.
+func (s *server) adminGetAkspenAIConfig(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if u.Classification != "super_admin" {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	cfg := s.effectiveAIConfig(r.Context())
+	writeJSON(w, http.StatusOK, map[string]any{
+		"provider": cfg.Provider, "model": cfg.Model,
+		"base_url": cfg.BaseURL, "daily_limit": cfg.DailyLimit,
+		"key_configured": cfg.APIKey != "",
+	})
+}
+
+func (s *server) adminPutAkspenAIConfig(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if u.Classification != "super_admin" {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	var body akspenAIConfig
+	if !decodeStrict(w, r, &body, 16384, false) {
+		return
+	}
+	body.Provider = strings.TrimSpace(strings.ToLower(body.Provider))
+	body.Model = strings.TrimSpace(body.Model)
+	body.APIKey = strings.TrimSpace(body.APIKey)
+	body.BaseURL = strings.TrimSpace(body.BaseURL)
+	if (body.Provider != "gemini" && body.Provider != "openai") ||
+		body.Model == "" || len(body.Model) > 120 ||
+		body.DailyLimit < 1 || body.DailyLimit > 1000 ||
+		len(body.APIKey) > 512 || len(body.BaseURL) > 300 {
+		writeError(w, http.StatusBadRequest, "invalid_ai_config")
+		return
+	}
+	// Key kosong = pertahankan key tersimpan.
+	if body.APIKey == "" {
+		var saved akspenAIConfig
+		_ = s.akspenSetting(r.Context(), "ai", &saved)
+		body.APIKey = saved.APIKey
+	}
+	if err := s.putAkspenSetting(r.Context(), "ai", body); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.adminGetAkspenAIConfig(w, r)
+}
+
+// ---- Kamus kustom (KBBI + tesaurus overlay) ----
+
+type akspenKamusCustom struct {
+	ID           string   `json:"id"`
+	Word         string   `json:"word"`
+	WordClass    string   `json:"word_class"`
+	Meaning      string   `json:"meaning"`
+	StandardForm string   `json:"standard_form"`
+	Synonyms     []string `json:"synonyms"`
+	Antonyms     []string `json:"antonyms"`
+}
+
+func (s *server) adminListKamusCustom(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionMaterialsWrite) {
+		return
+	}
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT id::text, word, word_class, meaning, standard_form,
+		        synonyms, antonyms
+		   FROM akspen_kamus_custom ORDER BY word`)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	out := []akspenKamusCustom{}
+	for rows.Next() {
+		var e akspenKamusCustom
+		var syn, ant []byte
+		if err := rows.Scan(&e.ID, &e.Word, &e.WordClass, &e.Meaning,
+			&e.StandardForm, &syn, &ant); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		_ = json.Unmarshal(syn, &e.Synonyms)
+		_ = json.Unmarshal(ant, &e.Antonyms)
+		if e.Synonyms == nil {
+			e.Synonyms = []string{}
+		}
+		if e.Antonyms == nil {
+			e.Antonyms = []string{}
+		}
+		out = append(out, e)
+	}
+	ds, _ := loadKbbi()
+	dataset := 0
+	if ds != nil {
+		dataset = len(ds.Entries)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"entries": out, "dataset_entries": dataset,
+	})
+}
+
+func (s *server) adminUpsertKamusCustom(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionMaterialsWrite) {
+		return
+	}
+	var body akspenKamusCustom
+	if !decodeStrict(w, r, &body, 16384, false) {
+		return
+	}
+	body.Word = normalizeKbbiQuery(body.Word)
+	if body.Word == "" || len(body.Word) > 80 ||
+		len(body.Meaning) > 2000 || len(body.Synonyms) > 30 ||
+		len(body.Antonyms) > 30 {
+		writeError(w, http.StatusBadRequest, "invalid_entry")
+		return
+	}
+	if body.Synonyms == nil {
+		body.Synonyms = []string{}
+	}
+	if body.Antonyms == nil {
+		body.Antonyms = []string{}
+	}
+	syn, _ := json.Marshal(body.Synonyms)
+	ant, _ := json.Marshal(body.Antonyms)
+	_, err := s.pool.Exec(r.Context(),
+		`INSERT INTO akspen_kamus_custom
+		   (word, word_class, meaning, standard_form, synonyms, antonyms)
+		 VALUES ($1,$2,$3,$4,$5,$6)
+		 ON CONFLICT (word) DO UPDATE SET
+		   word_class = EXCLUDED.word_class, meaning = EXCLUDED.meaning,
+		   standard_form = EXCLUDED.standard_form,
+		   synonyms = EXCLUDED.synonyms, antonyms = EXCLUDED.antonyms,
+		   updated_at = now()`,
+		body.Word, strings.TrimSpace(body.WordClass),
+		strings.TrimSpace(body.Meaning),
+		normalizeKbbiQuery(body.StandardForm), syn, ant)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.adminListKamusCustom(w, r)
+}
+
+func (s *server) adminDeleteKamusCustom(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionMaterialsWrite) {
+		return
+	}
+	if _, err := s.pool.Exec(r.Context(),
+		`DELETE FROM akspen_kamus_custom WHERE id = $1`,
+		chi.URLParam(r, "id")); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.adminListKamusCustom(w, r)
+}
+
+// Entri kustom untuk lookup KBBI/tesaurus publik.
+func (s *server) kamusCustomEntry(ctx context.Context, q string) *akspenKamusCustom {
+	if s.pool == nil {
+		return nil
+	}
+	var e akspenKamusCustom
+	var syn, ant []byte
+	err := s.pool.QueryRow(ctx,
+		`SELECT id::text, word, word_class, meaning, standard_form,
+		        synonyms, antonyms
+		   FROM akspen_kamus_custom WHERE word = $1`, q).
+		Scan(&e.ID, &e.Word, &e.WordClass, &e.Meaning,
+			&e.StandardForm, &syn, &ant)
+	if err != nil {
+		return nil
+	}
+	_ = json.Unmarshal(syn, &e.Synonyms)
+	_ = json.Unmarshal(ant, &e.Antonyms)
+	return &e
+}

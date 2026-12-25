@@ -4,7 +4,8 @@
 // tiap tool halaman sendiri di /tools/[slug].
 
 import Link from "@/components/LocaleLink";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { API_URL } from "@/lib/api";
 import { EjaanSection, KbbiSection } from "@/components/KbbiTools";
 import { GlossarySection } from "@/components/GlossaryTools";
 import {
@@ -42,7 +43,22 @@ export const TOOLS: ToolDef[] = [
   { slug: "prompt-latihan", name: "Prompt Latihan", desc: "Prompt pendek buat pemanasan menulis.", icon: "M13 2L3 14h7l-1 8 10-12h-7z", render: () => <PromptLatihan /> },
 ];
 
+function useToolsConfig() {
+  const [cfg, setCfg] = useState<{ slug: string; visible: boolean; sort: number }[] | null>(null);
+  useEffect(() => {
+    fetch(`${API_URL}/api/v1/akspen-tools-config`, { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setCfg(d?.tools ?? []))
+      .catch(() => setCfg([]));
+  }, []);
+  if (!cfg || cfg.length === 0) return TOOLS;
+  const order = new Map(cfg.map((c) => [c.slug, c]));
+  return TOOLS.filter((t) => order.get(t.slug)?.visible !== false)
+    .sort((a, b) => (order.get(a.slug)?.sort ?? 999) - (order.get(b.slug)?.sort ?? 999));
+}
+
 export function ToolsIndex() {
+  const tools = useToolsConfig();
   return (
     <div className="mx-auto w-full max-w-5xl pb-10 pt-6 sm:py-10 lg:pb-4">
       <header>
@@ -54,7 +70,7 @@ export function ToolsIndex() {
         </p>
       </header>
       <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {TOOLS.map((tool) => (
+        {tools.map((tool) => (
           <Link key={tool.slug} href={`/tools/${tool.slug}`}
             className="aks-card aks-card-pad group block transition hover:-translate-y-0.5">
             <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
@@ -75,7 +91,8 @@ export function ToolsIndex() {
 }
 
 export function ToolPage({ slug }: { slug: string }) {
-  const tool = TOOLS.find((t) => t.slug === slug);
+  const tools = useToolsConfig();
+  const tool = tools.find((t) => t.slug === slug);
   if (!tool) {
     return (
       <div className="aks-empty mx-auto my-16 max-w-lg">
@@ -84,7 +101,7 @@ export function ToolPage({ slug }: { slug: string }) {
       </div>
     );
   }
-  const others = TOOLS.filter((t) => t.slug !== slug);
+  const others = tools.filter((t) => t.slug !== slug);
   return (
     <div className="mx-auto w-full max-w-5xl pb-10 pt-6 sm:py-10 lg:pb-4">
       <Link href="/tools" className="aks-btn-ghost aks-btn-sm -ml-3 mb-4 inline-flex">
