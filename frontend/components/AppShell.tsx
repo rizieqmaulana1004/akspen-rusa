@@ -547,6 +547,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   // di paling atas selalu tampil, dan panel profil/notifikasi/
   // pencarian yang terbuka mengunci navbar tetap tampil.
   const [headerVisible, setHeaderVisible] = useState(true);
+  // Sidebar/drawer admin terbuka: navbar hide beranimasi,
+  // ditutup: muncul lagi (Rizieq, 2026-12-25).
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  useEffect(() => {
+    const onDrawer = (e: Event) =>
+      setDrawerOpen(Boolean((e as CustomEvent).detail?.open));
+    window.addEventListener("akspen:drawer", onDrawer);
+    return () => window.removeEventListener("akspen:drawer", onDrawer);
+  }, []);
+  const headerShown = headerVisible && !drawerOpen;
   const headerLocked = openMenu !== null || searchOpen || notifOpen;
   const pathname = usePathname();
   const { onStudioHost, href: creatorHrefForHost, rootHref } = useStudioHost();
@@ -822,11 +832,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             Sticky sub-bars offset 72px (phones) / 76px
             (desktop) to clear the pill. */}
         <header
-          aria-hidden={!headerVisible}
-          inert={!headerVisible}
+          aria-hidden={!headerShown}
+          inert={!headerShown}
           onFocusCapture={() => setHeaderVisible(true)}
-          style={{ transform: headerVisible ? "translateY(0)" : "translateY(-110%)" }}
-          className={`sticky top-0 z-40 pt-[env(safe-area-inset-top)] will-change-transform motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out ${headerVisible ? "" : "pointer-events-none"}`}
+          style={{ transform: headerShown ? "translateY(0)" : "translateY(-110%)" }}
+          className={`sticky top-0 z-40 pt-[env(safe-area-inset-top)] will-change-transform motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out ${headerShown ? "" : "pointer-events-none"}`}
         >
           <div
             className={`mx-2 mt-2 flex h-14 min-w-0 items-center gap-0.5 rounded-full border border-ink/10 bg-white/95 px-2.5 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/95 sm:gap-1.5 sm:px-4 lg:mt-3 lg:px-5 ${

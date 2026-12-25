@@ -14,16 +14,15 @@ test("main destinations show the bottom nav for ordinary accounts", () => {
   }
 });
 
-test("staff get the ordinary bottom nav like members (only /admin hides it)", () => {
-  for (const path of ["/", "/komunitas", "/pengaturan"]) {
+test("staff get the ordinary bottom nav like members, /admin included", () => {
+  for (const path of ["/", "/komunitas", "/pengaturan", "/materi", "/jelajahi", "/acara", "/admin"]) {
     assert.equal(shouldShowMobileBottomNav(path), true, path);
   }
-  assert.equal(shouldShowMobileBottomNav("/admin"), false);
 });
 
-test("admin routes hide it even before the session resolves", () => {
-  assert.equal(shouldShowMobileBottomNav("/admin"), false);
+test("admin sub-pages keep AdminShell's own bar, no double bar", () => {
   assert.equal(shouldShowMobileBottomNav("/admin/users"), false);
+  assert.equal(shouldShowMobileBottomNav("/admin/home"), false);
 });
 
 test("reader chapters keep their own sticky bar, no double bar", () => {

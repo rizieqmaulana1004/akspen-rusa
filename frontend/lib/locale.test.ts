@@ -163,20 +163,20 @@ test("hreflang alternates kosong: tidak ada versi bahasa lain", () => {
 
 test("creatorHref: tanpa prefix di root, studio host, single-origin", () => {
   // Studio host: short, tanpa prefix.
-  assert.equal(creatorHref("/studio", "studio.novelovia.com", undefined, false, "id"), "/");
+  assert.equal(creatorHref("/studio", "studio.novelovia.com", undefined, false, "id"), "/studio");
   assert.equal(
     creatorHref("/studio/writer?tab=works", "studio.novelovia.com", undefined, false, "en"),
-    "/writer?tab=works",
+    "/studio/writer?tab=works",
   );
   assert.doesNotMatch(creatorHref("/marketplace/jobs/xyz", "studio.novelovia.com", undefined, false, "id"), /^\/(id|en)(\/|$)/);
   // Root: absolute studio URL tanpa prefix, no redirect bounce.
   assert.equal(
     creatorHref("/studio/writer", "novelovia.com", "https://novelovia.com", false, "en"),
-    "https://studio.novelovia.com/writer",
+    "/studio/writer",
   );
   assert.equal(
     creatorHref("/studio", "dunianaskah.my.id", "https://dunianaskah.my.id", false, "id"),
-    "https://studio.dunianaskah.my.id/",
+    "/studio",
   );
   // SSR / no origin: long path tanpa prefix, middleware redirects.
   assert.equal(creatorHref("/studio/writer", "novelovia.com", undefined, false, "en"), "/studio/writer");
@@ -190,7 +190,7 @@ test("creatorHref: tanpa prefix di root, studio host, single-origin", () => {
   assert.equal(creatorHref("/contracts", "studio.novelovia.com", undefined, false, "id"), "/contracts");
   assert.equal(creatorHref("/", "novelovia.com", "https://novelovia.com", false, "en"), "/");
   // Prefix lama di input dibuang.
-  assert.equal(creatorHref("/en/studio/writer", "studio.novelovia.com", undefined, false, "id"), "/writer");
+  assert.equal(creatorHref("/en/studio/writer", "studio.novelovia.com", undefined, false, "id"), "/studio/writer");
   assert.equal(creatorHref("/en/novel/abc", "novelovia.com", undefined, false, "id"), "/novel/abc");
   // External passes through.
   assert.equal(creatorHref("https://example.com", "novelovia.com", undefined, false, "id"), "https://example.com");

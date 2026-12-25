@@ -42,8 +42,12 @@ import {
  * paths. Opt-in via build env only; production
  * leaves it unset and the studio-subdomain rule is unchanged.
  */
-export const STUDIO_SINGLE_ORIGIN =
-  process.env.NEXT_PUBLIC_STUDIO_SINGLE_ORIGIN === "1";
+// AKSPEN RUSA (Rizieq, 2026-12-25): no studio subdomain at
+// all — Studio lives on the same domain (/studio), the logo
+// goes to Beranda on the same domain, never studio.<domain>.
+// The Novelovia subdomain logic below is inert: single-origin
+// is always on and no hostname counts as a studio host.
+export const STUDIO_SINGLE_ORIGIN = true;
 
 export const STUDIO_ROLE_SEGMENTS = ["writer"] as const;
 
@@ -65,9 +69,8 @@ function isRemovedRolePath(pathname: string): boolean {
 }
 
 /** Hostname (no port) is the studio subdomain. */
-export function isStudioHostname(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/\.$/, "");
-  return host.startsWith("studio.") && host.length > "studio.".length;
+export function isStudioHostname(_hostname: string): boolean {
+  return false;
 }
 
 /** Root hostname for a studio hostname (studio.x -> x). */
@@ -176,10 +179,9 @@ export function isShortCreatorPath(pathname: string): boolean {
  */
 export function studioHostname(
   hostname: string,
-  singleOrigin: boolean = STUDIO_SINGLE_ORIGIN,
+  _singleOrigin: boolean = STUDIO_SINGLE_ORIGIN,
 ): string | null {
-  // Single-origin preview has no studio subdomain to point at.
-  if (singleOrigin) return null;
+  return null; // AKSPEN: no studio subdomain, ever
   const host = hostname.toLowerCase().replace(/\.$/, "");
   if (isStudioHostname(host)) return host;
   const root = host.replace(/^www\./, "");
@@ -240,9 +242,9 @@ export function internalPathnameForHost(
  */
 export function creatorHref(
   path: string,
-  hostname: string,
-  origin?: string,
-  singleOrigin: boolean = STUDIO_SINGLE_ORIGIN,
+  _hostname: string,
+  _origin?: string,
+  _singleOrigin: boolean = STUDIO_SINGLE_ORIGIN,
   locale: Locale = DEFAULT_LOCALE,
 ): string {
   if (!path.startsWith("/") || path.startsWith("//")) return path;
@@ -255,37 +257,12 @@ export function creatorHref(
   if (!isCreatorPath(pathname) && !isShortCreatorPath(pathname)) {
     return localizeHref(path, effectiveLocale);
   }
-  if (singleOrigin) {
-    // Same origin, long internal spelling: /studio/writer stays,
-    // short /writer maps onto its app route.
-    const internal = isCreatorPath(pathname)
-      ? pathname
-      : internalPathForStudioHost(pathname);
-    return internal
-      ? `${withLocale(internal, effectiveLocale)}${suffix}`
-      : path;
-  }
-  const short = isCreatorPath(pathname)
-    ? shortPathForInternal(pathname)
-    : pathname;
-  const publicPath = `${withLocale(short, effectiveLocale)}${suffix}`;
-  if (isStudioHostname(hostname)) return publicPath;
-  const studio = hostname ? studioHostname(hostname) : null;
-  if (!studio || !origin) {
-    // SSR / no studio subdomain: prefixed long path on this host;
-    // middleware redirects it to the studio host when one exists.
-    const internal = isCreatorPath(pathname)
-      ? pathname
-      : internalPathForStudioHost(pathname);
-    return internal
-      ? `${withLocale(internal, effectiveLocale)}${suffix}`
-      : publicPath;
-  }
-  try {
-    const url = new URL(origin);
-    url.hostname = studio;
-    return `${url.origin}${publicPath}`;
-  } catch {
-    return publicPath;
-  }
+  // Same domain, long internal spelling: /studio/writer stays,
+  // short /writer maps onto its app route. Never studio.<domain>.
+  const internal = isCreatorPath(pathname)
+    ? pathname
+    : internalPathForStudioHost(pathname);
+  return internal
+    ? `${withLocale(internal, effectiveLocale)}${suffix}`
+    : path;
 }

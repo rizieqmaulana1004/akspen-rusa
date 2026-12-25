@@ -8,7 +8,11 @@
 // Staff get the same bar as members (AKSPEN, 2026-12-25), with
 // the Admin entry added by AppShell. The bar stays out of
 // surfaces that already own the bottom edge:
-//   - /admin: AdminShell has its own phone bottom bar there.
+//   - /admin/* sub-pages: AdminShell has its own phone bottom
+//     bar there. The main /admin panel keeps the ordinary pill
+//     (Beranda/Materi/Novel/Event/Admin) so staff are never
+//     locked out of the normal platform on phones (Rizieq,
+//     2026-12-25: "admin belum bisa akses pf normal").
 //   - reader chapters: the reader's sticky control bar (chapter
 //     list / comfort / next chapter) owns the thumb zone there.
 //   - /chat: the chat card is viewport-height with its composer
@@ -46,7 +50,7 @@ export function shouldShowMobileBottomNav(
 ): boolean {
   if (!pathname) return false;
   pathname = stripLocalePrefix(pathname);
-  if (pathname === "/admin" || pathname.startsWith("/admin/")) return false;
+  if (pathname.startsWith("/admin/")) return false;
   if (isReaderChapterPath(pathname)) return false;
   // Reader materi: bar pill Daftar Bagian/Aa/Bagian Berikutnya
   // memegang zona jempol, sama seperti reader bab novel.

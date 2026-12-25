@@ -1307,6 +1307,14 @@ export function AdminShell({
                 <AdminNavIcon path={<path d="M6 6l12 12M18 6L6 18" />} className="h-5 w-5" />
               </button>
             </div>
+            <Link
+              href="/"
+              onClick={() => setSheetOpen(false)}
+              className="mt-2 flex min-h-[44px] items-center gap-2.5 rounded-lg px-2.5 text-sm font-semibold text-ink/85 hover:bg-ink/[0.04] dark:text-white/85 dark:hover:bg-white/[0.06]"
+            >
+              <AdminNavIcon path={<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" />} className="h-5 w-5" />
+              {t.navHome}
+            </Link>
             <div className="mt-2">
               <AdminNavGroups
                 groups={groups}

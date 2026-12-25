@@ -1,208 +1,46 @@
-// Studio subdomain routing: studio.domain.com/writer is the only
-// creator door (AKSPEN RUSA, 2026-12-25 — no Editor/Translator/
-// Ilustrator/Voice Over roles, no Pekerjaan/marketplace).
-// Removed spellings (/editor, /translator, /illustrator, /voice,
-// /jobs, /studio/<role>, /marketplace, /contracts) map nowhere
-// and fall through to the branded 404 on every host.
-// Run: node --test lib/studioHost.test.ts
+// AKSPEN RUSA: no studio subdomain (Rizieq, 2026-12-25).
+// Studio lives on the same domain under /studio/*, the logo
+// goes to Beranda on the same domain, no href hops to
+// studio.<domain>. Run: node --test lib/studioHost.test.ts
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
   creatorHref,
   internalPathForStudioHost,
   isStudioHostname,
-  rootCreatorRedirectPath,
-  rootHostname,
-  shortPathForInternal,
-  studioHostAction,
+  STUDIO_SINGLE_ORIGIN,
   studioHostname,
 } from "./studioHost.ts";
 
-test("studio hostname detection", () => {
-  assert.equal(isStudioHostname("studio.dunianaskah.my.id"), true);
-  assert.equal(isStudioHostname("studio.novelovia.com"), true);
-  assert.equal(isStudioHostname("studio.localhost"), true);
-  assert.equal(isStudioHostname("dunianaskah.my.id"), false);
-  assert.equal(isStudioHostname("localhost"), false);
-  assert.equal(isStudioHostname("studios.example.com"), false);
-  assert.equal(rootHostname("studio.dunianaskah.my.id"), "dunianaskah.my.id");
-  assert.equal(rootHostname("studio.localhost"), "localhost");
+test("no studio subdomain exists in AKSPEN", () => {
+  assert.equal(STUDIO_SINGLE_ORIGIN, true);
+  for (const host of ["studio.dunianaskah.my.id","studio.novelovia.com","studio.localhost","dunianaskah.my.id","localhost"]) {
+    assert.equal(isStudioHostname(host), false, host);
+    assert.equal(studioHostname(host), null, host);
+  }
 });
 
-test("short writer paths rewrite; removed role/job paths map nowhere", () => {
-  assert.equal(internalPathForStudioHost("/"), "/studio");
-  assert.equal(internalPathForStudioHost("/writer"), "/studio/writer");
-  assert.equal(
-    internalPathForStudioHost("/write/abc/3"),
-    "/studio/write/abc/3",
-  );
-  assert.equal(internalPathForStudioHost("/novels/new"), "/studio/novels/new");
-  for (const gone of [
-    "/editor",
-    "/translator",
-    "/illustrator",
-    "/voice",
-    "/jobs",
-    "/jobs/new",
-    "/jobs/xyz",
-  ]) {
+test("creator hrefs stay on the same domain, long /studio spelling", () => {
+  for (const [host, origin] of [
+    ["novelovia.com", "https://novelovia.com"],
+    ["dunianaskah.my.id", "https://dunianaskah.my.id"],
+    ["localhost", "http://localhost:3000"],
+    ["studio.novelovia.com", "https://studio.novelovia.com"],
+  ] as const) {
+    assert.equal(creatorHref("/studio", host, origin), "/studio", host);
+    assert.equal(creatorHref("/studio/writer?tab=works", host, origin), "/studio/writer?tab=works", host);
+    assert.equal(creatorHref("/writer", host, origin), "/studio/writer", host);
+    assert.equal(creatorHref("/", host, origin), "/", host);
+    assert.equal(creatorHref("/materi", host, origin), "/materi", host);
+    assert.equal(creatorHref("/jelajahi", host, origin), "/jelajahi", host);
+    assert.equal(creatorHref("/acara", host, origin), "/acara", host);
+    assert.equal(creatorHref("/admin", host, origin), "/admin", host);
+  }
+});
+
+test("removed creator spellings map nowhere", () => {
+  for (const gone of ["/editor", "/translator", "/illustrator", "/voice", "/jobs"]) {
     assert.equal(internalPathForStudioHost(gone), null, gone);
+    assert.equal(creatorHref(gone, "novelovia.com", "https://novelovia.com"), gone, gone);
   }
-  assert.equal(internalPathForStudioHost("/komunitas"), null);
-  assert.equal(internalPathForStudioHost("/login"), null);
-});
-
-test("long writer URLs canonicalize to short; removed routes 404 in place", () => {
-  assert.deepEqual(studioHostAction("/studio"), {
-    kind: "redirect-short",
-    to: "/",
-  });
-  assert.deepEqual(studioHostAction("/studio/writer"), {
-    kind: "redirect-short",
-    to: "/writer",
-  });
-  assert.deepEqual(studioHostAction("/writer"), {
-    kind: "rewrite",
-    to: "/studio/writer",
-  });
-  assert.deepEqual(studioHostAction("/"), {
-    kind: "rewrite",
-    to: "/studio",
-  });
-  // Removed creator surfaces: served as-is so their notFound()
-  // page (or the missing short route) answers 404 — never a
-  // redirect into a studio that no longer exists.
-  for (const gone of [
-    "/studio/editor",
-    "/studio/translator",
-    "/studio/illustrator",
-    "/studio/voice",
-    "/editor",
-    "/translator",
-    "/illustrator",
-    "/voice",
-    "/jobs",
-    "/jobs/xyz",
-    "/marketplace",
-    "/marketplace/new",
-    "/marketplace/jobs/xyz",
-    "/contracts",
-    "/contracts/c1",
-  ]) {
-    assert.deepEqual(studioHostAction(gone), { kind: "next" }, gone);
-  }
-});
-
-test("reader surfaces go to root, work surfaces stay", () => {
-  for (const p of ["/jelajahi", "/komunitas", "/acara", "/library", "/novel/abc", "/users/u1", "/lists/l1"]) {
-    assert.deepEqual(studioHostAction(p), { kind: "redirect-root", to: p });
-  }
-  for (const p of ["/login", "/register", "/chat", "/coins", "/pengaturan", "/panduan"]) {
-    assert.deepEqual(studioHostAction(p), { kind: "next" });
-  }
-});
-
-test("creatorHref: short on studio, absolute studio URL from root", () => {
-  assert.equal(creatorHref("/studio", "studio.novelovia.com"), "/");
-  assert.equal(
-    creatorHref("/studio/writer?tab=works", "studio.novelovia.com"),
-    "/writer?tab=works",
-  );
-  // SSR / no origin yet: long path, middleware redirects.
-  assert.equal(creatorHref("/studio/writer", "novelovia.com"), "/studio/writer");
-  // Root with origin: straight to the studio subdomain, short URL.
-  assert.equal(
-    creatorHref("/studio/writer", "novelovia.com", "https://novelovia.com"),
-    "https://studio.novelovia.com/writer",
-  );
-  assert.equal(
-    creatorHref("/studio", "dunianaskah.my.id", "https://dunianaskah.my.id"),
-    "https://studio.dunianaskah.my.id/",
-  );
-  assert.equal(
-    creatorHref("/studio/writer?tab=works", "www.novelovia.com", "https://www.novelovia.com"),
-    "https://studio.novelovia.com/writer?tab=works",
-  );
-  // Local: same scheme+port on studio.localhost.
-  assert.equal(
-    creatorHref("/studio/writer", "localhost", "http://localhost:3000"),
-    "http://studio.localhost:3000/writer",
-  );
-  // Removed surfaces are not creator hrefs anymore: they stay
-  // plain paths that answer 404, never a studio-subdomain hop.
-  assert.equal(
-    creatorHref("/marketplace", "novelovia.com", "https://novelovia.com"),
-    "/marketplace",
-  );
-  assert.equal(creatorHref("/contracts", "studio.novelovia.com"), "/contracts");
-  assert.equal(
-    creatorHref("/novel/abc", "novelovia.com", "https://novelovia.com"),
-    "/novel/abc",
-  );
-  assert.equal(shortPathForInternal("/studio/write/a/1"), "/write/a/1");
-  assert.equal(shortPathForInternal("/marketplace"), "/marketplace");
-});
-
-test("studioHostname + root creator redirect mapping", () => {
-  assert.equal(studioHostname("dunianaskah.my.id"), "studio.dunianaskah.my.id");
-  assert.equal(studioHostname("www.novelovia.com"), "studio.novelovia.com");
-  assert.equal(studioHostname("localhost"), "studio.localhost");
-  assert.equal(studioHostname("studio.novelovia.com"), "studio.novelovia.com");
-  assert.equal(studioHostname("127.0.0.1"), null);
-  assert.equal(studioHostname("intranet"), null);
-
-  assert.equal(rootCreatorRedirectPath("/studio"), "/");
-  assert.equal(rootCreatorRedirectPath("/studio/writer"), "/writer");
-  assert.equal(rootCreatorRedirectPath("/studio/write/abc/3"), "/write/abc/3");
-  assert.equal(rootCreatorRedirectPath("/studio/novels/new"), "/novels/new");
-  // Short writer spelling on root: host swap only.
-  assert.equal(rootCreatorRedirectPath("/writer"), "/writer");
-  // Removed creator spellings stay on root and 404 there.
-  for (const gone of [
-    "/studio/editor",
-    "/studio/translator",
-    "/studio/illustrator",
-    "/studio/voice",
-    "/editor",
-    "/translator",
-    "/illustrator",
-    "/voice",
-    "/jobs",
-    "/jobs/xyz",
-    "/marketplace",
-    "/marketplace/new",
-    "/marketplace/jobs/xyz",
-    "/contracts",
-  ]) {
-    assert.equal(rootCreatorRedirectPath(gone), null, gone);
-  }
-  // Reader/other surfaces stay on root.
-  assert.equal(rootCreatorRedirectPath("/"), null);
-  assert.equal(rootCreatorRedirectPath("/novel/abc"), null);
-  assert.equal(rootCreatorRedirectPath("/login"), null);
-});
-
-test("single-origin preview: writer hrefs stay on this host", () => {
-  const host = "3100-agrkbklii44lcymvwt7nf4nycq.instabox.tech";
-  const origin = `https://${host}`;
-  // Long spelling stays; no studio.<host> hop.
-  assert.equal(creatorHref("/studio", host, origin, true), "/studio");
-  assert.equal(
-    creatorHref("/studio/writer?tab=works", host, origin, true),
-    "/studio/writer?tab=works",
-  );
-  // Short writer spelling maps onto the long app route.
-  assert.equal(creatorHref("/writer", host, origin, true), "/studio/writer");
-  // Removed spellings never map onto a creator route.
-  assert.equal(creatorHref("/jobs", host, origin, true), "/jobs");
-  assert.equal(creatorHref("/editor", host, origin, true), "/editor");
-  assert.equal(creatorHref("/marketplace", host, origin, true), "/marketplace");
-  // No studio subdomain exists for the preview host...
-  assert.equal(studioHostname(host, true), null);
-  // ...while production (flag off) keeps the subdomain rule.
-  assert.equal(studioHostname(host, false), `studio.${host}`);
-  assert.equal(
-    creatorHref("/studio", host, origin, false),
-    `https://studio.${host}/`,
-  );
 });

@@ -415,6 +415,20 @@ export function AdminBankData() {
 
   // Drawer terbuka: Esc menutup, scroll latar dikunci, fokus
   // pindah ke tombol tutup (dan balik ke tombol menu saat tutup).
+  // Drawer terbuka: navbar atas AppShell hide beranimasi,
+  // tutup: muncul lagi (Rizieq, 2026-12-25).
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent("akspen:drawer", { detail: { open: sidebarBuka } }),
+    );
+    return () => {
+      if (sidebarBuka)
+        window.dispatchEvent(
+          new CustomEvent("akspen:drawer", { detail: { open: false } }),
+        );
+    };
+  }, [sidebarBuka]);
+
   useEffect(() => {
     if (!sidebarBuka) return;
     tombolTutupRef.current?.focus({ preventScroll: true });
@@ -502,7 +516,7 @@ export function AdminBankData() {
           aria-modal="true"
           aria-label="Sidebar Panel Admin"
           data-open={sidebarBuka}
-          className="aks-drawer-panel aks-admin-glass absolute bottom-3 left-3 top-3 flex w-[min(308px,88vw)] flex-col overflow-hidden rounded-[28px] p-3"
+          className="aks-drawer-panel aks-admin-glass absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 top-[max(0.75rem,env(safe-area-inset-top))] flex w-[min(308px,88vw)] flex-col overflow-hidden rounded-[28px] p-3"
         >
           <SidebarIsi
             nav={nav}
