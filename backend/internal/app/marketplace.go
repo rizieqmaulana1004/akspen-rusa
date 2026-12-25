@@ -2689,6 +2689,16 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &body, 512*1024, false) {
 		return
 	}
+	// Studio Nulis pribadi: publish/jadwal terbit ditolak
+	// server-side; autosave draf tetap jalan seperti biasa.
+	var scheduledValue *time.Time
+	if body.ScheduledAt.Set {
+		scheduledValue = body.ScheduledAt.Value
+	}
+	if chapterPublishIntent(body.IsPublished, scheduledValue, time.Now()) {
+		rejectPrivatePublish(w)
+		return
+	}
 	if body.Title == nil && body.Body == nil && body.IsLocked == nil &&
 		body.IsPublished == nil && body.UnlockCostCoins == nil &&
 		body.AuthorNote == nil && body.WordTarget == nil &&
@@ -2858,8 +2868,10 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		published: wasPublished, scheduledAt: curScheduledAt,
 		publishedAt: curPublishedAt,
 	}
-	resultSched := normalizeChapterSchedule(curSched, body.IsPublished,
-		body.ScheduledAt.Set, body.ScheduledAt.Value, now)
+	// Hasil edit selalu draf pribadi: bab lama yang sempat
+	// terbit/terjadwal kembali draf pada simpan pertama,
+	// isinya tetap tersimpan utuh di akun pemilik.
+	resultSched := chapterSchedule{}
 	// Editing base: the pending draft when one exists, else live.
 	resultTitle, resultBody, resultAuthorNote := curTitle, curBody, curAuthorNote
 	if pending != nil {
@@ -2913,8 +2925,9 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		// "priced but unlocked" rows that the reader served free.
 		resultCost = 0
 	}
-	purchasedHarm := (curSched.liveVisible(now) && !resultSched.liveVisible(now)) ||
-		(emptying && resultSched.published && !pendingMode)
+	// Katalog publik sudah tertutup; kembali ke draf pribadi
+	// bukan lagi "harm" untuk pembaca berbayar lama.
+	purchasedHarm := emptying && resultSched.published && !pendingMode
 	if hasUnlocks && purchasedHarm {
 		writeError(w, http.StatusConflict, "chapter_has_unlocks")
 		return
@@ -3035,10 +3048,8 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		published: lockPublished, scheduledAt: lockScheduledAt,
 		publishedAt: lockPublishedAt,
 	}
-	// Re-normalize against the locked state so a concurrent
-	// publish/unpublish is not silently reverted by stale input.
-	resultSched = normalizeChapterSchedule(lockSched, body.IsPublished,
-		body.ScheduledAt.Set, body.ScheduledAt.Value, now)
+	// Tetap draf pribadi walau baris terkunci sempat terbit.
+	resultSched = chapterSchedule{}
 	// Lock the pending draft row too and re-check the autosave
 	// conflict against the locked effective base (live row vs
 	// pending draft, whichever is newer). This replaces the old
@@ -3069,10 +3080,7 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	if lockUnlocks && ((lockSched.liveVisible(now) && !resultSched.liveVisible(now)) ||
-		resultLocked != (lockLocked || lockCost > 0) ||
-		(resultLocked && explicitPrice && resultCost != lockCost) ||
-		(emptying && resultSched.published && !pendingMode)) {
+	if lockUnlocks && emptying && resultSched.published && !pendingMode {
 		writeError(w, http.StatusConflict, "chapter_has_unlocks")
 		return
 	}
@@ -3241,6 +3249,12 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
+	}
+	// Karya pribadi: novel lama yang sempat publik kembali privat.
+	if _, err := tx.Exec(r.Context(),
+		`UPDATE novels SET is_public = false WHERE id = $1 AND is_public`, novelID); err != nil {
+		s.serverError(w, err)
+		return
 	}
 	// Not-live -> live is the reader-facing publish event: manual
 	// publish, or a scheduled chapter made live now (past

@@ -13,13 +13,12 @@ const nextConfig = {
   experimental: {
     webpackMemoryOptimizations: true,
   },
-  // Pivot belajar AKSPEN (2026-12-25): novel dihapus total dari
-  // UI publik. Route novel/jelajahi/library/studio writer lama
-  // (termasuk tautan yang sudah tersebar) mendarat di Materi,
-  // bukan 404. Middleware menegakkan hal yang sama untuk
-  // prefix bahasa lama + host studio; redirect ini jaring
-  // pengamannya. Studio Materi (/studio/materi) TIDAK ikut:
-  // itu ruang admin menulis materi, bukan studio writer.
+  // Pivot belajar AKSPEN (2026-12-25): katalog novel publik
+  // dihapus; route novel/jelajahi/library mendarat di Materi.
+  // Studio Nulis pribadi (/studio/writer, /studio/novels,
+  // /studio/write) dibuka lagi sebagai ruang karya pribadi
+  // member — tidak ikut redirect. Middleware menegakkan hal
+  // yang sama; redirect ini jaring pengamannya.
   async redirects() {
     const keMateri = (source) => ({
       source,
@@ -33,12 +32,6 @@ const nextConfig = {
       keMateri("/library/:path*"),
       keMateri("/novel"),
       keMateri("/novel/:path*"),
-      keMateri("/studio"),
-      keMateri("/studio/writer"),
-      keMateri("/studio/writer/:path*"),
-      keMateri("/studio/novels"),
-      keMateri("/studio/novels/:path*"),
-      keMateri("/studio/write/:path*"),
       keMateri("/panduan/studio"),
     ];
   },

@@ -460,9 +460,11 @@ func plainChapterBody(body string, bibleNames map[string]string, markdown bool) 
 	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
 
-// exportManuscript: GET /author/novels/{slug}/export?format=txt|md
-// (default txt). All chapters in display order, drafts included and
-// marked "(draft)", as a file download.
+// exportManuscript: GET /author/novels/{slug}/export?format=
+// pdf|doc|txt|md|epub (default txt). Studio Nulis pribadi:
+// export file adalah cara membagikan karya, bukan publish.
+// All chapters in display order, drafts included and marked
+// "(draft)"; a legacy pending edit exports its newest text.
 func (s *server) exportManuscript(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	slug := chi.URLParam(r, "slug")
@@ -477,9 +479,9 @@ func (s *server) exportManuscript(w http.ResponseWriter, r *http.Request) {
 		format = "txt"
 	case "md", "markdown":
 		format = "md"
+	case "pdf", "doc", "epub":
+		// dibangun di manuscript_export.go (stdlib saja)
 	default:
-		// docx/epub/pdf are not generated server-side yet; say so
-		// clearly instead of a generic invalid_query.
 		writeError(w, http.StatusBadRequest, "invalid_format")
 		return
 	}
@@ -508,9 +510,13 @@ func (s *server) exportManuscript(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, err := s.pool.Query(r.Context(),
-		`SELECT number, chapter_label, title, body, is_published
-		   FROM chapters WHERE novel_id = $1
-		  ORDER BY sort_order ASC, number ASC`, novelID)
+		`SELECT c.number, c.chapter_label,
+		        COALESCE(p.title, c.title), COALESCE(p.body, c.body),
+		        c.is_published
+		   FROM chapters c
+		   LEFT JOIN chapter_pending_edits p ON p.chapter_id = c.id
+		  WHERE c.novel_id = $1
+		  ORDER BY c.sort_order ASC, c.number ASC`, novelID)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -535,6 +541,46 @@ func (s *server) exportManuscript(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := rows.Err(); err != nil {
 		s.serverError(w, err)
+		return
+	}
+
+	if format == "pdf" || format == "doc" || format == "epub" {
+		data := make([]exportChapterData, 0, len(chapters))
+		for _, c := range chapters {
+			heading := fmt.Sprintf("%s %d - %s", c.label, c.number, c.title)
+			if !c.published {
+				heading += " (draft)"
+			}
+			data = append(data, exportChapterData{
+				Heading: heading,
+				Body:    plainChapterBody(c.body, bibleNames, false),
+			})
+		}
+		var payload []byte
+		contentType := ""
+		switch format {
+		case "pdf":
+			payload = buildManuscriptPDF(title, authorName, data)
+			contentType = "application/pdf"
+		case "doc":
+			payload = buildManuscriptDOC(title, authorName, data)
+			contentType = "application/msword; charset=utf-8"
+		case "epub":
+			var err error
+			payload, err = buildManuscriptEPUB(title, authorName, novelID, data)
+			if err != nil {
+				s.serverError(w, err)
+				return
+			}
+			contentType = "application/epub+zip"
+		}
+		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Content-Disposition",
+			fmt.Sprintf(`attachment; filename="%s.%s"`, slug, format))
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(payload)
 		return
 	}
 
@@ -963,6 +1009,12 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body.Action = strings.ToLower(strings.TrimSpace(body.Action))
+	// Studio Nulis pribadi: bulk publish/schedule ditolak;
+	// hanya "draft" (jadikan draf pribadi) yang boleh.
+	if body.Action == "publish" || body.Action == "schedule" {
+		rejectPrivatePublish(w)
+		return
+	}
 	if !validateChapterIDs(body.IDs) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
@@ -1150,6 +1202,11 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 		args = []any{novelID, body.IDs, *body.ScheduledAt}
 	}
 	if _, err := tx.Exec(r.Context(), update, args...); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.Exec(r.Context(),
+		`UPDATE novels SET is_public = false WHERE id = $1 AND is_public`, novelID); err != nil {
 		s.serverError(w, err)
 		return
 	}

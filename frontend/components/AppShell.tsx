@@ -2,11 +2,11 @@
 
 // App shell — AKSPEN RUSA navigation (pivot belajar
 //   2026-12-25): main menu is Beranda / Materi (/materi) /
-//   Tools Belajar (/tools) / Event (/acara) / Admin (/admin,
-//   staff only), inline in the desktop top pill and as the
-//   phone bottom pill. Novel dihapus total dari UI publik:
-//   tidak ada Novel Member/jelajahi/library/studio writer di
-//   menu mana pun (route lamanya redirect ke Materi). Logo =
+//   Tools Belajar (/tools) / Studio Nulis (/studio/writer,
+//   karya pribadi member, tidak bisa publish) / Event (/acara)
+//   / Admin (/admin, staff only), inline in the desktop top
+//   pill and as the phone bottom pill. Katalog novel publik
+//   tidak ada: jelajahi/library/novel redirect ke Materi. Logo =
 //   home, always visible.
 //   (Shell mechanics inherited from the Novelovia clone.)
 //   Staff (admin/super_admin) use the same shell as members,
@@ -180,6 +180,17 @@ function useNavItems(): NavItem[] {
       shortLabel: "Tools",
       icon: ICONS.tools,
       active: pathname.startsWith("/tools"),
+    },
+    {
+      href: hrefFor("/studio/writer"),
+      label: t.navStudioNulis,
+      shortLabel: "Nulis",
+      icon: ICONS.studio,
+      active:
+        pathname === "/studio" ||
+        pathname.startsWith("/studio/writer") ||
+        pathname.startsWith("/studio/novels") ||
+        pathname.startsWith("/studio/write"),
     },
     {
       href: hrefFor("/acara"),
@@ -485,6 +496,7 @@ function SlimFooter() {
     },
     { href: "/materi", label: t.navMateri },
     { href: "/tools", label: t.navToolsBelajar },
+    { href: "/studio/writer", label: t.navStudioNulis },
     { href: "/acara", label: t.navEvent },
     // Semua dokumen legal masuk satu halaman /legal; footer
     // cukup satu link "Legal" (Rizieq, 2026-12-20).

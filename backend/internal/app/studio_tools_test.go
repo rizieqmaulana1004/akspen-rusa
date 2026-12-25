@@ -184,7 +184,7 @@ func TestExportAndFindReplace(t *testing.T) {
 		"]] kota. Nirmala tersenyum.\n" +
 		`::chat:: {"b":[{"f":"Raka","t":"Halo Nirmala"}]}` + "\n**Tebal** kata."
 	for _, ch := range []map[string]any{
-		{"number": 1, "title": "Awal", "body": body1, "is_published": true},
+		{"number": 1, "title": "Awal", "body": body1, "is_published": false},
 		{"number": 2, "title": "Lanjutan", "body": "Nirmala lagi di sini.",
 			"is_published": false},
 	} {
@@ -207,7 +207,7 @@ func TestExportAndFindReplace(t *testing.T) {
 		t.Fatalf("content-disposition = %q", cd)
 	}
 	for _, want := range []string{
-		"Novel Ekspor", "Bab 1 - Awal", "Bab 2 - Lanjutan (draft)",
+		"Novel Ekspor", "Bab 1 - Awal (draft)", "Bab 2 - Lanjutan (draft)",
 		"Nirmala pergi ke Nirmala kota. Nirmala tersenyum.",
 		"Raka: Halo Nirmala", "Tebal kata.", "Nirmala lagi di sini.",
 	} {
@@ -224,14 +224,40 @@ func TestExportAndFindReplace(t *testing.T) {
 	res = do(t, "GET", "/api/v1/author/novels/"+slug+"/export?format=md",
 		authorToken, nil)
 	if res.status != 200 || !strings.Contains(res.raw, "# Novel Ekspor") ||
-		!strings.Contains(res.raw, "## Bab 1 - Awal") ||
+		!strings.Contains(res.raw, "## Bab 1 - Awal (draft)") ||
 		!strings.Contains(res.raw, "**Tebal**") ||
 		strings.Contains(res.raw, "[[bible") {
 		t.Fatalf("export md: %d\n%s", res.status, res.raw)
 	}
-	if res := do(t, "GET", "/api/v1/author/novels/"+slug+"/export?format=pdf",
+	// Studio Nulis pribadi: publish ditolak server, export
+	// PDF/DOC/EPUB jalan, format asing tetap ditolak.
+	if res := do(t, "POST", "/api/v1/author/novels/"+slug+"/chapters",
+		authorToken, map[string]any{
+			"number": 3, "title": "Publik", "body": "isi",
+			"is_published": true,
+		}); res.status != 403 ||
+		!strings.Contains(res.raw, "private_studio_publish_disabled") {
+		t.Fatalf("publish chapter: %d %s, want 403 private", res.status, res.raw)
+	}
+	for format, want := range map[string]string{
+		"pdf":  "%PDF-",
+		"doc":  "Novel Ekspor",
+		"epub": "mimetype",
+	} {
+		res = do(t, "GET",
+			"/api/v1/author/novels/"+slug+"/export?format="+format,
+			authorToken, nil)
+		if res.status != 200 || !strings.Contains(res.raw, want) {
+			t.Fatalf("export %s: %d", format, res.status)
+		}
+		if cd := res.headers.Get("Content-Disposition"); !strings.Contains(cd,
+			`attachment; filename="`+slug+"."+format+`"`) {
+			t.Fatalf("export %s disposition = %q", format, cd)
+		}
+	}
+	if res := do(t, "GET", "/api/v1/author/novels/"+slug+"/export?format=docx",
 		authorToken, nil); res.status != 400 {
-		t.Fatalf("export pdf: %d, want 400", res.status)
+		t.Fatalf("export docx: %d, want 400", res.status)
 	}
 	if res := do(t, "GET", "/api/v1/author/novels/"+slug+"/export",
 		otherToken, nil); res.status != 403 {

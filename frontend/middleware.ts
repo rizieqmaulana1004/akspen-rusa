@@ -16,13 +16,14 @@ import {
   studioHostname,
 } from "./lib/studioHost";
 
-// Pivot belajar AKSPEN (2026-12-25): novel dihapus total dari
-// UI publik. Route novel/jelajahi/library/studio writer (dan
-// ejaan pendeknya di host studio: /writer, /novels, /write)
-// redirect ke /materi di domain root, satu hop, sebelum aturan
-// studio/locale lain. /studio/materi tetap hidup (ruang admin
-// menulis materi). next.config.mjs memasang redirect yang sama
-// sebagai jaring pengaman.
+// Pivot belajar AKSPEN (2026-12-25): katalog novel publik
+// dihapus — route novel/jelajahi/library redirect ke /materi.
+// Studio Nulis pribadi dibuka lagi (2026-12-25): /studio,
+// /studio/writer, /studio/novels, /studio/write adalah ruang
+// karya pribadi member (tidak bisa publish ke publik), bukan
+// katalog. /studio/materi tetap ruang admin menulis materi.
+// next.config.mjs memasang redirect katalog yang sama sebagai
+// jaring pengaman.
 //
 // Satu bahasa saja: Indonesia, URL tanpa prefix bahasa
 // (Rizieq, 2026-12-25 "gausah pake bahasa, cuma bahasa indo
@@ -209,11 +210,7 @@ export async function middleware(request: NextRequest) {
   // tidak ada lagi cek keberadaan novel ke API.
   const deadNovelRoute =
     /^\/(jelajahi|library|novel)(\/|$)/.test(rest) ||
-    rest === "/studio" ||
-    /^\/studio\/(writer|novels|write)(\/|$)/.test(rest) ||
-    rest === "/panduan/studio" ||
-    (isStudioHostname(hostname) &&
-      (/^\/(writer|novels|write)(\/|$)/.test(rest) || rest === "/"));
+    rest === "/panduan/studio";
   if (deadNovelRoute) {
     const targetHost = isStudioHostname(hostname)
       ? rootHostname(hostname)
