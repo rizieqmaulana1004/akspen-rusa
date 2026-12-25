@@ -349,6 +349,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// rem burst supaya satu member tidak menembak paralel.
 		r.With(s.requireAuth, s.rateLimit("akspen-ai-chat", 10, time.Minute, userKey)).
 			Post("/akspen-ai/chat", s.akspenAIChat)
+		r.With(s.requireAuth, s.rateLimit("akspen-ai-chat", 10, time.Minute, userKey)).
+			Post("/akspen-ai/analyze", s.akspenAIAnalyze)
 		r.With(s.requireAuth, s.rateLimit("akspen-ai-history", 120, time.Minute, userKey)).
 			Get("/akspen-ai/history", s.akspenAIHistory)
 
@@ -1157,7 +1159,7 @@ func requestTimeoutForPath(method, path string) time.Duration {
 				strings.Contains(path, "/voice-samples/"))) {
 		return audioTransferWindow
 	}
-	if strings.HasSuffix(path, "/akspen-ai/chat") {
+	if strings.HasSuffix(path, "/akspen-ai/chat") || strings.HasSuffix(path, "/akspen-ai/analyze") {
 		// Proxy Gemini: jawaban model bisa lewat 15 detik;
 		// klien Gemini sendiri dibatasi 45 detik.
 		return 60 * time.Second

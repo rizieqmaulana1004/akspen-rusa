@@ -192,6 +192,7 @@ const TOOL_NAMES: Record<string, string> = {
   "kamus-istilah": "Kamus Istilah Kepenulisan",
   "cek-ejaan": "Cek Ejaan PUEBI/EYD",
   "hitung-kata": "Hitung Kata & Kata Berulang",
+  "analisis-bab": "Analisis Bab",
   "analisis-dialog": "Analisis Dialog & Narasi",
   "nama-tokoh": "Generator Nama Tokoh",
   "prompt-latihan": "Prompt Latihan",
@@ -354,6 +355,12 @@ export function AdminAiConfig() {
           </div>
         </div>
       ) : null}
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <span className="text-sm font-bold">Preset:</span>
+        <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => { setForm({ ...form, provider: "openai", base_url: "https://api.zephrouter.com/v1", model: "glm-4.7-flash" }); setMsg("Preset Zephrouter utama terisi. Tinggal tempel API key sk-zeph-… lalu simpan."); }}>Zephrouter sebagai utama</button>
+        <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => { setForm({ ...form, fallback_provider: "openai", fallback_base_url: "https://api.zephrouter.com/v1", fallback_model: "glm-4.7-flash" }); setMsg("Preset Zephrouter cadangan terisi. Tinggal tempel API key sk-zeph-… lalu simpan."); }}>Zephrouter sebagai cadangan</button>
+        <span className="text-[13px] text-ink/55 dark:text-white/55">Model paket Unlimited, base URL terisi otomatis.</span>
+      </div>
       <h3 className="mt-6 font-bold">Provider utama</h3>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div><span className="aks-label">Provider utama</span>

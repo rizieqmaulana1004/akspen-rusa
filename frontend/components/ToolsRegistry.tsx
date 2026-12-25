@@ -9,12 +9,15 @@ import { API_URL } from "@/lib/api";
 import { EjaanSection, KbbiSection } from "@/components/KbbiTools";
 import { GlossarySection } from "@/components/GlossaryTools";
 import {
-  PromptLatihan,
   TanyaAi,
   TextTools,
 } from "@/components/ToolsBelajarClient";
 import {
-  AnalisisDialogSection,
+  AnalisisBabSection,
+  AnalisisDialogAiSection,
+  PromptLatihanAi,
+} from "@/components/AiAnalysisTools";
+import {
   KamusBahasaSection,
   KosakataSastraSection,
   NamaTokohSection,
@@ -40,9 +43,10 @@ export const TOOLS: ToolDef[] = [
   { slug: "kamus-istilah", name: "Kamus Istilah Kepenulisan", desc: "POV, dialog tag, klimaks, dan lainnya.", icon: "M5 4h11l3 3v13H5zM9 9h6M9 13h4", render: () => <GlossarySection /> },
   { slug: "cek-ejaan", name: "Cek Ejaan PUEBI/EYD", desc: "Kata baku, di-/ke-, kapital, tanda baca.", icon: "M20 6L9 17l-5-5", render: () => <EjaanSection /> },
   { slug: "hitung-kata", name: "Hitung Kata & Kata Berulang", desc: "Statistik draf dan kata yang berulang.", icon: "M4 6h16M4 12h16M4 18h10", render: () => <TextTools /> },
-  { slug: "analisis-dialog", name: "Analisis Dialog & Narasi", desc: "Porsi dialog dan kalimat kepanjangan.", icon: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", render: () => <AnalisisDialogSection /> },
+  { slug: "analisis-bab", name: "Analisis Bab", desc: "Struktur, ritme, hook bab dinilai AI.", icon: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z", render: () => <AnalisisBabSection /> },
+  { slug: "analisis-dialog", name: "Analisis Dialog & Narasi", desc: "Porsi dialog lokal, kualitas dinilai AI.", icon: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", render: () => <AnalisisDialogAiSection /> },
   { slug: "nama-tokoh", name: "Generator Nama Tokoh", desc: "Nama acak buat tokohmu.", icon: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", render: () => <NamaTokohSection /> },
-  { slug: "prompt-latihan", name: "Prompt Latihan", desc: "Prompt pendek buat pemanasan menulis.", icon: "M13 2L3 14h7l-1 8 10-12h-7z", render: () => <PromptLatihan /> },
+  { slug: "prompt-latihan", name: "Prompt Latihan", desc: "Prompt lokal atau dibuat AI.", icon: "M13 2L3 14h7l-1 8 10-12h-7z", render: () => <PromptLatihanAi /> },
 ];
 
 function useToolsConfig() {

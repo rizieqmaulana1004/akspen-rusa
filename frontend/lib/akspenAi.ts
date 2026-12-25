@@ -91,3 +91,26 @@ export async function sendAkspenAiChat(
   if (!reply) throw new Error("Balasan AI kosong.");
   return { reply, remaining: toRemaining(root?.remaining) };
 }
+
+export type AkspenAiToolKind = "bab" | "dialog" | "narasi" | "prompt";
+
+/** Tools AI (analisis bab/dialog/narasi, prompt latihan):
+ *  kuota bersama Tanya AI. Error dilempar apa adanya supaya
+ *  UI fallback ke analisis lokal. */
+export async function runAkspenAiTool(
+  kind: AkspenAiToolKind,
+  text = "",
+  tema = "",
+): Promise<AkspenAiChatResult> {
+  const data = await authFetch<unknown>("/api/v1/akspen-ai/analyze", {
+    method: "POST",
+    body: JSON.stringify({ kind, text, tema }),
+  });
+  const root = asRecord(data);
+  const reply = [root?.reply, root?.message, root?.content, root?.text]
+    .find((v): v is string => typeof v === "string" && v.trim().length > 0)
+    ?.trim();
+  if (!reply) throw new Error("Balasan AI kosong.");
+  const usage = asRecord(root?.usage);
+  return { reply, remaining: toRemaining(usage?.remaining) };
+}

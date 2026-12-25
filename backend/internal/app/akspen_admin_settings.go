@@ -28,7 +28,7 @@ type akspenToolSetting struct {
 var akspenToolSlugs = []string{
 	"tanya-ai", "kbbi", "tesaurus", "kamus-bahasa",
 	"kosakata-sastra", "kamus-istilah", "cek-ejaan",
-	"hitung-kata", "analisis-dialog", "nama-tokoh",
+	"hitung-kata", "analisis-bab", "analisis-dialog", "nama-tokoh",
 	"prompt-latihan",
 }
 

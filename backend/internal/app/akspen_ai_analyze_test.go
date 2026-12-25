@@ -1,0 +1,57 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func aiAnalyzeRequest(t *testing.T, s *server, payload map[string]string) (
+	*httptest.ResponseRecorder, map[string]any) {
+	t.Helper()
+	raw, _ := json.Marshal(payload)
+	req := httptest.NewRequest(http.MethodPost,
+		"/api/v1/akspen-ai/analyze", strings.NewReader(string(raw)))
+	req = req.WithContext(context.WithValue(req.Context(),
+		userCtxKey, user{ID: "user-1"}))
+	rec := httptest.NewRecorder()
+	s.akspenAIAnalyze(rec, req)
+	var body map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &body)
+	return rec, body
+}
+
+func TestAkspenAIAnalyzeSharesQuota(t *testing.T) {
+	store := &fakeAIStore{}
+	gemini := newMockGemini(t)
+	s := aiTestServer(store, gemini, 1)
+	text := strings.Repeat("Rani menatap hujan di jendela kamar. ", 5)
+	rec, body := aiAnalyzeRequest(t, s,
+		map[string]string{"kind": "bab", "text": text})
+	if rec.Code != http.StatusOK || body["reply"] == "" {
+		t.Fatalf("analisis bab: %d %v", rec.Code, body)
+	}
+	// Kuota bersama: prompt berikutnya kena batas yang sama.
+	rec, _ = aiAnalyzeRequest(t, s,
+		map[string]string{"kind": "prompt", "tema": "horor"})
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("kuota bersama harus 429, dapat %d", rec.Code)
+	}
+}
+
+func TestAkspenAIAnalyzeInvalid(t *testing.T) {
+	s := aiTestServer(&fakeAIStore{}, newMockGemini(t), 5)
+	rec, _ := aiAnalyzeRequest(t, s,
+		map[string]string{"kind": "dialog", "text": "pendek"})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("teks pendek harus 400, dapat %d", rec.Code)
+	}
+	rec, _ = aiAnalyzeRequest(t, s,
+		map[string]string{"kind": "ngaco", "text": strings.Repeat("x", 100)})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("kind ngaco harus 400, dapat %d", rec.Code)
+	}
+}
