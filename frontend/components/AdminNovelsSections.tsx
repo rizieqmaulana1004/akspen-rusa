@@ -223,17 +223,18 @@ export function AdminNovels() {
 }
 
 const KIND_LABEL: Record<string, string> = {
-  ranking: "Peringkat",
-  grid: "Grid Novel",
-  editor: "Pilihan Editor",
-  genre: "Genre",
-  cta: "CTA",
+  materi: "Materi Terbaru",
+  badge: "Jalur Badge",
+  tanya_ai: "Tanya AI",
+  praktik: "Praktik",
+  tools: "Tools",
 };
 
 export function AdminSections() {
   const confirm = useConfirm();
   const [sections, setSections] = useState<HomeSectionConfig[] | null>(null);
   const [judulBaru, setJudulBaru] = useState("");
+  const [kindBaru, setKindBaru] = useState("materi");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
@@ -268,7 +269,7 @@ export function AdminSections() {
   return (
     <Kotak
       judul="Section Beranda"
-      keterangan="Judul, tampil/sembunyi, dan urutan section di Beranda, misalnya Peringkat 10 Teratas. Perubahan langsung berlaku."
+      keterangan="Judul, tampil/sembunyi, dan urutan section belajar di Beranda. Perubahan langsung berlaku."
       error={error}
       notice={notice}
     >
@@ -393,9 +394,9 @@ export function AdminSections() {
             "baru",
             async () => {
               const created = await adminCreateHomeSection({
-                kind: "grid",
+                kind: kindBaru as never,
                 titleId: judul,
-                sourceType: "popular",
+                sourceType: "none",
                 itemLimit: 10,
                 isVisible: true,
               });
@@ -407,6 +408,9 @@ export function AdminSections() {
           );
         }}
       >
+        <select value={kindBaru} onChange={(e) => setKindBaru(e.target.value)} aria-label="Jenis section baru" className="aks-input mt-0 rounded-full">
+          {Object.entries(KIND_LABEL).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
+        </select>
         <input
           value={judulBaru}
           onChange={(e) => setJudulBaru(e.target.value)}

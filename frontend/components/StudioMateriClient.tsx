@@ -11,6 +11,7 @@
 // can_write_materials; guard server tetap di API.
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useConfirm } from "@/components/ConfirmDialog";
 import Link from "@/components/LocaleLink";
 import {
   adminCreateAkspenMaterial,
@@ -58,6 +59,7 @@ type Draft = {
 };
 
 export function StudioMateriClient() {
+  const confirm = useConfirm();
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const [materials, setMaterials] = useState<AkspenMaterial[]>([]);
   const [types, setTypes] = useState<AkspenMaterialType[]>([]);
@@ -134,7 +136,7 @@ export function StudioMateriClient() {
       );
       return;
     }
-    if (!window.confirm(`Hapus tipe "${type.name}"? Filter halaman Materi ikut berubah.`)) return;
+    if (!await confirm(`Hapus tipe "${type.name}"? Filter halaman Materi ikut berubah.`)) return;
     setTypeBusy(true); setTypeError("");
     try {
       await adminDeleteAkspenMaterialType(type.id);
@@ -395,7 +397,7 @@ export function StudioMateriClient() {
                 <span className="mt-2 block truncate text-sm font-bold text-ink dark:text-white">{m.title}</span>
                 <span className="text-[12px] font-semibold text-ink/55 dark:text-white/55">{[m.theme, materiTypeLabel(m), STATUS_LABEL[m.status]].filter(Boolean).join(" · ")}</span>
               </button>
-              <button type="button" className="mt-1 text-[12px] font-semibold text-danger" onClick={async () => { if (window.confirm(`Hapus materi "${m.title}"?`)) { await adminDeleteAkspenMaterial(m.id); await reload(); } }}>Hapus</button>
+              <button type="button" className="mt-1 text-[12px] font-semibold text-danger" onClick={async () => { if (await confirm(`Hapus materi "${m.title}"?`)) { await adminDeleteAkspenMaterial(m.id); await reload(); } }}>Hapus</button>
             </li>
           ))}
         </ul>
@@ -408,7 +410,7 @@ export function StudioMateriClient() {
       {/* Header pill ringkas: kembali, judul truncate, menu ...,
           satu aksi utama Terbitkan. Semua muat di HP 320px,
           tidak ada label kepotong di kanan. */}
-      <header className="relative mx-auto mt-3 flex w-[calc(100vw-1.5rem)] max-w-[980px] items-center gap-1 rounded-full border border-ink/10 bg-white/75 py-1.5 pl-1.5 pr-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/80 sm:gap-2 sm:pl-2 sm:pr-2">
+      <header className="relative z-30 mx-auto shrink-0 mt-3 flex w-[calc(100vw-1.5rem)] max-w-[980px] items-center gap-1 rounded-full border border-ink/10 bg-white/75 py-1.5 pl-1.5 pr-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/80 sm:gap-2 sm:pl-2 sm:pr-2">
         <button
           type="button"
           aria-label="Kembali ke daftar materi"
@@ -451,7 +453,7 @@ export function StudioMateriClient() {
             />
             <div
               role="menu"
-              className="aks-panel-in absolute right-2 top-[calc(100%+0.5rem)] z-20 w-52 overflow-hidden rounded-[20px] border border-ink/10 bg-white/90 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/95"
+              className="aks-panel-in absolute right-2 top-[calc(100%+0.5rem)] z-30 w-52 overflow-hidden rounded-[20px] border border-ink/10 bg-white p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/95"
             >
               {[
                 { label: "Detail materi", run: () => setMeta(!meta) },
@@ -476,6 +478,7 @@ export function StudioMateriClient() {
           </>
         ) : null}
       </header>
+      <p className="mx-auto mt-2 shrink-0 rounded-full bg-white/80 px-3 py-1 text-[12px] font-semibold tabular-nums text-ink/60 shadow-sm backdrop-blur dark:bg-graphite-raised/90 dark:text-white/60 sm:hidden">{`${words} kata · ${STATUS_LABEL[draft.status]}`}</p>
       {notice ? <p role="status" className="mx-auto mt-2 rounded-full bg-success-soft px-3 py-1 text-[12px] font-bold text-success">{notice}</p> : null}
       {error ? <p role="alert" className="mx-auto mt-2 rounded-full bg-danger-soft px-3 py-1 text-[12px] font-bold text-danger">{error}</p> : null}
 
@@ -529,7 +532,7 @@ export function StudioMateriClient() {
         {/* Satu-satunya scroll editor: selebar layar, scrollbar
             di tepi kanan; kolom tulisnya yang dibatasi 720. */}
         <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
-         <div className="mx-auto w-full max-w-[720px] px-5 pb-32 pt-8">
+         <div className="mx-auto w-full max-w-[720px] px-5 pb-32 pt-5 sm:pt-8">
           <input
             aria-label="Judul materi"
             value={draft.title}

@@ -6,6 +6,7 @@
 // admin berizin materi (gate di AdminBankData); API-nya sendiri
 // juga dijaga izin yang sama di server.
 import { useCallback, useEffect, useState } from "react";
+import { useConfirm } from "@/components/ConfirmDialog";
 import {
   adminListAkspenMaterials,
   adminListAkspenMaterialTypes,
@@ -25,6 +26,7 @@ import {
   type AdminPracticeSubmission,
   type BadgePathInput,
 } from "@/lib/akspenUjian";
+import { AdminSheet } from "@/components/AdminUi";
 
 const CARD =
   "aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6";
@@ -221,6 +223,7 @@ function KartuAntrean({
 }
 
 export function AdminAntreanPraktik() {
+  const confirm = useConfirm();
   const [submissions, setSubmissions] = useState<
     AdminPracticeSubmission[] | null
   >(null);
@@ -411,7 +414,7 @@ export function AdminJalurBadge() {
   };
 
   const hapus = async (p: AdminBadgePath) => {
-    if (!window.confirm(`Hapus jalur "${p.name}"? Badge yang sudah didapat member ikut hilang.`)) return;
+    if (!await confirm(`Hapus jalur "${p.name}"? Badge yang sudah didapat member ikut hilang.`)) return;
     setBusy(true);
     setError("");
     try {
@@ -511,16 +514,14 @@ export function AdminJalurBadge() {
       )}
 
       {draft ? (
+        <AdminSheet open title={draft.id ? `Edit Jalur: ${draft.name}` : "Jalur Baru"} onClose={() => setDraft(null)}>
         <form
-          className="aks-panel-in mt-6 space-y-4 rounded-[20px] border border-ice/30 bg-ice-soft/40 p-4 dark:border-ice/25 dark:bg-ice/[0.06] sm:p-5"
+          className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
             void simpan();
           }}
         >
-          <h3 className="font-reader text-[18px] font-bold text-ink dark:text-white">
-            {draft.id ? `Edit Jalur: ${draft.name}` : "Jalur Baru"}
-          </h3>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block">
               <span className="aks-label">Nama jalur</span>
@@ -708,6 +709,7 @@ export function AdminJalurBadge() {
             </button>
           </div>
         </form>
+        </AdminSheet>
       ) : null}
     </section>
   );

@@ -1393,6 +1393,14 @@
       transform: none;
     }
   }
+  .aks-dropdown, .aks-popover, [role="menu"] {
+    background-color: rgb(255 255 255 / 0.7) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(1.4);
+    backdrop-filter: blur(24px) saturate(1.4);
+  }
+  .dark .aks-dropdown, .dark .aks-popover, .dark [role="menu"] {
+    background-color: rgb(24 28 36 / 0.7) !important;
+  }
   .aks-dropdown {
     transform-origin: top right;
     animation: aks-dropdown-in 0.24s cubic-bezier(0.32, 0.72, 0, 1) backwards;

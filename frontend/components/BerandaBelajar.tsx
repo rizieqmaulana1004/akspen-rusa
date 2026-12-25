@@ -16,6 +16,7 @@ import {
 } from "@/lib/akspen";
 import { fetchBadgePaths, type BadgePath } from "@/lib/akspenUjian";
 import { useAuth } from "@/lib/auth";
+import { fetchHomeSections, type HomeSectionConfig } from "@/lib/api";
 
 function Title({
   children,
@@ -84,7 +85,7 @@ function HeroBelajar() {
   );
 }
 
-function MateriTerbaru() {
+function MateriTerbaru({ title = "Materi Terbaru" }: { title?: string }) {
   const [materials, setMaterials] = useState<AkspenMaterial[] | null>(null);
   const [error, setError] = useState(false);
 
@@ -147,15 +148,13 @@ function MateriTerbaru() {
 
   return (
     <section aria-label="Materi Terbaru">
-      <Title href="/materi" hrefLabel="Semua Materi">
-        Materi Terbaru
-      </Title>
+      <Title href="/materi" hrefLabel="Semua Materi">{title}</Title>
       {body}
     </section>
   );
 }
 
-function JalurBadge() {
+function JalurBadge({ title = "Jalur Badge" }: { title?: string }) {
   const { user, loading: authLoading } = useAuth();
   const [paths, setPaths] = useState<BadgePath[] | null>(null);
   const [error, setError] = useState(false);
@@ -258,58 +257,74 @@ function JalurBadge() {
 
   return (
     <section aria-label="Jalur Badge">
-      <Title href="/misi" hrefLabel="Semua Jalur">
-        Jalur Badge
-      </Title>
+      <Title href="/misi" hrefLabel="Semua Jalur">{title}</Title>
       {body}
     </section>
   );
 }
 
-function TanyaAiDanPraktik() {
+function TanyaAi({ title = "Tanya AI" }: { title?: string }) {
   return (
-    <section aria-label="Tanya AI dan Praktik">
-      <Title>Tanya AI &amp; Praktik</Title>
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
-        <div className="aks-card aks-card-pad flex flex-col">
-          <h3 className="font-reader text-[20px] font-bold text-ink dark:text-white">
-            Tanya AI
-          </h3>
-          <p className="mt-1.5 flex-1 text-sm leading-6 text-ink/70 dark:text-white/70">
-            Tanya dialog, POV, dan kata baku ke pendamping AI.
-          </p>
-          <Link href="/tools#tanya-ai" className="aks-btn-primary mt-4 self-start">
-            Tanya Sekarang
-          </Link>
-        </div>
-        <div className="aks-card aks-card-pad flex flex-col">
-          <h3 className="font-reader text-[20px] font-bold text-ink dark:text-white">
-            Praktik
-          </h3>
-          <p className="mt-1.5 flex-1 text-sm leading-6 text-ink/70 dark:text-white/70">
-            Prompt latihan dan praktik akhir jalur badge.
-          </p>
-          <span className="mt-4 flex flex-wrap gap-2">
-            <Link href="/tools" className="aks-btn-secondary">
-              Prompt Latihan
-            </Link>
-            <Link href="/misi" className="aks-btn-ghost">
-              Praktik Jalur Badge
-            </Link>
-          </span>
-        </div>
+    <section aria-label={title}>
+      <Title>{title}</Title>
+      <div className="aks-card aks-card-pad mt-4 flex flex-wrap items-center justify-between gap-4">
+        <p className="max-w-xl text-sm leading-6 text-ink/75 dark:text-white/75">Tanya dialog, POV, dan kata baku ke pendamping AI.</p>
+        <Link href="/tools/tanya-ai" className="aks-btn-primary shrink-0">Tanya Sekarang</Link>
+      </div>
+    </section>
+  );
+}
+
+function Praktik({ title = "Praktik" }: { title?: string }) {
+  return (
+    <section aria-label={title}>
+      <Title>{title}</Title>
+      <div className="aks-card aks-card-pad mt-4 flex flex-wrap items-center justify-between gap-4">
+        <p className="max-w-xl text-sm leading-6 text-ink/75 dark:text-white/75">Prompt latihan dan praktik akhir jalur badge.</p>
+        <span className="flex flex-wrap gap-2">
+          <Link href="/tools/prompt-latihan" className="aks-btn-secondary">Prompt Latihan</Link>
+          <Link href="/misi" className="aks-btn-ghost">Praktik Jalur Badge</Link>
+        </span>
+      </div>
+    </section>
+  );
+}
+
+function ToolsBelajar({ title = "Tools Belajar" }: { title?: string }) {
+  return (
+    <section aria-label={title}>
+      <Title href="/tools" hrefLabel="Semua Tools">{title}</Title>
+      <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+        {[["KBBI","/tools/kbbi"],["Tesaurus","/tools/tesaurus"],["Kamus Bahasa","/tools/kamus-bahasa"],["Cek Ejaan","/tools/cek-ejaan"]].map(([label, href]) => (
+          <Link key={href} href={href} className="aks-card aks-card-pad font-semibold text-ink dark:text-white">{label}</Link>
+        ))}
       </div>
     </section>
   );
 }
 
 export function BerandaBelajar() {
+  const [sections, setSections] = useState<HomeSectionConfig[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetchHomeSections().then((data) => { if (!cancelled) setSections(data); });
+    return () => { cancelled = true; };
+  }, []);
+  const render = (section: HomeSectionConfig) => {
+    const title = section.titleId || undefined;
+    switch (section.kind) {
+      case "materi": return <MateriTerbaru key={section.id} title={title} />;
+      case "badge": return <JalurBadge key={section.id} title={title} />;
+      case "tanya_ai": return <TanyaAi key={section.id} title={title} />;
+      case "praktik": return <Praktik key={section.id} title={title} />;
+      case "tools": return <ToolsBelajar key={section.id} title={title} />;
+      default: return null;
+    }
+  };
   return (
     <div className="w-full space-y-12 py-6 sm:py-10">
       <HeroBelajar />
-      <MateriTerbaru />
-      <JalurBadge />
-      <TanyaAiDanPraktik />
+      {sections === null ? <><MateriTerbaru /><JalurBadge /><TanyaAi /><Praktik /><ToolsBelajar /></> : sections.map(render)}
       <AkspenHomeExtras />
     </div>
   );

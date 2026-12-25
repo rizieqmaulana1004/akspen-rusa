@@ -4785,7 +4785,7 @@ export async function adminSetChatStatus(
 // Homepage sections (admin-customisable from the console)
 // ---------------------------------------------------------------------------
 
-export type HomeSectionKind = "ranking" | "grid" | "editor" | "genre" | "cta";
+export type HomeSectionKind = "materi" | "badge" | "tanya_ai" | "praktik" | "tools" | "ranking" | "grid" | "editor" | "genre" | "cta";
 export type HomeSectionSource =
   | "popular" | "rating" | "updated" | "completed" | "editor"
   | "genre" | "tag" | "facet" | "status" | "manual" | "contest" | "none";
@@ -4827,9 +4827,9 @@ interface ApiHomeSection {
 function toHomeSection(api: ApiHomeSection): HomeSectionConfig {
   return {
     id: api.id,
-    kind: (["ranking", "grid", "editor", "genre", "cta"].includes(api.kind)
+    kind: (["materi", "badge", "tanya_ai", "praktik", "tools"].includes(api.kind)
       ? api.kind
-      : "grid") as HomeSectionKind,
+      : "materi") as HomeSectionKind,
     titleId: api.title_id ?? "",
     titleEn: api.title_en ?? "",
     sourceType: api.source_type as HomeSectionSource,

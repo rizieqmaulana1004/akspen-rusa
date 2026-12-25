@@ -13,6 +13,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, authFetch, fetchMe } from "@/lib/api";
+import { AdminSheet } from "@/components/AdminUi";
 
 type Id = string | number;
 
@@ -848,6 +849,19 @@ export function AdminEmail() {
                   {mengirim ? "Mengirim…" : "Kirim Email"}
                 </button>
               </form>
+              <AdminSheet open={editAturanId !== null} title="Edit Aturan Penerusan" onClose={() => setEditAturanId(null)}>
+                {(() => { const r = rules.find((x) => x.id === editAturanId); if (!r) return null; return (
+                  <div className="space-y-3">
+                    <div><label htmlFor="edit-alamat" className="aks-label">Alamat penerusan</label>
+                      <input id="edit-alamat" type="email" value={editAlamat} onChange={(e) => setEditAlamat(e.target.value)} className="aks-input" /></div>
+                    <div><label htmlFor="edit-tujuan" className="aks-label">Diteruskan ke</label>
+                      {pilihanTujuan(editTujuan, setEditTujuan, "edit-tujuan")}</div>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" disabled={routingSibukAksi !== ""} onClick={() => void simpanAturan(r)} className="aks-btn-primary aks-btn-sm">Simpan</button>
+                      <button type="button" onClick={() => setEditAturanId(null)} className="aks-btn-ghost aks-btn-sm">Batal</button>
+                    </div>
+                  </div> ); })()}
+              </AdminSheet>
             </section>
 
             <section aria-labelledby="email-riwayat" className={KELAS_KARTU}>
@@ -1204,60 +1218,6 @@ export function AdminEmail() {
                 <ul className="aks-stagger mt-5 space-y-2">
                   {rules.map((r) => (
                     <li key={String(r.id)} className={`${KELAS_BARIS} px-4 py-3`}>
-                      {editAturanId === r.id ? (
-                        <div className="space-y-3">
-                          <div className="grid gap-3 sm:grid-cols-2">
-                            <div>
-                              <label
-                                htmlFor={`edit-alamat-${r.id}`}
-                                className="aks-label"
-                              >
-                                Alamat penerusan
-                              </label>
-                              <input
-                                id={`edit-alamat-${r.id}`}
-                                type="email"
-                                value={editAlamat}
-                                onChange={(e) => setEditAlamat(e.target.value)}
-                                className="aks-input"
-                              />
-                            </div>
-                            <div>
-                              <label
-                                htmlFor={`edit-tujuan-${r.id}`}
-                                className="aks-label"
-                              >
-                                Diteruskan ke
-                              </label>
-                              {pilihanTujuan(
-                                editTujuan,
-                                setEditTujuan,
-                                `edit-tujuan-${r.id}`,
-                              )}
-                            </div>
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            <button
-                              type="button"
-                              disabled={routingSibukAksi !== ""}
-                              onClick={() => void simpanAturan(r)}
-                              className="aks-btn-primary aks-btn-sm"
-                            >
-                              {routingSibukAksi === `aturan-simpan-${r.id}` ? (
-                                <span aria-hidden="true" className="aks-spinner" />
-                              ) : null}
-                              Simpan
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditAturanId(null)}
-                              className="aks-btn-ghost aks-btn-sm"
-                            >
-                              Batal
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
                         <div className="flex flex-wrap items-center gap-3">
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-[15px] font-semibold text-ink dark:text-white">
@@ -1341,7 +1301,6 @@ export function AdminEmail() {
                             )}
                           </span>
                         </div>
-                      )}
                     </li>
                   ))}
                 </ul>

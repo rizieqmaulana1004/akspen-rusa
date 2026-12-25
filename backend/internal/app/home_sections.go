@@ -17,7 +17,7 @@ import (
 )
 
 var homeSectionKinds = map[string]bool{
-	"ranking": true, "grid": true, "editor": true, "genre": true, "cta": true,
+	"materi": true, "badge": true, "tanya_ai": true, "praktik": true, "tools": true,
 }
 
 var homeSectionDisplayStyles = map[string]bool{
@@ -267,7 +267,7 @@ func (s *server) adminCreateHomeSection(w http.ResponseWriter, r *http.Request) 
 	if !decodeStrict(w, r, &body, 16384, false) {
 		return
 	}
-	sec := homeSection{Kind: "grid", SourceType: "popular", IsVisible: true, DisplayStyle: "auto", RankMetric: "readers", ShowRankBadge: true}
+	sec := homeSection{Kind: "materi", SourceType: "none", IsVisible: true, DisplayStyle: "auto", RankMetric: "readers", ShowRankBadge: true}
 	if !body.applyTo(&sec) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return

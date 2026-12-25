@@ -6,8 +6,10 @@
 // (provider/model/key write-only/batas harian, Super User).
 
 import { useEffect, useState } from "react";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { authFetch } from "@/lib/api";
 import { AdminGlossary } from "@/components/AdminGlossary";
+import { AdminSheet } from "@/components/AdminUi";
 
 const card =
   "aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6";
@@ -36,6 +38,7 @@ interface KamusEntry {
 }
 
 export function AdminKamus() {
+  const confirm = useConfirm();
   const [entries, setEntries] = useState<KamusEntry[]>([]);
   const [dataset, setDataset] = useState(0);
   const [form, setForm] = useState({
@@ -45,6 +48,7 @@ export function AdminKamus() {
   const [msg, setMsg] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [modalOpen, setModalOpen] = useState(false);
 
   const load = () =>
     authFetch<{ entries: KamusEntry[]; dataset_entries: number }>(
@@ -73,6 +77,7 @@ export function AdminKamus() {
       setEntries(d.entries ?? []);
       setForm({ word: "", word_class: "", meaning: "", standard_form: "", synonyms: "", antonyms: "" });
       setMsg("Entri kamus tersimpan, langsung dipakai KBBI & Tesaurus.");
+      setModalOpen(false);
     } catch {
       setMsg("Gagal menyimpan entri.");
     }
@@ -85,6 +90,8 @@ export function AdminKamus() {
           KBBI &amp; Tesaurus
         </Head>
         {msg ? <p role="status" className="mt-3 text-sm font-semibold">{msg}</p> : null}
+        <button type="button" className="aks-btn-primary mt-4 shadow-lift" onClick={() => { setForm({ word: "", word_class: "", meaning: "", standard_form: "", synonyms: "", antonyms: "" }); setModalOpen(true); }}>Tambah Entri</button>
+        <AdminSheet open={modalOpen} title="Edit Entri Kamus" onClose={() => setModalOpen(false)}>
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
           <label className="block"><span className="aks-label">Kata</span>
             <input className="aks-input" value={form.word} onChange={(e) => setForm({ ...form, word: e.target.value })} /></label>
@@ -102,6 +109,7 @@ export function AdminKamus() {
         <button type="button" onClick={() => void save()} disabled={!form.word.trim()}
           className="aks-btn-primary mt-4 shadow-lift">Simpan entri</button>
 
+        </AdminSheet>
         <input type="search" value={query} aria-label="Cari entri kamus"
           placeholder="Cari entri kustom…" className="aks-input mt-6 rounded-full"
           onChange={(e) => { setQuery(e.target.value); setPage(1); }} />
@@ -114,11 +122,11 @@ export function AdminKamus() {
               <span className="font-bold">{e.word}</span>
               <span className="min-w-0 flex-1 truncate text-sm text-ink/65 dark:text-white/65">{e.meaning}</span>
               <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() =>
-                setForm({ word: e.word, word_class: e.word_class, meaning: e.meaning,
+                { setForm({ word: e.word, word_class: e.word_class, meaning: e.meaning,
                   standard_form: e.standard_form, synonyms: e.synonyms.join(", "),
-                  antonyms: e.antonyms.join(", ") })}>Edit</button>
+                  antonyms: e.antonyms.join(", ") }); setModalOpen(true); }}>Edit</button>
               <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={async () => {
-                if (!window.confirm(`Hapus entri "${e.word}"?`)) return;
+                if (!await confirm(`Hapus entri "${e.word}"?`)) return;
                 const d = await authFetch<{ entries: KamusEntry[] }>(
                   `/api/v1/admin/akspen-kamus-custom/${e.id}`, { method: "DELETE" });
                 setEntries(d.entries ?? []);

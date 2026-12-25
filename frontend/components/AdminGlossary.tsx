@@ -4,6 +4,7 @@
 // istilah dinamis dari server (izin Studio Materi di server).
 
 import { useEffect, useState, type FormEvent } from "react";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { ApiError } from "@/lib/api";
 import {
   createGlossaryTerm,
@@ -12,10 +13,12 @@ import {
   patchGlossaryTerm,
   type GlossaryTerm,
 } from "@/lib/glossary";
+import { AdminSheet } from "@/components/AdminUi";
 
 const EMPTY = { term: "", category: "Umum", definition: "", example: "" };
 
 export function AdminGlossary() {
+  const confirm = useConfirm();
   const [terms, setTerms] = useState<GlossaryTerm[] | null>(null);
   const [form, setForm] = useState(EMPTY);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -61,7 +64,7 @@ export function AdminGlossary() {
   }
 
   async function onDelete(term: GlossaryTerm) {
-    if (busy || !window.confirm(`Hapus istilah “${term.term}”?`)) return;
+    if (busy || !await confirm(`Hapus istilah “${term.term}”?`)) return;
     setBusy(true);
     setError("");
     try {
@@ -89,22 +92,7 @@ export function AdminGlossary() {
       .includes(query.trim().toLowerCase()),
   );
 
-  return (
-    <section className="aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6">
-      <p className="text-sm leading-6 text-ink/65 dark:text-white/65">
-        Istilah dan kosakata sastra ini tampil di Tools Belajar.
-        Tambah atau edit di sini, langsung berubah tanpa ubah kode.
-      </p>
-      <div className="mt-4 flex gap-2">
-        {([["istilah", "Kamus Istilah"], ["sastra", "Kosakata Sastra"]] as const).map(([k, label]) => (
-          <button key={k} type="button"
-            onClick={() => { setKind(k); setEditingId(null); setForm(EMPTY); }}
-            className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
-              kind === k ? "bg-ice text-white" : "bg-ink/[0.06] text-ink/75 dark:bg-white/[0.08] dark:text-white/75"}`}>
-            {label}
-          </button>
-        ))}
-      </div>
+  const formEl = (
       <form onSubmit={onSubmit} className="mt-4 grid gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="istilah-term" className="aks-label">Istilah</label>
@@ -171,6 +159,25 @@ export function AdminGlossary() {
           ) : null}
         </div>
       </form>
+  );
+  return (
+    <section className="aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6">
+      <p className="text-sm leading-6 text-ink/65 dark:text-white/65">
+        Istilah dan kosakata sastra ini tampil di Tools Belajar.
+        Tambah atau edit di sini, langsung berubah tanpa ubah kode.
+      </p>
+      <div className="mt-4 flex gap-2">
+        {([["istilah", "Kamus Istilah"], ["sastra", "Kosakata Sastra"]] as const).map(([k, label]) => (
+          <button key={k} type="button"
+            onClick={() => { setKind(k); setEditingId(null); setForm(EMPTY); }}
+            className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
+              kind === k ? "bg-ice text-white" : "bg-ink/[0.06] text-ink/75 dark:bg-white/[0.08] dark:text-white/75"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {!editingId ? formEl : null}
+      <AdminSheet open={editingId !== null} title="Edit Istilah" onClose={() => { setEditingId(null); setForm(EMPTY); }}>{formEl}</AdminSheet>
       {error ? (
         <p role="alert" className="mt-3 text-sm font-semibold text-danger">{error}</p>
       ) : null}

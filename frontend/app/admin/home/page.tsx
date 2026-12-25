@@ -70,12 +70,14 @@ const EMPTY: SectionForm = {
 
 function kindLabel(t: Dict, kind: HomeSectionKind): string {
   return {
+    materi: "Materi Terbaru", badge: "Jalur Badge", tanya_ai: "Tanya AI",
+    praktik: "Praktik", tools: "Tools",
     ranking: t["home.kindRanking"],
     grid: t["home.kindGrid"],
     editor: t["home.kindEditor"],
     genre: t["home.kindGenre"],
     cta: t["home.kindCta"],
-  }[kind];
+  }[kind] ?? kind;
 }
 
 function sourceLabel(t: Dict, source: HomeSectionSource): string {

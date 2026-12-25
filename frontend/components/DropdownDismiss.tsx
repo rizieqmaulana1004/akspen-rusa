@@ -23,6 +23,11 @@ export function DropdownDismiss() {
             details.removeAttribute("open");
           }
         });
+      // Semua dropdown state: klik di luar menu + tombol pemicu
+      // = auto hide (Escape yang sama kayak tombol tutup).
+      if (target && !target.closest('[role="menu"], .aks-dropdown, .aks-popover, [aria-haspopup="menu"], [aria-expanded="true"]')) {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      }
     }
     function onKeyDown(e: KeyboardEvent) {
       if (e.key !== "Escape") return;

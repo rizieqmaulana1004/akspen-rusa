@@ -1,0 +1,114 @@
+package app
+
+import (
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+)
+
+type akspenBankItem struct {
+	ID        string    `json:"id"`
+	Kind      string    `json:"kind"`
+	Title     string    `json:"title"`
+	Category  string    `json:"category"`
+	Detail    string    `json:"detail"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+var akspenBankKinds = map[string]bool{"event": true, "pengajuan": true, "pengumuman": true, "arsip": true}
+
+func (s *server) adminListAkspenBank(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaff(w, u) {
+		return
+	}
+	kind := r.URL.Query().Get("kind")
+	if !akspenBankKinds[kind] {
+		writeError(w, http.StatusBadRequest, "invalid_kind")
+		return
+	}
+	rows, err := s.pool.Query(r.Context(), `SELECT id::text,kind,title,category,detail,status,created_at,updated_at FROM akspen_bank_items WHERE kind=$1 ORDER BY created_at DESC LIMIT 500`, kind)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	items := []akspenBankItem{}
+	for rows.Next() {
+		var it akspenBankItem
+		if err := rows.Scan(&it.ID, &it.Kind, &it.Title, &it.Category, &it.Detail, &it.Status, &it.CreatedAt, &it.UpdatedAt); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		items = append(items, it)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+type akspenBankBody struct {
+	Kind     string `json:"kind"`
+	Title    string `json:"title"`
+	Category string `json:"category"`
+	Detail   string `json:"detail"`
+	Status   string `json:"status"`
+}
+
+func (s *server) adminCreateAkspenBank(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaff(w, u) {
+		return
+	}
+	var b akspenBankBody
+	if !decodeStrict(w, r, &b, 16384, false) {
+		return
+	}
+	b.Title = strings.TrimSpace(b.Title)
+	if !akspenBankKinds[b.Kind] || b.Title == "" {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	if b.Status == "" {
+		b.Status = "Draf"
+	}
+	var it akspenBankItem
+	err := s.pool.QueryRow(r.Context(), `INSERT INTO akspen_bank_items(kind,title,category,detail,status) VALUES($1,$2,$3,$4,$5) RETURNING id::text,kind,title,category,detail,status,created_at,updated_at`, b.Kind, b.Title, b.Category, b.Detail, b.Status).Scan(&it.ID, &it.Kind, &it.Title, &it.Category, &it.Detail, &it.Status, &it.CreatedAt, &it.UpdatedAt)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"item": it})
+}
+
+func (s *server) adminPatchAkspenBank(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaff(w, u) {
+		return
+	}
+	var b akspenBankBody
+	if !decodeStrict(w, r, &b, 16384, false) {
+		return
+	}
+	var it akspenBankItem
+	err := s.pool.QueryRow(r.Context(), `UPDATE akspen_bank_items SET title=$2,category=$3,detail=$4,status=$5,updated_at=now() WHERE id=$1 RETURNING id::text,kind,title,category,detail,status,created_at,updated_at`, chi.URLParam(r, "id"), strings.TrimSpace(b.Title), b.Category, b.Detail, b.Status).Scan(&it.ID, &it.Kind, &it.Title, &it.Category, &it.Detail, &it.Status, &it.CreatedAt, &it.UpdatedAt)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"item": it})
+}
+
+func (s *server) adminDeleteAkspenBank(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaff(w, u) {
+		return
+	}
+	if _, err := s.pool.Exec(r.Context(), `DELETE FROM akspen_bank_items WHERE id=$1`, chi.URLParam(r, "id")); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}

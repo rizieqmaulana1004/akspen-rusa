@@ -4,6 +4,7 @@
 // member login komentar/balas/hapus miliknya, admin moderasi.
 
 import Link from "@/components/LocaleLink";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { useCallback, useEffect, useState } from "react";
 import { API_URL, authFetch, isAdminRole } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -40,6 +41,7 @@ function timeAgo(iso: string): string {
 }
 
 export function MateriComments({ slug }: { slug: string }) {
+  const confirm = useConfirm();
   const { user, loading: authLoading } = useAuth();
   const [comments, setComments] = useState<MaterialComment[]>([]);
   const [total, setTotal] = useState(0);
@@ -96,7 +98,7 @@ export function MateriComments({ slug }: { slug: string }) {
   };
 
   const remove = async (id: string) => {
-    if (busy || !window.confirm("Hapus komentar ini?")) return;
+    if (busy || !await confirm("Hapus komentar ini?")) return;
     setBusy(true);
     setError("");
     try {

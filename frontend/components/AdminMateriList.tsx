@@ -7,6 +7,7 @@
 // Hapus. Isi artikel tetap di Studio Materi.
 
 import { useEffect, useMemo, useState } from "react";
+import { useConfirm } from "@/components/ConfirmDialog";
 import {
   adminDeleteAkspenMaterial,
   adminListAkspenMaterials,
@@ -16,10 +17,12 @@ import {
   type AkspenMaterial,
   type AkspenMaterialType,
 } from "@/lib/akspen";
+import { AdminSheet } from "@/components/AdminUi";
 
 const PAGE = 20;
 
 export function AdminMateriList() {
+  const confirm = useConfirm();
   const [materials, setMaterials] = useState<AkspenMaterial[]>([]);
   const [types, setTypes] = useState<AkspenMaterialType[]>([]);
   const [query, setQuery] = useState("");
@@ -139,7 +142,7 @@ export function AdminMateriList() {
                   <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => openEdit(m)}>Edit</button>
                   <a href="/studio/materi" className="aks-btn-ghost aks-btn-sm">Isi</a>
                   <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={async () => {
-                    if (!window.confirm(`Hapus materi "${m.title}"?`)) return;
+                    if (!await confirm(`Hapus materi "${m.title}"?`)) return;
                     await adminDeleteAkspenMaterial(m.id);
                     await load();
                   }}>Hapus</button>
@@ -163,9 +166,8 @@ export function AdminMateriList() {
       </div>
 
       {editing ? (
-        <form className="mt-5 rounded-[20px] border border-ink/10 bg-white/50 p-4 dark:border-white/10 dark:bg-black/20"
-          onSubmit={(e) => { e.preventDefault(); void save(); }}>
-          <h3 className="font-bold">Edit materi</h3>
+        <AdminSheet open title="Edit materi" onClose={() => setEditing(null)}>
+        <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="block sm:col-span-2"><span className="aks-label">Judul</span>
               <input className="aks-input" value={editing.title} onChange={(e) => set({ title: e.target.value })} /></label>
@@ -221,6 +223,7 @@ export function AdminMateriList() {
             <button type="button" className="aks-btn-ghost" onClick={() => setEditing(null)}>Batal</button>
           </div>
         </form>
+        </AdminSheet>
       ) : null}
     </section>
   );

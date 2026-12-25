@@ -343,7 +343,13 @@ function MobileBottomNav() {
   // and never rides up with the on-screen keyboard — it stays
   // pinned at the layout bottom, behind the keyboard.
   const [visible, setVisible] = useState(true);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [keyboardOffset, setKeyboardOffset] = useState(0);
+  useEffect(() => {
+    const onDrawer = (e: Event) => setDrawerOpen(Boolean((e as CustomEvent).detail?.open));
+    window.addEventListener("akspen:drawer", onDrawer);
+    return () => window.removeEventListener("akspen:drawer", onDrawer);
+  }, []);
 
   useEffect(() => {
     setVisible(true);
@@ -414,15 +420,15 @@ function MobileBottomNav() {
   return (
     <nav
       aria-label={t.navLabel}
-      aria-hidden={!visible}
-      inert={!visible}
+      aria-hidden={!visible || drawerOpen}
+      inert={!visible || drawerOpen}
       style={{
-        transform: visible
+        transform: visible && !drawerOpen
           ? `translateY(${keyboardOffset}px)`
           : `translateY(calc(100% + 1rem + ${keyboardOffset}px))`,
       }}
       className={`fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-xl rounded-full border border-ink/10 bg-white/95 shadow-lift backdrop-blur will-change-transform dark:border-white/10 dark:bg-graphite/95 lg:hidden ${
-        visible ? "" : "pointer-events-none"
+        visible && !drawerOpen ? "" : "pointer-events-none"
       } motion-safe:transition-transform motion-safe:duration-[380ms] motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)]`}
     >
       <div className="flex items-center gap-1 p-1.5">

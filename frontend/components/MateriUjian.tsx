@@ -133,7 +133,7 @@ function TesPemahaman({
   // Popup terkunci sampai hasil tampil: ModalShell menolak
   // backdrop/Escape/back selama closeDisabled, dan tidak ada
   // tombol X sama sekali. Ulangi Tes mengunci lagi.
-  const canClose = phase === "hasil" && result !== null;
+  const canClose = phase !== "jalan";
 
   // Tiap ganti fase/soal, panel modal balik ke atas dan fokus
   // tetap di dalam dialog (tombol yang diklik unmount).
@@ -183,6 +183,7 @@ function TesPemahaman({
       tabIndex={-1}
       className="outline-none"
     >
+      {canClose ? <button type="button" aria-label="Tutup" onClick={onClose} className="float-right flex h-9 w-9 items-center justify-center rounded-full text-ink/60 transition hover:bg-ink/5 dark:text-white/60 dark:hover:bg-white/5">✕</button> : null}
       <p className="aks-kicker">Ujian Materi</p>
       <h2
         id="tes-pemahaman"
