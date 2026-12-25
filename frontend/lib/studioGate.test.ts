@@ -11,16 +11,16 @@ import {
   studioRouteRequirement,
 } from "./studioGate.ts";
 
-test("reader without the writer role is sent to the gateway from Studio Penulis", () => {
+test("member login boleh masuk Studio Nulis pribadi tanpa role author", () => {
   for (const path of [
     "/studio/writer",
     "/studio/novels",
     "/studio/novels/some-slug",
     "/studio/write/some-slug/1",
   ]) {
-    assert.equal(studioGateDecision(["reader"], path).kind, "redirect-gateway", path);
-    assert.equal(studioGateDecision([], path).kind, "redirect-gateway", path);
-    assert.equal(studioGateDecision(undefined, path).kind, "redirect-gateway", path);
+    assert.equal(studioGateDecision(["reader"], path).kind, "allow", path);
+    assert.equal(studioGateDecision([], path).kind, "allow", path);
+    assert.equal(studioGateDecision(undefined, path).kind, "allow", path);
   }
   // The gateway itself stays reachable: it renders the explanation.
   assert.deepEqual(studioGateDecision(["reader"], "/studio"), { kind: "allow" });
@@ -53,8 +53,7 @@ test("inherited worker roles never count as a studio role", () => {
     ["writer"],
   );
   assert.deepEqual(studioGateDecision(["reader", "editor"], "/studio/writer"), {
-    kind: "redirect-gateway",
-    role: "writer",
+    kind: "allow",
   });
   assert.equal(hasAnyStudioRole(["reader"]), false);
   assert.equal(hasAnyStudioRole(["reader", "illustrator"]), false);
@@ -75,18 +74,18 @@ test("author passes Studio Penulis surfaces", () => {
 
 test("route requirements map each studio area", () => {
   assert.equal(studioRouteRequirement("/studio"), "hub");
-  assert.equal(studioRouteRequirement("/studio/writer"), "writer");
+  assert.equal(studioRouteRequirement("/studio/writer"), null);
   assert.equal(studioRouteRequirement("/studio/novels/new"), null);
-  assert.equal(studioRouteRequirement("/studio/novels/abc"), "writer");
-  assert.equal(studioRouteRequirement("/studio/write/abc/2/preview"), "write");
+  assert.equal(studioRouteRequirement("/studio/novels/abc"), null);
+  assert.equal(studioRouteRequirement("/studio/write/abc/2/preview"), null);
   // No contracted-editor guest room in AKSPEN: write is the
   // author's room only, worker roles bounce to the gateway.
   assert.equal(
     studioGateDecision(["reader", "editor"], "/studio/write/abc/2").kind,
-    "redirect-gateway",
+    "allow",
   );
   assert.deepEqual(studioGateDecision(["author"], "/studio/write/abc/2"), { kind: "allow" });
-  assert.equal(studioGateDecision(["translator"], "/studio/write/abc/2").kind, "redirect-gateway");
+  assert.equal(studioGateDecision(["translator"], "/studio/write/abc/2").kind, "allow");
   assert.equal(studioRouteRequirement("/jelajahi"), null);
 });
 
@@ -102,10 +101,10 @@ test("only the writer role has an activation path", () => {
   assert.equal(studioRoleFromActivateParam(null), null);
 });
 
-test("fresh creator (creator, no role yet) onboards via gateway + first novel", () => {
+test("fresh creator langsung masuk Studio Nulis pribadi", () => {
   // Derived "creator" is not Penulis: writer studio bounces to
   // the gateway, creating the first novel stays open.
-  assert.equal(studioGateDecision(["creator"], "/studio/writer").kind, "redirect-gateway");
+  assert.equal(studioGateDecision(["creator"], "/studio/writer").kind, "allow");
   assert.deepEqual(studioGateDecision(["creator"], "/studio"), { kind: "allow" });
   assert.deepEqual(studioGateDecision(["creator"], "/studio/novels/new"), { kind: "allow" });
   assert.deepEqual(studioRolesOf(["creator"]), []);

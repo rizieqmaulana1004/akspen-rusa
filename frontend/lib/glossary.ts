@@ -1,0 +1,127 @@
+// Kamus Istilah Kepenulisan AKSPEN RUSA: dinamis dari server
+// (backend akspen_glossary.go, tabel akspen_glossary_terms).
+// Publik membaca + mencari; admin berizin materi mengelola.
+
+import { authFetch } from "./api.ts";
+import { API_URL } from "./apiUrl.ts";
+
+export interface GlossaryTerm {
+  id: string;
+  term: string;
+  slug: string;
+  category: string;
+  definition: string;
+  example: string;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GlossaryTermInput {
+  term: string;
+  category: string;
+  definition: string;
+  example: string;
+  sort_order?: number;
+}
+
+function asRecord(v: unknown): Record<string, unknown> | null {
+  return v && typeof v === "object" && !Array.isArray(v)
+    ? (v as Record<string, unknown>)
+    : null;
+}
+
+export function normalizeGlossaryTerm(raw: unknown): GlossaryTerm | null {
+  const rec = asRecord(raw);
+  if (!rec) return null;
+  const term = typeof rec.term === "string" ? rec.term.trim() : "";
+  const definition =
+    typeof rec.definition === "string" ? rec.definition.trim() : "";
+  if (!term || !definition) return null;
+  return {
+    id: typeof rec.id === "string" ? rec.id : "",
+    term,
+    slug: typeof rec.slug === "string" ? rec.slug : "",
+    category: typeof rec.category === "string" && rec.category.trim()
+      ? rec.category.trim()
+      : "Umum",
+    definition,
+    example: typeof rec.example === "string" ? rec.example.trim() : "",
+    sort_order: typeof rec.sort_order === "number" ? rec.sort_order : 0,
+    created_at: typeof rec.created_at === "string" ? rec.created_at : "",
+    updated_at: typeof rec.updated_at === "string" ? rec.updated_at : "",
+  };
+}
+
+export function normalizeGlossaryList(data: unknown): GlossaryTerm[] {
+  const root = asRecord(data);
+  const list = Array.isArray(data)
+    ? data
+    : Array.isArray(root?.terms)
+      ? root.terms
+      : [];
+  return list
+    .map(normalizeGlossaryTerm)
+    .filter((t): t is GlossaryTerm => t !== null);
+}
+
+/** Saring istilah di client (cari + kategori) buat respons kilat. */
+export function filterGlossaryTerms(
+  terms: readonly GlossaryTerm[],
+  query: string,
+  category: string,
+): GlossaryTerm[] {
+  const q = query.trim().toLowerCase();
+  return terms.filter((t) => {
+    if (category && t.category !== category) return false;
+    if (!q) return true;
+    return [t.term, t.category, t.definition, t.example]
+      .join(" ")
+      .toLowerCase()
+      .includes(q);
+  });
+}
+
+export async function fetchGlossaryTerms(q = ""): Promise<GlossaryTerm[]> {
+  const suffix = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
+  const res = await fetch(`${API_URL}/api/v1/akspen-glossary${suffix}`, {
+    cache: "no-store",
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return normalizeGlossaryList((await res.json()) as unknown);
+}
+
+export async function fetchAdminGlossaryTerms(): Promise<GlossaryTerm[]> {
+  return normalizeGlossaryList(
+    await authFetch<unknown>("/api/v1/admin/akspen-glossary"),
+  );
+}
+
+export async function createGlossaryTerm(
+  input: GlossaryTermInput,
+): Promise<GlossaryTerm | null> {
+  const data = await authFetch<unknown>("/api/v1/admin/akspen-glossary", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return normalizeGlossaryTerm(asRecord(data)?.term);
+}
+
+export async function patchGlossaryTerm(
+  id: string,
+  input: GlossaryTermInput,
+): Promise<GlossaryTerm | null> {
+  const data = await authFetch<unknown>(
+    `/api/v1/admin/akspen-glossary/${encodeURIComponent(id)}`,
+    { method: "PATCH", body: JSON.stringify(input) },
+  );
+  return normalizeGlossaryTerm(asRecord(data)?.term);
+}
+
+export async function deleteGlossaryTerm(id: string): Promise<void> {
+  await authFetch<unknown>(
+    `/api/v1/admin/akspen-glossary/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+  );
+}

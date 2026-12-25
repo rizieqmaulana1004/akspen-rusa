@@ -34,6 +34,7 @@ const id = {
   navMateri: "Materi",
   navNovelMember: "Novel Member",
   navToolsBelajar: "Tools Belajar",
+  navStudioNulis: "Studio Nulis",
   navExplore: "Jelajahi",
   topUpCoins: "Isi Koin",
   moreActions: "Aksi lainnya",

@@ -5,6 +5,23 @@
 // Bentuk baku di luar daftar ini dicek ke entri KBBI langsung.
 
 export const KATA_TIDAK_BAKU: Record<string, string> = {
+  dimana: "di mana",
+  kemana: "ke mana",
+  darimana: "dari mana",
+  disini: "di sini",
+  disana: "di sana",
+  disitu: "di situ",
+  kesini: "ke sini",
+  kesana: "ke sana",
+  kesitu: "ke situ",
+  diatas: "di atas",
+  dibawah: "di bawah",
+  didalam: "di dalam",
+  diluar: "di luar",
+  didepan: "di depan",
+  dibelakang: "di belakang",
+  disamping: "di samping",
+  diantara: "di antara",
   aktifitas: "aktivitas",
   analisa: "analisis",
   antri: "antre",

@@ -76,26 +76,8 @@ export type { AccountType };
 
 export type { NovelTag, TagFacet };
 
-function resolveApiUrl(): string {
-  const env = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
-  if (typeof window !== "undefined") {
-    const host = window.location.hostname.toLowerCase();
-    const local = host === "localhost" || host.endsWith(".localhost");
-    if (!local) {
-      // Public host: never call localhost (a stale/unset env on
-      // the tunnel sent browsers to their own :8080). AKSPEN API
-      // lives on the same origin under /api (Caddy reverse proxy),
-      // there is no api.<domain> host.
-      if (!env || /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(env)) {
-        return "";
-      }
-      return env;
-    }
-  }
-  return env || "http://localhost:8080";
-}
-
-export const API_URL = resolveApiUrl();
+export { API_URL } from "./apiUrl";
+import { API_URL } from "./apiUrl";
 
 export type Role =
   | "reader"
@@ -3061,9 +3043,9 @@ export async function restoreChapterVersion(
 
 // --- Manuscript export --------------------------------------------------------
 
-/** Only txt/md are generated server-side; other formats fail with a
+/** PDF/DOC/TXT/MD/EPUB dibuat server dari karya pribadi pemiliknya.
  * clear Indonesian message instead of a confusing server error. */
-export type NovelExportFormat = "txt" | "md";
+export type NovelExportFormat = "pdf" | "doc" | "txt" | "md" | "epub";
 
 /**
  * Absolute export URL. NOTE: the endpoint needs the session, so this
@@ -3131,10 +3113,10 @@ export async function downloadNovelExport(
   slug: string,
   format: NovelExportFormat = "txt",
 ): Promise<{ blob: Blob; filename: string }> {
-  if (format !== "txt" && format !== "md") {
+  if (!["pdf", "doc", "txt", "md", "epub"].includes(format)) {
     throw new ApiError(400, {
       error: "invalid_format",
-      message: "Format ekspor belum didukung. Gunakan txt atau md.",
+      message: "Format ekspor belum didukung. Gunakan PDF, DOC, TXT, MD, atau EPUB.",
     });
   }
   const { blob, filename } = await authFetchBlob(

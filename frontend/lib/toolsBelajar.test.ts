@@ -44,6 +44,8 @@ test("kata baku lokal", () => {
   assert.equal(bentukBaku("merubah"), "mengubah");
   assert.equal(bentukBaku("aktifitas"), "aktivitas");
   assert.equal(bentukBaku("mengubah"), null);
+  assert.equal(bentukBaku("dimana"), "di mana");
+  assert.equal(bentukBaku("kemana"), "ke mana");
 });
 
 test("cek ejaan menangkap kaidah dasar", () => {
@@ -59,7 +61,7 @@ test("cek ejaan menangkap kaidah dasar", () => {
   assert.equal(checkEjaan("Dia pergi ke rumah temannya.").length, 0);
 });
 
-test("normalisasi entri KBBI kbbi.net + raf555", () => {
+test("normalisasi entri KBBI dataset lokal server", () => {
   const entry = normalizeKbbiEntry(
     {
       entries: [
@@ -72,7 +74,6 @@ test("normalisasi entri KBBI kbbi.net + raf555", () => {
       ],
     },
     "abadi",
-    "kbbi.net",
   );
   assert.equal(entry?.lemma, "abadi");
   assert.equal(entry?.meanings[0]?.definition, "kekal; langgeng");
@@ -89,10 +90,26 @@ test("normalisasi entri KBBI kbbi.net + raf555", () => {
       ],
     },
     "apel",
-    "raf555",
   );
   assert.equal(raf?.meanings[0]?.wordClass, "n");
-  assert.equal(normalizeKbbiEntry({ entries: [] }, "x", "kbbi.net"), null);
+  assert.equal(normalizeKbbiEntry({ entries: [] }, "x"), null);
+  const lokal = normalizeKbbiEntry(
+    {
+      found: true,
+      baku: "di mana",
+      entry: {
+        lemma: "di mana",
+        syllables: "di ma·na",
+        meanings: [{ word_class: "pron", definition: "kata tanya untuk menerangkan tempat", examples: [] }],
+        synonyms: [],
+        antonyms: [],
+        source: "lokal",
+      },
+    },
+    "di mana",
+  );
+  assert.equal(lokal?.lemma, "di mana");
+  assert.equal(lokal?.source, "lokal");
   assert.deepEqual(normalizeSuggestions([{ lemma: "abadi" }, "abad"]), [
     "abadi",
     "abad",

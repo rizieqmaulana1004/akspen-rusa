@@ -11,13 +11,13 @@
 // which explains how the role activates. Multi-role accounts pass
 // every studio whose role they hold; nothing locks them to one.
 //
-// AKSPEN RUSA (2026-12-25) keeps only the writer studio: the
-// inherited editor/translator/illustrator/voice routes answer
-// 404 (their page files call notFound()), so the gate must not
-// redirect them to the gateway or explain an activation path
-// that no longer exists. Writer activation stays reachable
-// without the role: creating the first novel
-// (/studio/novels/new).
+// AKSPEN RUSA Studio Nulis pribadi (2026-12-25): semua member
+// login boleh masuk writer/novels/write untuk karya pribadinya
+// sendiri — tidak perlu role author dulu, karya pertama dibuat
+// di sana dan tidak bisa publish ke publik. Guest tetap
+// diarahkan login oleh staffGuard; kepemilikan karya tetap
+// dicek server di setiap handler. Route editor/translator/
+// illustrator/voice warisan menjawab 404.
 
 import { stripLocalePrefix } from "./locale.ts";
 
@@ -77,7 +77,7 @@ export function studioRouteRequirement(
   const head = rest.split("/")[0];
   switch (head) {
     case "writer":
-      return "writer";
+      return null;
     case "editor":
     case "translator":
     case "illustrator":
@@ -86,16 +86,10 @@ export function studioRouteRequirement(
       // gate stays out of the way instead of redirecting.
       return null;
     case "novels":
-      // Creating the first novel is how the writer role activates;
-      // the list/manager are the writer's own shelf.
-      return rest === "novels/new" || rest === "novels/new/"
-        ? null
-        : "writer";
     case "write":
-      // The writing editor opens an existing novel for its
-      // author only; there is no contracted-editor guest room
-      // in AKSPEN.
-      return "write";
+      // Rak + editor karya pribadi pemiliknya; server yang
+      // menolak karya milik orang lain.
+      return null;
     default:
       // Unknown /studio/* subroute: treat as gateway territory,
       // never render a role dashboard by accident.
