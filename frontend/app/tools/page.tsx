@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { ToolsBelajarClient } from "@/components/ToolsBelajarClient";
+import { ToolsIndex } from "@/components/ToolsRegistry";
 
 export const metadata: Metadata = {
   title: "Tools Belajar · AKSPEN RUSA",
   description:
-    "Tanya AI pendamping belajar, cek KBBI, kata baku, sinonim, cek ejaan PUEBI/EYD, hitung kata, cek kata berulang, dan prompt latihan acak AKSPEN RUSA.",
+    "Tanya AI, KBBI, tesaurus, kamus bahasa dunia, kosakata sastra, kamus istilah, cek ejaan, dan tools latihan menulis AKSPEN RUSA.",
 };
 
 export default function ToolsPage() {
-  return <ToolsBelajarClient />;
+  return <ToolsIndex />;
 }

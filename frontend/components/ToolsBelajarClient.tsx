@@ -67,7 +67,7 @@ function isInactive(err: unknown): boolean {
   return err instanceof ApiError && err.status === 503;
 }
 
-function TanyaAi() {
+export function TanyaAi() {
   const { user, loading: authLoading } = useAuth();
   const [state, setState] = useState<AiState>({ kind: "loading" });
   const [messages, setMessages] = useState<AkspenAiMessage[]>([]);
@@ -288,7 +288,7 @@ function TanyaAi() {
   );
 }
 
-function TextTools() {
+export function TextTools() {
   const [text, setText] = useState("");
   const stats = useMemo(() => textStats(text), [text]);
   const repeats = useMemo(() => repeatedWords(text), [text]);
@@ -383,7 +383,7 @@ function TextTools() {
   );
 }
 
-function PromptLatihan() {
+export function PromptLatihan() {
   // Prompt awal tetap (bukan acak) supaya render server dan
   // klien sama; acak baru jalan saat tombol ditekan.
   const [prompt, setPrompt] = useState<PracticePrompt>(() =>
