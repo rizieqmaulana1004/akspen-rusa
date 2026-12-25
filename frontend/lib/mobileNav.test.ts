@@ -33,8 +33,10 @@ test("reader chapters keep their own sticky bar, no double bar", () => {
 });
 
 test("reader materi keeps its own pill bar, no double bar", () => {
+  assert.equal(shouldShowMobileBottomNav("/materi/pov-ruangan/baca"), false);
   assert.equal(shouldShowMobileBottomNav("/materi/pov-ruangan/bagian/1"), false);
-  assert.equal(isMateriReaderPath("/materi/pov-ruangan/bagian/1"), true);
+  assert.equal(isMateriReaderPath("/materi/pov-ruangan/baca"), true);
+  assert.equal(isMateriReaderPath("/materi/pov-ruangan"), false);
   assert.equal(isMateriReaderPath("/materi/pov-ruangan"), false);
   assert.equal(isMateriReaderPath("/materi"), false);
   assert.equal(shouldShowMobileBottomNav("/materi"), true);
@@ -57,7 +59,7 @@ test("whole Studio area hides the reader bottom nav (gateway included)", () => {
 });
 
 test("chat and auth screens stay focused without the bar", () => {
-  assert.equal(shouldShowMobileBottomNav("/chat"), false);
+  assert.equal(shouldShowMobileBottomNav("/chat"), true);
   assert.equal(shouldShowMobileBottomNav("/login"), false);
   assert.equal(shouldShowMobileBottomNav("/register"), false);
   assert.equal(shouldShowMobileBottomNav(null), false);

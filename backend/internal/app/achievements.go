@@ -223,20 +223,10 @@ func (s *server) creatorRateLimitFor(ctx context.Context, userID, role string) c
 	return limit
 }
 
-// enforceCreatorRate writes 403 rate_above_tier_cap and returns
-// false when coins/percent exceed the caller's title cap.
-// Legendaris (tier 5) cap is 0 = bebas.
+// enforceCreatorRate: rate cap pencapaian dihapus di AKSPEN
+// (pencapaian cuma pajangan, Rizieq 2026-12-25). Selalu lolos;
+// pemanggilnya rute marketplace warisan yang sudah 410.
 func (s *server) enforceCreatorRate(w http.ResponseWriter, r *http.Request, userID, role string, coins, percent int64) bool {
-	limit := s.creatorRateLimitFor(r.Context(), userID, role)
-	if (limit.MaxCoins > 0 && coins > limit.MaxCoins) ||
-		(limit.MaxRevenue > 0 && percent > limit.MaxRevenue) {
-		writeJSON(w, http.StatusForbidden, map[string]any{
-			"error":   "rate_above_tier_cap",
-			"message": errorMessagesID["rate_above_tier_cap"],
-			"limit":   limit,
-		})
-		return false
-	}
 	return true
 }
 
@@ -677,8 +667,10 @@ func (s *server) jobRatingsFor(ctx context.Context, userID string) map[string]jo
 	return out
 }
 
-// myAchievements: GET /me/achievements — full page data: owned
-// titles, progress to next, rewards, marathon ad quota state.
+// myAchievements: GET /me/achievements — halaman Misi: gelar
+// dimiliki + progres berikutnya. Pencapaian AKSPEN cuma pajangan
+// badge/frame: tanpa reward koin, rate cap, ad unlock (Rizieq,
+// 2026-12-25).
 func (s *server) myAchievements(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	summary, items, err := s.achievementsFor(r.Context(), u.ID, true)
@@ -686,46 +678,10 @@ func (s *server) myAchievements(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	_, adEnabled, quota, provider := s.loadAchievementConfig(r.Context())
-	marathonTier := 0
-	for _, it := range items {
-		if it.Code == "marathon" {
-			marathonTier = it.Tier
-		}
-	}
-	var paidUnlocks, adUsed int64
-	_ = s.pool.QueryRow(r.Context(),
-		`SELECT (SELECT COUNT(*) FROM chapter_unlocks WHERE user_id=$1),
-		        (SELECT COUNT(*) FROM ad_chapter_unlocks WHERE user_id=$1)`,
-		u.ID).Scan(&paidUnlocks, &adUsed)
-	// Quota: ad unlocks may cover at most quota% of paid-chapter
-	// opens (paid + ad). No provider wired = unavailable, honestly.
-	adLimit := int64(0)
-	if quota > 0 && quota < 100 {
-		adLimit = paidUnlocks * int64(quota) / int64(100-quota)
-	}
-	available := adEnabled && provider != "" && marathonTier >= 5
-	rateLimits := []creatorRateLimit{}
-	for _, role := range []string{"editor", "translator", "ilustrator", "voice"} {
-		rateLimits = append(rateLimits, s.creatorRateLimitFor(r.Context(), u.ID, role))
-	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"summary":     summary,
 		"items":       items,
-		"rate_limits": rateLimits,
 		"job_ratings": s.jobRatingsFor(r.Context(), u.ID),
-		"ad_unlock": map[string]any{
-			"enabled":            adEnabled,
-			"provider":           provider,
-			"available":          available,
-			"quota_percent":      quota,
-			"marathon_tier":      marathonTier,
-			"required_tier":      5,
-			"used":               adUsed,
-			"limit":              adLimit,
-			"author_paid_by":     "platform",
-			"unavailable_reason": map[bool]string{true: "", false: "provider_not_connected"}[available],
-		},
 	})
 }
 

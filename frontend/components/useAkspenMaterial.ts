@@ -11,13 +11,13 @@ import {
   type AkspenMaterial,
 } from "@/lib/akspen";
 import {
-  splitMateriSections,
-  type MateriSection,
+  parseMateriArticle,
+  type MateriBlock,
 } from "@/lib/akspenMateri";
 
 export interface AkspenMaterialState {
   materi: AkspenMaterial | null;
-  sections: MateriSection[];
+  blocks: MateriBlock[];
   loading: boolean;
   error: string;
 }
@@ -50,10 +50,10 @@ export function useAkspenMaterial(slug: string): AkspenMaterialState {
     };
   }, [slug]);
 
-  const sections = useMemo(
-    () => splitMateriSections(materi?.body),
+  const blocks = useMemo(
+    () => parseMateriArticle(materi?.body),
     [materi?.body],
   );
 
-  return { materi, sections, loading, error };
+  return { materi, blocks, loading, error };
 }

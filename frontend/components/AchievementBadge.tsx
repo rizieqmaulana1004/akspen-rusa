@@ -1,7 +1,10 @@
 "use client";
 
-// Badge gelar kecil di samping nama + bingkai avatar 5 tingkat.
-// Flat ice blue, SVG vektor per peran, tanpa gradien.
+// Badge gelar di samping nama + bingkai avatar 5 tingkat.
+// Badge navy pekat dengan ikon putih/emas biar kebaca di detail
+// novel, profil, dan kartu (Rizieq, 2026-12-25: badge kecil
+// abu-abu tidak kebaca dan terlalu mepet nama). SVG vektor,
+// tanpa gradien.
 import type { ReactNode } from "react";
 import type {
   AchievementBadge as Badge,
@@ -38,42 +41,43 @@ const PATHS: Record<string, ReactNode> = {
   ),
 };
 
-const TIER_RING = [
-  "ring-ink/15 text-ink/60 dark:ring-white/20 dark:text-white/60",
-  "ring-ice/60 text-ice-deep dark:text-ice-bright",
-  "ring-slate-300 text-slate-500 dark:ring-slate-300/70 dark:text-slate-200",
-  "ring-amber-400 text-amber-600 dark:text-amber-300",
-  "ring-ice-bright text-ice-deep shadow-[0_0_10px_rgba(125,211,252,0.65)] dark:text-ice-bright",
+// Isi navy pekat + ring kontras; ikon putih, emas mulai tier 3.
+const TIER_STYLE = [
+  "bg-navy text-white ring-navy/40 dark:ring-white/40",
+  "bg-navy text-white ring-ice/70",
+  "bg-navy text-slate-100 ring-slate-300",
+  "bg-navy text-amber-300 ring-amber-400",
+  "bg-navy text-amber-300 ring-amber-300 shadow-[0_0_10px_rgba(251,191,36,0.55)]",
 ];
 
 export function AchievementIcon({
   icon,
   tier = 1,
   title,
-  className = "h-[18px] w-[18px]",
+  className = "h-[22px] w-[22px]",
 }: {
   icon: string;
   tier?: number;
   title?: string;
   className?: string;
 }) {
-  const ring = TIER_RING[Math.max(0, Math.min(4, tier >= 5 ? 4 : tier))];
+  const style = TIER_STYLE[Math.max(0, Math.min(4, tier >= 5 ? 4 : tier))];
   return (
     <span
       title={title}
       aria-label={title}
       role={title ? "img" : undefined}
-      className={`inline-flex shrink-0 items-center justify-center rounded-full bg-white/80 ring-1 backdrop-blur dark:bg-graphite-surface/80 ${ring} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-full ring-2 ${style} ${className}`}
     >
       <svg
         aria-hidden="true"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.8"
+        strokeWidth="2.2"
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="h-[68%] w-[68%]"
+        className="h-[72%] w-[72%]"
       >
         {PATHS[icon] ?? PATHS.star}
       </svg>
@@ -81,7 +85,10 @@ export function AchievementIcon({
   );
 }
 
-/** Badge kecil di samping nama (maks 3, gelar tertinggi dulu). */
+/**
+ * Badge di samping nama: maksimal 3 gelar tertinggi, jarak
+ * napas ml-2 dari nama, tooltip + aria-label nama gelar.
+ */
 export function NameBadges({
   summary,
   max = 3,
@@ -94,15 +101,18 @@ export function NameBadges({
   const { lang } = useI18n();
   if (!summary || summary.badges.length === 0) return null;
   return (
-    <span className={`inline-flex shrink-0 items-center gap-1 align-middle ${className}`}>
-      {summary.badges.slice(0, max).map((badge: Badge) => (
-        <AchievementIcon
-          key={badge.code}
-          icon={badge.icon}
-          tier={badge.tier}
-          title={lang === "en" ? badge.titleEn : badge.titleId}
-        />
-      ))}
+    <span className={`ml-2 inline-flex shrink-0 items-center gap-1.5 align-middle ${className}`}>
+      {summary.badges.slice(0, Math.min(max, 3)).map((badge: Badge) => {
+        const label = lang === "en" ? badge.titleEn : badge.titleId;
+        return (
+          <AchievementIcon
+            key={badge.code}
+            icon={badge.icon}
+            tier={badge.tier}
+            title={label}
+          />
+        );
+      })}
     </span>
   );
 }

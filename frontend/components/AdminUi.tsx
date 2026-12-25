@@ -13,7 +13,6 @@ import { stripLocalePrefix } from "@/lib/locale";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ApiError,
-  fetchChatUnreadCount,
   isAdminRole,
   type Role,
 } from "@/lib/api";
@@ -626,7 +625,6 @@ export function adminNavGroups(t: Dict, isOwner: boolean): AdminNavGroup[] {
       label: t["admx.groupOverview"],
       items: [
         item("dashboard", t["admx.dashboard"]),
-        item("chat", t["chat.adminTitle"]),
       ],
     },
     {
@@ -797,12 +795,11 @@ function useAdminBadges(enabled: boolean): AdminBadges {
       }
       // No abuse-queue fetch: flag count comes from dashboard
       // totals; dedupe rule lives in computeAdminBadges.
-      const [dashboard, overview, plagiarism, chatUnread, postReports] =
+      const [dashboard, overview, plagiarism, postReports] =
         await Promise.allSettled([
           fetchAdminDashboard(),
           adminOverview(),
           adminPlagiarismOpenCount(),
-          fetchChatUnreadCount(true),
           adminOpenPostReportCount(),
         ]);
       if (cancelled) return;
@@ -817,8 +814,7 @@ function useAdminBadges(enabled: boolean): AdminBadges {
         payoutsPending: null,
         plagiarismOpen:
           plagiarism.status === "fulfilled" ? plagiarism.value : null,
-        chatUnread:
-          chatUnread.status === "fulfilled" ? chatUnread.value : null,
+        chatUnread: null,
         postReportsOpen:
           postReports.status === "fulfilled" ? postReports.value : null,
       });

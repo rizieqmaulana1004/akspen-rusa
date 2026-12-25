@@ -30,9 +30,13 @@ export function isReaderChapterPath(pathname: string): boolean {
   );
 }
 
-/** Reader materi route: /materi/<slug>/bagian/<number>. */
+/**
+ * Reader materi route: /materi/<slug>/baca (satu artikel utuh).
+ * Route lama /bagian/<number> redirect ke sana, tetap dihitung
+ * reader supaya bottom nav tidak dobel selama redirect.
+ */
 export function isMateriReaderPath(pathname: string): boolean {
-  return /^\/materi\/[^/]+\/bagian\/[^/]+\/?$/.test(
+  return /^\/materi\/[^/]+\/(?:baca|bagian\/[^/]+)\/?$/.test(
     stripLocalePrefix(pathname),
   );
 }
@@ -52,10 +56,9 @@ export function shouldShowMobileBottomNav(
   pathname = stripLocalePrefix(pathname);
   if (pathname.startsWith("/admin/")) return false;
   if (isReaderChapterPath(pathname)) return false;
-  // Reader materi: bar pill Daftar Bagian/Aa/Bagian Berikutnya
+  // Reader materi: bar pill Aa/Selesai
   // memegang zona jempol, sama seperti reader bab novel.
   if (isMateriReaderPath(pathname)) return false;
-  if (pathname === "/chat" || pathname.startsWith("/chat/")) return false;
   // Seluruh area Studio tanpa bottom nav pembaca (audit
   // 2026-12-24): Studio peran punya floating pill sendiri
   // (Beranda · Karya/Pekerjaan · + · Statistik · Penawaran),

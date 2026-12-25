@@ -11,18 +11,16 @@ import Link from "@/components/LocaleLink";
 import { profileHref } from "@/lib/profileHref";
 import {
   useEffect, useRef, useState, type ReactNode } from "react";
-import { ApiError, startDirectChat } from "@/lib/api";
-import { chatErrorKey } from "@/lib/chatHelpers";
 import { useRouter } from "next/navigation";
 import { NovelCover } from "@/components/NovelCover";
 import { ReportButton } from "@/components/ReportButton";
 import { ModalShell } from "@/components/ModalShell";
-import { ProfilePosts } from "@/components/ProfilePosts";
 import { AchievementsSection } from "@/components/AchievementsSection";
 import { FramedAvatar, NameBadges } from "@/components/AchievementBadge";
 import { PublicReadingLists } from "@/components/ReadingLists";
 import { Alert, StateBlock } from "@/components/UiPrimitives";
 import { useAuth } from "@/lib/auth";
+import { ApiError } from "@/lib/api";
 import { useStudioHost } from "@/components/useStudioHost";
 import {
   formatCount,
@@ -87,7 +85,6 @@ export function PublicProfileClient({ userId }: { userId: string }) {
     "loading" | "ready" | "notFound" | "error"
   >("loading");
   const [followPending, setFollowPending] = useState(false);
-  const [chatPending, setChatPending] = useState(false);
   const [expandedSynopsis, setExpandedSynopsis] = useState<Set<string>>(
     new Set(),
   );
@@ -388,33 +385,6 @@ export function PublicProfileClient({ userId }: { userId: string }) {
           </div>
         ) : (
           <div className="mt-3.5 flex w-full flex-wrap gap-2 sm:max-w-[520px]">
-            {user && (
-              <button
-                type="button"
-                disabled={chatPending}
-                aria-busy={chatPending || undefined}
-                className="aks-btn-secondary order-2 h-11 w-11 shrink-0 !px-0 sm:h-auto sm:w-auto sm:!px-4"
-                aria-label={t["chat.message"]}
-                onClick={() => {
-                  if (chatPending) return;
-                  setChatPending(true);
-                  setFollowError("");
-                  void startDirectChat(profile.id)
-                    .then((conv) => router.push(creatorHref(`/chat?c=${conv.id}`)))
-                    .catch((err) => {
-                      setFollowError(t[chatErrorKey(err)]);
-                      setChatPending(false);
-                    });
-                }}
-              >
-                {chatPending ? (
-                  <span aria-hidden="true" className="aks-spinner" />
-                ) : (
-                  <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5 shrink-0 sm:h-4 sm:w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>
-                )}
-                <span className="hidden sm:inline">{chatPending ? t.submitting : t["chat.message"]}</span>
-              </button>
-            )}
             {user ? (
               <button
                 type="button"
@@ -620,7 +590,6 @@ export function PublicProfileClient({ userId }: { userId: string }) {
         )}
       </section>
 
-      <ProfilePosts authorId={profile.id} />
 
       <PublicReadingLists userId={profile.id} />
       </div>

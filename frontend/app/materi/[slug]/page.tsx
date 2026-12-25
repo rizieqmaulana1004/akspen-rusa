@@ -8,7 +8,7 @@ import { MateriDetailClient } from "@/components/MateriDetailClient";
 export const metadata: Metadata = {
   title: "Materi · AKSPEN RUSA",
   description:
-    "Detail materi kepenulisan AKSPEN RUSA: ringkasan, klasifikasi, dan daftar bagian.",
+    "Detail materi kepenulisan AKSPEN RUSA: ringkasan dan klasifikasi, baca satu artikel utuh.",
 };
 
 interface MateriDetailPageProps {

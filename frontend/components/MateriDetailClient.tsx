@@ -3,7 +3,7 @@
 // Detail materi model detail novel (NovelDetailClient): header
 // backdrop blur dari cover/infografis itu sendiri, cover utuh
 // portrait di kiri, tema/judul/penulis di sampingnya, statistik
-// di bar bawah header, tombol Mulai Baca, lalu ringkasan +
+// di bar bawah header, tombol Baca Materi, lalu ringkasan +
 // klasifikasi (tema/kata kunci) kiri dan Daftar Bagian kanan di
 // desktop. Watermark tetap di atas ringkasan; anti-copas global
 // dari AntiCopas. Tanpa koin.
@@ -14,11 +14,7 @@ import { MateriCover } from "@/components/MateriCover";
 import { MateriWatermark } from "@/components/MateriWatermark";
 import { useAkspenMaterial } from "@/components/useAkspenMaterial";
 import { akspenImageUrl } from "@/lib/akspen";
-import {
-  MATERI_AUTHOR,
-  formatBagianTitle,
-  materiTotalWords,
-} from "@/lib/akspenMateri";
+import { MATERI_AUTHOR, materiWordCount } from "@/lib/akspenMateri";
 import { formatCompactCount } from "@/lib/compactCount";
 
 const CLASSIFICATION_CHIP =
@@ -51,7 +47,7 @@ function WordsIcon({ className = "h-5 w-5" }: { className?: string }) {
 }
 
 export function MateriDetailClient({ slug }: { slug: string }) {
-  const { materi, sections, loading, error } = useAkspenMaterial(slug);
+  const { materi, blocks, loading, error } = useAkspenMaterial(slug);
   const [backdropFailed, setBackdropFailed] = useState<string | null>(null);
 
   useEffect(() => {
@@ -83,7 +79,7 @@ export function MateriDetailClient({ slug }: { slug: string }) {
   }
 
   const hold = materi.status !== "published";
-  const totalWords = materiTotalWords(sections);
+  const totalWords = materiWordCount(blocks);
   const rawBackdrop = materi.image_url
     ? akspenImageUrl(materi.image_url)
     : null;
@@ -92,8 +88,8 @@ export function MateriDetailClient({ slug }: { slug: string }) {
 
   const stats: { label: string; value: string; icon?: React.ReactNode }[] = [
     {
-      label: "Bagian",
-      value: hold ? "—" : formatCompactCount(sections.length),
+      label: "Level",
+      value: materi.level || "—",
       icon: <BookIcon className="h-5 w-5 shrink-0 text-ice-bright" />,
     },
     {
@@ -111,7 +107,7 @@ export function MateriDetailClient({ slug }: { slug: string }) {
 
   const renderActions = (onDark: boolean) => (
     <div className="min-w-0">
-      {hold || sections.length === 0 ? (
+      {hold || blocks.length === 0 ? (
         <p
           role="status"
           className={`mt-5 border-t pt-5 font-reader text-[17px] italic ${
@@ -127,24 +123,14 @@ export function MateriDetailClient({ slug }: { slug: string }) {
       ) : (
         <div className="mt-5 flex w-full items-stretch gap-2 sm:mt-6 sm:gap-2.5">
           <Link
-            href={`/materi/${materi.slug}/bagian/1`}
-            className="aks-btn-primary flex h-[52px] min-w-0 flex-[1.15] items-center justify-center whitespace-nowrap px-2 text-sm min-[480px]:flex-[2] sm:px-6 sm:text-[16px]"
+            href={`/materi/${materi.slug}/baca`}
+            className="aks-btn-primary flex h-[52px] w-full min-w-0 items-center justify-center whitespace-nowrap px-2 text-sm sm:px-6 sm:text-[16px]"
           >
-            Mulai Baca
+            Baca Materi
             <span aria-hidden="true" className="hidden min-[400px]:inline">
               {" →"}
             </span>
           </Link>
-          <a
-            href="#daftar-bagian"
-            className={`flex h-[52px] min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-lg border px-2 text-sm font-semibold transition sm:px-6 ${
-              onDark
-                ? "border-white/25 text-white/85 hover:border-ice hover:text-ice-bright"
-                : "border-ink/15 text-ink/75 hover:border-ice hover:text-ice-deep dark:border-white/15 dark:text-white/75 dark:hover:text-ice-bright"
-            }`}
-          >
-            Daftar Bagian
-          </a>
         </div>
       )}
     </div>
@@ -236,9 +222,7 @@ export function MateriDetailClient({ slug }: { slug: string }) {
         {renderActions(false)}
       </section>
 
-      {/* Body desktop dua kolom rata halaman: ringkasan +
-          klasifikasi kiri, daftar bagian kanan. HP satu kolom. */}
-      <div className="lg:grid lg:grid-cols-2 lg:gap-x-14">
+      <div className="mx-auto max-w-3xl">
         <div className="relative min-w-0">
           <MateriWatermark />
           <div className="relative">
@@ -299,68 +283,6 @@ export function MateriDetailClient({ slug }: { slug: string }) {
           </div>
         </div>
 
-        <section
-          id="daftar-bagian"
-          aria-label="Daftar Bagian"
-          className="mt-12 min-w-0 scroll-mt-24 lg:mt-10"
-        >
-          <div className="flex items-end gap-4">
-            <h2 className="aks-section-title">Daftar Bagian</h2>
-            <span
-              aria-hidden="true"
-              className="mb-2 hidden h-px flex-1 bg-ink/10 dark:bg-white/10 sm:block"
-            />
-            {!hold && (
-              <span className="aks-meta mb-1 tabular-nums">
-                {`${sections.length} bagian`}
-              </span>
-            )}
-          </div>
-          {hold || sections.length === 0 ? (
-            <div className="aks-empty mt-6">
-              <p className="aks-empty-title">
-                {hold
-                  ? "Bagian materi masih disiapkan"
-                  : "Belum ada bagian terbit"}
-              </p>
-            </div>
-          ) : (
-            <table className="mt-4 w-full table-fixed border-t border-ink/10 dark:border-white/10">
-              <colgroup>
-                <col />
-                <col className="w-7" />
-              </colgroup>
-              <tbody>
-                {sections.map((section) => (
-                  <tr
-                    key={section.number}
-                    className="group border-b border-ink/[0.07] transition-colors hover:bg-ink/[0.03] dark:border-white/[0.07] dark:hover:bg-white/[0.04]"
-                  >
-                    <td className="px-2 py-3">
-                      <Link
-                        href={`/materi/${materi.slug}/bagian/${section.number}`}
-                        className="block truncate text-[15px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright"
-                      >
-                        {formatBagianTitle(section)}
-                      </Link>
-                      <span className="aks-meta mt-0.5 block truncate tabular-nums">
-                        {`${formatCompactCount(section.wordCount)} kata`}
-                      </span>
-                    </td>
-                    <td className="py-3 pr-2 text-right">
-                      <span
-                        aria-hidden="true"
-                        className="inline-block font-semibold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright"
-                      >
-                        {"→"}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </section>
       </div>
     </div>
   );

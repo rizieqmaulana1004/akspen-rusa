@@ -33,7 +33,6 @@ import { roleLabel } from "@/components/AdminUi";
 import { Logo, LogoMark, LogoWordmark } from "@/components/Logo";
 import { SearchCard } from "@/components/SearchCard";
 import { NotificationBell } from "@/components/NotificationBell";
-import { ChatBadgeLink } from "@/components/ChatBadgeLink";
 import { LegalLinks } from "@/components/LegalPage";
 import { FramedAvatar, NameBadges } from "@/components/AchievementBadge";
 import { PendingLink } from "@/components/PendingLink";
@@ -117,8 +116,11 @@ const ICONS = {
       <path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" />
     </>
   ),
-  chat: (
-    <path d="M21 12a8 8 0 0 1-8 8H4l-1 1V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8zM8 11h8M8 14.5h5" />
+  misi: (
+    <>
+      <circle cx="12" cy="9" r="6" />
+      <path d="m8.5 14-2 7 5.5-3 5.5 3-2-7" />
+    </>
   ),
   community: (
     <>
@@ -897,11 +899,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               </span>
             )}
 
-            {/* Phone pill is logo + search + bell + avatar only;
-                Pesan lives in the profile menu there. */}
-            <span className="hidden shrink-0 lg:block">
-              <ChatBadgeLink icon={<NavIcon path={ICONS.chat} />} />
-            </span>
 
             {/* Notifications */}
             <NotificationBell icon={<NavIcon path={ICONS.bell} />} onOpenChange={setNotifOpen} />
@@ -1024,19 +1021,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                     {/* Account entries. AKSPEN RUSA has no
                         monetization: no Koin/Kontrak doors here. */}
                     <div className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10">
-                      {/* Pesan: header chat icon hides under 400px
-                          (top bar cannot fit it at 40px targets), so
-                          the profile menu always carries it. */}
-                      <Link href="/chat" onClick={() => setOpenMenu(null)} className={menuItemClass}>
-                        <NavIcon path={ICONS.chat} />
-                        {t["chat.title"]}
-                      </Link>
                       {/* Studio (ruang menulis) lives here, not in
                           the main menu. Guests never see this menu;
                           staff write like members. */}
                       <Link href={creatorHrefForHost("/studio")} onClick={() => setOpenMenu(null)} className={menuItemClass}>
                         <NavIcon path={ICONS.studio} />
                         {t.navStudio}
+                      </Link>
+                      <Link href="/misi" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                        <NavIcon path={ICONS.misi} />
+                        Misi
                       </Link>
                       <Link href="/panduan" onClick={() => setOpenMenu(null)} className={menuItemClass}>
                         <NavIcon path={ICONS.guide} />

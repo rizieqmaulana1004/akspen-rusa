@@ -478,28 +478,28 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(s.requireAuth)
 			r.Use(s.rateLimit("studio", 600, time.Minute, userKey))
 			r.Get("/me/notifications", s.listNotifications)
-			// Chat (chat.go): support + direct reader/creator.
-			// Staff chat like members here; the support inbox
-			// itself is answered from /admin/chat/* below.
+			// Pesan/chat dihapus total di AKSPEN (Rizieq,
+			// 2026-12-25): semua pintu chat 410 feature_removed.
+			// Komentar tetap hidup di rute komentar.
 			r.With(s.rateLimit("chat", 120, time.Minute, userKey)).
-				Get("/chat/conversations", s.listChatConversations)
+				Get("/chat/conversations", s.featureGone)
 			r.With(s.rateLimit("chat", 120, time.Minute, userKey)).
-				Get("/chat/unread-count", s.chatUnreadCount)
+				Get("/chat/unread-count", s.featureGone)
 			r.With(s.rateLimit("chat", 120, time.Minute, userKey)).
-				Get("/chat/people", s.searchChatPeople)
+				Get("/chat/people", s.featureGone)
 			r.With(s.rateLimit("chat-send", 30, time.Minute, userKey)).
-				Post("/chat/support", s.startSupportChat)
+				Post("/chat/support", s.featureGone)
 			r.With(s.rateLimit("chat-send", 30, time.Minute, userKey)).
-				Post("/chat/direct", s.startDirectChat)
+				Post("/chat/direct", s.featureGone)
 			r.With(s.rateLimit("chat", 120, time.Minute, userKey)).
-				Get("/chat/conversations/{id}/messages", s.listChatMessages)
+				Get("/chat/conversations/{id}/messages", s.featureGone)
 			r.With(s.rateLimit("chat-send", 30, time.Minute, userKey)).
-				Post("/chat/conversations/{id}/messages", s.sendChatMessage)
-			r.Post("/chat/conversations/{id}/read", s.markChatConversationRead)
-			r.Post("/chat/users/{id}/block", s.blockChatUser)
-			r.Delete("/chat/users/{id}/block", s.unblockChatUser)
+				Post("/chat/conversations/{id}/messages", s.featureGone)
+			r.Post("/chat/conversations/{id}/read", s.featureGone)
+			r.Post("/chat/users/{id}/block", s.featureGone)
+			r.Delete("/chat/users/{id}/block", s.featureGone)
 			r.With(s.rateLimit("reports", 30, time.Minute, userKey)).
-				Post("/chat/conversations/{id}/report", s.reportChat)
+				Post("/chat/conversations/{id}/report", s.featureGone)
 			r.Post("/me/notifications/read", s.markNotificationsRead)
 			r.Get("/me/notification-preferences", s.getNotificationPreferences)
 			r.Put("/me/notification-preferences/{category}", s.updateNotificationPreference)
@@ -774,14 +774,14 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Patch("/admin/home-sections/{id}", s.adminPatchHomeSection)
 			r.Delete("/admin/home-sections/{id}", s.adminDeleteHomeSection)
 			r.Post("/admin/home-sections/{id}/move", s.adminMoveHomeSection)
-			r.Get("/admin/chat/conversations", s.adminListChatConversations)
-			r.Get("/admin/chat/unread-count", s.adminChatUnreadCount)
-			r.Post("/admin/chat/conversations/{id}/report", s.reportChat)
-			r.Get("/admin/chat/conversations/{id}/messages", s.listChatMessages)
-			r.Post("/admin/chat/conversations/{id}/messages", s.sendChatMessage)
-			r.Post("/admin/chat/conversations/{id}/status", s.adminSetChatStatus)
-			r.Get("/admin/chat/reports", s.adminListChatReports)
-			r.Post("/admin/chat/reports/{id}/resolve", s.adminResolveChatReport)
+			r.Get("/admin/chat/conversations", s.featureGone)
+			r.Get("/admin/chat/unread-count", s.featureGone)
+			r.Post("/admin/chat/conversations/{id}/report", s.featureGone)
+			r.Get("/admin/chat/conversations/{id}/messages", s.featureGone)
+			r.Post("/admin/chat/conversations/{id}/messages", s.featureGone)
+			r.Post("/admin/chat/conversations/{id}/status", s.featureGone)
+			r.Get("/admin/chat/reports", s.featureGone)
+			r.Post("/admin/chat/reports/{id}/resolve", s.featureGone)
 			// Moderasi Komunitas (community_posts.go): antrean
 			// laporan postingan/komentar + daftar postingan.
 			// Permission dicek ulang di handler (reports_read/
@@ -1036,7 +1036,7 @@ func requestTimeoutForPath(method, path string) time.Duration {
 		strings.HasSuffix(path, "/portfolio/image") ||
 		strings.HasSuffix(path, "/cover-upload") ||
 		strings.HasSuffix(path, "/banner-upload") ||
-			strings.HasSuffix(path, "/akspen-materials/image-upload") ||
+		strings.HasSuffix(path, "/akspen-materials/image-upload") ||
 		strings.HasSuffix(path, "/cover") ||
 		strings.HasSuffix(path, "/avatar") {
 		return 60 * time.Second
@@ -1231,6 +1231,7 @@ var errorMessagesID = map[string]string{
 	"post_not_found":                   "Postingan tidak ditemukan.",
 	"post_rate_limited":                "Postingan dikirim terlalu cepat. Tunggu sebentar, lalu coba lagi.",
 	"chat_not_found":                   "Percakapan tidak ditemukan.",
+	"admin_utama_always_can_write":     "Admin Utama selalu bisa menulis materi.",
 	"chat_unavailable":                 "Pengguna ini sedang tidak dapat menerima pesan.",
 	"chat_blocked":                     "Percakapan ini diblokir.",
 	"chat_closed":                      "Percakapan ini sudah ditutup.",
@@ -1370,7 +1371,8 @@ var errorMessagesID = map[string]string{
 // writeError sends the contract error shape:
 // {"error": "<code>", "message": "<Indonesian message>"}.
 // featureGone: AKSPEN RUSA has no coins, gifts, top-ups, paid
-// unlocks, payouts, or adaptations (Rizieq, 2026-12-25). The
+// unlocks, payouts, adaptations, or chat/Pesan (Rizieq,
+// 2026-12-25). Comments stay. The
 // ledger engine stays in the tree unused (migration risk), but
 // every door that could move coins or serve an adaptation
 // answers 410 Gone instead of running its old handler.

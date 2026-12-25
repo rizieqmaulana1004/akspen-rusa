@@ -1,53 +1,37 @@
 "use client";
 
-// Reader materi model reader novel (ReaderClient): tanpa header
-// atas sendiri, judul bagian di tengah, kolom baca Newsreader
-// ber-watermark, garis progres tipis di tepi paling bawah, dan
-// bar melayang pill ikon (Daftar Bagian, Aa ukuran huruf, ke
-// Detail Materi) + tombol Bagian Berikutnya yang tenggelam saat
+// Baca materi: satu artikel utuh scroll (Rizieq, 2026-12-25),
+// bukan dipisah bagian kayak bab. Tanpa header atas sendiri,
+// judul materi di tengah, kolom baca Newsreader ber-watermark,
+// subjudul + gambar sisipan tampil di isi, garis progres tipis
+// di tepi paling bawah, bar melayang pill ikon (Aa ukuran
+// huruf, ke Detail Materi) + tombol Selesai yang tenggelam saat
 // scroll turun dan muncul saat scroll naik. Anti-copas global
 // dari AntiCopas (kecuali /admin); paragraf dirender dengan
 // FormattedParagraph obfuscate seperti bab novel.
 
 import Link from "@/components/LocaleLink";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { LogoMark } from "@/components/Logo";
 import { MateriWatermark } from "@/components/MateriWatermark";
 import { useAkspenMaterial } from "@/components/useAkspenMaterial";
-import { useStudioHost } from "@/components/useStudioHost";
 import { akspenImageUrl } from "@/lib/akspen";
-import { MATERI_AUTHOR, formatBagianTitle } from "@/lib/akspenMateri";
+import { MATERI_AUTHOR, materiWordCount } from "@/lib/akspenMateri";
 import { formatCompactCount } from "@/lib/compactCount";
 import { FormattedParagraph } from "@/lib/formatChapter";
 
 const FONT_SCALES = [0.92, 1, 1.1, 1.22];
 
-export function MateriReaderClient({
-  slug,
-  number,
-}: {
-  slug: string;
-  number: number;
-}) {
-  const { materi, sections, loading, error } = useAkspenMaterial(slug);
-  const router = useRouter();
-  const { href: localizedHref } = useStudioHost();
-  const [sheetOpen, setSheetOpen] = useState(false);
+export function MateriReaderClient({ slug }: { slug: string }) {
+  const { materi, blocks, loading, error } = useAkspenMaterial(slug);
   const [fontStep, setFontStep] = useState(1);
   const [scrollPercent, setScrollPercent] = useState(0);
   const [barVisible, setBarVisible] = useState(true);
   const lastYRef = useRef(0);
 
-  const section = sections.find((s) => s.number === number) ?? null;
-  const nextSection = sections.find((s) => s.number === number + 1) ?? null;
-
   useEffect(() => {
-    if (materi && section) {
-      document.title = `${formatBagianTitle(section)} — ${materi.title} · AKSPEN RUSA`;
-    }
-  }, [materi, section]);
+    if (materi) document.title = `${materi.title} — Materi AKSPEN RUSA`;
+  }, [materi]);
 
   // Progres baca + bar tenggelam/muncul, pola reader novel.
   useEffect(() => {
@@ -73,7 +57,7 @@ export function MateriReaderClient({
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, [section?.number]);
+  }, [materi?.slug]);
 
   if (loading) {
     return (
@@ -85,22 +69,16 @@ export function MateriReaderClient({
     );
   }
 
-  if (!materi || materi.status !== "published" || !section) {
+  if (!materi || materi.status !== "published" || blocks.length === 0) {
     return (
       <div className="aks-empty mx-auto my-16 max-w-lg">
         <h1 className="aks-page-title">
-          {!materi
-            ? "Materi tidak ditemukan"
-            : materi.status !== "published"
-              ? "Materi masih disiapkan"
-              : "Bagian tidak ditemukan"}
+          {!materi ? "Materi tidak ditemukan" : "Materi masih disiapkan"}
         </h1>
         <p className="aks-page-sub">
           {!materi
             ? error || "Materi ini belum bisa dibuka."
-            : materi.status !== "published"
-              ? "Materi ini belum terbit. Kembali lagi nanti ya."
-              : "Bagian ini tidak ada di materi tersebut."}
+            : "Materi ini belum terbit. Kembali lagi nanti ya."}
         </p>
         <Link
           href={materi ? `/materi/${materi.slug}` : "/materi"}
@@ -113,25 +91,25 @@ export function MateriReaderClient({
   }
 
   const fontScale = FONT_SCALES[fontStep];
+  let firstTextSeen = false;
 
   return (
     <div className="mx-auto w-full max-w-2xl pb-28 pt-8 sm:pt-12">
-      <article aria-label={formatBagianTitle(section)} className="relative">
+      <article aria-label={materi.title} className="relative">
         <MateriWatermark />
         <div className="relative">
           <p className="text-center text-[11px] font-bold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
-            {materi.theme} · {materi.title}
+            {materi.theme}
           </p>
-          <h1 className="mt-3 block w-full min-w-0 select-none break-words px-1 text-center font-reader text-[clamp(1.5rem,6.5vw,2rem)] font-bold leading-[1.2] tracking-[-0.01em] text-ink text-balance [-webkit-touch-callout:none] dark:text-white">
-            {formatBagianTitle(section)}
+          <h1 className="mt-3 block w-full min-w-0 select-none break-words px-1 text-center font-reader text-[clamp(1.6rem,7vw,2.25rem)] font-bold leading-[1.2] tracking-[-0.01em] text-ink text-balance [-webkit-touch-callout:none] dark:text-white">
+            {materi.title}
           </h1>
           <p className="aks-meta mt-3 text-center tabular-nums">
-            {`oleh ${MATERI_AUTHOR} · ${formatCompactCount(section.wordCount)} kata`}
+            {`oleh ${MATERI_AUTHOR} · ${formatCompactCount(materiWordCount(blocks))} kata${materi.duration ? ` · ${materi.duration}` : ""}`}
           </p>
 
-          {section.number === 1 && materi.image_url && (
-            // Infografis utuh di awal bagian pertama, seperti
-            // cover yang dibuka sebelum membaca.
+          {materi.image_url && (
+            // Infografis utuh di awal artikel.
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={akspenImageUrl(materi.image_url)}
@@ -142,43 +120,56 @@ export function MateriReaderClient({
           )}
 
           <div
-            className="mt-8 select-none space-y-5 break-words font-reader text-pretty text-ink/92 [-webkit-touch-callout:none] dark:text-white/92 sm:mt-10 sm:space-y-6"
+            className="mt-8 select-none break-words font-reader text-pretty text-ink/92 [-webkit-touch-callout:none] dark:text-white/92 sm:mt-10"
             style={{
               fontSize: `calc(clamp(1.05rem, 4.7vw, 1.22rem) * ${fontScale})`,
               fontWeight: 450,
               lineHeight: 1.8,
             }}
           >
-            {section.blocks.map((block, index) =>
-              block.type === "image" ? (
-                // Gambar sisipan isi materi: utuh, tidak bisa
-                // diseret; watermark + anti-copas global tetap
-                // berlaku di atasnya.
-                <figure key={index} className="py-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={akspenImageUrl(block.url)}
-                    alt={block.alt}
-                    draggable={false}
-                    loading="lazy"
-                    className="w-full rounded-lg border border-ink/10 dark:border-white/10"
+            {blocks.map((block, index) => {
+              if (block.type === "heading") {
+                return (
+                  <h2
+                    key={index}
+                    className="mb-4 mt-10 font-reader text-[1.35em] font-bold leading-snug text-ink first:mt-0 dark:text-white"
+                  >
+                    {block.text}
+                  </h2>
+                );
+              }
+              if (block.type === "image") {
+                return (
+                  <figure key={index} className="my-6">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={akspenImageUrl(block.url)}
+                      alt={block.alt}
+                      draggable={false}
+                      loading="lazy"
+                      className="w-full rounded-lg border border-ink/10 dark:border-white/10"
+                    />
+                    {block.alt ? (
+                      <figcaption className="mt-2 text-center font-sans text-[13px] font-medium leading-5 text-ink/55 dark:text-white/55">
+                        {block.alt}
+                      </figcaption>
+                    ) : null}
+                  </figure>
+                );
+              }
+              const indent = firstTextSeen;
+              firstTextSeen = true;
+              return (
+                <div key={index} className="mb-5 sm:mb-6">
+                  <FormattedParagraph
+                    text={block.text}
+                    lang="id"
+                    obfuscate
+                    indent={indent}
                   />
-                  {block.alt ? (
-                    <figcaption className="mt-2 text-center font-sans text-[13px] font-medium leading-5 text-ink/55 dark:text-white/55">
-                      {block.alt}
-                    </figcaption>
-                  ) : null}
-                </figure>
-              ) : (
-                <FormattedParagraph
-                  key={index}
-                  text={block.text}
-                  lang="id"
-                  obfuscate
-                  indent={index > 0}
-                />
-              ),
-            )}
+                </div>
+              );
+            })}
           </div>
 
           <div aria-hidden="true" className="mt-14 flex flex-col items-center">
@@ -189,15 +180,11 @@ export function MateriReaderClient({
             </span>
           </div>
           <p className="mt-4 text-center text-[13px] font-semibold uppercase tracking-[0.18em] text-ink/40 dark:text-white/40">
-            {nextSection
-              ? `Lanjut ke ${formatBagianTitle(nextSection)}`
-              : "Selesai membaca materi ini"}
+            Selesai membaca materi ini
           </p>
         </div>
       </article>
 
-      {/* Garis progres tipis di tepi paling bawah, selalu
-          kelihatan, tanpa persen (reader novel). */}
       <div
         className="fixed inset-x-0 bottom-0 z-40 h-[3px] bg-ink/[0.08] dark:bg-white/10"
         role="progressbar"
@@ -212,7 +199,6 @@ export function MateriReaderClient({
         />
       </div>
 
-      {/* Bar melayang: pill ikon + Bagian Berikutnya. */}
       <nav
         aria-label="Kontrol membaca"
         aria-hidden={!barVisible}
@@ -227,19 +213,6 @@ export function MateriReaderClient({
         } motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out`}
       >
         <div className="flex shrink-0 items-center gap-1 rounded-full border border-ink/10 bg-white/90 px-2 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/90 sm:gap-2 sm:px-3">
-          <button
-            type="button"
-            aria-label="Daftar Bagian"
-            title="Daftar Bagian"
-            aria-haspopup="dialog"
-            aria-expanded={sheetOpen}
-            onClick={() => setSheetOpen(true)}
-            className="flex h-12 w-10 items-center justify-center rounded-full text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
-          >
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-[22px] w-[22px]">
-              <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />
-            </svg>
-          </button>
           <button
             type="button"
             aria-label="Ukuran huruf"
@@ -265,85 +238,13 @@ export function MateriReaderClient({
             </svg>
           </Link>
         </div>
-        {nextSection ? (
-          <button
-            type="button"
-            onClick={() =>
-              router.push(
-                localizedHref(
-                  `/materi/${materi.slug}/bagian/${nextSection.number}`,
-                ),
-              )
-            }
-            className="min-h-12 flex-1 rounded-full bg-ice-calm px-3 text-[13px] font-bold text-white shadow-lift transition hover:brightness-110 min-[360px]:text-sm"
-          >
-            Bagian Berikutnya ›
-          </button>
-        ) : (
-          <Link
-            href={`/materi/${materi.slug}`}
-            className="flex min-h-12 flex-1 items-center justify-center rounded-full bg-ice-calm px-3 text-[13px] font-bold text-white shadow-lift transition hover:brightness-110 min-[360px]:text-sm"
-          >
-            Selesai
-          </Link>
-        )}
+        <Link
+          href="/materi"
+          className="flex min-h-12 flex-1 items-center justify-center rounded-full bg-ice-calm px-3 text-[13px] font-bold text-white shadow-lift transition hover:brightness-110 min-[360px]:text-sm"
+        >
+          Selesai
+        </Link>
       </nav>
-
-      {sheetOpen &&
-        createPortal(
-          <>
-            <div
-              aria-hidden="true"
-              className="aks-fade-in fixed inset-0 z-[70] bg-ink/45 dark:bg-black/65"
-              onClick={() => setSheetOpen(false)}
-            />
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Daftar Bagian"
-              className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-lg border-t border-ink/10 bg-white p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite-surface sm:mx-auto sm:w-full sm:max-w-md sm:rounded-lg sm:border"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <h2 className="aks-h2">Daftar Bagian</h2>
-                <button
-                  type="button"
-                  aria-label="Tutup daftar bagian"
-                  autoFocus
-                  onClick={() => setSheetOpen(false)}
-                  className="aks-icon-btn shrink-0 text-lg"
-                >
-                  ×
-                </button>
-              </div>
-              <ul className="mt-3 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
-                {sections.map((item) => (
-                  <li key={item.number}>
-                    <Link
-                      href={`/materi/${materi.slug}/bagian/${item.number}`}
-                      onClick={() => setSheetOpen(false)}
-                      aria-current={
-                        item.number === section.number ? "page" : undefined
-                      }
-                      className={`flex min-h-[52px] items-center justify-between gap-3 px-2 py-2.5 text-[15px] font-semibold leading-snug transition ${
-                        item.number === section.number
-                          ? "text-ice-deep dark:text-ice-bright"
-                          : "text-ink hover:text-ice-deep dark:text-white dark:hover:text-ice-bright"
-                      }`}
-                    >
-                      <span className="min-w-0 truncate">
-                        {formatBagianTitle(item)}
-                      </span>
-                      <span className="aks-meta shrink-0 tabular-nums">
-                        {`${formatCompactCount(item.wordCount)} kata`}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </>,
-          document.body,
-        )}
     </div>
   );
 }

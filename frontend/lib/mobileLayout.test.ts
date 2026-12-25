@@ -559,8 +559,8 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
     "no /coins link anywhere in the shell (AKSPEN tanpa koin)",
   );
   assert.ok(
-    shell.includes('className="hidden shrink-0 lg:block"'),
-    "chat icon desktop-only, Pesan in profile menu on phones",
+    !shell.includes("ChatBadgeLink") && !shell.includes('href="/chat"'),
+    "fitur Pesan dihapus total: tidak ada ikon/menu chat di shell",
   );
   // No 400px size jump: it overflowed 412-427px phones and
   // clipped the avatar; compact sizes hold until sm.
@@ -612,7 +612,7 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
   assert.ok(pubProfile.includes('className="aks-btn-secondary min-w-0 flex-1"'), "open studio even row");
   assert.ok(pubProfile.includes("aspect-[15/4]"), "banner ratio mockup A");
   assert.ok(!pubProfile.includes("GiftButton"), "no gift button on profile");
-  assert.ok(pubProfile.includes('aria-label={t["chat.message"]}'), "message full aria-label");
+  assert.ok(!pubProfile.includes('t["chat.message"]'), "tidak ada tombol pesan di profil");
   assert.ok(pubProfile.includes("order-1 min-w-0 flex-1"), "follow primary labelled row");
   // AKSPEN: profil hanya Pembaca/Penulis — tidak ada kartu peran
   // worker (Editor/Translator/Ilustrator/VO), paket talenta, atau
@@ -624,6 +624,5 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
   assert.ok(shell.includes("user.stats.novels"), "dropdown stats novels");
   assert.ok(shell.includes("user.stats.likes"), "dropdown stats likes");
   assert.ok(shell.includes("user.stats.followers"), "dropdown stats followers");
-  const chat = read("components/ChatBadgeLink.tsx");
-  assert.ok(chat.includes("min-[380px]:inline-flex"), "chat icon waits for room");
+  assert.ok(!shell.includes("ChatBadgeLink"), "tidak ada ikon chat di navbar");
 });

@@ -1,4 +1,6 @@
 // Achievement titles/badges/profile frames (server-computed).
+// AKSPEN: pencapaian cuma pajangan badge/frame, tanpa reward
+// koin, rate cap, atau ad unlock (Rizieq, 2026-12-25).
 export interface AchievementBadge {
   code: string;
   category: string;
@@ -27,18 +29,9 @@ export interface AchievementItem extends AchievementBadge {
   metricEn: string;
   nextAt: number | null;
   progressPercent: number;
+  // Pajangan saja: badge/frame, tanpa keuntungan koin.
   rewardId: string;
   rewardEn: string;
-  rewardCoins: number;
-}
-
-export interface CreatorRateLimit {
-  role: string;
-  tier: number;
-  titleId: string;
-  titleEn: string;
-  maxCoins: number;
-  maxRevenuePercent: number;
 }
 
 export interface JobRating {
@@ -47,22 +40,9 @@ export interface JobRating {
 }
 
 export interface MyAchievements {
-  rateLimits: CreatorRateLimit[];
   jobRatings: Record<string, JobRating>;
   summary: AchievementSummary;
   items: AchievementItem[];
-  adUnlock: {
-    enabled: boolean;
-    provider: string;
-    available: boolean;
-    quotaPercent: number;
-    marathonTier: number;
-    requiredTier: number;
-    used: number;
-    limit: number;
-    authorPaidBy: string;
-    unavailableReason: string;
-  };
 }
 
 function rec(v: unknown): Record<string, unknown> {
@@ -111,7 +91,6 @@ export function toAchievementSummary(raw: unknown): AchievementSummary | null {
 
 export function toMyAchievements(raw: unknown): MyAchievements {
   const d = rec(raw);
-  const ad = rec(d.ad_unlock);
   const items = Array.isArray(d.items)
     ? d.items.map((rawItem) => {
         const it = rec(rawItem);
@@ -123,7 +102,6 @@ export function toMyAchievements(raw: unknown): MyAchievements {
           progressPercent: Math.max(0, Math.min(100, num(it.progress_percent))),
           rewardId: str(it.reward_id),
           rewardEn: str(it.reward_en),
-          rewardCoins: num(it.reward_coins),
         };
       })
     : [];
@@ -135,30 +113,8 @@ export function toMyAchievements(raw: unknown): MyAchievements {
   }
   return {
     jobRatings,
-    rateLimits: Array.isArray(d.rate_limits)
-      ? d.rate_limits.map((r: any) => ({
-          role: str(r?.role),
-          tier: num(r?.tier),
-          titleId: str(r?.title_id),
-          titleEn: str(r?.title_en),
-          maxCoins: num(r?.max_coins),
-          maxRevenuePercent: num(r?.max_revenue_percent),
-        }))
-      : [],
     summary: toAchievementSummary(d.summary) ?? { frameTier: 0, badges: [] },
     items,
-    adUnlock: {
-      enabled: ad.enabled === true,
-      provider: str(ad.provider),
-      available: ad.available === true,
-      quotaPercent: num(ad.quota_percent),
-      marathonTier: num(ad.marathon_tier),
-      requiredTier: num(ad.required_tier) || 5,
-      used: num(ad.used),
-      limit: num(ad.limit),
-      authorPaidBy: str(ad.author_paid_by),
-      unavailableReason: str(ad.unavailable_reason),
-    },
   };
 }
 

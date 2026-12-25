@@ -55,11 +55,14 @@ test("notification bell: community/chat templates + chapters/community preferenc
   }
 });
 
-test("chat guest gate explains before login and preserves the thread link", () => {
+test("fitur Pesan dihapus total, komentar tetap", () => {
   const page = read("app/chat/page.tsx");
-  assert.ok(page.includes("gateChatTitle"));
-  assert.ok(page.includes("LoginPrompt"));
-  assert.ok(page.includes("/chat?${query}"), "next keeps ?c= / ?tab=");
+  assert.ok(page.includes("notFound()"), "/chat 404");
+  const adminPage = read("app/admin/chat/page.tsx");
+  assert.ok(adminPage.includes("notFound()"), "/admin/chat 404");
+  const profile = read("components/PublicProfileClient.tsx");
+  assert.ok(!profile.includes("startDirectChat"), "tidak ada tombol pesan di profil");
+  assert.ok(profile.includes("setFollowing"), "follow tetap ada");
 });
 
 test("320px tab bars: decorative icons yield, labels and toolbar stay", () => {
