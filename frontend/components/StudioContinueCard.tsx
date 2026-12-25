@@ -31,7 +31,7 @@ export function StudioContinueCard({
   actionLabel: string;
   href?: string;
   onAction?: () => void;
-  stats: [StudioContinueStat, StudioContinueStat, StudioContinueStat];
+  stats?: StudioContinueStat[];
 }) {
   const actionClass =
     "aks-btn-primary min-h-[44px] shrink-0 justify-center rounded-full px-5 text-center";
@@ -67,7 +67,7 @@ export function StudioContinueCard({
           </button>
         )}
       </div>
-      <div className="mt-4 grid grid-cols-3 gap-3 text-center">
+      {stats && stats.length > 0 ? <div className="mt-4 grid grid-cols-3 gap-3 text-center">
         {stats.map((stat) => (
           <div
             key={stat.label}
@@ -79,7 +79,7 @@ export function StudioContinueCard({
             <div className="aks-meta truncate">{stat.label}</div>
           </div>
         ))}
-      </div>
+      </div> : null}
     </>
   );
 }

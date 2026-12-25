@@ -1880,9 +1880,7 @@ export function WriterStudio({
           { key: "home", label: t.wr2TabHome, icon: STUDIO_NAV_ICONS.home, active: tab === "home", onClick: () => go("home") },
           { key: "works", label: t.wr2TabWorks, icon: STUDIO_NAV_ICONS.book, active: tab === "works", onClick: () => go("works") },
         ]}
-        right={[
-          { key: "stats", label: t.wr2TabStats, icon: STUDIO_NAV_ICONS.chart, active: tab === "stats", onClick: () => go("stats") },
-        ]}
+right={[]}
       />
 
       <div className="min-w-0">
@@ -1927,11 +1925,7 @@ export function WriterStudio({
                 actionLabel={latest && continueHref ? (lang === "id" ? "Lanjut" : "Continue") : lang === "id" ? "Buat Karya" : "Create"}
                 href={latest && continueHref ? continueHref : undefined}
                 onAction={latest && continueHref ? undefined : () => setCreateOpen(true)}
-                stats={[
-                  { value: formatCount(totalReads, lang), label: t.wr2TotalReaders },
-                  { value: `♥ ${formatCount(totalLikes, lang)}`, label: t.wr2ColLikes },
-                  { value: formatCount(totalChapters, lang), label: t.wr2ColChapters },
-                ]}
+                stats={[]}
               />
             );
           })()}
@@ -1951,46 +1945,6 @@ export function WriterStudio({
             />
           </section>
 
-          <section id="writer-part-reader-analysis" aria-label={t.wr2ReaderAnalysis} className="mt-10 min-w-0 scroll-mt-24 lg:mt-0">
-            <SectionHead title={t.wr2ReaderAnalysis} moreLabel={t.wr2SeeAll} onMore={() => go("stats", "reader-analysis")} />
-            <AnalysisList
-              rows={readerAnalysisRows}
-              state={analysisState}
-              onRetry={() => setAnalysisReload((k) => k + 1)}
-              paginate={false}
-              columns={[
-                { label: t.wr2ColChapters, value: (row) => { const n = novels.find((x) => x.slug === row.slug); return n ? chapterCountLabel(n, lang) : row.chapters; } },
-                { label: t.wr2TotalReaders, value: (row) => row.totalReaders },
-              ]}
-              onOpen={(slug) => {
-                setReaderSlug(slug);
-                go("stats", "reader-analysis");
-              }}
-            />
-          </section>
-
-          <section id="writer-part-readers" aria-label={t.wr2ReaderStats} className="mt-10 min-w-0 scroll-mt-24 lg:mt-0">
-            <SectionHead
-              title={t.wr2ReaderStats}
-              moreLabel={t.wr2SeeAll}
-              onMore={() => go("stats", "readers")}
-              trailing={<RangeSelect days={readerDays} onChange={setReaderDays} />}
-            />
-            <CryptoCarousel
-              items={readerCarouselNovels}
-              renderSlide={(novel, active) => (
-                <ReaderSlide
-                  novel={novel}
-                  days={readerDays}
-                  active={active}
-                  onOpen={() => {
-                    setReaderSlug(novel.slug);
-                    go("stats", "readers");
-                  }}
-                />
-              )}
-            />
-          </section>
 
           </div>
         </div>
@@ -2009,74 +1963,13 @@ export function WriterStudio({
           <div className="mt-5">
             <WorksActions novels={novels} onImport={onImport} />
           </div>
-          <section id="writer-part-schedule" aria-label={t.wr2Schedule} className="mt-10 scroll-mt-24">
-            <ReleaseSchedule
-              onOpen={(slug) => {
-                const novel = novels.find((n) => n.slug === slug);
-                if (novel) setManageNovel(novel);
-              }}
-            />
-          </section>
           <section id="writer-part-manage" aria-label={t.wr2ManageWorks} className="mt-10 scroll-mt-24">
             <SectionHead title={t.wr2ManageWorks} moreLabel={t.wr2SeeAll} />
             <WorksTable novels={novels} onManage={setManageNovel} />
           </section>
-          <section id="writer-part-work-analysis" aria-label={t.wr2WorkAnalysis} className="mt-10 scroll-mt-24">
-            <SectionHead title={t.wr2WorkAnalysis} moreLabel={t.wr2SeeAll} />
-            <AnalysisList
-              rows={analysisRows}
-              state={analysisState}
-              onRetry={() => setAnalysisReload((k) => k + 1)}
-              paginate
-              columns={[
-                {
-                  label: t.wr2ColRating,
-                  value: (row) => formatDecimal(row.rating, lang, 1),
-                },
-                { label: t.wr2ColLikes, value: (row) => row.likes },
-                { label: t.wr2ColComments, hideOnMobile: true, value: (row) => row.comments },
-              ]}
-              onOpen={(slug) => {
-                const novel = novels.find((n) => n.slug === slug);
-                if (novel) setManageNovel(novel);
-              }}
-            />
-          </section>
-          <div id="writer-part-performance" className="mt-10 scroll-mt-24">
-            {blocks.performance}
-          </div>
         </div>
       )}
 
-      {tab === "stats" && (
-        <div role="tabpanel" id="writer-panel-stats" aria-labelledby="writer-tab-stats">
-          {/* Desktop lg+: 1 baris 2 section seperti Beranda —
-              Statistik Pembaca | Analisis Pembaca. HP satu kolom. */}
-          <div className="lg:mt-6 lg:grid lg:grid-cols-2 lg:gap-x-6 lg:gap-y-10">
-          <section id="writer-part-readers" aria-label={t.wr2ReaderStats} className="mt-6 min-w-0 scroll-mt-24 lg:mt-0">
-            <SectionHead title={t.wr2ReaderStats} moreLabel={t.wr2SeeAll} />
-            <ReaderStatsDetail novels={novels} selectedSlug={readerSlug} onSelect={setReaderSlug} />
-          </section>
-          <section id="writer-part-reader-analysis" aria-label={t.wr2ReaderAnalysis} className="mt-12 min-w-0 scroll-mt-24 border-t aks-divider pt-8 lg:mt-0 lg:border-t-0 lg:pt-0">
-            <SectionHead title={t.wr2ReaderAnalysis} moreLabel={t.wr2SeeAll} />
-            <AnalysisList
-              rows={readerAnalysisRows}
-              state={analysisState}
-              onRetry={() => setAnalysisReload((k) => k + 1)}
-              paginate
-              columns={[
-                { label: t.wr2ColChapters, value: (row) => { const n = novels.find((x) => x.slug === row.slug); return n ? chapterCountLabel(n, lang) : row.chapters; } },
-                { label: t.wr2TotalReaders, value: (row) => row.totalReaders },
-              ]}
-              onOpen={(slug) => {
-                setReaderSlug(slug);
-                go("stats", "readers");
-              }}
-            />
-          </section>
-          </div>
-        </div>
-      )}
 
       {manageNovel && (
         <ManageNovelModal

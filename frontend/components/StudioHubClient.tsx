@@ -395,7 +395,7 @@ export function StudioHubClient({
   }
 
   const pageTitle = isWriterStudio
-    ? s2("writerStudioTitle", "Studio Penulis", "Writer Studio")
+    ? s2("writerStudioTitle", "Studio Nulis", "Writing Studio")
     : t.studioTitle;
   if (authLoading) {
     return (
