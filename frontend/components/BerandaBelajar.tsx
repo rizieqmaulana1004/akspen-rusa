@@ -113,7 +113,7 @@ function MateriTerbaru() {
   let body: ReactNode;
   if (error) {
     body = (
-      <p role="alert" className="mt-4 text-sm font-semibold text-danger">
+      <p role="alert" className="mt-4 text-sm text-ink/65 dark:text-white/65">
         Materi terbaru belum bisa dimuat. Coba lagi sebentar, atau
         langsung buka halaman Materi.
       </p>
@@ -193,7 +193,7 @@ function JalurBadge() {
     );
   } else if (error) {
     body = (
-      <p role="alert" className="mt-4 text-sm font-semibold text-danger">
+      <p role="alert" className="mt-4 text-sm text-ink/65 dark:text-white/65">
         Jalur badge belum bisa dimuat. Coba lagi sebentar lagi.
       </p>
     );

@@ -83,11 +83,11 @@ function resolveApiUrl(): string {
     const local = host === "localhost" || host.endsWith(".localhost");
     if (!local) {
       // Public host: never call localhost (a stale/unset env on
-      // the tunnel sent browsers to their own :8080). The API
-      // lives on api.<root domain>.
+      // the tunnel sent browsers to their own :8080). AKSPEN API
+      // lives on the same origin under /api (Caddy reverse proxy),
+      // there is no api.<domain> host.
       if (!env || /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(env)) {
-        const root = host.replace(/^(studio|www)\./, "");
-        return `${window.location.protocol}//api.${root}`;
+        return "";
       }
       return env;
     }
