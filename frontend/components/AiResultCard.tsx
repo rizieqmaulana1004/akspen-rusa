@@ -1,5 +1,8 @@
 "use client";
 
+import type { ReactNode } from "react";
+import { DictionaryPopup } from "@/components/DictionaryPopup";
+
 // Render hasil AI sebagai card rapi. Parser toleran terhadap
 // markdown lama (**bold**, ### judul) supaya simbol mentah tidak
 // pernah tampil, sekaligus membatasi tiap bagian maks 3 poin.
@@ -123,6 +126,22 @@ function PointList({ title, points, tone }: {
   );
 }
 
+export function AiResultPopup({ eyebrow, title, note, onClose, children }: {
+  eyebrow: string; title: string; note?: string;
+  onClose: () => void; children: ReactNode;
+}) {
+  return (
+    <DictionaryPopup eyebrow={eyebrow} title={title} onClose={onClose}>
+      {note ? (
+        <p role="status" className="mb-3 text-sm font-semibold text-ink/70 dark:text-white/70">
+          {note}
+        </p>
+      ) : null}
+      {children}
+    </DictionaryPopup>
+  );
+}
+
 export function AiAnalysisCard({ reply, local = false }: {
   reply: string; local?: boolean;
 }) {
@@ -130,7 +149,7 @@ export function AiAnalysisCard({ reply, local = false }: {
   const hasSections = parsed.strengths.length || parsed.problems.length ||
     parsed.suggestions.length;
   return (
-    <div className="mt-3 overflow-hidden rounded-[20px] border border-ice/25 bg-white/60 dark:border-ice/20 dark:bg-black/20">
+    <div className="overflow-hidden rounded-[20px] border border-ice/25 bg-white/60 dark:border-ice/20 dark:bg-black/20">
       <div className="flex items-center gap-4 border-b border-ink/[0.07] px-4 py-3.5 dark:border-white/[0.08]">
         {parsed.score !== null ? (
           <div className="shrink-0 text-center">

@@ -9,7 +9,7 @@ import Link from "@/components/LocaleLink";
 import { useMemo, useState } from "react";
 import { runAkspenAiTool, type AkspenAiToolKind } from "@/lib/akspenAi";
 import { useAuth } from "@/lib/auth";
-import { AiAnalysisCard, AiPromptCard } from "@/components/AiResultCard";
+import { AiAnalysisCard, AiPromptCard, AiResultPopup } from "@/components/AiResultCard";
 import { randomPracticePrompt, repeatedWords, textStats, type PracticePrompt } from "@/lib/toolsBelajar";
 
 function Title({ children, sub }: { children: string; sub: string }) {
@@ -57,18 +57,19 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
   const [replyLocal, setReplyLocal] = useState(false);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [popupOpen, setPopupOpen] = useState(false);
   const stats = useMemo(() => localStats(text), [text]);
 
   async function analyze() {
     if (busy || stats.words < 10) return;
-    setBusy(true); setNote(""); setReply("");
+    setBusy(true); setNote(""); setReply(""); setPopupOpen(false);
     try {
       const r = await runAkspenAiTool(kind, text.slice(0, 12000));
-      setReply(r.reply); setReplyLocal(false);
+      setReply(r.reply); setReplyLocal(false); setPopupOpen(true);
       if (r.remaining !== null) setNote(`Sisa kuota AI hari ini: ${r.remaining}.`);
     } catch {
       setNote("AI belum bisa dipakai (kuota habis / provider gagal). Ini analisis lokalnya:");
-      setReply(localVerdict(kind, stats)); setReplyLocal(true);
+      setReply(localVerdict(kind, stats)); setReplyLocal(true); setPopupOpen(true);
     } finally { setBusy(false); }
   }
 
@@ -106,14 +107,28 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
           )}
           {text ? (
             <button type="button" className="aks-btn-secondary"
-              onClick={() => { setText(""); setReply(""); setNote(""); }}>Hapus Teks</button>
+              onClick={() => { setText(""); setReply(""); setNote(""); setPopupOpen(false); }}>Hapus Teks</button>
           ) : null}
         </div>
         <p className="mt-2 text-[13px] text-ink/55 dark:text-white/55">
           Hitungan di atas lokal dan pasti. Analisis AI memakai kuota harian yang sama dengan Tanya AI.
         </p>
-        {note ? <p role="status" className="mt-3 text-sm font-semibold">{note}</p> : null}
-        {reply ? <AiAnalysisCard reply={reply} local={replyLocal} /> : null}
+        {reply && !popupOpen ? (
+          <button type="button" className="aks-btn-secondary mt-3"
+            onClick={() => setPopupOpen(true)}>
+            Lihat Hasil Analisis
+          </button>
+        ) : null}
+        {reply && popupOpen ? (
+          <AiResultPopup
+            eyebrow={replyLocal ? "Analisis Lokal" : "Hasil Analisis AI"}
+            title={title}
+            note={note}
+            onClose={() => setPopupOpen(false)}
+          >
+            <AiAnalysisCard reply={reply} local={replyLocal} />
+          </AiResultPopup>
+        ) : null}
       </div>
     </section>
   );
@@ -144,17 +159,20 @@ export function PromptLatihanAi() {
   const [tema, setTema] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [popupOpen, setPopupOpen] = useState(false);
+  const [popupLocal, setPopupLocal] = useState(false);
 
   async function aiGenerate() {
     if (busy) return;
-    setBusy(true); setNote("");
+    setBusy(true); setNote(""); setPopupOpen(false);
     try {
       const r = await runAkspenAiTool("prompt", "", tema.trim());
-      setAiPrompt(r.reply);
+      setAiPrompt(r.reply); setPopupLocal(false); setPopupOpen(true);
       if (r.remaining !== null) setNote(`Sisa kuota AI hari ini: ${r.remaining}.`);
     } catch {
       setAiPrompt("");
       setPrompt((prev) => randomPracticePrompt(prev));
+      setPopupLocal(true); setPopupOpen(true);
       setNote("AI belum bisa dipakai, ini prompt lokalnya:");
     } finally { setBusy(false); }
   }
@@ -163,7 +181,11 @@ export function PromptLatihanAi() {
     <section aria-label="Prompt Latihan Acak">
       <Title sub="Prompt pendek buat pemanasan menulis, lokal atau dibuat AI.">Prompt Latihan Acak</Title>
       <div className="aks-card aks-card-pad mt-4">
-        {aiPrompt ? <AiPromptCard reply={aiPrompt} /> : (
+        {aiPrompt ? (
+          <p className="text-sm font-semibold text-ink/70 dark:text-white/70">
+            Prompt AI sudah dibuat, tampil sebagai popup.
+          </p>
+        ) : (
           <>
             <p className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-ice-soft px-3 py-1 text-[12px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">{prompt.tema}</span>
@@ -185,7 +207,7 @@ export function PromptLatihanAi() {
             <Link href="/login" className="aks-btn-primary">Masuk buat Prompt AI</Link>
           )}
           <button type="button" className="aks-btn-secondary"
-            onClick={() => { setAiPrompt(""); setNote(""); setPrompt((prev) => randomPracticePrompt(prev)); }}>
+            onClick={() => { setAiPrompt(""); setNote(""); setPrompt((prev) => randomPracticePrompt(prev)); setPopupLocal(true); setPopupOpen(true); }}>
             Prompt Lokal Lain
           </button>
           <Link href="/praktik" className="aks-btn-secondary">Lanjut ke Ujian Praktik</Link>
@@ -193,6 +215,30 @@ export function PromptLatihanAi() {
         <p className="mt-2 text-[13px] text-ink/55 dark:text-white/55">
           Prompt AI memakai kuota harian yang sama dengan Tanya AI. Prompt lokal gratis tanpa kuota.
         </p>
+        {!popupOpen ? (
+          <button type="button" className="aks-btn-secondary mt-3"
+            onClick={() => setPopupOpen(true)}>
+            Lihat Prompt
+          </button>
+        ) : null}
+        {popupOpen ? (
+          <AiResultPopup
+            eyebrow={popupLocal ? "Prompt Lokal" : "Prompt AI"}
+            title="Prompt Latihan"
+            note={note}
+            onClose={() => setPopupOpen(false)}
+          >
+            {aiPrompt ? <AiPromptCard reply={aiPrompt} /> : (
+              <>
+                <p className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-ice-soft px-3 py-1 text-[12px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">{prompt.tema}</span>
+                  <span className="text-[13px] font-semibold text-ink/55 dark:text-white/55">{`Target: ${prompt.target}`}</span>
+                </p>
+                <p className="mt-3 font-reader text-[19px] leading-relaxed text-ink dark:text-white">{prompt.prompt}</p>
+              </>
+            )}
+          </AiResultPopup>
+        ) : null}
       </div>
     </section>
   );

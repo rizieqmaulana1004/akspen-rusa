@@ -24,7 +24,7 @@ import {
   type AkspenAiMessage,
 } from "@/lib/akspenAi";
 import { ApiError } from "@/lib/api";
-import { CleanAiText } from "@/components/AiResultCard";
+import { AiResultPopup, CleanAiText } from "@/components/AiResultCard";
 import { EjaanSection, KbbiSection } from "@/components/KbbiTools";
 import { GlossarySection } from "@/components/GlossaryTools";
 import {
@@ -76,6 +76,7 @@ export function TanyaAi() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
+  const [popupReply, setPopupReply] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -134,6 +135,7 @@ export function TanyaAi() {
         ...prev,
         { role: "assistant", content: result.reply, createdAt: null },
       ]);
+      setPopupReply(result.reply);
       if (result.remaining !== null) setRemaining(result.remaining);
     } catch (err) {
       // Pesan member tetap tampil; yang gagal cuma balasannya.
@@ -227,9 +229,13 @@ export function TanyaAi() {
                   <span className="sr-only">
                     {msg.role === "user" ? "Kamu: " : "AI: "}
                   </span>
-                  {msg.role === "assistant"
-                    ? <CleanAiText text={msg.content} />
-                    : <span className="whitespace-pre-line">{msg.content}</span>}
+                  {msg.role === "assistant" ? (
+                    <button type="button" className="block w-full text-left"
+                      aria-label="Lihat jawaban AI sebagai popup"
+                      onClick={() => setPopupReply(msg.content)}>
+                      <CleanAiText text={msg.content} />
+                    </button>
+                  ) : <span className="whitespace-pre-line">{msg.content}</span>}
                 </div>
               </div>
             ))
@@ -244,6 +250,15 @@ export function TanyaAi() {
           <p role="alert" className="mt-3 break-words text-sm font-semibold text-danger">
             {sendError}
           </p>
+        ) : null}
+        {popupReply ? (
+          <AiResultPopup eyebrow="Tanya AI" title="Jawaban AI"
+            note={remaining !== null ? `Sisa kuota tanya: ${remaining}` : undefined}
+            onClose={() => setPopupReply("")}>
+            <div className="rounded-[20px] border border-ice/25 bg-white/60 px-4 py-3.5 text-sm leading-6 text-ink/90 dark:border-ice/20 dark:bg-black/20 dark:text-white/90">
+              <CleanAiText text={popupReply} />
+            </div>
+          </AiResultPopup>
         ) : null}
         <form onSubmit={onSend} className="mt-4 flex items-end gap-2">
           <label htmlFor="tanya-ai-input" className="sr-only">
