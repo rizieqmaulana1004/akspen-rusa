@@ -94,6 +94,11 @@ export function KbbiSection() {
     }
   }
 
+  function reset() {
+    requestRef.current += 1;
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    setInput(""); setSuggestions([]); setShowSuggestions(false); setState({ kind: "idle" });
+  }
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     void lookup(input);
@@ -156,6 +161,7 @@ export function KbbiSection() {
           >
             {state.kind === "loading" ? "Mengecek…" : "Cek"}
           </button>
+          {input.trim() || state.kind !== "idle" ? <button type="button" onClick={reset} className="aks-btn-secondary shrink-0">Reset</button> : null}
         </form>
 
         {state.kind === "loading" ? (
@@ -319,7 +325,7 @@ export function KbbiSection() {
             <Attribution />
           </div>
         ) : null}
-        <DictionaryList kind="kbbi" query={input} onPick={(w) => void lookup(w)} />
+        <DictionaryList kind="kbbi" query={input} onPick={(w) => void lookup(w)} onReset={reset} />
       </div>
     </section>
   );

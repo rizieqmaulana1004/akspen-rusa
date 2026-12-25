@@ -62,6 +62,7 @@ export function TesaurusSection() {
           <button type="submit" className="aks-btn-primary shrink-0" disabled={state === "loading"}>
             {state === "loading" ? "Mencari…" : "Cari"}
           </button>
+          {word.trim() || result ? <button type="button" className="aks-btn-secondary shrink-0" onClick={() => { setWord(""); setResult(null); setState("idle"); }}>Reset</button> : null}
         </form>
         {state === "notfound" && (
           <p className="mt-4 text-sm text-ink/65 dark:text-white/65">
@@ -97,7 +98,7 @@ export function TesaurusSection() {
             </div>
           </div>
         )}
-        <DictionaryList kind="tesaurus" query={word} onPick={(w) => void search(w)} />
+        <DictionaryList kind="tesaurus" query={word} onPick={(w) => void search(w)} onReset={() => { setWord(""); setResult(null); setState("idle"); }} />
       </div>
     </section>
   );
@@ -317,6 +318,7 @@ export function KamusBahasaSection() {
           <button type="submit" className="aks-btn-primary shrink-0" disabled={state === "loading"}>
             {state === "loading" ? "Mencari…" : "Cari di Kamus"}
           </button>
+          {word.trim() || senses ? <button type="button" className="aks-btn-secondary shrink-0" onClick={() => { setWord(""); setSenses(null); setPadanan(""); setState("idle"); }}>Reset</button> : null}
         </form>
         {state === "notfound" && (
           <p className="mt-4 text-sm text-ink/65 dark:text-white/65">
@@ -495,9 +497,12 @@ export function KosakataSastraSection() {
         Kosakata Sastra
       </Title>
       <div className="aks-card aks-card-pad mt-4">
-        <input value={q} onChange={(e) => setQ(e.target.value)}
-          placeholder="Coba: sendu, senja, nestapa…"
-          className="aks-input w-full" aria-label="Cari kosakata sastra" />
+        <div className="flex gap-2">
+          <input value={q} onChange={(e) => setQ(e.target.value)}
+            placeholder="Coba: sendu, senja, nestapa…"
+            className="aks-input min-w-0 flex-1" aria-label="Cari kosakata sastra" />
+          {q.trim() || category ? <button type="button" className="aks-btn-secondary shrink-0" onClick={() => { setQ(""); setCategory(""); setLimit(20); }}>Reset</button> : null}
+        </div>
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
           {["", ...categories].map((c) => (
             <button key={c || "semua"} type="button"

@@ -56,6 +56,7 @@ export function GlossarySection() {
         <label htmlFor="kamus-istilah-input" className="sr-only">
           Cari istilah kepenulisan
         </label>
+        <div className="flex gap-2">
         <input
           id="kamus-istilah-input"
           type="search"
@@ -63,8 +64,10 @@ export function GlossarySection() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Coba: POV, dialog tag, klimaks…"
           autoComplete="off"
-          className="aks-input"
+          className="aks-input min-w-0 flex-1"
         />
+        {query.trim() || category ? <button type="button" className="aks-btn-secondary shrink-0" onClick={() => { setQuery(""); setCategory(""); setLimit(24); }}>Reset</button> : null}
+        </div>
         {categories.length > 1 ? (
           <ul aria-label="Kategori istilah" className="-mx-4 mt-3 flex flex-nowrap gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
             {["", ...categories].map((cat) => (

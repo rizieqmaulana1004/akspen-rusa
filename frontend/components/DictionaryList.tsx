@@ -10,10 +10,12 @@ export function DictionaryList({
   kind,
   query,
   onPick,
+  onReset,
 }: {
   kind: "kbbi" | "tesaurus";
   query: string;
   onPick: (word: string) => void;
+  onReset?: () => void;
 }) {
   const [items, setItems] = useState<KbbiListItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -49,9 +51,14 @@ export function DictionaryList({
         <h3 className="text-sm font-bold text-ink dark:text-white">
           {kind === "tesaurus" ? "Daftar Tesaurus" : "Daftar Kata KBBI"}
         </h3>
-        <p className="text-[13px] font-semibold text-ink/55 dark:text-white/55">
-          {loading ? "Memuat…" : `${total.toLocaleString("id-ID")} kata`}
-        </p>
+        <span className="flex items-center gap-2">
+          <span className="text-[13px] font-semibold text-ink/55 dark:text-white/55">
+            {loading ? "Memuat…" : `${total.toLocaleString("id-ID")} kata`}
+          </span>
+          {query.trim() && onReset ? (
+            <button type="button" onClick={() => { setPage(1); onReset(); }} className="aks-btn-secondary px-3.5 py-1.5 text-[13px]">Reset</button>
+          ) : null}
+        </span>
       </div>
       {error ? (
         <p className="mt-3 text-sm font-semibold text-danger">
