@@ -3,17 +3,18 @@
 // Beranda AKSPEN RUSA, arah belajar penuh (pivot 2026-12-25):
 // hero belajar, materi terbaru, jalur badge, Tanya AI, dan
 // praktik. Tanpa novel, tanpa peringkat, tanpa cover novel.
-// Pengumuman dari konfigurasi admin tetap tampil lewat
-// AkspenHomeExtras (section novelnya sudah dibuang di sana).
+// Section (termasuk Pengumuman) dirender sesuai konfigurasi
+// admin satu panel Beranda: isi, urutan, tampil/sembunyi.
 
 import Link from "@/components/LocaleLink";
 import { useEffect, useState, type ReactNode } from "react";
-import { AkspenHomeExtras } from "@/components/AkspenHomeExtras";
 import { MateriCard } from "@/components/MateriCard";
 import {
+  fetchAkspenHome,
   fetchAkspenMaterials,
   type AkspenMaterial,
 } from "@/lib/akspen";
+import { TOOL_OPTIONS } from "@/lib/toolsList";
 import { fetchBadgePaths, type BadgePath } from "@/lib/akspenUjian";
 import { useAuth } from "@/lib/auth";
 import { fetchHomeSections, type HomeSectionConfig } from "@/lib/api";
@@ -85,7 +86,7 @@ function HeroBelajar() {
   );
 }
 
-function MateriTerbaru({ title = "Materi Terbaru" }: { title?: string }) {
+function MateriTerbaru({ title = "Materi Terbaru", limit = 8, slugs = [] }: { title?: string; limit?: number; slugs?: string[] }) {
   const [materials, setMaterials] = useState<AkspenMaterial[] | null>(null);
   const [error, setError] = useState(false);
 
@@ -94,14 +95,19 @@ function MateriTerbaru({ title = "Materi Terbaru" }: { title?: string }) {
     fetchAkspenMaterials()
       .then((data) => {
         if (cancelled) return;
-        const terbaru = data.materials
-          .filter((m) => m.status === "published")
-          .sort((a, b) =>
-            (b.published_at ?? b.created_at).localeCompare(
-              a.published_at ?? a.created_at,
-            ),
-          )
-          .slice(0, 8);
+        const terbit = data.materials.filter((m) => m.status === "published");
+        const terbaru = slugs.length > 0
+          ? slugs
+              .map((slug) => terbit.find((m) => m.slug === slug))
+              .filter((m): m is AkspenMaterial => Boolean(m))
+              .slice(0, limit)
+          : terbit
+              .sort((a, b) =>
+                (b.published_at ?? b.created_at).localeCompare(
+                  a.published_at ?? a.created_at,
+                ),
+              )
+              .slice(0, limit);
         setMaterials(terbaru);
       })
       .catch(() => {
@@ -110,7 +116,8 @@ function MateriTerbaru({ title = "Materi Terbaru" }: { title?: string }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [limit, slugs.join(",")]);
 
   let body: ReactNode;
   if (error) {
@@ -154,7 +161,7 @@ function MateriTerbaru({ title = "Materi Terbaru" }: { title?: string }) {
   );
 }
 
-function JalurBadge({ title = "Jalur Badge" }: { title?: string }) {
+function JalurBadge({ title = "Jalur Badge", limit = 4 }: { title?: string; limit?: number }) {
   const { user, loading: authLoading } = useAuth();
   const [paths, setPaths] = useState<BadgePath[] | null>(null);
   const [error, setError] = useState(false);
@@ -164,7 +171,7 @@ function JalurBadge({ title = "Jalur Badge" }: { title?: string }) {
     let cancelled = false;
     fetchBadgePaths()
       .then((data) => {
-        if (!cancelled) setPaths(data.slice(0, 4));
+        if (!cancelled) setPaths(data.slice(0, limit));
       })
       .catch(() => {
         if (!cancelled) setError(true);
@@ -290,15 +297,41 @@ function Praktik({ title = "Praktik" }: { title?: string }) {
   );
 }
 
-function ToolsBelajar({ title = "Tools Belajar" }: { title?: string }) {
+function ToolsBelajar({ title = "Tools Belajar", slugs = [] }: { title?: string; slugs?: string[] }) {
+  const dipilih = slugs
+    .map((slug) => TOOL_OPTIONS.find((t) => t.slug === slug))
+    .filter((t): t is (typeof TOOL_OPTIONS)[number] => Boolean(t));
+  const tampil = dipilih.length > 0
+    ? dipilih
+    : TOOL_OPTIONS.filter((t) => ["kbbi", "tesaurus", "kamus-bahasa", "cek-ejaan"].includes(t.slug));
   return (
     <section aria-label={title}>
       <Title href="/tools" hrefLabel="Semua Tools">{title}</Title>
       <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-        {[["KBBI","/tools/kbbi"],["Tesaurus","/tools/tesaurus"],["Kamus Bahasa","/tools/kamus-bahasa"],["Cek Ejaan","/tools/cek-ejaan"]].map(([label, href]) => (
-          <Link key={href} href={href} className="aks-card aks-card-pad flex min-h-[44px] items-center break-words font-semibold text-ink transition hover:border-ice/60 dark:text-white">{label}</Link>
+        {tampil.map((tool) => (
+          <Link key={tool.slug} href={`/tools/${tool.slug}`} className="aks-card aks-card-pad flex min-h-[44px] items-center break-words font-semibold text-ink transition hover:border-ice/60 dark:text-white">{tool.name}</Link>
         ))}
       </div>
+    </section>
+  );
+}
+
+function Pengumuman({ title = "Pengumuman" }: { title?: string }) {
+  const [teks, setTeks] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    fetchAkspenHome()
+      .then((cfg) => {
+        if (!cancelled && cfg.announcement_visible) setTeks(cfg.announcement ?? "");
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+  if (!teks.trim()) return null;
+  return (
+    <section aria-label={title}>
+      <Title>{title}</Title>
+      <p className="aks-card aks-card-pad mt-4 text-[15px] leading-7 text-ink/80 dark:text-white/80">{teks}</p>
     </section>
   );
 }
@@ -313,11 +346,12 @@ export function BerandaBelajar() {
   const render = (section: HomeSectionConfig) => {
     const title = section.titleId || undefined;
     switch (section.kind) {
-      case "materi": return <MateriTerbaru key={section.id} title={title} />;
-      case "badge": return <JalurBadge key={section.id} title={title} />;
+      case "pengumuman": return <Pengumuman key={section.id} title={title} />;
+      case "materi": return <MateriTerbaru key={section.id} title={title} limit={section.itemLimit || 8} slugs={section.sourceType === "manual" ? section.novelSlugs : []} />;
+      case "badge": return <JalurBadge key={section.id} title={title} limit={section.itemLimit || 4} />;
       case "tanya_ai": return <TanyaAi key={section.id} title={title} />;
       case "praktik": return <Praktik key={section.id} title={title} />;
-      case "tools": return <ToolsBelajar key={section.id} title={title} />;
+      case "tools": return <ToolsBelajar key={section.id} title={title} slugs={section.sourceType === "manual" ? section.novelSlugs : []} />;
       default: return null;
     }
   };
@@ -325,7 +359,6 @@ export function BerandaBelajar() {
     <div className="w-full space-y-12 py-6 sm:py-10">
       <HeroBelajar />
       {sections === null ? <><MateriTerbaru /><JalurBadge /><TanyaAi /><Praktik /><ToolsBelajar /></> : sections.map(render)}
-      <AkspenHomeExtras />
     </div>
   );
 }

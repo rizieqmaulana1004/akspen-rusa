@@ -19,12 +19,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminAccessCodes } from "@/components/AdminAccessCodes";
 import { AdminCreateAccount } from "@/components/AdminCreateAccount";
-import { AdminAkspenHome, AdminAkspenMateri } from "@/components/AdminAkspen";
+import { AdminAkspenMateri } from "@/components/AdminAkspen";
 import { AdminAntreanPraktik, AdminJalurBadge } from "@/components/AdminUjian";
 import { AdminEmail } from "@/components/AdminEmail";
 import { AdminAiConfig, AdminKamus, AdminToolsConfig } from "@/components/AdminToolsAi";
 import { AdminMateriList } from "@/components/AdminMateriList";
-import { AdminSections } from "@/components/AdminNovelsSections";
+import { AdminBeranda } from "@/components/AdminNovelsSections";
 import {
   AdminMateriAccess,
   useMateriAccess,
@@ -247,7 +247,6 @@ type PanelId =
   | "tools"
   | "ai"
   | "beranda"
-  | "section-beranda"
   | "email"
   | "kode-akses"
   | "member"
@@ -263,8 +262,7 @@ const NAV: { id: PanelId; label: string; icon: string }[] = [
   { id: "kamus", label: "Kelola Kamus", icon: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z" },
   { id: "tools", label: "Atur Tools", icon: "M14.7 6.3a4 4 0 0 0-5.4 5L3 17.6V21h3.4l6.3-6.3a4 4 0 0 0 5-5.4l-2.8 2.8-2.1-.7-.7-2.1z" },
   { id: "ai", label: "Konfigurasi AI", icon: "M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" },
-  { id: "beranda", label: "Konfigurasi Beranda", icon: "M4 11l8-7 8 7M6 9v11h12V9" },
-  { id: "section-beranda", label: "Section Beranda", icon: "M4 5h16M4 10h16M4 15h10M4 20h13" },
+  { id: "beranda", label: "Beranda", icon: "M4 11l8-7 8 7M6 9v11h12V9" },
   { id: "email", label: "Email", icon: "M4 6h16v12H4zM4 7l8 6 8-6" },
   { id: "kode-akses", label: "Kode Akses", icon: "M14 10a4 4 0 1 0-4 4c.5 0 1-.1 1.4-.3L13 15h2v2h2v2h3v-3l-4.3-4.3c.2-.4.3-.9.3-1.4z" },
   { id: "member", label: "Member", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20c1.5-3.5 4-5 7-5s5.5 1.5 7 5" },
@@ -284,6 +282,7 @@ function NavIcon({ d }: { d: string }) {
 function panelFromHash(): PanelId {
   if (typeof window === "undefined") return "ringkasan";
   const raw = window.location.hash.replace("#", "").replace(/^bank-/, "");
+  if (raw === "section-beranda") return "beranda";
   return NAV.some((n) => n.id === raw) ? (raw as PanelId) : "ringkasan";
 }
 
@@ -657,8 +656,7 @@ export function AdminBankData() {
             {panel === "kamus" && bolehMateri ? <AdminKamus /> : null}
             {panel === "tools" && bolehMateri ? <AdminToolsConfig /> : null}
             {panel === "ai" && bolehMateri ? <AdminAiConfig /> : null}
-            {panel === "beranda" ? <AdminAkspenHome /> : null}
-            {panel === "section-beranda" ? <AdminSections /> : null}
+            {panel === "beranda" ? <AdminBeranda /> : null}
             {panel === "email" ? <AdminEmail /> : null}
             {panel === "kode-akses" ? (
               <>

@@ -4,9 +4,11 @@
 // (Rizieq, 2026-12-25: novel seed Peringkat 10 Teratas "gak bisa
 // di hapus dari panel admin", "pengelolaan section juga harusnya").
 // Novel: daftar semua, sembunyikan/tampilkan (takedown/restore),
-// hapus permanen dengan konfirmasi. Section Beranda: judul,
-// tampil/sembunyi, urutan naik/turun, tambah, hapus — dinamis
-// lewat API home-sections yang sudah ada. Guard server admin.
+// hapus permanen dengan konfirmasi. Beranda satu panel
+// (Rizieq, 2026-12-26: Konfigurasi Beranda + Section Beranda
+// digabung, jangan dobel): teks pengumuman + section (pilih
+// isi materi/tools/praktik/dll, urutan, tampil/sembunyi).
+// Guard server admin.
 
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, authFetch } from "@/lib/api";
@@ -20,6 +22,13 @@ import {
 } from "@/lib/api";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { AdminSelect, AdminSheet } from "@/components/AdminUi";
+import {
+  adminGetAkspenHome,
+  adminPutAkspenHome,
+  fetchAkspenMaterials,
+  type AkspenHomeConfig,
+} from "@/lib/akspen";
+import { TOOL_OPTIONS } from "@/lib/toolsList";
 
 interface AdminNovel {
   slug: string;
@@ -224,22 +233,268 @@ export function AdminNovels() {
 }
 
 const KIND_LABEL: Record<string, string> = {
-  materi: "Materi Terbaru",
+  pengumuman: "Pengumuman",
+  materi: "Materi",
   badge: "Jalur Badge",
   tanya_ai: "Tanya AI",
   praktik: "Praktik",
-  tools: "Tools",
+  tools: "Tools Belajar",
 };
 
-export function AdminSections() {
+interface SectionDraft {
+  kind: string;
+  titleId: string;
+  /** materi: "updated" (terbaru) | "manual" (pilihan sendiri) */
+  materiSource: string;
+  materiSlugs: string[];
+  toolSlugs: string[];
+  itemLimit: number;
+  sortOrder: number;
+  isVisible: boolean;
+}
+
+function draftDariSection(s: HomeSectionConfig): SectionDraft {
+  return {
+    kind: s.kind,
+    titleId: s.titleId,
+    materiSource: s.sourceType === "manual" ? "manual" : "updated",
+    materiSlugs: s.kind === "materi" && s.sourceType === "manual" ? [...s.novelSlugs] : [],
+    toolSlugs: s.kind === "tools" && s.sourceType === "manual" ? [...s.novelSlugs] : [],
+    itemLimit: s.itemLimit || 8,
+    sortOrder: s.sortOrder,
+    isVisible: s.isVisible,
+  };
+}
+
+function draftBaru(): SectionDraft {
+  return {
+    kind: "materi",
+    titleId: "",
+    materiSource: "updated",
+    materiSlugs: [],
+    toolSlugs: [],
+    itemLimit: 8,
+    sortOrder: 0,
+    isVisible: true,
+  };
+}
+
+/** Payload API dari draft: isi section menentukan sumber + pilihan. */
+function payloadDraft(d: SectionDraft): Partial<HomeSectionConfig> {
+  const base: Partial<HomeSectionConfig> = {
+    kind: d.kind as HomeSectionConfig["kind"],
+    titleId: d.titleId.trim(),
+    sourceValue: "",
+    itemLimit: Math.min(30, Math.max(1, Math.floor(d.itemLimit) || 8)),
+    sortOrder: Math.max(0, Math.floor(d.sortOrder) || 0),
+    isVisible: d.isVisible,
+  };
+  if (d.kind === "materi" && d.materiSource === "manual") {
+    return { ...base, sourceType: "manual", novelSlugs: d.materiSlugs };
+  }
+  if (d.kind === "materi") {
+    return { ...base, sourceType: "updated", novelSlugs: [] };
+  }
+  if (d.kind === "tools" && d.toolSlugs.length > 0) {
+    return { ...base, sourceType: "manual", novelSlugs: d.toolSlugs };
+  }
+  return { ...base, sourceType: "none", novelSlugs: [] };
+}
+
+function ringkasanIsi(s: HomeSectionConfig): string {
+  if (s.kind === "materi" && s.sourceType === "manual")
+    return `Materi pilihan sendiri · ${s.novelSlugs.length} materi`;
+  if (s.kind === "materi") return `Materi terbaru · maks ${s.itemLimit}`;
+  if (s.kind === "tools" && s.sourceType === "manual")
+    return `Tools pilihan · ${s.novelSlugs.length} tools`;
+  if (s.kind === "tools") return "Tools bawaan";
+  if (s.kind === "badge") return `Jalur badge · maks ${s.itemLimit}`;
+  return KIND_LABEL[s.kind] ?? s.kind;
+}
+
+function PilihanCentang({
+  label,
+  keterangan,
+  items,
+  dipilih,
+  onChange,
+}: {
+  label: string;
+  keterangan: string;
+  items: { slug: string; name: string }[];
+  dipilih: string[];
+  onChange: (slugs: string[]) => void;
+}) {
+  const toggle = (slug: string, on: boolean) =>
+    onChange(on ? [...dipilih, slug] : dipilih.filter((x) => x !== slug));
+  return (
+    <div>
+      <span className="aks-label">{label}</span>
+      <p className="mt-0.5 text-[13px] leading-5 text-ink/60 dark:text-white/60">{keterangan}</p>
+      <div className="mt-2 max-h-52 space-y-1 overflow-y-auto rounded-[18px] border border-ink/10 bg-white/50 p-2 backdrop-blur dark:border-white/10 dark:bg-black/20">
+        {items.length === 0 ? (
+          <p className="px-2 py-3 text-sm text-ink/55 dark:text-white/55">Belum ada pilihan.</p>
+        ) : (
+          items.map((item) => (
+            <label
+              key={item.slug}
+              className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-full px-3 text-sm font-semibold text-ink/80 transition-colors hover:bg-ice-soft/70 dark:text-white/80 dark:hover:bg-white/[0.08]"
+            >
+              <input
+                type="checkbox"
+                checked={dipilih.includes(item.slug)}
+                onChange={(e) => toggle(item.slug, e.target.checked)}
+              />
+              <span className="min-w-0 truncate">{item.name}</span>
+            </label>
+          ))
+        )}
+      </div>
+      <p className="mt-1.5 text-[13px] font-semibold text-ink/55 dark:text-white/55">
+        {dipilih.length} dipilih
+      </p>
+    </div>
+  );
+}
+
+function SectionForm({
+  draft,
+  setDraft,
+  materiPilihan,
+  urutanPlaceholder,
+}: {
+  draft: SectionDraft;
+  setDraft: (d: SectionDraft) => void;
+  materiPilihan: { slug: string; name: string }[] | null;
+  urutanPlaceholder: string;
+}) {
+  const set = (patch: Partial<SectionDraft>) => setDraft({ ...draft, ...patch });
+  return (
+    <>
+      <label className="block">
+        <span className="aks-label">Judul section</span>
+        <input
+          value={draft.titleId}
+          onChange={(e) => set({ titleId: e.target.value })}
+          placeholder={KIND_LABEL[draft.kind] ?? "Judul section"}
+          className="aks-input"
+        />
+      </label>
+      <div>
+        <span className="aks-label">Isi section</span>
+        <AdminSelect
+          ariaLabel="Isi section"
+          className="mt-1.5"
+          value={draft.kind}
+          onChange={(kind) => set({ kind })}
+          options={Object.entries(KIND_LABEL).map(([kind, label]) => ({ value: kind, label }))}
+        />
+      </div>
+
+      {draft.kind === "materi" ? (
+        <>
+          <div>
+            <span className="aks-label">Sumber materi</span>
+            <AdminSelect
+              ariaLabel="Sumber materi"
+              className="mt-1.5"
+              value={draft.materiSource}
+              onChange={(materiSource) => set({ materiSource })}
+              options={[
+                { value: "updated", label: "Materi terbaru" },
+                { value: "manual", label: "Pilihan sendiri" },
+              ]}
+            />
+          </div>
+          {draft.materiSource === "manual" ? (
+            materiPilihan === null ? (
+              <p className="text-sm font-semibold text-ink/60 dark:text-white/60">Memuat daftar materi…</p>
+            ) : (
+              <PilihanCentang
+                label="Materi yang ditampilkan"
+                keterangan="Centang materi terbit yang mau tampil di section ini, urut sesuai centangan."
+                items={materiPilihan}
+                dipilih={draft.materiSlugs}
+                onChange={(materiSlugs) => set({ materiSlugs })}
+              />
+            )
+          ) : null}
+        </>
+      ) : null}
+
+      {draft.kind === "tools" ? (
+        <PilihanCentang
+          label="Tools yang ditampilkan"
+          keterangan="Centang tools yang mau tampil. Kosongkan semua buat pakai tools bawaan."
+          items={TOOL_OPTIONS}
+          dipilih={draft.toolSlugs}
+          onChange={(toolSlugs) => set({ toolSlugs })}
+        />
+      ) : null}
+
+      {draft.kind === "pengumuman" ? (
+        <p className="rounded-[18px] border border-ink/10 bg-white/50 px-4 py-3 text-sm leading-6 text-ink/70 backdrop-blur dark:border-white/10 dark:bg-black/20 dark:text-white/70">
+          Isinya teks pengumuman di atas daftar section. Section ini mengatur judul, posisi, dan tampil/sembunyinya.
+        </p>
+      ) : null}
+
+      {draft.kind === "materi" || draft.kind === "badge" ? (
+        <label className="block">
+          <span className="aks-label">
+            {draft.kind === "badge" ? "Jumlah jalur ditampilkan" : "Jumlah materi ditampilkan"}
+          </span>
+          <input
+            type="number"
+            min={1}
+            max={30}
+            value={draft.itemLimit}
+            onChange={(e) => set({ itemLimit: Number(e.target.value) })}
+            className="aks-input"
+          />
+        </label>
+      ) : null}
+
+      <label className="block">
+        <span className="aks-label">Urutan</span>
+        <input
+          type="number"
+          min={0}
+          value={draft.sortOrder || ""}
+          placeholder={urutanPlaceholder}
+          onChange={(e) => set({ sortOrder: Number(e.target.value) })}
+          className="aks-input"
+        />
+        <span className="mt-1 block text-[13px] text-ink/55 dark:text-white/55">
+          Angka kecil tampil duluan. Bisa juga pakai tombol naik/turun di daftar.
+        </span>
+      </label>
+
+      <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-full border border-ink/10 bg-white/55 px-4 text-sm font-semibold text-ink/80 backdrop-blur dark:border-white/10 dark:bg-white/[0.06] dark:text-white/80">
+        <input
+          type="checkbox"
+          checked={draft.isVisible}
+          onChange={(e) => set({ isVisible: e.target.checked })}
+        />
+        Tampilkan di Beranda
+      </label>
+    </>
+  );
+}
+
+/**
+ * Beranda (satu pintu, Rizieq 2026-12-26: Konfigurasi Beranda +
+ * Section Beranda digabung, jangan dobel): teks pengumuman +
+ * daftar section (isi, urutan, tampil/sembunyi) dalam satu panel.
+ */
+export function AdminBeranda() {
   const confirm = useConfirm();
   const [sections, setSections] = useState<HomeSectionConfig[] | null>(null);
-  const [judulBaru, setJudulBaru] = useState("");
-  const [kindBaru, setKindBaru] = useState("materi");
+  const [config, setConfig] = useState<AkspenHomeConfig | null>(null);
+  const [pengumuman, setPengumuman] = useState("");
   const [tambahOpen, setTambahOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
-  const [editJudul, setEditJudul] = useState("");
-  const [editTampil, setEditTampil] = useState(true);
+  const [draft, setDraft] = useState<SectionDraft>(draftBaru);
+  const [materiPilihan, setMateriPilihan] = useState<{ slug: string; name: string }[] | null>(null);
   const [formError, setFormError] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -253,11 +508,39 @@ export function AdminSections() {
       setError(pesanError(err, "Section Beranda gagal dimuat."));
       setSections([]);
     }
+    try {
+      const cfg = await adminGetAkspenHome();
+      setConfig(cfg);
+      setPengumuman(cfg.announcement ?? "");
+    } catch {
+      setError((prev) => prev || "Pengumuman gagal dimuat.");
+    }
   }, []);
 
   useEffect(() => {
     void muat();
   }, [muat]);
+
+  // Daftar materi terbit buat pemilih isi, dimuat saat dibutuhkan.
+  useEffect(() => {
+    if (draft.kind !== "materi" || draft.materiSource !== "manual" || materiPilihan !== null) return;
+    let alive = true;
+    fetchAkspenMaterials()
+      .then((data) => {
+        if (!alive) return;
+        setMateriPilihan(
+          data.materials
+            .filter((m) => m.status === "published")
+            .map((m) => ({ slug: m.slug, name: m.title })),
+        );
+      })
+      .catch(() => {
+        if (alive) setMateriPilihan([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [draft.kind, draft.materiSource, materiPilihan]);
 
   async function jalan(id: string, fn: () => Promise<void>, gagal: string) {
     setBusy(id);
@@ -272,17 +555,64 @@ export function AdminSections() {
     }
   }
 
+  function validasiDraft(): string {
+    if (!draft.titleId.trim()) return "Judul section wajib diisi.";
+    if (draft.kind === "materi" && draft.materiSource === "manual" && draft.materiSlugs.length === 0)
+      return "Centang minimal satu materi, atau ganti sumbernya ke Materi terbaru.";
+    return "";
+  }
+
   return (
     <Kotak
-      judul="Section Beranda"
-      keterangan="Judul, tampil/sembunyi, dan urutan section Beranda."
+      judul="Beranda"
+      keterangan="Pengumuman dan section Beranda: isi, urutan, tampil/sembunyi."
       error={error}
       notice={notice}
     >
+      <div className="rounded-[20px] border border-ink/10 bg-white/45 p-4 backdrop-blur dark:border-white/10 dark:bg-black/20">
+        <label className="block">
+          <span className="aks-label">Teks pengumuman</span>
+          <textarea
+            className="aks-input"
+            rows={2}
+            value={pengumuman}
+            onChange={(e) => setPengumuman(e.target.value)}
+            placeholder="Kosongkan kalau tidak ada pengumuman…"
+          />
+        </label>
+        <p className="mt-1.5 text-[13px] leading-5 text-ink/55 dark:text-white/55">
+          Tampil lewat section Pengumuman di daftar bawah. Atur posisi dan tampil/sembunyinya dari sana.
+        </p>
+        <button
+          type="button"
+          disabled={busy === "pengumuman" || !config}
+          className={`${btn} mt-3 bg-ice-calm text-white ring-ice-calm hover:bg-ice-calmHover`}
+          onClick={() =>
+            void jalan(
+              "pengumuman",
+              async () => {
+                if (!config) return;
+                const saved = await adminPutAkspenHome({
+                  ...config,
+                  announcement: pengumuman.trim(),
+                  announcement_visible: pengumuman.trim().length > 0,
+                });
+                setConfig(saved);
+                setNotice("Pengumuman tersimpan.");
+              },
+              "Pengumuman gagal disimpan.",
+            )
+          }
+        >
+          {busy === "pengumuman" ? "Menyimpan…" : "Simpan Pengumuman"}
+        </button>
+      </div>
+
+      <p className="aks-label mt-6">Section Beranda</p>
       {sections === null ? (
-        <div className="aks-skeleton h-24" aria-busy="true" />
+        <div className="aks-skeleton mt-2 h-24" aria-busy="true" />
       ) : (
-        <ul className="space-y-2.5">
+        <ul className="mt-2 space-y-2.5">
           {sections.map((s, i) => (
             <li
               key={s.id}
@@ -304,14 +634,14 @@ export function AdminSections() {
               <p className="mt-2 line-clamp-2 break-words font-semibold text-ink dark:text-white" title={s.titleId}>
                 {s.titleId || KIND_LABEL[s.kind] || s.kind}
               </p>
+              <p className="mt-0.5 text-[13px] text-ink/60 dark:text-white/60">{ringkasanIsi(s)}</p>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   disabled={busy === s.id}
                   onClick={() => {
+                    setDraft(draftDariSection(s));
                     setEditId(s.id);
-                    setEditJudul(s.titleId);
-                    setEditTampil(s.isVisible);
                     setFormError("");
                   }}
                   className={btnNetral}
@@ -373,7 +703,7 @@ export function AdminSections() {
       <button
         type="button"
         className={`${btn} mt-5 bg-ice-calm text-white ring-ice-calm hover:bg-ice-calmHover`}
-        onClick={() => { setJudulBaru(""); setFormError(""); setTambahOpen(true); }}
+        onClick={() => { setDraft(draftBaru()); setFormError(""); setTambahOpen(true); }}
       >
         Tambah Section
       </button>
@@ -382,40 +712,24 @@ export function AdminSections() {
           className="space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
-            const judul = judulBaru.trim();
-            if (!judul) return;
+            const masalah = validasiDraft();
+            if (masalah) { setFormError(masalah); return; }
             void jalan(
               "baru",
               async () => {
-                const created = await adminCreateHomeSection({
-                  kind: kindBaru as never,
-                  titleId: judul,
-                  sourceType: "none",
-                  itemLimit: 10,
-                  isVisible: true,
-                });
+                const created = await adminCreateHomeSection(payloadDraft(draft));
                 setSections((prev) => [...(prev ?? []), created].sort((a, b) => a.sortOrder - b.sortOrder));
-                setJudulBaru("");
                 setTambahOpen(false);
-                setNotice(`Section "${judul}" ditambah ke Beranda.`);
+                setNotice(`Section "${draft.titleId.trim()}" ditambah ke Beranda.`);
               },
               "Section gagal ditambah.",
             );
           }}
         >
-          <div>
-            <span className="aks-label">Jenis section</span>
-            <AdminSelect ariaLabel="Jenis section baru" className="mt-1.5" value={kindBaru} onChange={setKindBaru}
-              options={Object.entries(KIND_LABEL).map(([kind, label]) => ({ value: kind, label }))} />
-          </div>
-          <label className="block">
-            <span className="aks-label">Judul section</span>
-            <input value={judulBaru} onChange={(e) => setJudulBaru(e.target.value)}
-              placeholder="Judul section baru…" className="aks-input" />
-          </label>
-          {error ? <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright">{error}</p> : null}
+          <SectionForm draft={draft} setDraft={setDraft} materiPilihan={materiPilihan} urutanPlaceholder="Terakhir" />
+          {formError || error ? <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright">{formError || error}</p> : null}
           <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={busy === "baru" || !judulBaru.trim()} className={`${btn} bg-ice-calm text-white ring-ice-calm hover:bg-ice-calmHover`}>
+            <button type="submit" disabled={busy === "baru"} className={`${btn} bg-ice-calm text-white ring-ice-calm hover:bg-ice-calmHover`}>
               {busy === "baru" ? "Menambah…" : "Tambah Section"}
             </button>
             <button type="button" className={btnNetral} onClick={() => setTambahOpen(false)}>Batal</button>
@@ -428,33 +742,24 @@ export function AdminSections() {
           onSubmit={(e) => {
             e.preventDefault();
             if (!editId) return;
+            const masalah = validasiDraft();
+            if (masalah) { setFormError(masalah); return; }
             const id = editId;
-            void (async () => {
-              setFormError("");
-              await jalan(
-                id,
-                async () => {
-                  const updated = await adminUpdateHomeSection(id, {
-                    titleId: editJudul.trim(),
-                    isVisible: editTampil,
-                  });
-                  setSections((prev) => (prev ?? []).map((x) => (x.id === id ? updated : x)));
-                  setEditId(null);
-                  setNotice("Section disimpan.");
-                },
-                "Section gagal disimpan.",
-              );
-            })();
+            void jalan(
+              id,
+              async () => {
+                const updated = await adminUpdateHomeSection(id, payloadDraft(draft));
+                setSections((prev) =>
+                  (prev ?? []).map((x) => (x.id === id ? updated : x)).sort((a, b) => a.sortOrder - b.sortOrder),
+                );
+                setEditId(null);
+                setNotice("Section disimpan.");
+              },
+              "Section gagal disimpan.",
+            );
           }}
         >
-          <label className="block">
-            <span className="aks-label">Judul section</span>
-            <input value={editJudul} onChange={(e) => setEditJudul(e.target.value)} className="aks-input" />
-          </label>
-          <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-full border border-ink/10 bg-white/55 px-4 text-sm font-semibold text-ink/80 backdrop-blur dark:border-white/10 dark:bg-white/[0.06] dark:text-white/80">
-            <input type="checkbox" checked={editTampil} onChange={(e) => setEditTampil(e.target.checked)} />
-            Tampilkan di Beranda
-          </label>
+          <SectionForm draft={draft} setDraft={setDraft} materiPilihan={materiPilihan} urutanPlaceholder="Urutan" />
           {formError || error ? <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright">{formError || error}</p> : null}
           <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={busy !== ""} className={`${btn} bg-ice-calm text-white ring-ice-calm hover:bg-ice-calmHover`}>
