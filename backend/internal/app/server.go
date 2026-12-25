@@ -282,6 +282,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.With(s.optionalAuth).Get("/akspen-materials", s.listAkspenMaterials)
 			r.With(s.optionalAuth).Get("/akspen-materials/{slug}", s.getAkspenMaterial)
 			r.With(s.optionalAuth).Get("/akspen-home", s.getAkspenHome)
+			r.With(s.rateLimit("akspen-email-webhook", 300, time.Hour, ipKey)).
+				Post("/webhooks/akspen-email", s.akspenEmailWebhook)
 			// Pasar Kerja katalog publik read-only (audit UI 2026-12-16):
 			// tamu boleh melihat lowongan terbuka semua role + talenta;
 			// bid/aplikasi tetap privat (handler menyaring per penonton),
@@ -815,6 +817,17 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Patch("/admin/akspen-materials/{id}", s.adminPatchAkspenMaterial)
 			r.Delete("/admin/akspen-materials/{id}", s.adminDeleteAkspenMaterial)
 			r.Patch("/admin/admins/{id}/materials-permission", s.patchAdminMaterialsPermission)
+			r.Get("/admin/email/status", s.adminEmailStatus)
+			r.With(s.rateLimit("admin-email-send", 60, time.Hour, userKey)).
+				Post("/admin/email/send", s.adminSendEmail)
+			r.Get("/admin/email/messages", s.adminListEmails)
+			r.Patch("/admin/email/messages/{id}/read", s.adminMarkEmailRead)
+			r.Get("/admin/email/routing", s.adminEmailRouting)
+			r.Post("/admin/email/routing/destinations", s.adminCreateRoutingDestination)
+			r.Delete("/admin/email/routing/destinations/{id}", s.adminDeleteRoutingDestination)
+			r.Post("/admin/email/routing/rules", s.adminCreateRoutingRule)
+			r.Put("/admin/email/routing/rules/{id}", s.adminUpdateRoutingRule)
+			r.Delete("/admin/email/routing/rules/{id}", s.adminDeleteRoutingRule)
 			r.Get("/admin/akspen-home", s.getAkspenHome)
 			r.Put("/admin/akspen-home", s.adminPutAkspenHome)
 			r.Get("/admin/overview", s.adminOverview)

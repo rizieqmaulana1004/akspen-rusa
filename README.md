@@ -257,6 +257,29 @@ alamat tujuan terverifikasi; bila email ke member umum ditolak
 SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`,
 `SMTP_PASSWORD`, `SMTP_FROM`).
 
+## Panel Admin Email (kirim, inbox, penerusan)
+
+Section **Email** di `/admin` (hanya admin):
+
+- **Kirim**: compose dari `EMAIL_FROM` lewat Cloudflare Email
+  Sending, riwayat kirim tersimpan.
+- **Inbox**: email masuk lewat Cloudflare Email Worker contoh di
+  `docs/cloudflare-email-worker.js`. Pasang worker itu sebagai
+  action routing rule alamat admin, isi vars `WEBHOOK_URL`
+  (`https://akspenrusa.my.id/api/v1/webhooks/akspen-email`),
+  `WEBHOOK_SECRET`, dan opsional `FORWARD_TO` Gmail admin.
+- **Penerusan**: CRUD aturan Email Routing + destination address
+  lewat API Cloudflare dari panel admin. Destination baru harus
+  klik link verifikasi di inbox tujuan sebelum bisa dipakai.
+
+Env tambahan di `backend/.env` VPS (jangan commit token):
+
+```env
+CLOUDFLARE_ZONE_ID=<zone id akspenrusa.my.id>
+CLOUDFLARE_EMAIL_ROUTING_TOKEN=<token Email Routing Rules/Addresses Edit>
+AKSPEN_EMAIL_WEBHOOK_SECRET=<secret acak panjang, sama dengan worker>
+```
+
 ## Aturan repo
 
 - Jangan commit `.env`/secret apa pun; hanya `*.env.example` berisi
