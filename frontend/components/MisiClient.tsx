@@ -22,11 +22,14 @@ import {
 import { formatCount } from "@/lib/i18n";
 
 const CATEGORY_ID: Record<string, string> = {
-  umum: "Umum",
-  pembaca: "Pembaca",
-  penulis: "Penulis",
+  novel: "Novel",
+  cerpen: "Cerpen",
+  puisi: "Puisi",
+  bahasa: "Bahasa",
+  sastra: "Sastra",
+  kepenulisan: "Kepenulisan",
 };
-const CATEGORIES = ["umum", "pembaca", "penulis"];
+const CATEGORIES = ["novel", "cerpen", "puisi", "bahasa", "sastra", "kepenulisan"];
 
 function CekIkon({ selesai, netral = false }: { selesai: boolean; netral?: boolean }) {
   return (
@@ -210,7 +213,7 @@ export function MisiClient() {
         <span aria-hidden="true" className="mt-2.5 block h-[2px] w-14 rounded-full bg-ice" />
         <p className="mt-3 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">
           Ikuti jalur badge: baca materinya, lulus tesnya, kerjakan
-          praktik akhirnya. Pencapaian lain tetap ada di bawah.
+          praktik akhirnya. Badge per bidang belajar ada di bawah.
         </p>
         {mine && (
           <div className="mt-4 flex flex-wrap gap-2">

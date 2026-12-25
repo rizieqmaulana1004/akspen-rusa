@@ -4,66 +4,60 @@ import "testing"
 
 func TestComputeAchievementsTiersAndFrame(t *testing.T) {
 	items := computeAchievements(achievementMetrics{
-		"selebritas": 2500, "marathon": 12000, "penulis": 1,
+		"novel": 6, "puisi": 15, "bahasa": 1,
 	}, achievementConfig{})
 	byCode := map[string]achievementItem{}
 	for _, it := range items {
 		byCode[it.Code] = it
 	}
-	// AKSPEN has no coins: the VIP (top-up) title is gone, and
-	// no achievement pays coin rewards.
-	if _, ok := byCode["vip"]; ok {
-		t.Fatal("vip achievement still present")
+	// Badge lama warisan Novelovia sudah tidak ada.
+	for _, old := range []string{"vip", "selebritas", "penggiat_novel", "marathon", "penulis"} {
+		if _, ok := byCode[old]; ok {
+			t.Fatalf("badge lama %s masih ada", old)
+		}
 	}
-	if byCode["selebritas"].Tier != 3 {
-		t.Fatalf("selebritas = %+v", byCode["selebritas"])
+	if byCode["novel"].Tier != 3 {
+		t.Fatalf("novel = %+v", byCode["novel"])
 	}
 	for _, it := range items {
 		if it.RewardCoins != 0 {
 			t.Fatalf("%s rewardCoins = %d, want 0", it.Code, it.RewardCoins)
 		}
 	}
-	if byCode["marathon"].Tier != 5 || byCode["marathon"].TitleID != "Marathon Pro" {
-		t.Fatalf("marathon = %+v", byCode["marathon"])
+	if byCode["puisi"].Tier != 5 || byCode["puisi"].TitleID != "Puisi Legendaris" {
+		t.Fatalf("puisi = %+v", byCode["puisi"])
 	}
-	if byCode["penulis"].TitleID != "Penulis Pemula" {
-		t.Fatalf("penulis = %+v", byCode["penulis"])
+	if byCode["bahasa"].TitleID != "Bahasa Pemula" {
+		t.Fatalf("bahasa = %+v", byCode["bahasa"])
 	}
 	sum := summarizeAchievements(items)
 	if sum.FrameTier != 4 {
 		t.Fatalf("frame = %d, want legenda 4", sum.FrameTier)
 	}
-	if len(sum.Badges) != 3 || sum.TopTitleID != "Marathon Pro" {
+	if len(sum.Badges) != 3 || sum.TopTitleID != "Puisi Legendaris" {
 		t.Fatalf("summary = %+v", sum)
 	}
 }
 
 func TestSummaryOneBadgePerCategory(t *testing.T) {
-	// Sudah Penulis Populer: Penulis Pemula satu klasifikasi
-	// tidak ikut dipajang (Rizieq, 2026-12-25).
 	items := computeAchievements(achievementMetrics{
-		"penulis": 1, "penulis_populer": 60000, "selebritas": 100,
+		"novel": 1, "cerpen": 10, "sastra": 3,
 	}, achievementConfig{})
 	sum := summarizeAchievements(items)
-	if len(sum.Badges) != 2 {
-		t.Fatalf("badges = %+v, want 2 (satu per klasifikasi)", sum.Badges)
+	if len(sum.Badges) != 3 {
+		t.Fatalf("badges = %+v, want 3 (satu per bidang)", sum.Badges)
 	}
-	if sum.Badges[0].Code != "penulis_populer" || sum.Badges[0].Tier != 4 {
+	if sum.Badges[0].Code != "cerpen" || sum.Badges[0].Tier != 4 {
 		t.Fatalf("top badge = %+v", sum.Badges[0])
-	}
-	for _, b := range sum.Badges {
-		if b.Code == "penulis" {
-			t.Fatalf("penulis pemula masih dipajang: %+v", sum.Badges)
-		}
 	}
 }
 
 func TestAchievementConfigOverrides(t *testing.T) {
-	cfg := achievementConfig{Thresholds: map[string][]int64{"selebritas": {10, 20}}}
-	items := computeAchievements(achievementMetrics{"selebritas": 15}, cfg)
+	cfg := achievementConfig{Thresholds: map[string][]int64{"novel": {10, 20}}}
+	items := computeAchievements(achievementMetrics{"novel": 15}, cfg)
 	for _, it := range items {
-		if it.Code == "selebritas" && it.Tier != 1 {
-			t.Fatalf("selebritas tier = %d", it.Tier)
+		if it.Code == "novel" && it.Tier != 1 {
+			t.Fatalf("novel tier = %d", it.Tier)
 		}
 	}
 	if validThresholds([]int64{20, 10}) {

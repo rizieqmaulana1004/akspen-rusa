@@ -34,89 +34,42 @@ type achievementDef struct {
 }
 
 var achievementDefs = []achievementDef{
-	{Code: "selebritas", Category: "umum", Icon: "star", NameID: "Selebritas", NameEN: "Celebrity",
-		MetricID: "Pengikut", MetricEN: "Followers",
-		RewardID: "Badge bintang + bingkai profil", RewardEN: "Star badge + profile frame",
-		Thresholds: []int64{100, 500, 2000, 10000, 50000},
-		Rewards:    []int64{0, 0, 0, 0, 0}},
-	{Code: "penggiat_novel", Category: "pembaca", Icon: "book", NameID: "Penggiat Novel", NameEN: "Novel Enthusiast",
-		MetricID: "Poin baca + komentar + mengikuti", MetricEN: "Read + comment + follow points",
-		RewardID: "Badge pembaca", RewardEN: "Reader badge",
-		Thresholds: []int64{25, 100, 300, 800, 2000},
-		Rewards:    []int64{0, 0, 0, 0, 0}},
-	{Code: "marathon", Category: "pembaca", Icon: "shoe", NameID: "Marathon", NameEN: "Marathon",
-		MetricID: "Menit baca terverifikasi + bab selesai", MetricEN: "Verified reading minutes + finished chapters",
-		RewardID:    "Badge maraton baca",
-		RewardEN:    "Reading marathon badge",
-		Thresholds:  []int64{120, 600, 1800, 5000, 12000},
-		Rewards:     []int64{0, 0, 0, 0, 0},
-		TierNamesID: []string{"Marathon Pemula", "Marathon Rajin", "Marathon Kuat", "Marathon Elite", "Marathon Pro"},
-		TierNamesEN: []string{"Marathon Beginner", "Marathon Regular", "Marathon Strong", "Marathon Elite", "Marathon Pro"}},
-	{Code: "penulis", Category: "penulis", Icon: "pen", NameID: "Penulis", NameEN: "Author",
-		MetricID: "Bab terbit + konsistensi mingguan", MetricEN: "Published chapters + weekly consistency",
-		RewardID: "Badge penulis + bingkai profil", RewardEN: "Author badge + profile frame",
-		Thresholds:  []int64{1, 20, 80, 250, 700},
-		Rewards:     []int64{0, 0, 0, 0, 0},
-		TierNamesID: []string{"Penulis Pemula", "Penulis Produktif", "Penulis Populer", "Penulis Profesional", "Penulis Legendaris"},
-		TierNamesEN: []string{"Beginner Author", "Productive Author", "Popular Author", "Professional Author", "Legendary Author"}},
-	{Code: "penulis_populer", Category: "penulis", Icon: "pen", NameID: "Penulis Populer", NameEN: "Popular Author",
-		MetricID: "Pembaca + pengikut", MetricEN: "Readers + followers",
-		RewardID: "Badge penulis populer", RewardEN: "Popular author badge",
-		Thresholds: []int64{500, 3000, 15000, 60000, 250000},
-		Rewards:    []int64{0, 0, 0, 0, 0}},
-	{Code: "editor", Category: "editor", Icon: "marker", NameID: "Editor", NameEN: "Editor",
-		MetricID: "Saran diterima", MetricEN: "Accepted suggestions",
-		RewardID: "Badge editor + prioritas job", RewardEN: "Editor badge + job priority",
-		Thresholds:  []int64{1, 50, 250, 1000, 4000},
-		Rewards:     []int64{0, 0, 0, 0, 0},
-		TierNamesID: []string{"Editor Pemula", "Editor Rajin", "Editor Kuat", "Editor Profesional", "Editor Legendaris"},
-		TierNamesEN: []string{"Beginner Editor", "Regular Editor", "Strong Editor", "Professional Editor", "Legendary Editor"}},
-	{Code: "pemburu_typo", Category: "editor", Icon: "marker", NameID: "Pemburu Typo", NameEN: "Typo Hunter",
-		MetricID: "Saran typo diterima", MetricEN: "Accepted typo suggestions",
-		RewardID: "Badge Pemburu Typo", RewardEN: "Typo Hunter badge",
-		Thresholds: []int64{10, 100, 500, 2000, 8000},
-		Rewards:    []int64{0, 0, 0, 0, 0}},
-	{Code: "editor_andalan", Category: "editor", Icon: "marker", NameID: "Editor Andalan", NameEN: "Trusted Editor",
-		MetricID: "Kontrak selesai + rating", MetricEN: "Completed contracts + rating",
-		RewardID: "Badge Editor Andalan + prioritas job", RewardEN: "Trusted Editor badge + job priority",
-		Thresholds: []int64{20, 80, 250, 700, 2000},
-		Rewards:    []int64{0, 0, 0, 0, 0}},
-	{Code: "translator", Category: "translator", Icon: "globe", NameID: "Penerjemah", NameEN: "Translator",
-		MetricID: "Bab diterjemahkan", MetricEN: "Translated chapters",
-		RewardID: "Badge penerjemah + prioritas job", RewardEN: "Translator badge + job priority",
-		Thresholds:  []int64{1, 25, 100, 350, 1000},
-		Rewards:     []int64{0, 0, 0, 0, 0},
-		TierNamesID: []string{"Penerjemah Pemula", "Penerjemah Rajin", "Penerjemah Kuat", "Penerjemah Profesional", "Penerjemah Legendaris"},
-		TierNamesEN: []string{"Beginner Translator", "Regular Translator", "Strong Translator", "Professional Translator", "Legendary Translator"}},
-	{Code: "penjembatan_bahasa", Category: "translator", Icon: "globe", NameID: "Penjembatan Bahasa", NameEN: "Language Bridge",
-		MetricID: "Kontrak terjemahan selesai", MetricEN: "Completed translation contracts",
-		RewardID: "Badge Penjembatan Bahasa", RewardEN: "Language Bridge badge",
-		Thresholds: []int64{1, 3, 8, 20, 50},
-		Rewards:    []int64{0, 0, 0, 0, 0}},
-	{Code: "ilustrator", Category: "ilustrator", Icon: "brush", NameID: "Ilustrator", NameEN: "Illustrator",
-		MetricID: "Karya dipakai (cover selesai)", MetricEN: "Used artwork (completed covers)",
-		RewardID: "Badge ilustrator + prioritas job", RewardEN: "Illustrator badge + job priority",
-		Thresholds:  []int64{1, 5, 20, 60, 150},
-		Rewards:     []int64{0, 0, 0, 0, 0},
-		TierNamesID: []string{"Ilustrator Pemula", "Ilustrator Rajin", "Ilustrator Kuat", "Ilustrator Profesional", "Ilustrator Legendaris"},
-		TierNamesEN: []string{"Beginner Illustrator", "Regular Illustrator", "Strong Illustrator", "Professional Illustrator", "Legendary Illustrator"}},
-	{Code: "pelukis_dunia", Category: "ilustrator", Icon: "brush", NameID: "Pelukis Dunia", NameEN: "World Painter",
-		MetricID: "Portofolio + gift diterima", MetricEN: "Portfolio + gifts received",
-		RewardID: "Badge Pelukis Dunia", RewardEN: "World Painter badge",
-		Thresholds: []int64{25, 150, 600, 2000, 6000},
-		Rewards:    []int64{0, 0, 0, 0, 0}},
-	{Code: "voice", Category: "voice", Icon: "mic", NameID: "Suara", NameEN: "Voice",
-		MetricID: "Bab dinarasikan diterima", MetricEN: "Accepted narrated chapters",
-		RewardID: "Badge voice over + prioritas job", RewardEN: "Voice badge + job priority",
-		Thresholds:  []int64{1, 15, 60, 200, 600},
-		Rewards:     []int64{0, 0, 0, 0, 0},
-		TierNamesID: []string{"Suara Pemula", "Suara Rajin", "Suara Kuat", "Suara Profesional", "Suara Legendaris"},
-		TierNamesEN: []string{"Beginner Voice", "Regular Voice", "Strong Voice", "Professional Voice", "Legendary Voice"}},
-	{Code: "suara_cerita", Category: "voice", Icon: "mic", NameID: "Suara Cerita", NameEN: "Story Voice",
-		MetricID: "Proyek audio selesai", MetricEN: "Completed audio projects",
-		RewardID: "Badge Suara Cerita", RewardEN: "Story Voice badge",
-		Thresholds: []int64{1, 3, 8, 20, 50},
-		Rewards:    []int64{0, 0, 0, 0, 0}},
+	{Code: "novel", Category: "novel", Icon: "book", NameID: "Novel", NameEN: "Novel",
+		MetricID: "Tes materi novel lulus + praktik + badge jalur", MetricEN: "Novel material tests + practice + path badges",
+		RewardID: "Badge Novel", RewardEN: "Novel badge",
+		Thresholds: []int64{1, 3, 6, 10, 15}, Rewards: []int64{0, 0, 0, 0, 0},
+		TierNamesID: []string{"Novel Pemula", "Novel Rajin", "Novel Kuat", "Novel Profesional", "Novel Legendaris"},
+		TierNamesEN: []string{"Novel Beginner", "Novel Regular", "Novel Strong", "Novel Professional", "Novel Legendary"}},
+	{Code: "cerpen", Category: "cerpen", Icon: "pen", NameID: "Cerpen", NameEN: "Short Story",
+		MetricID: "Tes materi cerpen lulus + praktik + badge jalur", MetricEN: "Short story tests + practice + path badges",
+		RewardID: "Badge Cerpen", RewardEN: "Short Story badge",
+		Thresholds: []int64{1, 3, 6, 10, 15}, Rewards: []int64{0, 0, 0, 0, 0},
+		TierNamesID: []string{"Cerpen Pemula", "Cerpen Rajin", "Cerpen Kuat", "Cerpen Profesional", "Cerpen Legendaris"},
+		TierNamesEN: []string{"Short Story Beginner", "Short Story Regular", "Short Story Strong", "Short Story Professional", "Short Story Legendary"}},
+	{Code: "puisi", Category: "puisi", Icon: "star", NameID: "Puisi", NameEN: "Poetry",
+		MetricID: "Tes materi puisi lulus + praktik + badge jalur", MetricEN: "Poetry tests + practice + path badges",
+		RewardID: "Badge Puisi", RewardEN: "Poetry badge",
+		Thresholds: []int64{1, 3, 6, 10, 15}, Rewards: []int64{0, 0, 0, 0, 0},
+		TierNamesID: []string{"Puisi Pemula", "Puisi Rajin", "Puisi Kuat", "Puisi Profesional", "Puisi Legendaris"},
+		TierNamesEN: []string{"Poetry Beginner", "Poetry Regular", "Poetry Strong", "Poetry Professional", "Poetry Legendary"}},
+	{Code: "bahasa", Category: "bahasa", Icon: "globe", NameID: "Bahasa", NameEN: "Language",
+		MetricID: "Tes materi bahasa lulus + praktik + badge jalur", MetricEN: "Language tests + practice + path badges",
+		RewardID: "Badge Bahasa", RewardEN: "Language badge",
+		Thresholds: []int64{1, 3, 6, 10, 15}, Rewards: []int64{0, 0, 0, 0, 0},
+		TierNamesID: []string{"Bahasa Pemula", "Bahasa Rajin", "Bahasa Kuat", "Bahasa Profesional", "Bahasa Legendaris"},
+		TierNamesEN: []string{"Language Beginner", "Language Regular", "Language Strong", "Language Professional", "Language Legendary"}},
+	{Code: "sastra", Category: "sastra", Icon: "marker", NameID: "Sastra", NameEN: "Literature",
+		MetricID: "Tes materi sastra lulus + praktik + badge jalur", MetricEN: "Literature tests + practice + path badges",
+		RewardID: "Badge Sastra", RewardEN: "Literature badge",
+		Thresholds: []int64{1, 3, 6, 10, 15}, Rewards: []int64{0, 0, 0, 0, 0},
+		TierNamesID: []string{"Sastra Pemula", "Sastra Rajin", "Sastra Kuat", "Sastra Profesional", "Sastra Legendaris"},
+		TierNamesEN: []string{"Literature Beginner", "Literature Regular", "Literature Strong", "Literature Professional", "Literature Legendary"}},
+	{Code: "kepenulisan", Category: "kepenulisan", Icon: "pen", NameID: "Kepenulisan", NameEN: "Writing",
+		MetricID: "Tes materi kepenulisan lulus + praktik + badge jalur", MetricEN: "Writing tests + practice + path badges",
+		RewardID: "Badge Kepenulisan", RewardEN: "Writing badge",
+		Thresholds: []int64{1, 3, 6, 10, 15}, Rewards: []int64{0, 0, 0, 0, 0},
+		TierNamesID: []string{"Kepenulisan Pemula", "Kepenulisan Rajin", "Kepenulisan Kuat", "Kepenulisan Profesional", "Kepenulisan Legendaris"},
+		TierNamesEN: []string{"Writing Beginner", "Writing Regular", "Writing Strong", "Writing Professional", "Writing Legendary"}},
 }
 
 type achievementConfig struct {
@@ -410,6 +363,37 @@ func (s *server) loadAchievementMetrics(ctx context.Context, userID string) (ach
 	m["pelukis_dunia"] = portfolio*5 + giftReceived + ilustratorRating
 	m["voice"] = voiceChapters + voiceRating
 	m["suara_cerita"] = voiceProjects*5 + voiceRating
+	// Badge bidang belajar AKSPEN: tes lulus (materi unik) +
+	// praktik lulus x2 + badge jalur x3, per tipe materi.
+	rows, err := s.pool.Query(ctx, `
+		SELECT bidang, COALESCE(SUM(poin),0)::bigint FROM (
+		  SELECT t.slug AS bidang, COUNT(DISTINCT q.material_id) AS poin
+		    FROM akspen_quiz_attempts q
+		    JOIN akspen_materials mat ON mat.id = q.material_id
+		    JOIN akspen_material_types t ON t.id = mat.type_id
+		   WHERE q.user_id = $1 AND q.passed GROUP BY t.slug
+		  UNION ALL
+		  SELECT t.slug, COUNT(DISTINCT p.material_id) * 2
+		    FROM akspen_practice_submissions p
+		    JOIN akspen_materials mat ON mat.id = p.material_id
+		    JOIN akspen_material_types t ON t.id = mat.type_id
+		   WHERE p.user_id = $1 AND p.status = 'passed' GROUP BY t.slug
+		  UNION ALL
+		  SELECT bp.classification, COUNT(*) * 3
+		    FROM akspen_user_badges ub
+		    JOIN akspen_badge_paths bp ON bp.id = ub.path_id
+		   WHERE ub.user_id = $1 GROUP BY bp.classification
+		) x GROUP BY bidang`, userID)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var bidang string
+			var poin int64
+			if rows.Scan(&bidang, &poin) == nil {
+				m[bidang] += poin
+			}
+		}
+	}
 	return m, nil
 }
 
