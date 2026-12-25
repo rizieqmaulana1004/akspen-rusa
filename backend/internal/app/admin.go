@@ -970,9 +970,8 @@ func classifyUser(role string, accountType *string, capabilities []string) strin
 
 // finalizeAdminUser derives Role/Roles/Classification from the
 // scanned stored role + capability badges, exactly like /me
-// (composeRoles). Staff are console-only: no creator badges or
-// role-studio identities ride along, whatever legacy activity
-// exists.
+// (composeRoles). Staff keep their member badges too (an admin who
+// writes is Penulis as well); the staff role stays primary.
 func finalizeAdminUser(usr *adminUser) {
 	if usr.Capabilities == nil {
 		usr.Capabilities = []string{}
@@ -980,12 +979,6 @@ func finalizeAdminUser(usr *adminUser) {
 	usr.StoredRole = usr.Role
 	usr.Classification = classifyUser(usr.StoredRole, usr.AccountType,
 		usr.Capabilities)
-	if usr.StoredRole == "admin" || usr.StoredRole == "super_admin" {
-		usr.Capabilities = []string{}
-		usr.Roles = []string{usr.StoredRole}
-		usr.Role = usr.StoredRole
-		return
-	}
 	hasBook := false
 	caps := make([]string, 0, len(usr.Capabilities))
 	for _, c := range usr.Capabilities {

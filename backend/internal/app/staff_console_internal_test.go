@@ -1,22 +1,19 @@
 package app
 
-// Pure tests for the staff console (Batch B): landing flags,
-// rejectStaff, dashboard revenue stripping, gateway-secret crypto,
+// Pure tests for the staff console: landing flags (staff land on
+// Beranda like members), dashboard revenue stripping, gateway-secret crypto,
 // and the new permission-matrix actions. HTTP-level permission
 // tests live in staff_console_test.go (integration).
 
 import (
-	"context"
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 )
 
 func TestLandingPathAndDecorateUser(t *testing.T) {
 	for role, want := range map[string]string{
-		"admin": "/admin", "super_admin": "/admin",
+		"admin": "/", "super_admin": "/",
 		"reader": "/", "author": "/", "": "/",
 	} {
 		if got := landingPathForRole(role); got != want {
@@ -24,57 +21,12 @@ func TestLandingPathAndDecorateUser(t *testing.T) {
 		}
 	}
 	staff := decorateUser(user{Role: "admin"})
-	if !staff.IsStaff || !staff.ConsoleOnly || staff.LandingPath != "/admin" {
+	if !staff.IsStaff || staff.ConsoleOnly || staff.LandingPath != "/" {
 		t.Errorf("staff decorate = %+v", staff)
 	}
 	reader := decorateUser(user{Role: "reader"})
 	if reader.IsStaff || reader.ConsoleOnly || reader.LandingPath != "/" {
 		t.Errorf("reader decorate = %+v", reader)
-	}
-}
-
-func TestRejectStaffMiddleware(t *testing.T) {
-	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	})
-	handler := rejectStaff(next)
-
-	// Anonymous (public catalogue) passes.
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/novels", nil))
-	if rec.Code != http.StatusOK {
-		t.Errorf("anonymous = %d, want 200", rec.Code)
-	}
-	// Ordinary user passes.
-	for _, role := range []string{"reader", "author"} {
-		rec = httptest.NewRecorder()
-		req := httptest.NewRequest("GET", "/api/v1/novels", nil)
-		req = req.WithContext(context.WithValue(req.Context(),
-			userCtxKey, decorateUser(user{ID: "u1", Role: role})))
-		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Errorf("%s = %d, want 200", role, rec.Code)
-		}
-	}
-	// Staff is closed out with the console pointer.
-	for _, role := range []string{"admin", "super_admin"} {
-		rec = httptest.NewRecorder()
-		req := httptest.NewRequest("GET", "/api/v1/novels", nil)
-		req = req.WithContext(context.WithValue(req.Context(),
-			userCtxKey, decorateUser(user{ID: "s1", Role: role})))
-		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusForbidden {
-			t.Fatalf("%s = %d, want 403", role, rec.Code)
-		}
-		var body map[string]any
-		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-			t.Fatal(err)
-		}
-		if body["error"] != "staff_console_only" ||
-			body["landing_path"] != "/admin" ||
-			body["console_only"] != true {
-			t.Errorf("%s body = %v", role, body)
-		}
 	}
 }
 

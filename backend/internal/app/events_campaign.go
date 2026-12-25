@@ -164,7 +164,6 @@ func contestRanking(ctx context.Context, q querier, ev coinEvent,
 		      JOIN novels n ON n.id = p.novel_id
 		           AND n.is_public AND n.takedown_at IS NULL
 		      JOIN users au ON au.id = p.author_id
-		           AND au.role NOT IN ('admin', 'super_admin')
 		           AND au.deleted_at IS NULL
 		           AND (au.suspended_at IS NULL
 		                OR (au.suspended_until IS NOT NULL

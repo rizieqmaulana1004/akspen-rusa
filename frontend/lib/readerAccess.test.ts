@@ -14,8 +14,7 @@ test("locked chapter is the paywall", () => {
   assert.equal(classifyChapterError(403, "chapter_locked"), "locked");
 });
 
-test("staff, adult, missing and throttle keep honest states", () => {
-  assert.equal(classifyChapterError(403, "staff_console_only"), "staff");
+test("adult, missing and throttle keep honest states", () => {
   assert.equal(classifyChapterError(403, "adult_content_hidden"), "adult");
   assert.equal(classifyChapterError(404, "chapter_not_found"), "notfound");
   assert.equal(classifyChapterError(429, "rate_limited"), "ratelimited");

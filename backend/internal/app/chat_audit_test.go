@@ -365,14 +365,14 @@ func TestChatPeopleLanesAndExactUsername(t *testing.T) {
 			t.Fatalf("discovery must exclude %s: %s", banned, res.raw)
 		}
 	}
-	// One-char q searches nothing; staff are console-only here.
+	// One-char q searches nothing; staff search people like members.
 	res = do(t, "GET", "/api/v1/chat/people?q=x", readerAccess, nil)
 	if people = peopleOf(t, res); len(people) != 0 {
 		t.Fatalf("one-char people: %s", res.raw)
 	}
 	res = do(t, "GET", "/api/v1/chat/people?q="+nameTok, staffAccess, nil)
-	if res.status != 403 {
-		t.Fatalf("staff people: %d %s", res.status, res.raw)
+	if res.status != 200 {
+		t.Fatalf("staff people: %d %s, want 200", res.status, res.raw)
 	}
 
 	// Inbox batch classification agrees: reader-author is creator.

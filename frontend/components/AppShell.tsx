@@ -7,7 +7,8 @@
 //   coins/marketplace/contracts/payout entries); Studio (writing)
 //   lives in the profile menu. Logo = home, always visible.
 //   (Shell mechanics inherited from the Novelovia clone.)
-//   Staff nav lives in AdminShell.
+//   Staff (admin/super_admin) use the same shell as members,
+//   plus the Admin entry; AdminShell owns /admin itself.
 //   Guests get NO theme/language controls — clean until login
 //   (Maulana, 2026-12-17): both default to the device, and
 //   changing them lives in Pengaturan Akun after login.
@@ -151,30 +152,12 @@ function useNavItems(): NavItem[] {
   const { user } = useAuth();
   const pathname = stripLocalePrefix(usePathname() ?? "/");
   const { onStudioHost, rootHref } = useStudioHost();
-  // Staff console: admin/super_admin accounts get the console
-  // surface only (AdminShell owns that nav); the main menu below
-  // is for members/guests. Account settings/logout remain in the
-  // profile dropdown.
-  if (isAdminRole(user?.role)) {
-    // Staff console-only: the ONE console nav lives in AdminShell
-    // (desktop column / phone bottom bar + sheet). The app drawer
-    // is not rendered for staff at all — no duplicate menu, no
-    // icon rail (audit UI konsistensi 2026-12-16).
-    return [
-      {
-        href: "/admin",
-        label: t.navAdmin,
-        shortLabel: t.navAdmin,
-        icon: ICONS.admin,
-        active: pathname.startsWith("/admin"),
-      },
-    ];
-  }
-  // AKSPEN RUSA main menu — same four destinations on desktop
-  // and the phone bottom pill. On a studio.* host the links point
-  // back at the root domain; the menu itself never changes.
+  // AKSPEN RUSA main menu — same destinations on desktop and
+  // the phone bottom pill, for guests, members, and staff alike.
+  // On a studio.* host the links point back at the root domain;
+  // the menu itself never changes.
   const hrefFor = onStudioHost ? rootHref : (path: string) => path;
-  return [
+  const items: NavItem[] = [
     { href: hrefFor("/"), label: t.navHome, shortLabel: t.navHome, icon: ICONS.home, active: !onStudioHost && pathname === "/" },
     {
       href: hrefFor("/materi"),
@@ -199,11 +182,21 @@ function useNavItems(): NavItem[] {
       icon: ICONS.events,
       active: pathname.startsWith("/acara"),
     },
-    // Panel Admin (/admin) sengaja TIDAK ada di menu utama:
-    // disembunyikan dari pengunjung/member (Rizieq, 2026-12-25).
-    // Role admin ke atas melihatnya lewat nav staff di atas dan
-    // menu profil; /admin sendiri ter-guard AdminGuard + API.
   ];
+  // Panel Admin (/admin) disembunyikan dari pengunjung/member
+  // (Rizieq, 2026-12-25): hanya role admin ke atas yang melihat
+  // entri ini di menu utama (dan menu profil); /admin sendiri
+  // ter-guard AdminGuard + API.
+  if (isAdminRole(user?.role)) {
+    items.push({
+      href: hrefFor("/admin"),
+      label: t.navAdmin,
+      shortLabel: t.navAdmin,
+      icon: ICONS.admin,
+      active: pathname.startsWith("/admin"),
+    });
+  }
+  return items;
 }
 
 // Active nav reads as lit (tint background + accent text), never
@@ -313,8 +306,9 @@ function InlineNav() {
    icon targets fits the pill. Chat/notification badges stay on
    the header icons; none of these destinations has a badge
    source. Visibility per route/
-   account: lib/mobileNav.ts (staff, reader, chat, auth, and
-   admin surfaces keep their own bottom edge). */
+   account: lib/mobileNav.ts (reader, chat, auth, and admin
+   surfaces keep their own bottom edge; staff get the bar plus
+   the Admin entry like members). */
 
 function MobileBottomNav() {
   const { t } = useI18n();
@@ -438,7 +432,6 @@ function MobileBottomNav() {
 
 function SlimFooter() {
   const { t, lang } = useI18n();
-  const { user } = useAuth();
   const pathname = stripLocalePrefix(usePathname() ?? "/");
   const { rootHref, onStudioHost } = useStudioHost();
   const year = new Date().getFullYear();
@@ -446,10 +439,11 @@ function SlimFooter() {
   // bukan sitemap setelah bab; padding bawah memberi ruang bar
   // kontrol sticky reader.
   const isReader = /^\/novel\/[^/]+\/chapter\//.test(pathname);
-  // Staff are console-only: the ordinary Explore/Studio footer
-  // columns would only bounce them back to /admin (audit P1-4),
-  // so their footer is brand + legal + help only.
-  if (isAdminRole(user?.role) || isReader) {
+  // /admin keeps the slim footer (console surface); staff on
+  // ordinary pages get the full member footer like everyone.
+  const isAdminSurface =
+    pathname === "/admin" || pathname.startsWith("/admin/");
+  if (isReader || isAdminSurface) {
     return (
       <footer className={`border-t border-ink/10 dark:border-white/10 ${isReader ? "mt-8 pb-24" : "mt-16"}`}>
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-6 sm:px-6 lg:px-8">
@@ -564,18 +558,17 @@ export function AppShell({ children }: { children: ReactNode }) {
     onStudioHost,
   );
   const profileRef = useRef<HTMLDivElement>(null);
-  const isStaff = isAdminRole(user?.role);
-  // Phone bottom nav (lib/mobileNav.ts): staff/reader/chat/auth/
-  // admin surfaces keep their own bottom edge instead.
-  const showBottomNav = shouldShowMobileBottomNav(internalPathname, isStaff);
+  // Phone bottom nav (lib/mobileNav.ts): reader/chat/auth/admin
+  // surfaces keep their own bottom edge instead. Staff get the
+  // bar like members.
+  const showBottomNav = shouldShowMobileBottomNav(internalPathname);
   const router = useRouter();
-  // Route guard (audit P1-4): staff on the ordinary surface and
-  // guests on protected routes redirect instead of rendering a
-  // broken shell / inline gate. Decided only once the session is
-  // resolved; while redirecting, a plain status placeholder
-  // replaces the page so no Beli/Absen button ever renders for an
-  // account the API would 403. Reader chapters are exempt for
-  // staff (their staff card is already honest).
+  // Route guard (audit P1-4): guests on protected routes
+  // redirect to login instead of rendering a broken shell /
+  // inline gate. Decided only once the session is resolved;
+  // while redirecting, a plain status placeholder replaces the
+  // page. Signed-in accounts — staff included — pass everywhere
+  // members do.
   const guard =
     !loading && pathname
       ? routeGuardAction(user?.role ?? null, internalPathname)
@@ -602,7 +595,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const needsStudioGate =
     !loading &&
     !!user &&
-    !isStaff &&
     studioRequirement !== null &&
     studioRequirement !== "hub";
   const gateKey = user ? `${user.id}:${internalPathname}` : null;
@@ -679,28 +671,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       router.replace(creatorHrefForHost(`/studio?gate=${studioGate.role}`));
     }
   }, [studioGate, router, creatorHrefForHost]);
-  // Explanation banner after a staff redirect lands on /admin
-  // (?staff_redirect=1): say why, don't silently teleport.
-  const [staffNotice, setStaffNotice] = useState(false);
-  useEffect(() => {
-    if (internalPathname !== "/admin") {
-      setStaffNotice(false);
-      return;
-    }
-    setStaffNotice(
-      new URLSearchParams(window.location.search).has("staff_redirect"),
-    );
-  }, [pathname]);
-  const dismissStaffNotice = () => {
-    setStaffNotice(false);
-    const params = new URLSearchParams(window.location.search);
-    params.delete("staff_redirect");
-    const qs = params.toString();
-    router.replace(creatorHrefForHost(qs ? `/admin?${qs}` : "/admin"), {
-      scroll: false,
-    });
-  };
-
   // Browser tab follows the UI language on static routes (page
   // metadata is ID-only, except the home title the server layout
   // localizes from the language cookie). Titles come from the
@@ -759,8 +729,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       // The writing editor is outside the shell; leave Ctrl+K alone there.
-      // Staff have no catalogue search (console-only accounts).
-      if (isWritingEditorPath(internalPathname) || isStaff) return;
+      if (isWritingEditorPath(internalPathname)) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setOpenMenu(null);
@@ -769,7 +738,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [internalPathname, isStaff]);
+  }, [internalPathname]);
 
   // Dropdowns: close on outside click / Escape.
   useEffect(() => {
@@ -803,9 +772,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <span aria-hidden="true" className="aks-skeleton h-10 w-10 rounded-full" />
         <p className="mt-4 text-[15px] font-medium leading-6 text-ink/70 dark:text-white/70">
           {guard
-            ? guard.kind === "staff-redirect"
-              ? t.errStaffConsoleOnly
-              : t.errLoginRequired
+            ? t.errLoginRequired
             : studioGatePending
               ? t.mpLoading
               : t.gateStudioBody}
@@ -815,7 +782,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   // Dedicated writing editor: full-screen page outside the normal
   // shell (no top bar / sidebar / footer). Hooks above run regardless.
-  // The guard still applies: staff/guests never see the editor shell.
+  // The guard still applies: guests never see the editor shell;
+  // staff write like members.
   if (isWritingEditorPath(internalPathname)) {
     return guardPlaceholder ?? <>{children}</>;
   }
@@ -867,30 +835,28 @@ export function AppShell({ children }: { children: ReactNode }) {
                 : "lg:mx-4 xl:mx-auto lg:max-w-7xl"
             }`}
           >
-            {/* Logo = home (staff: the console), full logo on
-                every size — no hamburger on phones anymore
-                (Maulana, 2026-12-17), the bottom bar is the nav. */}
+            {/* Logo = home for everyone (staff included), full
+                logo on every size — no hamburger on phones
+                anymore (Maulana, 2026-12-17), the bottom bar is
+                the nav. */}
             <Link
-              href={isStaff ? "/admin" : "/"}
+              href="/"
               aria-label="AKSPEN RUSA"
               className="inline-flex min-h-[44px] shrink-0 items-center gap-1 sm:gap-1.5 lg:gap-2"
             >
               <LogoMark className="h-9 w-9 sm:h-10 sm:w-10" />
               <LogoWordmark className="text-[13px] sm:text-[16px] lg:text-[20px]" />
             </Link>
-            {!isStaff && <InlineNav />}
+            <InlineNav />
             {/* Phones: push search + bell + avatar into one tight
                 group at the pill's right corner (Rizieq,
                 2026-12-20); desktop's centered InlineNav
                 (flex-1) already does this. */}
-            {!isStaff && <div className="min-w-0 flex-1 lg:hidden" />}
-            {isStaff && <div className="min-w-0 flex-1" />}
+            <div className="min-w-0 flex-1 lg:hidden" />
 
             {/* Search: magnifier icon only; opens the search card
                 (history / most searched / recommendations).
-                Hidden for staff: search results are the ordinary
-                catalogue, closed to console-only accounts. */}
-            {!isStaff && (
+                Staff search the catalogue like members. */}
             <button
               type="button"
               onClick={() => {
@@ -905,7 +871,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <NavIcon path={ICONS.search} />
             </button>
-            )}
 
             {/* Session still resolving: reserve the space instead of
                 flashing logged-out buttons then swapping (flicker).
@@ -972,80 +937,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                         detail/hero, framed avatar, white name.
                         Stats bar below is real: /me enriches
                         user.stats (novels/likes/followers). */}
-                    {isAdminRole(user.role) ? (
-                    <div className="relative overflow-hidden rounded-xl bg-ice-calmHover px-4 py-4">
-                      {resolveCoverUrl(user.bannerUrl) ? (
-                        <>
-                          {/* User banner as header ground, blurred +
-                              darkened flat so the name stays readable;
-                              broken image hides itself, fallback ground
-                              stays. */}
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={resolveCoverUrl(user.bannerUrl) ?? ""}
-                            alt=""
-                            aria-hidden="true"
-                            onError={(e) => { e.currentTarget.style.display = "none"; }}
-                            className="absolute inset-0 h-full w-full scale-110 object-cover blur-md"
-                          />
-                          <span aria-hidden="true" className="absolute inset-0 bg-graphite/60" />
-                        </>
-                      ) : (
-                        <>
-                          <span aria-hidden="true" className="absolute -right-8 -top-10 h-32 w-32 rounded-full bg-ice/40 blur-2xl" />
-                          <span aria-hidden="true" className="absolute -bottom-12 left-10 h-24 w-24 rounded-full bg-ice-bright/25 blur-2xl" />
-                        </>
-                      )}
-                      <div className="relative flex items-center gap-3.5">
-                      <FramedAvatar summary={user.achievements}>
-                      <ShellAvatar
-                        displayName={user.displayName}
-                        avatarUrl={user.avatarUrl}
-                        className="h-14 w-14 bg-ice-calm text-xl font-bold text-white ring-2 ring-white/70"
-                      />
-                      </FramedAvatar>
-                      <span className="min-w-0">
-                        <span className="flex min-w-0 items-center gap-1.5 text-[17px] font-bold leading-tight text-white">
-                          <span className="truncate">{user.displayName}</span>
-                          <NameBadges summary={user.achievements} />
-                        </span>
-                        <span className="mt-0.5 block truncate text-[13px] text-ice-bright">
-                          {(() => {
-                            // AKSPEN roles only: inherited worker
-                            // roles (editor/translator/...) never
-                            // label themselves in the shell.
-                            const shown = (
-                              user.roles && user.roles.length > 0
-                                ? user.roles
-                                : [user.role]
-                            ).filter((r) =>
-                              ["author", "reader", "admin", "super_admin"].includes(r),
-                            );
-                            return (shown.length > 0 ? shown : ["reader"])
-                              .map((r) => roleLabel(t, r as typeof user.role))
-                              .join(" · ");
-                          })()}
-                        </span>
-                      </span>
-                      </div>
-                      {!isAdminRole(user.role) && user.stats && (
-                        <dl className="relative mt-3.5 grid grid-cols-3 gap-2 border-t border-white/15 pt-3 text-center">
-                          {([
-                            [user.stats.novels, lang === "id" ? "Karya" : "Works"],
-                            [user.stats.likes, lang === "id" ? "Suka" : "Likes"],
-                            [user.stats.followers, lang === "id" ? "Pengikut" : "Followers"],
-                          ] as const).map(([value, label]) => (
-                            <div key={label} className="min-w-0">
-                              <dd className="text-[15px] font-bold leading-tight text-white">
-                                {formatCompactCount(value, lang)}
-                              </dd>
-                              <dt className="mt-0.5 truncate text-[11px] text-ice-bright">{label}</dt>
-                            </div>
-                          ))}
-                        </dl>
-                      )}
-                    </div>
-                    ) : (
                     <Link
                       href={rootHref(profileHref(user.username, user.id))}
                       onClick={() => setOpenMenu(null)}
@@ -1119,7 +1010,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                         </dl>
                       )}
                     </Link>
-                    )}
 
                     {/* Account entries. AKSPEN RUSA has no
                         monetization: no Koin/Kontrak doors here. */}
@@ -1127,21 +1017,17 @@ export function AppShell({ children }: { children: ReactNode }) {
                       {/* Pesan: header chat icon hides under 400px
                           (top bar cannot fit it at 40px targets), so
                           the profile menu always carries it. */}
-                      {!isAdminRole(user.role) && (
-                        <Link href="/chat" onClick={() => setOpenMenu(null)} className={menuItemClass}>
-                          <NavIcon path={ICONS.chat} />
-                          {t["chat.title"]}
-                        </Link>
-                      )}
-                      {/* Studio (ruang menulis member) lives here,
-                          not in the main menu. Guests never see
-                          this menu; staff stay console-only. */}
-                      {!isAdminRole(user.role) && (
-                        <Link href={creatorHrefForHost("/studio")} onClick={() => setOpenMenu(null)} className={menuItemClass}>
-                          <NavIcon path={ICONS.studio} />
-                          {t.navStudio}
-                        </Link>
-                      )}
+                      <Link href="/chat" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                        <NavIcon path={ICONS.chat} />
+                        {t["chat.title"]}
+                      </Link>
+                      {/* Studio (ruang menulis) lives here, not in
+                          the main menu. Guests never see this menu;
+                          staff write like members. */}
+                      <Link href={creatorHrefForHost("/studio")} onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                        <NavIcon path={ICONS.studio} />
+                        {t.navStudio}
+                      </Link>
                       <Link href="/panduan" onClick={() => setOpenMenu(null)} className={menuItemClass}>
                         <NavIcon path={ICONS.guide} />
                         {t.menuHelpGuide}
@@ -1193,23 +1079,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             internalPathname.startsWith("/admin") ? "max-w-none" : "max-w-7xl"
           }`}
         >
-          {staffNotice && isStaff && internalPathname === "/admin" && (
-            <div
-              role="status"
-              className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-ice/30 bg-ice-soft px-4 py-3 dark:bg-ice/15"
-            >
-              <p className="min-w-0 flex-1 text-sm font-medium leading-6 text-ice-deep dark:text-ice-bright">
-                {t.staffRedirectNotice}
-              </p>
-              <button
-                type="button"
-                onClick={dismissStaffNotice}
-                className="aks-btn-secondary aks-btn-sm shrink-0"
-              >
-                {t.staffRedirectDismiss}
-              </button>
-            </div>
-          )}
           <div key={pathname} className="aks-page-in">
             {guardPlaceholder ?? children}
           </div>

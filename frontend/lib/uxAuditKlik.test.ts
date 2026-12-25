@@ -64,15 +64,12 @@ test("guest Event nav lands on gate explanation; all Studio redirects to login",
   const shell = read("components/AppShell.tsx");
   assert.ok(!shell.includes('"/login?next=%2Facara"'), "nav Event must not skip gate");
   const guard = read("lib/staffGuard.ts");
-  // Staff: exact roots closed too (console-only). Guests: Event
-  // root opens the gate explanation; Studio root + sub-routes
-  // redirect to login consistently (audit 2026-12-24).
-  const staffFn = guard.slice(guard.indexOf("isStaffOrdinaryPath"), guard.indexOf("isGuestProtectedPath"));
+  // Staff pass everywhere like members (no staff redirect).
+  // Guests: Event root opens the gate explanation; Studio root +
+  // sub-routes redirect to login consistently (audit 2026-12-24).
+  assert.ok(!guard.includes("staff-redirect"));
+  assert.ok(!guard.includes("isStaffOrdinaryPath"));
   const guestFn = guard.slice(guard.indexOf("isGuestProtectedPath"), guard.indexOf("RouteGuardAction"));
-  assert.ok(staffFn.includes('pathname === "/acara"'));
-  assert.ok(staffFn.includes('pathname === "/studio"'));
-  assert.ok(staffFn.includes('pathname === "/chat"'));
-  assert.ok(staffFn.includes('pathname === "/jelajahi"'));
   assert.ok(!guestFn.includes('pathname === "/acara"'));
   assert.ok(guestFn.includes('pathname === "/studio"'));
   assert.ok(guard.includes('pathname.startsWith("/studio/")'));

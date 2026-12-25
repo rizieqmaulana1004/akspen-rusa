@@ -1907,6 +1907,130 @@
       scale: none;
     }
   }
+
+  /* ---- Panel Admin AKSPEN (/admin saja, Rizieq 2026-12-25):
+     tema simple elegan ala iPhone — semua chrome floating
+     pill/blur, bukan kartu datar hitam. Scoped .aks-admin-*
+     supaya permukaan lain tidak ikut berubah; token warna dan
+     kurva spring tetap token Novelovia di atas. Radius besar
+     ditulis eksplisit di JSX (rounded-[24px] dst) karena skala
+     radius Tailwind proyek ini meng-alias xl-4xl ke 8px. ---- */
+  .aks-admin-glass {
+    border: 1px solid rgb(27 39 64 / 0.1);
+    background: rgb(255 255 255 / 0.78);
+    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    backdrop-filter: blur(20px) saturate(1.5);
+    box-shadow:
+      0 12px 32px -12px rgb(16 24 40 / 0.18),
+      inset 0 1px 0 rgb(255 255 255 / 0.65);
+  }
+  .dark .aks-admin-glass {
+    border-color: rgb(255 255 255 / 0.12);
+    /* graphite-raised tembus pandang: lebih terang dari latar
+       graphite halaman, jadi panel terbaca melayang di atasnya
+       (bukan hitam datar menyatu latar). */
+    background: rgb(38 38 43 / 0.72);
+    box-shadow:
+      0 16px 40px -16px rgb(0 0 0 / 0.55),
+      inset 0 1px 0 rgb(255 255 255 / 0.1);
+  }
+  /* Kartu section: terangkat halus saat hover (pointer halus
+     saja), tap tetap dapat press-scale global tombol. */
+  .aks-admin-card {
+    transition:
+      translate 0.38s var(--aks-spring),
+      box-shadow 0.3s ease-out,
+      border-color 0.3s ease-out;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .aks-admin-card:hover {
+      translate: 0 -2px;
+      box-shadow:
+        0 20px 40px -16px rgb(16 24 40 / 0.24),
+        inset 0 1px 0 rgb(255 255 255 / 0.65);
+    }
+    .dark .aks-admin-card:hover {
+      box-shadow:
+        0 24px 48px -16px rgb(0 0 0 / 0.65),
+        inset 0 1px 0 rgb(255 255 255 / 0.12);
+    }
+    .aks-admin-nav-item:hover {
+      translate: 2px 0;
+    }
+  }
+  /* Pill aktif sidebar: satu pill diukur ke item aktif lalu
+     meluncur spring antar item (bukan bg yang nyala-mati). */
+  .aks-admin-nav-indicator {
+    background: var(--aks-ice-soft);
+    box-shadow: inset 0 0 0 1px rgb(15 58 122 / 0.22);
+    transition:
+      transform 0.38s var(--aks-spring),
+      height 0.38s var(--aks-spring),
+      opacity 0.2s ease-out;
+    will-change: transform;
+  }
+  .dark .aks-admin-nav-indicator {
+    background: rgb(37 99 196 / 0.2);
+    box-shadow: inset 0 0 0 1px rgb(169 198 242 / 0.3);
+  }
+  .aks-admin-nav-item svg {
+    transition:
+      scale 0.3s var(--aks-spring),
+      translate 0.3s var(--aks-spring);
+  }
+  .aks-admin-nav-item[aria-current="page"] svg {
+    scale: 1.08;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .aks-admin-nav-item:hover svg {
+      scale: 1.08;
+    }
+  }
+  /* Baris tabel masuk berurutan halus; fade saja, transform di
+     <tr> mengglitch border tabel di sebagian browser. */
+  .aks-admin-row {
+    animation: aks-fade-in 0.3s var(--aks-ease-out) backwards;
+  }
+  /* Chrome di dalam panel jadi pill semua: tombol, input,
+     select. Di luar /admin bentuk aks-* tidak berubah. */
+  .aks-admin-shell .aks-btn-primary,
+  .aks-admin-shell .aks-btn-secondary,
+  .aks-admin-shell .aks-btn-ghost,
+  .aks-admin-shell .aks-btn-danger {
+    border-radius: 999px;
+  }
+  .aks-admin-shell .aks-input {
+    border-radius: 16px;
+    background: rgb(255 255 255 / 0.72);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    transition:
+      border-color 0.25s ease-out,
+      box-shadow 0.25s ease-out,
+      background-color 0.25s ease-out;
+  }
+  .dark .aks-admin-shell .aks-input {
+    background: rgb(17 17 19 / 0.55);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .aks-admin-card,
+    .aks-admin-nav-indicator,
+    .aks-admin-nav-item svg,
+    .aks-admin-shell .aks-input {
+      transition: none;
+    }
+    .aks-admin-card:hover,
+    .aks-admin-nav-item:hover {
+      translate: none;
+    }
+    .aks-admin-nav-item[aria-current="page"] svg,
+    .aks-admin-nav-item:hover svg {
+      scale: none;
+    }
+    .aks-admin-row {
+      animation: none;
+    }
+  }
 }
 
 @layer utilities {

@@ -17,7 +17,7 @@ import {
 } from "react";
 import { PostAvatar, PostCard } from "@/components/PostCard";
 import { NovelCover } from "@/components/NovelCover";
-import { ApiError, fetchNovels, isAdminRole, searchNovels } from "@/lib/api";
+import { ApiError, fetchNovels, searchNovels } from "@/lib/api";
 import { fetchCoinEvents, type CoinEvent } from "@/lib/coinsApi";
 import { useAuth } from "@/lib/auth";
 import { formatCount, formatDecimal, genreLabel, useI18n } from "@/lib/i18n";
@@ -178,7 +178,7 @@ export function CommunityClient() {
   }, []);
 
   useEffect(() => {
-    if (!user || isAdminRole(user.role)) return;
+    if (!user) return;
     let alive = true;
     fetchCoinEvents({
       status: "ongoing",
@@ -336,7 +336,6 @@ export function CommunityClient() {
     }
   }
 
-  const isStaff = isAdminRole(user?.role);
   // Composer pill (A): collapsed pill row, expands on focus/attach
   // for long writing + attachments. Content forces it open.
   const composerExpanded =
@@ -506,7 +505,7 @@ export function CommunityClient() {
           <div className="aks-skeleton h-9 w-9 shrink-0 rounded-full" />
           <div className="aks-skeleton h-9 min-w-0 flex-1 rounded-full" />
         </div>
-      ) : user && !isStaff ? (
+      ) : user ? (
         <form
           onSubmit={submitPost}
           onBlur={(e) => {
@@ -787,7 +786,7 @@ export function CommunityClient() {
           )}
         </form>
       ) : (
-        !isStaff && (
+        (
           <div className="aks-card aks-card-pad flex flex-wrap items-center gap-3">
             <p className="min-w-0 flex-1 text-[15px] font-medium leading-6 text-ink/80 dark:text-white/80">
               {t["post.loginToPost"]}

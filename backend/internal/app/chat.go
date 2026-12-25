@@ -7,8 +7,9 @@ package app
 //  3. reader <-> creator direct.
 // Reader<->reader direct chat is deliberately not offered (the
 // platform bridges readers to creators, and it keeps spam surface
-// small). Staff accounts stay console-only: ordinary chat endpoints
-// rejectStaff, staff use /admin/chat/*.
+// small). Staff chat like members on the ordinary endpoints (an
+// admin who writes is reachable as a creator); the support inbox
+// itself stays in /admin/chat/*.
 //
 // Anti-spam basics, server-side: per-route rate limit, burst cap
 // (20 msgs/min), duplicate-body cap, new-conversation cap
@@ -127,7 +128,11 @@ func (s *server) chatPeerOf(ctx context.Context, userID string) *chatPeer {
 		return nil
 	}
 	p.Classification = classifyUser(role, accountType, nil)
-	if creator && p.Classification == "reader" {
+	if creator && p.Classification != "creator" {
+		// Staff with creator activity (a book, a capability) are
+		// reachable in the direct lane like any creator; pure
+		// staff keep their admin classification and stay on the
+		// support lane only.
 		p.Classification = "creator"
 	}
 	return &p
@@ -437,9 +442,10 @@ func (s *server) chatUnreadCount(w http.ResponseWriter, r *http.Request) {
 // 20); q of 2+ chars searches display_name/username, and an exact
 // username match (with or without "@", case-insensitive — the
 // Instagram-style way Maulana asked for) always sorts first.
-// Self, staff, the platform system user, deleted and actively
-// suspended accounts, and anyone in a block relationship with me
-// (either direction) are never listed.
+// Self, pure staff (no creator activity — support lane only), the
+// platform system user, deleted and actively suspended accounts,
+// and anyone in a block relationship with me (either direction)
+// are never listed. Staff who write appear like any creator.
 func (s *server) searchChatPeople(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -472,7 +478,7 @@ func (s *server) searchChatPeople(w http.ResponseWriter, r *http.Request) {
 		  FROM users
 		 WHERE id <> $1 AND id <> $2
 		   AND deleted_at IS NULL
-		   AND role NOT IN ('admin', 'super_admin')
+		   AND (role NOT IN ('admin', 'super_admin') OR `+creatorActivitySQL+`)
 		   AND NOT `+chatSuspendedActiveSQL("users")+`
 		   AND NOT EXISTS (SELECT 1 FROM chat_blocks b
 		                    WHERE (b.blocker_id = $1 AND b.blocked_id = users.id)
@@ -505,7 +511,7 @@ func (s *server) searchChatPeople(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p.Classification = classifyUser(role, accountType, nil)
-		if creator && p.Classification == "reader" {
+		if creator && p.Classification != "creator" {
 			p.Classification = "creator"
 		}
 		people = append(people, p)

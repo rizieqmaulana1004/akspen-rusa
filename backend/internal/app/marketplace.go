@@ -376,13 +376,14 @@ func (s *server) createJob(w http.ResponseWriter, r *http.Request) {
 	}
 	s.alertSavedSearches(r, j)
 	if talentID := strings.TrimSpace(body.InvitedTalentID); talentID != "" && talentID != u.ID {
-		// Undangan rekrut hanya ke akun biasa yang masih ada;
-		// id ngawur diam-diam diabaikan, lowongannya tetap terpasang.
+		// Undangan rekrut hanya ke akun yang masih ada (staff
+		// yang berkarya ikut seperti member); id ngawur diam-diam
+		// diabaikan, lowongannya tetap terpasang.
 		var exists bool
 		err = s.pool.QueryRow(r.Context(), `
 			SELECT EXISTS (SELECT 1 FROM users
 			 WHERE id::text = $1 AND deleted_at IS NULL
-			   AND role NOT IN ('admin', 'super_admin'))`, talentID).Scan(&exists)
+)`, talentID).Scan(&exists)
 		if err == nil && exists {
 			s.notify(r.Context(), talentID, u.ID, "talent_invited",
 				"marketplace", "/marketplace/jobs/"+j.ID,

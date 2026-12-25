@@ -1,13 +1,12 @@
 // Reader access classification (final rule, Maulana
 // 2026-12-16): reading requires login — guests get the honest
-// login gate, locked chapters get the paywall, staff sessions
-// keep their console-only card. Pure module so the policy is
-// unit-testable with node --test.
+// login gate, locked chapters get the paywall. Staff read like
+// members (AKSPEN, 2026-12-25); there is no staff card. Pure
+// module so the policy is unit-testable with node --test.
 
 export type ChapterErrorKind =
   | "adult"
   | "locked"
-  | "staff"
   | "login"
   | "notfound"
   | "ratelimited"
@@ -26,7 +25,6 @@ export function classifyChapterError(
 ): ChapterErrorKind {
   if (status === 403 && code === "adult_content_hidden") return "adult";
   if (status === 403 && code === "chapter_locked") return "locked";
-  if (status === 403 && code === "staff_console_only") return "staff";
   if (status === 401) return "login";
   if (status === 404) return "notfound";
   if (status === 429) return "ratelimited";

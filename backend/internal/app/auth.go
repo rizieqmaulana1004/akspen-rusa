@@ -265,9 +265,9 @@ type authResponse struct {
 	// account (< 24h) can earn coins but cannot unlock paid chapters
 	// (sybil gate in internal/coins).
 	EmailVerified bool `json:"email_verified"`
-	// Console-only staff landing (Batch B): staff accounts land
-	// on /admin; the client must route there after login/refresh
-	// and never render the ordinary-user surface for them.
+	// Staff are members too (AKSPEN, 2026-12-25): landing_path
+	// is Beranda for everyone; console_only stays in the shape
+	// for older clients and is always false.
 	IsStaff     bool   `json:"is_staff"`
 	ConsoleOnly bool   `json:"console_only"`
 	LandingPath string `json:"landing_path"`
@@ -1060,10 +1060,8 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 		Scan(&verifiedAt); err == nil {
 		u.EmailVerified = boolPtr(verifiedAt.Valid)
 	}
-	if !u.IsStaff {
-		if sum, _, err := s.achievementsFor(r.Context(), u.ID, true); err == nil {
-			u.Achievements = &sum
-		}
+	if sum, _, err := s.achievementsFor(r.Context(), u.ID, true); err == nil {
+		u.Achievements = &sum
 	}
 	// Echo the CSRF token so a reloaded tab (or studio.localhost,
 	// where the cookie is not JS-readable) can hold it in memory

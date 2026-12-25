@@ -6,7 +6,7 @@ package app
 // revenue: only the sender's paid-coin share becomes the author's
 // earned (cashable) bucket; free/check-in/event coins arrive as
 // free bucket and can never be laundered into payout money.
-// Self-gift is refused; staff accounts cannot gift (console-only).
+// Self-gift is refused; staff gift like any member.
 
 import (
 	"encoding/json"
@@ -32,10 +32,6 @@ type giftBody struct {
 // message?, idempotency_key}
 func (s *server) sendGift(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if isAdmin(u) {
-		writeError(w, http.StatusForbidden, "staff_console_only")
-		return
-	}
 	var body giftBody
 	if !decodeStrict(w, r, &body, 4096, false) {
 		return

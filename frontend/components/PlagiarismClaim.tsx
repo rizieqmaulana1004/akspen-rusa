@@ -3,8 +3,8 @@
 // Original-author plagiarism claim: quiet text action on the novel
 // detail page (beside Laporkan) opening a modal form, plus the
 // "Klaim Saya" status list under /pengaturan/klaim-plagiarisme.
-// Staff accounts never see the claim action (console-only surface);
-// the novel's own author cannot claim their own work. The server
+// Staff claim like members; the novel's own author cannot claim
+// their own work. The server
 // compares publication times and both works before deciding —
 // takedown / earnings redirect are staff decisions, never client
 // math.
@@ -19,7 +19,6 @@ import {
   PlagiarismStatusBadge,
   safeHttpUrl,
 } from "@/components/PlagiarismUi";
-import { isAdminRole } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { withLocale } from "@/lib/locale";
@@ -55,9 +54,8 @@ export function PlagiarismClaimButton({
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);
 
-  // Staff work in the console only; authors cannot claim their own
-  // novel. Everyone else (incl. logged-out, via login) may claim.
-  if (isAdminRole(user?.role)) return null;
+  // Authors cannot claim their own novel. Everyone else (staff
+  // included; logged-out via login) may claim.
   if (user && authorId && user.id === authorId) return null;
 
   if (state === "sent") {

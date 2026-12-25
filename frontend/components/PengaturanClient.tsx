@@ -15,7 +15,6 @@ import {
   authFetch,
   downloadMyDataExport,
   fetchMe,
-  isAdminRole,
   resendVerification,
   resolveCoverUrl,
   toRole,
@@ -681,7 +680,6 @@ export function PengaturanClient() {
         }
       >
 
-        {!isAdminRole(user.role) && (
         <>
 {/* Profile banner: landscape header image on the public
             profile + dropdown card. Preview before save; ideal
@@ -830,10 +828,8 @@ export function PengaturanClient() {
           <StateNote state={bannerState} />
         </div>
 
-                </>
-        )}
+        </>
 
-        {!isAdminRole(user.role) && (
         <>
 {/* HP: avatar keeps its size, upload/remove buttons keep a
             real basis beside it (or wrap as one full row below)
@@ -939,8 +935,7 @@ export function PengaturanClient() {
           </div>
         </div>
 
-                </>
-        )}
+        </>
 
         <dl className="mb-6 grid grid-cols-4 gap-2 border-y aks-divider py-4 text-center sm:gap-3">
           {[

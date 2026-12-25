@@ -1090,14 +1090,9 @@ func (s *server) listCoinEvents(w http.ResponseWriter, r *http.Request) {
 // the Event page. Idempotent (UNIQUE event+user, ON CONFLICT DO
 // NOTHING): joining twice returns the same joined state, never a
 // duplicate or an error. Upcoming events may be joined early;
-// ended or inactive events reject. Staff never join (route-level
-// rejectStaff + the same self-dealing rule as claiming).
+// ended or inactive events reject. Staff join like any member.
 func (s *server) joinCoinEvent(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if isAdmin(u) {
-		writeError(w, http.StatusForbidden, "staff_cannot_join_event")
-		return
-	}
 	id := chi.URLParam(r, "id")
 	if !uuidRe.MatchString(id) {
 		writeError(w, http.StatusNotFound, "event_not_found")
@@ -1180,14 +1175,6 @@ func (s *server) joinCoinEvent(w http.ResponseWriter, r *http.Request) {
 // race; claim row + event_reward grant commit together.
 func (s *server) claimCoinEvent(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	// Staff may not claim coin events (Batch A): events are a
-	// reader promotion, and an employee/owner claiming an event
-	// they created (or can patch) is self-dealing with minted
-	// coins. No exceptions for the owner either.
-	if isAdmin(u) {
-		writeError(w, http.StatusForbidden, "staff_cannot_claim_event")
-		return
-	}
 	id := chi.URLParam(r, "id")
 	if !uuidRe.MatchString(id) {
 		writeError(w, http.StatusNotFound, "event_not_found")

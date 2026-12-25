@@ -1,7 +1,7 @@
 // Reader access gate (final rule, Maulana 2026-12-16): reading
 // requires login — guests get the honest login gate with a
 // button back to the chapter, locked chapters fail closed
-// (AKSPEN tanpa paywall koin), staff keep their console card.
+// (AKSPEN tanpa paywall koin). Staff read like members.
 // Throttle: deduped/debounced
 // chapter requests, no aggressive 429 retry, honest wait
 // message with countdown.
@@ -56,13 +56,12 @@ test("comments and reading session stay account-only; no coin heartbeat", () => 
   assert.doesNotMatch(reader, /sendHeartbeat/);
 });
 
-// Audit Melfisa #1: staff accounts are console-only, so the
-// server answers chapter content with 403 staff_console_only —
-// the reader must show the staff card, never a generic error.
-test("staff_console_only becomes the staff card, never the generic error", () => {
-  assert.match(reader, /setInitial\(\{ kind: "staff" \}\)/);
-  assert.match(reader, /setTail\(\{ kind: "staff", number: target \}\)/);
-  assert.match(reader, /href="\/admin"/);
+// AKSPEN 2026-12-25: staff read like members — no staff card,
+// no console-only state anywhere in the reader.
+test("no staff card in the reader", () => {
+  assert.doesNotMatch(reader, /kind: "staff"/);
+  assert.doesNotMatch(reader, /staffCard/);
+  assert.doesNotMatch(reader, /staff_console_only/);
 });
 
 test("404 and 429 are honest states, not the generic load error", () => {

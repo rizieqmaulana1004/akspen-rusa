@@ -49,8 +49,8 @@ type patchShareCardBody struct {
 // change, an explicit "" clears headline/quote. Authorisation and
 // response shape follow patchNovel exactly (owner, or admin; 404
 // novel_not_found, 403 forbidden; 200 {"novel": ...} with the updated
-// share_card inside). Staff never reach it (rejectStaff on the route
-// group), so in practice it is owner-only.
+// share_card inside). Staff authors edit their own card like any
+// member; an admin may also moderate another author's card.
 func (s *server) patchShareCard(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	slug := chi.URLParam(r, "slug")

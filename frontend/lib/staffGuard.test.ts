@@ -1,64 +1,37 @@
 // Unit tests for lib/staffGuard.ts — run: node --test lib/staffGuard.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  isGuestProtectedPath,
-  isStaffOrdinaryPath,
-  routeGuardAction,
-} from "./staffGuard.ts";
+import { isGuestProtectedPath, routeGuardAction } from "./staffGuard.ts";
 
-test("staff are redirected from the whole ordinary surface", () => {
+test("staff pass the whole ordinary surface like members", () => {
   for (const path of [
     "/",
     "/novel/jane-eyre",
+    "/novel/jane-eyre/chapter/1",
     "/library",
-    "/coins",
-    "/coins/checkout/abc",
     "/acara",
-    "/acara/123",
     "/komunitas",
     "/chat",
     "/jelajahi",
     "/studio",
-    "/studio/editor",
-    "/studio/write/x/1",
-    "/marketplace",
-    "/marketplace/jobs/123",
-    "/contracts",
-    "/contracts/123",
+    "/studio/writer",
     "/users/123",
     "/lists/abc",
     "/pengaturan/klaim-plagiarisme",
-  ]) {
-    assert.equal(isStaffOrdinaryPath(path), true, path);
-    assert.deepEqual(routeGuardAction("admin", path), {
-      kind: "staff-redirect",
-      to: "/admin?staff_redirect=1",
-    });
-    assert.equal(routeGuardAction("super_admin", path)?.kind, "staff-redirect");
-  }
-});
-
-test("reader chapter keeps its honest staff card (no redirect)", () => {
-  assert.equal(isStaffOrdinaryPath("/novel/jane-eyre/chapter/1"), false);
-  assert.equal(routeGuardAction("admin", "/novel/jane-eyre/chapter/1"), null);
-});
-
-test("staff keep console, settings, help and auth routes", () => {
-  for (const path of [
     "/admin",
     "/admin/users",
     "/pengaturan",
     "/panduan",
-    "/panduan/studio",
     "/legal",
-    "/offline",
-    "/legal/terms",
-    "/docs",
     "/login",
     "/register",
   ]) {
-    assert.equal(routeGuardAction("admin", path), null, path);
+    assert.equal(routeGuardAction("admin", path), null, `admin ${path}`);
+    assert.equal(
+      routeGuardAction("super_admin", path),
+      null,
+      `super_admin ${path}`,
+    );
   }
 });
 

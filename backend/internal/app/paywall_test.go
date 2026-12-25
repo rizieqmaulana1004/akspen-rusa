@@ -145,18 +145,18 @@ func TestPaywallPricedChapterNeverServedFree(t *testing.T) {
 		t.Fatalf("author reads own locked Bab 2: %d %s", res.status, res.raw)
 	}
 
-	// No admin exception anymore: staff are console-only
-	// (Batch B), so the reader surface — locked or not — is
-	// closed to them on the server.
+	// Staff read like members, with the moderation exception on
+	// locked chapters (access_granted, like the author).
 	adminAccess, _, adminUser := register(t, "reader", "id")
 	if _, err := testPool.Exec(context.Background(),
 		`UPDATE users SET role = 'admin' WHERE id = $1`, adminUser["id"]); err != nil {
 		t.Fatalf("promote admin: %v", err)
 	}
 	res = do(t, "GET", "/api/v1/novels/"+slug+"/chapters/2", adminAccess, nil)
-	if res.status != 403 || res.body["error"] != "staff_console_only" ||
-		strings.Contains(res.raw, paywallSecret) {
-		t.Fatalf("admin reads locked Bab 2: %d %s, want 403 staff_console_only",
+	chapter, _ = res.body["chapter"].(map[string]any)
+	if res.status != 200 || !strings.Contains(res.raw, paywallSecret) ||
+		chapter["access_granted"] != true {
+		t.Fatalf("admin reads locked Bab 2: %d %s, want 200 granted",
 			res.status, res.raw)
 	}
 

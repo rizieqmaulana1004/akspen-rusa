@@ -5,9 +5,22 @@
 // PC sidebar melayang blur kiri, klik item tampil section itu saja;
 // HP sidebar drawer melayang dari kiri (bukan navbar chip). Materi dan konfigurasi Beranda
 // dinamis dari server; section lain masih contoh statis berlabel contoh.
+//
+// Tema simple elegan ala iPhone (Rizieq, 2026-12-25: panel lama
+// "jelek banget", tampil datar hitam di HP): semua chrome floating
+// pill/blur (.aks-admin-glass di globals.css, scoped /admin saja),
+// pill aktif sidebar meluncur spring antar item, drawer buka/tutup
+// spring dua arah (selalu ter-mount + data-open, pola
+// .aks-drawer-panel Novelovia), ganti section fade-rise, kartu dan
+// baris tabel stagger. prefers-reduced-motion mematikan geraknya
+// di globals.css; konten tetap tampil.
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminAkspenHome, AdminAkspenMateri } from "@/components/AdminAkspen";
+import {
+  AdminMateriAccess,
+  useMateriAccess,
+} from "@/components/AdminMateriAccess";
 import { LogoMark, LogoWordmark } from "@/components/Logo";
 
 type Baris = { sel: string[]; status: string };
@@ -97,16 +110,32 @@ function statusClass(status: string): string {
     case "Aktif":
     case "Disetujui":
     case "Tersimpan":
-      return "bg-success-soft text-success dark:bg-success/15 dark:text-success-bright";
+      return "bg-success-soft text-success ring-success/25 dark:bg-success/15 dark:text-success-bright dark:ring-success/30";
     case "Menunggu":
     case "Segera":
-      return "bg-warning-soft text-warning dark:bg-warning/15 dark:text-warning-bright";
+      return "bg-warning-soft text-warning ring-warning/25 dark:bg-warning/15 dark:text-warning-bright dark:ring-warning/30";
     case "Ditolak":
     case "Nonaktif":
-      return "bg-danger-soft text-danger dark:bg-danger/15 dark:text-danger-bright";
+      return "bg-danger-soft text-danger ring-danger/25 dark:bg-danger/15 dark:text-danger-bright dark:ring-danger/30";
     default:
-      return "bg-ink/[0.06] text-ink/60 dark:bg-white/[0.08] dark:text-white/65";
+      return "bg-ink/[0.06] text-ink/60 ring-ink/10 dark:bg-white/[0.08] dark:text-white/65 dark:ring-white/15";
   }
+}
+
+/** Chip pill kaca kecil: hitungan data, label Dinamis/Contoh. */
+function Chip({ children, contoh = false }: { children: React.ReactNode; contoh?: boolean }) {
+  return (
+    <span
+      className={`inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full px-3 text-[12px] font-bold ring-1 ring-inset backdrop-blur ${
+        contoh
+          ? "bg-warning-soft/80 text-warning ring-warning/25 dark:bg-warning/15 dark:text-warning-bright dark:ring-warning/30"
+          : "bg-ice-soft/80 text-ice-deep ring-ice-calm/20 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30"
+      }`}
+    >
+      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
+      {children}
+    </span>
+  );
 }
 
 function SeksiTabel({ seksi, query }: { seksi: Seksi; query: string }) {
@@ -118,88 +147,87 @@ function SeksiTabel({ seksi, query }: { seksi: Seksi; query: string }) {
     : seksi.baris;
 
   return (
-    <section aria-labelledby={`bank-${seksi.id}`} className="aks-card p-2">
-      <div className="rounded-md border border-ink/10 p-4 dark:border-white/10 sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2
-              id={`bank-${seksi.id}`}
-              className="font-reader text-[22px] font-bold leading-tight text-ink dark:text-white"
-            >
-              {seksi.judul}
-            </h2>
-            <span aria-hidden="true" className="mt-2 block h-[2px] w-14 rounded-full bg-ice" />
-            <p className="mt-2 text-sm leading-6 text-ink/65 dark:text-white/65">
-              {seksi.keterangan}
-            </p>
-          </div>
-          <div className="flex shrink-0 gap-2">
-            <span className="inline-flex min-h-[36px] items-center rounded-full border border-ink/10 bg-white/70 px-3 text-[13px] font-semibold text-ink/70 backdrop-blur dark:border-white/10 dark:bg-graphite-surface/70 dark:text-white/75">
-              {`${baris.length} data`}
-            </span>
-            <span className="inline-flex min-h-[36px] items-center rounded-full bg-warning-soft px-3 text-[13px] font-bold text-warning dark:bg-warning/15 dark:text-warning-bright">
-              Contoh
-            </span>
-          </div>
+    <section
+      aria-labelledby={`bank-${seksi.id}`}
+      className="aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2
+            id={`bank-${seksi.id}`}
+            className="font-reader text-[22px] font-bold leading-tight text-ink dark:text-white"
+          >
+            {seksi.judul}
+          </h2>
+          <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
+          <p className="mt-2.5 text-sm leading-6 text-ink/65 dark:text-white/65">
+            {seksi.keterangan}
+          </p>
         </div>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Chip>{`${baris.length} data`}</Chip>
+          <Chip contoh>Contoh</Chip>
+        </div>
+      </div>
 
-        <div className="mt-4 max-h-[320px] overflow-auto rounded-lg border border-ink/10 dark:border-white/10">
-          <table className="w-full min-w-[640px] border-collapse text-left text-sm">
-            <thead className="sticky top-0 z-10">
-              <tr className="bg-ice-soft/70 backdrop-blur dark:bg-graphite-raised/90">
-                {seksi.kolom.map((k) => (
-                  <th
-                    key={k}
-                    scope="col"
-                    className="whitespace-nowrap px-3.5 py-2.5 text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60"
-                  >
-                    {k}
-                  </th>
-                ))}
+      <div className="mt-5 max-h-[340px] overflow-auto rounded-[20px] border border-ink/10 bg-white/45 backdrop-blur dark:border-white/10 dark:bg-black/20">
+        <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+          <thead className="sticky top-0 z-10">
+            <tr className="bg-ice-soft/85 backdrop-blur-xl dark:bg-graphite-raised/90">
+              {seksi.kolom.map((k) => (
+                <th
+                  key={k}
+                  scope="col"
+                  className="whitespace-nowrap px-4 py-3 text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60"
+                >
+                  {k}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {baris.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={seksi.kolom.length}
+                  className="px-4 py-8 text-center text-ink/55 dark:text-white/55"
+                >
+                  Tidak ada data contoh yang cocok dengan pencarian.
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {baris.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={seksi.kolom.length}
-                    className="px-3.5 py-6 text-center text-ink/55 dark:text-white/55"
-                  >
-                    Tidak ada data contoh yang cocok dengan pencarian.
+            ) : (
+              baris.map((b, i) => (
+                <tr
+                  key={`${b.sel[0]}-${i}`}
+                  style={{ animationDelay: `${Math.min(i, 8) * 35}ms` }}
+                  className="aks-admin-row border-t border-ink/[0.07] transition-colors duration-200 hover:bg-ice-soft/50 dark:border-white/[0.07] dark:hover:bg-white/[0.05]"
+                >
+                  {b.sel.map((sel, j) => (
+                    <td
+                      key={j}
+                      className={`max-w-[280px] truncate whitespace-nowrap px-4 py-3 leading-6 ${
+                        j === 0
+                          ? "font-semibold text-ink dark:text-white"
+                          : "text-ink/70 dark:text-white/70"
+                      }`}
+                      title={sel}
+                    >
+                      {sel}
+                    </td>
+                  ))}
+                  <td className="whitespace-nowrap px-4 py-3">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.06em] ring-1 ring-inset ${statusClass(b.status)}`}
+                    >
+                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
+                      {b.status}
+                    </span>
                   </td>
                 </tr>
-              ) : (
-                baris.map((b, i) => (
-                  <tr
-                    key={`${b.sel[0]}-${i}`}
-                    className="border-t border-ink/[0.07] transition hover:bg-ice-soft/40 dark:border-white/[0.07] dark:hover:bg-white/[0.04]"
-                  >
-                    {b.sel.map((sel, j) => (
-                      <td
-                        key={j}
-                        className={`max-w-[280px] truncate whitespace-nowrap px-3.5 py-2.5 leading-6 ${
-                          j === 0
-                            ? "font-semibold text-ink dark:text-white"
-                            : "text-ink/70 dark:text-white/70"
-                        }`}
-                        title={sel}
-                      >
-                        {sel}
-                      </td>
-                    ))}
-                    <td className="whitespace-nowrap px-3.5 py-2.5">
-                      <span
-                        className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.06em] ${statusClass(b.status)}`}
-                      >
-                        {b.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+              ))
+            )}
+          </tbody>
+        </table>
       </div>
     </section>
   );
@@ -241,52 +269,137 @@ function panelFromHash(): PanelId {
 }
 
 function SidebarIsi({
+  nav,
   panel,
   pilih,
+  stagger,
+  tutup,
+  tombolTutupRef,
 }: {
+  nav: typeof NAV;
   panel: PanelId;
   pilih: (id: PanelId) => void;
+  /** Item cascade masuk (drawer baru dibuka / sidebar PC mount). */
+  stagger: boolean;
+  /** Drawer HP saja: tampilkan tombol tutup di kepala sidebar. */
+  tutup?: () => void;
+  tombolTutupRef?: React.RefObject<HTMLButtonElement | null>;
 }) {
+  const navRef = useRef<HTMLElement>(null);
+  const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [pill, setPill] = useState<{ top: number; height: number } | null>(null);
+
+  // Pill aktif diukur dari item aktif lalu meluncur spring ke
+  // sana. Instance yang sedang disembunyikan breakpoint
+  // (drawer di PC / sidebar di HP) ukurannya 0: pill disembunyikan
+  // dan diukur ulang saat resize/observer menembak lagi.
+  const ukur = useCallback(() => {
+    const el = itemRefs.current[nav.findIndex((n) => n.id === panel)];
+    if (!el || el.offsetHeight === 0) {
+      setPill(null);
+      return;
+    }
+    setPill((prev) =>
+      prev && prev.top === el.offsetTop && prev.height === el.offsetHeight
+        ? prev
+        : { top: el.offsetTop, height: el.offsetHeight },
+    );
+  }, [nav, panel]);
+
+  useEffect(() => {
+    ukur();
+    window.addEventListener("resize", ukur);
+    const nav = navRef.current;
+    const ro = nav ? new ResizeObserver(ukur) : null;
+    if (nav && ro) ro.observe(nav);
+    return () => {
+      window.removeEventListener("resize", ukur);
+      ro?.disconnect();
+    };
+  }, [ukur]);
+
   return (
     <>
-      <div className="flex items-center gap-2.5 px-2 pb-3 pt-1">
-        <LogoMark className="h-11 w-11" />
-        <span>
-          <LogoWordmark className="block text-[16px]" />
+      <div className="flex items-center gap-2.5 rounded-[20px] bg-ice-soft/60 p-3 ring-1 ring-inset ring-ice-calm/10 backdrop-blur dark:bg-white/[0.06] dark:ring-white/10">
+        <LogoMark className="h-11 w-11 shrink-0" />
+        <span className="min-w-0 flex-1">
+          <LogoWordmark className="block truncate text-[16px]" />
           <span className="block text-[12px] font-semibold text-ink/55 dark:text-white/55">Panel Admin</span>
         </span>
+        {tutup ? (
+          <button
+            ref={tombolTutupRef}
+            type="button"
+            onClick={tutup}
+            aria-label="Tutup sidebar"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/70 text-ink/60 ring-1 ring-inset ring-ink/10 backdrop-blur transition-colors hover:text-ink dark:bg-white/[0.08] dark:text-white/60 dark:ring-white/10 dark:hover:text-white"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        ) : null}
       </div>
-      <nav aria-label="Panel Admin" className="space-y-1 border-t border-ink/[0.07] pt-3 dark:border-white/[0.07]">
-        {NAV.map((n) => (
+      <nav
+        ref={navRef}
+        aria-label="Panel Admin"
+        className="relative mt-3 space-y-1"
+      >
+        <span
+          aria-hidden="true"
+          className="aks-admin-nav-indicator pointer-events-none absolute inset-x-0 top-0 rounded-full"
+          style={{
+            height: pill?.height ?? 44,
+            opacity: pill ? 1 : 0,
+            transform: `translateY(${pill?.top ?? 0}px)`,
+          }}
+        />
+        {nav.map((n, i) => (
           <button
             key={n.id}
+            ref={(el) => {
+              itemRefs.current[i] = el;
+            }}
             type="button"
             onClick={() => pilih(n.id)}
             aria-current={panel === n.id ? "page" : undefined}
-            className={`flex min-h-[42px] w-full items-center gap-2.5 rounded-full px-3.5 text-left text-[14px] font-semibold transition ${
+            style={stagger ? { animationDelay: `${i * 35}ms` } : undefined}
+            className={`aks-admin-nav-item relative z-10 flex min-h-[44px] w-full items-center gap-2.5 rounded-full px-3.5 text-left text-[14px] ${
+              stagger ? "aks-nav-item" : ""
+            } ${
               panel === n.id
-                ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                : "text-ink/65 hover:bg-ink/[0.04] hover:text-ink dark:text-white/65 dark:hover:bg-white/[0.05] dark:hover:text-white"
+                ? "font-bold text-ice-deep dark:text-ice-bright"
+                : "font-semibold text-ink/65 hover:bg-ink/[0.04] hover:text-ink dark:text-white/65 dark:hover:bg-white/[0.05] dark:hover:text-white"
             }`}
           >
             <NavIcon d={n.icon} />
             <span className="min-w-0 flex-1 truncate">{n.label}</span>
             {n.contoh ? (
-              <span className="shrink-0 rounded-full bg-warning-soft px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-warning dark:bg-warning/15 dark:text-warning-bright">
+              <span className="shrink-0 rounded-full bg-warning-soft/90 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-warning ring-1 ring-inset ring-warning/25 dark:bg-warning/15 dark:text-warning-bright dark:ring-warning/30">
                 Contoh
               </span>
             ) : null}
           </button>
         ))}
       </nav>
+      <p className="mt-3 border-t border-ink/[0.07] px-3.5 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/[0.07] dark:text-white/50">
+        Materi dan Konfigurasi Beranda dinamis dari server.
+      </p>
     </>
   );
 }
 
 export function AdminBankData() {
+  const materiAccess = useMateriAccess();
+  const bolehMateri = materiAccess?.can_write_materials === true;
+  const nav = bolehMateri
+    ? NAV
+    : NAV.filter((n) => n.id !== "materi");
   const [panel, setPanel] = useState<PanelId>("ringkasan");
   const [query, setQuery] = useState("");
   const [sidebarBuka, setSidebarBuka] = useState(false);
+  const tombolMenuRef = useRef<HTMLButtonElement>(null);
+  const tombolTutupRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setPanel(panelFromHash());
@@ -295,14 +408,27 @@ export function AdminBankData() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
+  const tutupSidebar = useCallback(() => {
+    setSidebarBuka(false);
+    tombolMenuRef.current?.focus();
+  }, []);
+
+  // Drawer terbuka: Esc menutup, scroll latar dikunci, fokus
+  // pindah ke tombol tutup (dan balik ke tombol menu saat tutup).
   useEffect(() => {
     if (!sidebarBuka) return;
+    tombolTutupRef.current?.focus();
+    const overflowLama = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSidebarBuka(false);
+      if (e.key === "Escape") tutupSidebar();
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [sidebarBuka]);
+    return () => {
+      document.body.style.overflow = overflowLama;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [sidebarBuka, tutupSidebar]);
 
   const pilih = (id: PanelId) => {
     setPanel(id);
@@ -310,117 +436,190 @@ export function AdminBankData() {
     window.history.replaceState(null, "", `#${id}`);
   };
 
+  const pilihDariDrawer = (id: PanelId) => {
+    pilih(id);
+    tombolMenuRef.current?.focus();
+  };
+
+  useEffect(() => {
+    if (materiAccess && !bolehMateri && panel === "materi") {
+      setPanel("ringkasan");
+    }
+  }, [materiAccess, bolehMateri, panel]);
+
   const seksiAktif = SEKSI.find((s) => s.id === panel);
+  const navAktif = NAV.find((n) => n.id === panel);
+  const chipAktif =
+    panel === "ringkasan" ? `${NAV.length} section` : navAktif?.contoh ? "Contoh" : "Dinamis";
 
   return (
-    <div className="w-full py-5 sm:py-8 lg:grid lg:grid-cols-[248px_minmax(0,1fr)] lg:items-start lg:gap-6">
-      {/* HP: tombol menu membuka sidebar drawer dari kiri */}
-      <div className="mb-4 lg:hidden">
+    <div className="aks-admin-shell relative isolate w-full py-5 sm:py-8">
+      {/* Tint navy datar di belakang kaca: bahan blur pill/kartu,
+          supaya permukaan tembus pandang terbaca melayang dan
+          mode gelap tidak hitam datar. Tanpa gradasi. */}
+      <span aria-hidden="true" className="pointer-events-none absolute -left-16 top-16 -z-10 h-72 w-72 rounded-full bg-ice-soft opacity-70 blur-3xl dark:bg-ice/15 dark:opacity-60" />
+      <span aria-hidden="true" className="pointer-events-none absolute right-0 top-[30rem] -z-10 h-80 w-80 rounded-full bg-ice-soft/80 opacity-60 blur-3xl dark:bg-navy/50 dark:opacity-70" />
+
+      {/* HP: chrome floating pill nempel di bawah header AppShell */}
+      <div className="aks-admin-glass sticky top-[4.75rem] z-sticky mb-4 flex items-center gap-2 rounded-full p-1.5 lg:hidden">
         <button
+          ref={tombolMenuRef}
           type="button"
           onClick={() => setSidebarBuka(true)}
           aria-expanded={sidebarBuka}
           aria-controls="sidebar-admin-hp"
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-ink/10 bg-white/75 px-4 text-[14px] font-semibold text-ink shadow-sm backdrop-blur transition hover:bg-white dark:border-white/10 dark:bg-graphite-surface/75 dark:text-white"
+          className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-full bg-ice-calm px-4 text-[14px] font-bold text-white shadow-lift transition-colors hover:bg-ice-calmHover dark:bg-ice-calmDark dark:hover:bg-ice-calm"
         >
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
             <path d="M4 7h16M4 12h16M4 17h16" />
           </svg>
-          Menu Admin
+          Menu
         </button>
+        <span key={panel} className="aks-panel-in min-w-0 flex-1 truncate text-[14px] font-bold text-ink dark:text-white">
+          {navAktif?.label}
+        </span>
+        <Chip contoh={Boolean(navAktif?.contoh)}>{chipAktif}</Chip>
       </div>
 
-      {sidebarBuka ? (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Sidebar Panel Admin">
-          <button
-            type="button"
-            aria-label="Tutup sidebar"
-            onClick={() => setSidebarBuka(false)}
-            className="absolute inset-0 h-full w-full cursor-default bg-ink/30 backdrop-blur-sm dark:bg-black/50"
+      {/* HP: drawer selalu ter-mount supaya animasi tutupnya
+          jalan juga; tertutup = inert + visibility hidden. */}
+      <div
+        aria-hidden={!sidebarBuka}
+        inert={!sidebarBuka}
+        className="fixed inset-0 z-drawer lg:hidden"
+      >
+        <button
+          type="button"
+          aria-label="Tutup sidebar"
+          tabIndex={-1}
+          onClick={tutupSidebar}
+          data-open={sidebarBuka}
+          className="aks-drawer-backdrop absolute inset-0 h-full w-full cursor-default bg-ink/35 backdrop-blur-md dark:bg-black/55"
+        />
+        <aside
+          id="sidebar-admin-hp"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Sidebar Panel Admin"
+          data-open={sidebarBuka}
+          className="aks-drawer-panel aks-admin-glass absolute inset-y-3 left-3 w-[min(308px,88vw)] overflow-y-auto rounded-[28px] p-3"
+        >
+          <SidebarIsi
+            nav={nav}
+            panel={panel}
+            pilih={pilihDariDrawer}
+            stagger={sidebarBuka}
+            tutup={tutupSidebar}
+            tombolTutupRef={tombolTutupRef}
           />
-          <aside
-            id="sidebar-admin-hp"
-            className="absolute inset-y-3 left-3 w-[min(300px,86vw)] overflow-y-auto rounded-2xl border border-ink/10 bg-white/90 p-3 shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/90"
-          >
-            <button
-              type="button"
-              onClick={() => setSidebarBuka(false)}
-              aria-label="Tutup sidebar"
-              className="absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full text-ink/60 transition hover:bg-ink/[0.05] hover:text-ink dark:text-white/60 dark:hover:bg-white/[0.06] dark:hover:text-white"
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
-                <path d="M6 6l12 12M18 6L6 18" />
-              </svg>
-            </button>
-            <SidebarIsi panel={panel} pilih={pilih} />
-          </aside>
-        </div>
-      ) : null}
+        </aside>
+      </div>
 
-      {/* PC: sidebar melayang blur kayak Studio */}
-      <aside className="sticky top-24 hidden rounded-2xl border border-ink/10 bg-white/75 p-3 shadow-sm backdrop-blur dark:border-white/10 dark:bg-graphite-surface/75 lg:block">
-        <SidebarIsi panel={panel} pilih={pilih} />
-      </aside>
-
-      <div className="min-w-0">
-        <header className="mb-5">
-          <p className="aks-kicker">AKSPEN RUSA · Panel Admin</p>
-          <h1 className="aks-section-title mt-1.5 text-[30px] sm:text-[36px]">
-            {NAV.find((n) => n.id === panel)?.label}
-          </h1>
-          <span aria-hidden="true" className="mt-2.5 block h-[2px] w-14 rounded-full bg-ice" />
-        </header>
-
-        {panel === "ringkasan" ? (
-          <section className="aks-card p-2">
-            <div className="rounded-md border border-ink/10 p-4 dark:border-white/10 sm:p-5">
-              <p className="text-sm leading-6 text-ink/65 dark:text-white/65">
-                Materi dan konfigurasi Beranda sudah dinamis dari server.
-                Member, event, pengajuan, pengumuman, dan arsip masih contoh.
-              </p>
-              <ul className="mt-4 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
-                {NAV.slice(1).map((n) => {
-                  const seksi = SEKSI.find((s) => s.id === n.id);
-                  return (
-                    <li key={n.id}>
-                      <button
-                        type="button"
-                        onClick={() => pilih(n.id)}
-                        className="flex min-h-[48px] w-full items-center gap-3 py-2 text-left transition hover:text-ice-deep dark:hover:text-ice-bright"
-                      >
-                        <span className="text-ink/55 dark:text-white/55"><NavIcon d={n.icon} /></span>
-                        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink dark:text-white">{n.label}</span>
-                        <span className="shrink-0 text-[13px] font-semibold text-ink/50 dark:text-white/50">
-                          {seksi ? `${seksi.baris.length} data contoh` : "Dinamis"}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          </section>
-        ) : null}
-
-        {panel === "materi" ? <AdminAkspenMateri /> : null}
-        {panel === "beranda" ? <AdminAkspenHome /> : null}
-
-        {seksiAktif ? (
-          <div>
-            <div className="mb-4">
-              <label htmlFor="cari-bank-data" className="aks-label">Cari di tabel ini</label>
-              <input
-                id="cari-bank-data"
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Coba: dialog, menunggu, member…"
-                className="aks-input max-w-xl"
-              />
-            </div>
-            <SeksiTabel seksi={seksiAktif} query={query} />
+      <div className="lg:grid lg:grid-cols-[256px_minmax(0,1fr)] lg:items-start lg:gap-6">
+        {/* PC: sidebar melayang blur kayak Studio */}
+        <aside className="aks-panel-in sticky top-24 hidden lg:block">
+          <div className="aks-admin-glass rounded-[28px] p-3">
+            <SidebarIsi nav={nav} panel={panel} pilih={pilih} stagger />
           </div>
-        ) : null}
+        </aside>
+
+        <div className="min-w-0">
+          {/* Ganti section: seluruh isi fade-rise spring sekali,
+              dikunci key panel (pola .aks-panel-in Novelovia). */}
+          <div key={panel} className="aks-panel-in">
+            <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="aks-kicker">AKSPEN RUSA · Panel Admin</p>
+                <h1 className="aks-section-title mt-1.5 text-[30px] sm:text-[36px]">
+                  {navAktif?.label}
+                </h1>
+                <span aria-hidden="true" className="mt-2.5 block h-[3px] w-14 rounded-full bg-ice" />
+              </div>
+              <span className="hidden lg:inline-flex">
+                <Chip contoh={Boolean(navAktif?.contoh)}>{chipAktif}</Chip>
+              </span>
+            </header>
+
+            {panel === "ringkasan" ? (
+              <section className="aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6">
+                <p className="text-sm leading-6 text-ink/65 dark:text-white/65">
+                  Materi dan konfigurasi Beranda sudah dinamis dari server.
+                  Member, event, pengajuan, pengumuman, dan arsip masih contoh.
+                </p>
+                <div className="aks-stagger mt-5 grid grid-cols-2 gap-3">
+                  <div className="rounded-[20px] bg-ice-soft/70 p-4 ring-1 ring-inset ring-ice-calm/15 backdrop-blur dark:bg-ice/10 dark:ring-ice/25">
+                    <p className="font-reader text-[28px] font-bold leading-none text-ice-deep dark:text-ice-bright">2</p>
+                    <p className="mt-1.5 text-[13px] font-semibold text-ink/60 dark:text-white/60">
+                      Section dinamis
+                    </p>
+                  </div>
+                  <div className="rounded-[20px] bg-warning-soft/70 p-4 ring-1 ring-inset ring-warning/20 backdrop-blur dark:bg-warning/10 dark:ring-warning/25">
+                    <p className="font-reader text-[28px] font-bold leading-none text-warning dark:text-warning-bright">5</p>
+                    <p className="mt-1.5 text-[13px] font-semibold text-ink/60 dark:text-white/60">
+                      Section contoh
+                    </p>
+                  </div>
+                </div>
+                <ul className="aks-stagger mt-4 space-y-1.5">
+                  {NAV.slice(1).map((n) => {
+                    const seksi = SEKSI.find((s) => s.id === n.id);
+                    return (
+                      <li key={n.id}>
+                        <button
+                          type="button"
+                          onClick={() => pilih(n.id)}
+                          className="group flex min-h-[52px] w-full items-center gap-3 rounded-full px-3 py-2 text-left transition-colors duration-200 hover:bg-ice-soft/70 dark:hover:bg-white/[0.06]"
+                        >
+                          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/70 text-ice-deep ring-1 ring-inset ring-ice-calm/15 backdrop-blur transition-colors group-hover:bg-white dark:bg-white/[0.08] dark:text-ice-bright dark:ring-white/10 dark:group-hover:bg-white/[0.12]">
+                            <NavIcon d={n.icon} />
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink dark:text-white">{n.label}</span>
+                          <span className="shrink-0 text-[13px] font-semibold text-ink/50 dark:text-white/50">
+                            {seksi ? `${seksi.baris.length} data contoh` : "Dinamis"}
+                          </span>
+                          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0 text-ink/35 motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:translate-x-0.5 dark:text-white/35">
+                            <path d="m9 6 6 6-6 6" />
+                          </svg>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ) : null}
+
+            {panel === "materi" && bolehMateri ? (
+              <>
+                <AdminMateriAccess />
+                <AdminAkspenMateri />
+              </>
+            ) : null}
+            {panel === "beranda" ? <AdminAkspenHome /> : null}
+
+            {seksiAktif ? (
+              <div>
+                <div className="mb-4">
+                  <label htmlFor="cari-bank-data" className="aks-label">Cari di tabel ini</label>
+                  <div className="relative mt-1.5 max-w-xl">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink/40 dark:text-white/40">
+                      <circle cx="11" cy="11" r="7" />
+                      <path d="m20 20-3.5-3.5" />
+                    </svg>
+                    <input
+                      id="cari-bank-data"
+                      type="search"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Coba: dialog, menunggu, member…"
+                      className="aks-input mt-0 rounded-full pl-11 shadow-lift"
+                    />
+                  </div>
+                </div>
+                <SeksiTabel seksi={seksiAktif} query={query} />
+              </div>
+            ) : null}
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -2,30 +2,44 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { isReaderChapterPath, shouldShowMobileBottomNav } from "./mobileNav.ts";
+import {
+  isMateriReaderPath,
+  isReaderChapterPath,
+  shouldShowMobileBottomNav,
+} from "./mobileNav.ts";
 
 test("main destinations show the bottom nav for ordinary accounts", () => {
   for (const path of ["/", "/komunitas", "/acara", "/marketplace", "/novel/slug", "/library", "/coins"]) {
-    assert.equal(shouldShowMobileBottomNav(path, false), true, path);
+    assert.equal(shouldShowMobileBottomNav(path), true, path);
   }
 });
 
-test("staff never get the ordinary bottom nav (console-only)", () => {
-  for (const path of ["/", "/komunitas", "/admin", "/pengaturan"]) {
-    assert.equal(shouldShowMobileBottomNav(path, true), false, path);
+test("staff get the ordinary bottom nav like members (only /admin hides it)", () => {
+  for (const path of ["/", "/komunitas", "/pengaturan"]) {
+    assert.equal(shouldShowMobileBottomNav(path), true, path);
   }
+  assert.equal(shouldShowMobileBottomNav("/admin"), false);
 });
 
 test("admin routes hide it even before the session resolves", () => {
-  assert.equal(shouldShowMobileBottomNav("/admin", false), false);
-  assert.equal(shouldShowMobileBottomNav("/admin/users", false), false);
+  assert.equal(shouldShowMobileBottomNav("/admin"), false);
+  assert.equal(shouldShowMobileBottomNav("/admin/users"), false);
 });
 
 test("reader chapters keep their own sticky bar, no double bar", () => {
-  assert.equal(shouldShowMobileBottomNav("/novel/abc/chapter/3", false), false);
+  assert.equal(shouldShowMobileBottomNav("/novel/abc/chapter/3"), false);
   assert.equal(isReaderChapterPath("/novel/abc/chapter/3"), true);
   assert.equal(isReaderChapterPath("/novel/abc"), false);
   assert.equal(isReaderChapterPath("/novel/abc/chapter"), false);
+});
+
+test("reader materi keeps its own pill bar, no double bar", () => {
+  assert.equal(shouldShowMobileBottomNav("/materi/pov-ruangan/bagian/1"), false);
+  assert.equal(isMateriReaderPath("/materi/pov-ruangan/bagian/1"), true);
+  assert.equal(isMateriReaderPath("/materi/pov-ruangan"), false);
+  assert.equal(isMateriReaderPath("/materi"), false);
+  assert.equal(shouldShowMobileBottomNav("/materi"), true);
+  assert.equal(shouldShowMobileBottomNav("/materi/pov-ruangan"), true);
 });
 
 test("whole Studio area hides the reader bottom nav (gateway included)", () => {
@@ -39,16 +53,16 @@ test("whole Studio area hides the reader bottom nav (gateway included)", () => {
     "/studio/illustrator",
     "/studio/voice",
   ]) {
-    assert.equal(shouldShowMobileBottomNav(path, false), false, path);
+    assert.equal(shouldShowMobileBottomNav(path), false, path);
   }
 });
 
 test("chat and auth screens stay focused without the bar", () => {
-  assert.equal(shouldShowMobileBottomNav("/chat", false), false);
-  assert.equal(shouldShowMobileBottomNav("/login", false), false);
-  assert.equal(shouldShowMobileBottomNav("/register", false), false);
-  assert.equal(shouldShowMobileBottomNav(null, false), false);
-  assert.equal(shouldShowMobileBottomNav(undefined, false), false);
+  assert.equal(shouldShowMobileBottomNav("/chat"), false);
+  assert.equal(shouldShowMobileBottomNav("/login"), false);
+  assert.equal(shouldShowMobileBottomNav("/register"), false);
+  assert.equal(shouldShowMobileBottomNav(null), false);
+  assert.equal(shouldShowMobileBottomNav(undefined), false);
 });
 
 test("phone nav: bottom bar only, no hamburger/sidebar, full logo, sink/rise, keyboard-safe", () => {

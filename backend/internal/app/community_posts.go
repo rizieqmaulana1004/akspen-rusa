@@ -10,8 +10,8 @@ package app
 // dan staff. Like/komentar/laporan + moderasi konsol.
 //
 // Aturan yang dijaga server-side (frontend tidak dipercaya):
-//   - staff console-only: tidak bisa posting/like/komentar/lapor;
-//     staff hanya memoderasi (hapus/sembunyikan/resolve laporan).
+//   - staff ikut seperti member (posting/like/komentar/lapor)
+//     sekaligus memoderasi (hapus/sembunyikan/resolve laporan).
 //   - image_url wajib hasil upload sendiri (/uploads/posts/<acak>
 //     yang benar-benar ada di disk); URL luar ditolak.
 //   - novel lampiran wajib novel publik (tidak takedown/privat);
@@ -922,7 +922,7 @@ func (s *server) listPostComments(w http.ResponseWriter, r *http.Request) {
 // sharePost: POST /posts/{id}/share -> {share_count}. Counts a
 // real share press (copy link) server-side so the number beside
 // the share icon is honest. Guests may share (the feed is
-// public); staff may not (console-only, route-level rejectStaff).
+// public); staff share like any member.
 // Only a visible open post can be counted.
 func (s *server) sharePost(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")

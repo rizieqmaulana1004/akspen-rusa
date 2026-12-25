@@ -50,7 +50,7 @@ import {
   throttleCooldownSeconds,
 } from "@/lib/readerAccess";
 import { formatCount, useI18n } from "@/lib/i18n";
-import { localizeHref, stripLocalePrefix, withLocale } from "@/lib/locale";
+import { stripLocalePrefix, withLocale } from "@/lib/locale";
 import { useLibrary } from "@/lib/library";
 import { LogoMark } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -100,7 +100,6 @@ type TailState =
   | { kind: "locked"; number: number; chapterId: string; cost: number; mock: boolean }
   | { kind: "adult"; number: number }
   | { kind: "login"; number: number }
-  | { kind: "staff"; number: number }
   | { kind: "notfound"; number: number }
   | { kind: "ratelimited"; number: number; retryAfterSeconds: number | null }
   | { kind: "error"; number: number }
@@ -111,7 +110,6 @@ type InitialState =
   | { kind: "locked"; chapterId: string; cost: number; mock: boolean }
   | { kind: "adult" }
   | { kind: "login" }
-  | { kind: "staff" }
   | { kind: "notfound" }
   | { kind: "ratelimited"; retryAfterSeconds: number | null }
   | { kind: "ready" }
@@ -400,7 +398,6 @@ type FetchResult =
   | { kind: "ready"; segment: Segment }
   | { kind: "locked"; chapterId: string; cost: number; mock: boolean }
   | { kind: "adult" }
-  | { kind: "staff" }
   | { kind: "notfound" }
   | { kind: "ratelimited"; retryAfterSeconds: number | null }
   | { kind: "error" }
@@ -408,7 +405,7 @@ type FetchResult =
 
 export function ReaderClient({ slug, number }: ReaderClientProps) {
   const { t, lang } = useI18n();
-  const { user, loading: authLoading, logout } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { noteProgress } = useLibrary();
   const confirm = useConfirm();
 
@@ -778,7 +775,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       } catch (err) {
         if (err instanceof ApiError) {
           // Definitive answers get honest states (lib/readerAccess):
-          // adult gate, paywall, staff console card, login gate
+          // adult gate, paywall, login gate
           // (reading requires an account), missing chapter, and
           // 429 throttle with its Retry-After so the UI waits
           // instead of retrying aggressively.
@@ -917,8 +914,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       // Session ended / refresh definitively failed: a clear login
       // prompt with a way back, never "chapter could not load".
       setInitial({ kind: "login" });
-    } else if (result.kind === "staff") {
-      setInitial({ kind: "staff" });
     } else if (result.kind === "notfound") {
       setInitial({ kind: "notfound" });
     } else if (result.kind === "ratelimited") {
@@ -1017,8 +1012,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         setTail({ kind: "adult", number: target });
       } else if (result.kind === "unauthorized") {
         setTail({ kind: "login", number: target });
-      } else if (result.kind === "staff") {
-        setTail({ kind: "staff", number: target });
       } else if (result.kind === "notfound") {
         setTail({ kind: "notfound", number: target });
       } else if (result.kind === "ratelimited") {
@@ -1152,7 +1145,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               tail.kind === "error" ||
               tail.kind === "adult" ||
               tail.kind === "login" ||
-              tail.kind === "staff" ||
               tail.kind === "notfound" ||
               tail.kind === "ratelimited",
           })
@@ -1682,51 +1674,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     );
   }
 
-  // Staff session (admin/super_admin): console-only by design, so
-  // the reader is closed to this account — free chapters too.
-  // Say so plainly with the two real ways forward (console, or
-  // sign out and read with a reader account); a retry button
-  // here would only fail again (audit Melfisa #1).
-  function staffCard(chapterNumber: number) {
-    const next = withLocale(`/novel/${slug}/chapter/${chapterNumber}`, lang);
-    return (
-      <div className="aks-card p-5 text-center text-ink dark:bg-graphite dark:text-white min-[375px]:p-6 sm:p-8">
-        <span className="relative mx-auto block w-fit">
-          <LogoMark className="h-20 w-20 max-w-full sm:h-24 sm:w-24"
-          />
-        </span>
-        <h2 className="mt-2 font-reader text-[26px] font-bold leading-tight text-ink dark:text-white sm:text-[30px]">
-          {lang === "id"
-            ? "Akun staf tidak bisa membaca di sini."
-            : "Staff accounts can't read here."}
-        </h2>
-        <p className="mx-auto mt-2 max-w-sm text-[15px] leading-[1.7] text-ink/75 dark:text-white/75">
-          {lang === "id"
-            ? "Akun admin/super admin khusus untuk konsol Novelovia, jadi bab tertutup untuk akun ini. Untuk membaca, keluar lalu masuk dengan akun pembaca."
-            : "Admin/super admin accounts are for the Novelovia console only, so chapters are closed to this account. To read, sign out and sign in with a reader account."}
-        </p>
-        <div className="mt-6 flex flex-col justify-center gap-2.5 sm:flex-row sm:flex-wrap">
-          <Link href="/admin" className="aks-btn-primary w-full sm:w-auto">
-            {lang === "id" ? "Buka Konsol Admin" : "Open Admin Console"}
-          </Link>
-          <button
-            type="button"
-            onClick={() => {
-              void logout().finally(() => {
-                window.location.href = localizeHref(`/login?next=${encodeURIComponent(next)}`, lang);
-              });
-            }}
-            className="aks-btn-secondary w-full sm:w-auto"
-          >
-            {lang === "id"
-              ? "Keluar & Masuk Akun Pembaca"
-              : "Sign Out & Use a Reader Account"}
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   // Definitive non-error states: missing chapter (no retry — it
   // will still be missing) and rate limit / anti-scrape throttle
   // (manual retry after waiting, never an auto-retry loop).
@@ -1802,14 +1749,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     return (
       <div className="mx-auto max-w-md py-16">
         <LogoTransition label={t.loadingChapter} />
-      </div>
-    );
-  }
-
-  if (initial.kind === "staff") {
-    return (
-      <div className="mx-auto w-full max-w-xl px-1 py-8 sm:py-14">
-        {staffCard(number)}
       </div>
     );
   }
@@ -2159,9 +2098,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             void loadNext(tail.number);
           })}
         </div>
-      )}
-      {tail.kind === "staff" && (
-        <div className="mt-10">{staffCard(tail.number)}</div>
       )}
       {(tail.kind === "notfound" || tail.kind === "ratelimited") && (
         <div className="mt-10">

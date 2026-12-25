@@ -91,10 +91,6 @@ func fansartGiftSplit(gross int64, feePercent, authorPercent int,
 // viewer (strict rule, termasuk adult gate novel lampiran).
 func (s *server) sendPostGift(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if isAdmin(u) {
-		writeError(w, http.StatusForbidden, "staff_console_only")
-		return
-	}
 	id := chi.URLParam(r, "id")
 	if !uuidRe.MatchString(id) {
 		writeError(w, http.StatusNotFound, "post_not_found")

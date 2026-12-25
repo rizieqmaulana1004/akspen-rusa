@@ -22,9 +22,8 @@ type readerSeriesPoint struct {
 //
 // Owner only: studioNovel also admits an actively contracted
 // editor (myAuthorChapters), so ownerOrAdmin is required on top,
-// like deleteAuthorChapter. Staff never reach the handler — the
-// author route group runs rejectStaff — so in practice only the
-// novel's owner gets the series. Unknown slug 404, non-owner 403.
+// like deleteAuthorChapter: the novel's owner (staff authors
+// included) or an admin. Unknown slug 404, non-owner 403.
 //
 // days must be 1, 3, 7, or 30 in the writer UI (14/90 still
 // accepted for older links; default 30); anything else is 400

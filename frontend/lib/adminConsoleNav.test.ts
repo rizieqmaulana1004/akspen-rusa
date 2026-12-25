@@ -3,8 +3,8 @@
 // sheet, no icon rail, no duplicate drawer menu), real routes
 // /admin/<section>, dashboard = work inbox, one canonical
 // monitoring queue, list-detail/form-sheet, evidence-first
-// anti-abuse, users features visible on phones, staff
-// console-only preserved.
+// anti-abuse, users features visible on phones, staff member
+// surface + AdminGuard preserved.
 // Run: node --test lib/adminConsoleNav.test.ts
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -33,7 +33,7 @@ test("one nav: desktop collapse, phone bottom bar + sheet, no rail", () => {
   assert.ok(!shell.includes("AdminIconRail"), "rail removed");
   assert.ok(!shell.includes("w-[52px]"), "no 52px rail reservation");
   assert.ok(!shell.includes("adminNavGroups"), "no duplicate drawer menu");
-  assert.ok(shell.includes("{!isStaff && ("), "staff get no app drawer");
+  assert.ok(!shell.includes("isStaff"), "no staff-only shell branch");
 });
 
 test("real routes per section + legacy redirects", () => {
@@ -120,10 +120,13 @@ test("evidence-first anti-abuse + users features on phones", () => {
   assert.ok(users.includes("dangerOpen"), "danger forms in sheet");
 });
 
-test("staff console-only preserved", () => {
+test("staff are members; /admin stays staff-only", () => {
   const shell = read("components/AppShell.tsx");
-  assert.ok(shell.includes("routeGuardAction"), "staff redirect guard");
-  assert.ok(shell.includes('href={isStaff ? "/admin" : "/"}'));
+  // Member menu for everyone; Admin entry only for staff.
+  assert.ok(shell.includes("isAdminRole(user?.role)"), "admin entry gate");
+  assert.ok(shell.includes('href: hrefFor("/admin")'), "admin nav entry");
+  assert.ok(!shell.includes("staff-redirect"), "no staff redirect");
+  assert.ok(!shell.includes("staffNotice"), "no staff redirect banner");
   const ui = read("components/AdminUi.tsx");
   assert.ok(ui.includes("AdminGuard"), "console guard");
   assert.ok(ui.includes("isOwner"), "owner-only nav entries");

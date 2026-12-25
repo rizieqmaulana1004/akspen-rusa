@@ -191,25 +191,25 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		})
 
 		r.With(s.requireAuth, s.rateLimit("me", 300, time.Minute, userKey)).Get("/me", s.me)
-		r.With(s.requireAuth, rejectStaff, s.rateLimit("achievements", 60, time.Minute, userKey)).Get("/me/achievements", s.myAchievements)
-		r.With(s.requireAuth, rejectStaff, s.rateLimit("ad-unlock", 30, time.Minute, userKey)).Post("/me/ad-unlock/chapters/{id}", s.featureGone)
-		r.With(s.requireAuth, rejectStaff, s.rateLimit("reports", 30, time.Minute, userKey)).
+		r.With(s.requireAuth, s.rateLimit("achievements", 60, time.Minute, userKey)).Get("/me/achievements", s.myAchievements)
+		r.With(s.requireAuth, s.rateLimit("ad-unlock", 30, time.Minute, userKey)).Post("/me/ad-unlock/chapters/{id}", s.featureGone)
+		r.With(s.requireAuth, s.rateLimit("reports", 30, time.Minute, userKey)).
 			Post("/reports", s.createReport)
 		// Original-author plagiarism claims (plagiarism.go): login
 		// required (redirect needs a recipient account), same queue
 		// as automatic detections.
-		r.With(s.requireAuth, rejectStaff, s.rateLimit("reports", 30, time.Minute, userKey)).
+		r.With(s.requireAuth, s.rateLimit("reports", 30, time.Minute, userKey)).
 			Post("/novels/{slug}/plagiarism-claims", s.createPlagiarismClaim)
-		r.With(s.requireAuth, rejectStaff, s.rateLimit("reports", 30, time.Minute, userKey)).
+		r.With(s.requireAuth, s.rateLimit("reports", 30, time.Minute, userKey)).
 			Get("/me/plagiarism-claims", s.myPlagiarismClaims)
 		// Behavior deterrent signals (watermark.go): own account
 		// only, kind allowlist, tight rate limit so the endpoint
 		// cannot be used to flood the review queue.
-		r.With(s.requireAuth, rejectStaff, s.rateLimit("behavior-signal", 10, time.Minute, userKey)).
+		r.With(s.requireAuth, s.rateLimit("behavior-signal", 10, time.Minute, userKey)).
 			Post("/me/behavior-signal", s.behaviorSignal)
-		r.With(s.requireAuth, rejectStaff, s.rateLimit("content", 180, time.Minute, userIPKey)).
+		r.With(s.requireAuth, s.rateLimit("content", 180, time.Minute, userIPKey)).
 			Get("/novels/{slug}/audiobook", s.listNovelAudiobook)
-		r.With(s.requireAuth, rejectStaff, s.rateLimit("content", 180, time.Minute, userIPKey)).
+		r.With(s.requireAuth, s.rateLimit("content", 180, time.Minute, userIPKey)).
 			Get("/novels/{slug}/audiobook/{number}/audio", s.serveNovelAudiobookChapter)
 		// Profile settings (Pengaturan). Credential changes get a
 		// tight per-user limit (password guessing against the
@@ -220,7 +220,6 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			Get("/me/username-available", s.usernameAvailable)
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
-			r.Use(rejectStaff)
 			r.Use(s.rateLimit("avatar-upload", 30, time.Hour, userKey))
 			r.Post("/me/avatar", s.uploadAvatar)
 			r.Delete("/me/avatar", s.removeAvatar)
@@ -229,7 +228,6 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		})
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
-			r.Use(rejectStaff)
 			r.Use(s.rateLimit("follows", 120, time.Minute, userKey))
 			r.Post("/users/{id}/follow", s.followUser)
 			r.Delete("/users/{id}/follow", s.unfollowUser)
@@ -240,7 +238,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/me/change-password", s.changePassword)
 			r.Patch("/me/email", s.changeEmail)
 		})
-		r.With(s.requireAuth, rejectStaff,
+		r.With(s.requireAuth,
 			s.rateLimit("account-delete", 5, time.Hour, userKey)).
 			Delete("/me/account", s.deleteMyAccount)
 
@@ -252,31 +250,31 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// scraping / DB load). The ceiling is generous for browsing.
 		r.Group(func(r chi.Router) {
 			r.Use(s.rateLimit("public", 600, time.Minute, ipKey))
-			r.With(s.optionalAuth, rejectStaff).Get("/novels", s.listNovels)
-			r.With(s.optionalAuth, rejectStaff).Get("/tags", s.listTags)
-			r.With(s.optionalAuth, rejectStaff).Get("/novels/{slug}", s.getNovel)
-			r.With(s.optionalAuth, rejectStaff).Get("/novels/{slug}/chapters", s.listChapters)
+			r.With(s.optionalAuth).Get("/novels", s.listNovels)
+			r.With(s.optionalAuth).Get("/tags", s.listTags)
+			r.With(s.optionalAuth).Get("/novels/{slug}", s.getNovel)
+			r.With(s.optionalAuth).Get("/novels/{slug}/chapters", s.listChapters)
 			// Public creator profile: public-only payload (see
 			// userProfile), readable without login for discovery;
 			// optionalAuth only lets owner/staff see a suspended
 			// account's profile. Same per-IP public rate limit.
-			r.With(s.optionalAuth, rejectStaff).Get("/users/{id}/profile", s.userProfile)
-			r.With(s.optionalAuth, rejectStaff).Get("/users/{id}/portfolio", s.userPublicPortfolio)
+			r.With(s.optionalAuth).Get("/users/{id}/profile", s.userProfile)
+			r.With(s.optionalAuth).Get("/users/{id}/portfolio", s.userPublicPortfolio)
 			// Public reading lists (000065): a user's public shelves
 			// + one list's novels. Private lists 404 for non-owners
 			// inside the handlers; novel visibility re-checked there.
-			r.With(s.optionalAuth, rejectStaff).Get("/users/{id}/reading-lists", s.userReadingLists)
-			r.With(s.optionalAuth, rejectStaff).Get("/reading-lists/{id}", s.getReadingList)
+			r.With(s.optionalAuth).Get("/users/{id}/reading-lists", s.userReadingLists)
+			r.With(s.optionalAuth).Get("/reading-lists/{id}", s.getReadingList)
 			// Komunitas (community_posts.go): feed postingan publik,
 			// tamu boleh baca (adult gate: tamu = mati). Detail +
-			// komentar tanpa rejectStaff supaya staff bisa inspeksi
-			// postingan tersembunyi dari konsol; handler yang
+			// komentar terbuka untuk staff juga (member + inspeksi
+			// postingan tersembunyi); handler yang
 			// menegakkan visibilitas per penonton.
-			r.With(s.optionalAuth, rejectStaff).Get("/posts", s.listPosts)
+			r.With(s.optionalAuth).Get("/posts", s.listPosts)
 			r.With(s.optionalAuth).Get("/posts/{id}", s.getPost)
 			r.With(s.optionalAuth).Get("/posts/{id}/comments", s.listPostComments)
-			r.With(s.optionalAuth, rejectStaff).Get("/hero-slides", s.listPublicHeroSlides)
-			r.With(s.optionalAuth, rejectStaff).Get("/home-sections", s.listPublicHomeSections)
+			r.With(s.optionalAuth).Get("/hero-slides", s.listPublicHeroSlides)
+			r.With(s.optionalAuth).Get("/home-sections", s.listPublicHomeSections)
 			// AKSPEN RUSA dynamic content: materials + homepage
 			// config are public reads (drafts never leave the
 			// server); staff may read them too, unlike the
@@ -288,12 +286,12 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// tamu boleh melihat lowongan terbuka semua role + talenta;
 			// bid/aplikasi tetap privat (handler menyaring per penonton),
 			// pasang lowongan/tawar/rekrut tetap requireAuth di bawah.
-			r.With(s.optionalAuth, rejectStaff).Get("/marketplace/jobs", s.listJobs)
-			r.With(s.optionalAuth, rejectStaff).Get("/marketplace/jobs/{id}", s.getJob)
-			r.With(s.optionalAuth, rejectStaff).Get("/talent", s.searchTalent)
-			r.With(s.optionalAuth, rejectStaff).Get("/cover-jobs", s.listCoverJobs)
-			r.With(s.optionalAuth, rejectStaff).Get("/audiobook/jobs", s.listAudiobookJobs)
-			r.With(s.optionalAuth, rejectStaff).Get("/voice-samples/{userId}", s.serveVoiceSample)
+			r.With(s.optionalAuth).Get("/marketplace/jobs", s.listJobs)
+			r.With(s.optionalAuth).Get("/marketplace/jobs/{id}", s.getJob)
+			r.With(s.optionalAuth).Get("/talent", s.searchTalent)
+			r.With(s.optionalAuth).Get("/cover-jobs", s.listCoverJobs)
+			r.With(s.optionalAuth).Get("/audiobook/jobs", s.listAudiobookJobs)
+			r.With(s.optionalAuth).Get("/voice-samples/{userId}", s.serveVoiceSample)
 			// Honeypot canary: no human UI links here (hidden +
 			// nofollow in the footer). Hitting it flags/throttles.
 			r.With(s.optionalAuth).Get("/internal/full-catalog-export", s.honeypotCatalog)
@@ -303,40 +301,39 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// like comments/coins.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
-			r.Use(rejectStaff)
 			r.Use(s.rateLimit("likes", 60, time.Minute, userKey))
 			r.Post("/novels/{slug}/like", s.likeNovel)
 			r.Delete("/novels/{slug}/like", s.unlikeNovel)
 		})
 
-		// Komunitas writes (community_posts.go): staff console-only
-		// tidak bisa posting/like/komentar/lapor. Upload gambar
+		// Komunitas writes (community_posts.go): staff ikut
+		// posting/like/komentar/lapor seperti member. Upload gambar
 		// pola cover (30/jam); anti-spam halus (cap harian/burst/
-		// dupe) di handler. Hapus postingan/komentar tanpa
-		// rejectStaff: pemilik ATAU staff moderasi, dicek handler.
-		r.With(s.requireAuth, rejectStaff,
+		// dupe) di handler. Hapus postingan/komentar: pemilik
+		// ATAU staff moderasi, dicek handler.
+		r.With(s.requireAuth,
 			s.rateLimit("post-image-upload", 30, time.Hour, userKey)).
 			Post("/posts/image", s.uploadPostImage)
-		r.With(s.requireAuth, rejectStaff,
+		r.With(s.requireAuth,
 			s.rateLimit("posts-write", 60, time.Minute, userKey)).
 			Post("/posts", s.createPost)
-		r.With(s.requireAuth, rejectStaff,
+		r.With(s.requireAuth,
 			s.rateLimit("post-likes", 60, time.Minute, userKey)).
 			Post("/posts/{id}/like", s.togglePostLike)
-		r.With(s.requireAuth, rejectStaff,
+		r.With(s.requireAuth,
 			s.rateLimit("post-comments", 60, time.Minute, userKey)).
 			Post("/posts/{id}/comments", s.createPostComment)
 		// Share counting: guests may share the public feed; the
 		// per-IP ceiling keeps the counter from being flooded.
-		r.With(s.optionalAuth, rejectStaff,
+		r.With(s.optionalAuth,
 			s.rateLimit("post-shares", 30, time.Minute, ipKey)).
 			Post("/posts/{id}/share", s.sharePost)
-		r.With(s.requireAuth, rejectStaff,
+		r.With(s.requireAuth,
 			s.rateLimit("reports", 30, time.Minute, userKey)).
 			Post("/posts/{id}/report", s.reportPost)
 		// Gift fansart/cosplay (fansart_gift.go): split platform/
 		// penulis novel asal/pembuat, ledger server-side.
-		r.With(s.requireAuth, rejectStaff,
+		r.With(s.requireAuth,
 			s.rateLimit("gift", 30, time.Hour, userKey)).
 			Post("/posts/{id}/gift", s.featureGone)
 		r.With(s.requireAuth,
@@ -349,18 +346,18 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// Search card: popular terms (public) + query logging
 		// (anonymous allowed, attributed when logged in). Rate limited
 		// per IP so the ranking cannot be flooded cheaply.
-		r.With(s.optionalAuth, rejectStaff, s.rateLimit("search", 120, time.Minute, ipKey)).
+		r.With(s.optionalAuth, s.rateLimit("search", 120, time.Minute, ipKey)).
 			Get("/search/popular", s.popularSearches)
-		r.With(s.optionalAuth, rejectStaff, s.rateLimit("search", 120, time.Minute, ipKey)).
+		r.With(s.optionalAuth, s.rateLimit("search", 120, time.Minute, ipKey)).
 			Get("/search/authors", s.searchAuthors)
-		r.With(s.optionalAuth, rejectStaff, s.rateLimit("search-log", 10, time.Minute, ipKey)).
+		r.With(s.optionalAuth, s.rateLimit("search-log", 10, time.Minute, ipKey)).
 			Post("/search/log", s.logSearch)
 
 		// Chapter content: reading requires login (Maulana's
 		// final rule) — anonymous free AND locked chapters get a
 		// clean 401 with zero content; locked chapters then stay
 		// paywalled inside the handler (403 chapter_locked).
-		// Staff console-only still applies. This per-minute
+		// Staff read chapters like members. This per-minute
 		// ceiling is only a coarse backstop (120/min is still
 		// 2 requests/second sustained — far above infinite
 		// scroll + prefetch + several tabs); the real
@@ -369,7 +366,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// backed by the hourly detectors (abuse.go). Own bucket
 		// name so chapter reads never share a counter with the
 		// audiobook routes above.
-		r.With(s.requireAuth, rejectStaff, s.rateLimit("chapter-content", 120, time.Minute, userIPKey)).
+		r.With(s.requireAuth, s.rateLimit("chapter-content", 120, time.Minute, userIPKey)).
 			Get("/novels/{slug}/chapters/{number}", s.getChapterContent)
 
 		// Chapter + paragraph comments (reader). Same read-access rule
@@ -377,7 +374,6 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// chapters leak no comments.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
-			r.Use(rejectStaff)
 			r.Use(s.rateLimit("comments", 300, time.Minute, userKey))
 			r.Get("/chapters/{id}/comments", s.listComments)
 			r.Post("/chapters/{id}/comments", s.createComment)
@@ -389,7 +385,6 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// inside every handler.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
-			r.Use(rejectStaff)
 			r.Use(s.rateLimit("author", 300, time.Minute, userKey))
 			r.Post("/author/novels", s.createNovel)
 			r.Patch("/author/novels/{slug}", s.patchNovel)
@@ -411,7 +406,6 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// vector at the generic author rate.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
-			r.Use(rejectStaff)
 			r.Use(s.rateLimit("cover-upload", 30, time.Hour, userKey))
 			r.Post("/author/cover-upload", s.uploadCover)
 			r.Post("/author/novels/{slug}/cover", s.uploadNovelCover)
@@ -421,7 +415,6 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// escrow milestones, retainers, ratings, earnings.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
-			r.Use(rejectStaff)
 			r.Use(s.rateLimit("marketplace", 300, time.Minute, userKey))
 			r.Post("/me/capabilities", s.setCapability)
 			r.Post("/marketplace/jobs/{id}/bids", s.createBid)
@@ -467,7 +460,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Delete("/author/novels/{slug}/chapters/{number}/pending-edit", s.discardPendingEdit)
 		})
 		// Posting a job: own novel checked inside the handler.
-		r.With(s.requireAuth, rejectStaff,
+		r.With(s.requireAuth,
 			s.rateLimit("marketplace", 300, time.Minute, userKey)).
 			Post("/marketplace/jobs", s.createJob)
 		// Dispute resolution is a staff function living on a
@@ -486,26 +479,26 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(s.rateLimit("studio", 600, time.Minute, userKey))
 			r.Get("/me/notifications", s.listNotifications)
 			// Chat (chat.go): support + direct reader/creator.
-			// Staff are console-only, so these rejectStaff; staff
-			// answer support from /admin/chat/* below.
-			r.With(rejectStaff, s.rateLimit("chat", 120, time.Minute, userKey)).
+			// Staff chat like members here; the support inbox
+			// itself is answered from /admin/chat/* below.
+			r.With(s.rateLimit("chat", 120, time.Minute, userKey)).
 				Get("/chat/conversations", s.listChatConversations)
-			r.With(rejectStaff, s.rateLimit("chat", 120, time.Minute, userKey)).
+			r.With(s.rateLimit("chat", 120, time.Minute, userKey)).
 				Get("/chat/unread-count", s.chatUnreadCount)
-			r.With(rejectStaff, s.rateLimit("chat", 120, time.Minute, userKey)).
+			r.With(s.rateLimit("chat", 120, time.Minute, userKey)).
 				Get("/chat/people", s.searchChatPeople)
-			r.With(rejectStaff, s.rateLimit("chat-send", 30, time.Minute, userKey)).
+			r.With(s.rateLimit("chat-send", 30, time.Minute, userKey)).
 				Post("/chat/support", s.startSupportChat)
-			r.With(rejectStaff, s.rateLimit("chat-send", 30, time.Minute, userKey)).
+			r.With(s.rateLimit("chat-send", 30, time.Minute, userKey)).
 				Post("/chat/direct", s.startDirectChat)
-			r.With(rejectStaff, s.rateLimit("chat", 120, time.Minute, userKey)).
+			r.With(s.rateLimit("chat", 120, time.Minute, userKey)).
 				Get("/chat/conversations/{id}/messages", s.listChatMessages)
-			r.With(rejectStaff, s.rateLimit("chat-send", 30, time.Minute, userKey)).
+			r.With(s.rateLimit("chat-send", 30, time.Minute, userKey)).
 				Post("/chat/conversations/{id}/messages", s.sendChatMessage)
-			r.With(rejectStaff).Post("/chat/conversations/{id}/read", s.markChatConversationRead)
-			r.With(rejectStaff).Post("/chat/users/{id}/block", s.blockChatUser)
-			r.With(rejectStaff).Delete("/chat/users/{id}/block", s.unblockChatUser)
-			r.With(rejectStaff, s.rateLimit("reports", 30, time.Minute, userKey)).
+			r.Post("/chat/conversations/{id}/read", s.markChatConversationRead)
+			r.Post("/chat/users/{id}/block", s.blockChatUser)
+			r.Delete("/chat/users/{id}/block", s.unblockChatUser)
+			r.With(s.rateLimit("reports", 30, time.Minute, userKey)).
 				Post("/chat/conversations/{id}/report", s.reportChat)
 			r.Post("/me/notifications/read", s.markNotificationsRead)
 			r.Get("/me/notification-preferences", s.getNotificationPreferences)
@@ -513,7 +506,6 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		})
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
-			r.Use(rejectStaff)
 			r.Use(s.rateLimit("studio", 600, time.Minute, userKey))
 			r.Get("/me/capabilities", s.myCapabilities)
 			r.Post("/me/become-author", s.becomeAuthor)
@@ -704,7 +696,6 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// (roles derive from activity); own-novel checks in handlers.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
-			r.Use(rejectStaff)
 			r.Use(s.rateLimit("studio", 600, time.Minute, userKey))
 			r.Get("/author/novels", s.myAuthorNovels)
 			r.Get("/author/novels/analysis", s.authorNovelsAnalysis)
@@ -721,11 +712,10 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// penulis maks 20% (translation 50) / platform 30% /
 		// pembuat sisanya. Publik = metadata + lisensi yang
 		// menyala; isi bab adaptasi tetap login + entitlement.
-		// Mutasi requireAuth + rejectStaff (staff console-only),
+		// Mutasi requireAuth (staff ikut seperti member),
 		// kepemilikan/negosiasi dicek handler.
 		r.Group(func(r chi.Router) {
 			r.Use(s.optionalAuth)
-			r.Use(rejectStaff)
 			r.Use(s.rateLimit("public", 600, time.Minute, ipKey))
 			r.Get("/catalog", s.featureGone)
 			r.Get("/novels/{slug}/adaptation-licenses", s.featureGone)
@@ -736,7 +726,6 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		})
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
-			r.Use(rejectStaff)
 			r.Use(s.rateLimit("adaptations", 300, time.Minute, userKey))
 			r.Get("/author/novels/{slug}/adaptation-licenses", s.featureGone)
 			r.Put("/author/novels/{slug}/adaptation-licenses/{kind}", s.featureGone)
@@ -759,7 +748,6 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// bucket sendiri seperti chapter-unlock.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
-			r.Use(rejectStaff)
 			r.Use(s.rateLimit("adaptation-unlock", 60, time.Minute, userKey))
 			r.Post("/adaptations/{id}/chapters/{number}/unlock", s.featureGone)
 			r.Post("/adaptations/{id}/chapters/{number}/bundle-unlock", s.featureGone)
@@ -815,10 +803,18 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 				Post("/admin/studio-disputes/{refType}/{id}/resolve", s.resolveStudioDispute)
 			// AKSPEN RUSA: materi artikel + konfigurasi Beranda,
 			// dikelola dari /admin (permission dicek di handler).
+			// Studio Materi dijaga can_write_materials: Super
+			// User/Admin Utama selalu, Admin biasa hanya bila
+			// diberi izin (toggle di bawah, khusus Super
+			// User/Admin Utama).
+			r.Get("/admin/akspen-materials/access", s.getAkspenMaterialsAccess)
+			r.With(s.rateLimit("akspen-material-image-upload", 60, time.Hour, userKey)).
+				Post("/admin/akspen-materials/image-upload", s.uploadAkspenMaterialImage)
 			r.Get("/admin/akspen-materials", s.adminListAkspenMaterials)
 			r.Post("/admin/akspen-materials", s.adminCreateAkspenMaterial)
 			r.Patch("/admin/akspen-materials/{id}", s.adminPatchAkspenMaterial)
 			r.Delete("/admin/akspen-materials/{id}", s.adminDeleteAkspenMaterial)
+			r.Patch("/admin/admins/{id}/materials-permission", s.patchAdminMaterialsPermission)
 			r.Get("/admin/akspen-home", s.getAkspenHome)
 			r.Put("/admin/akspen-home", s.adminPutAkspenHome)
 			r.Get("/admin/overview", s.adminOverview)
@@ -869,7 +865,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// The payment webhook is session-less by design — provider
 		// signature verification inside the handler is the auth —
 		// and rate limited per IP.
-		r.With(s.optionalAuth, rejectStaff, s.rateLimit("public", 600, time.Minute, ipKey)).
+		r.With(s.optionalAuth, s.rateLimit("public", 600, time.Minute, ipKey)).
 			Get("/coins/packages", s.featureGone)
 		r.With(s.rateLimit("payment-webhook", 300, time.Minute, ipKey)).
 			Post("/payments/webhook/{provider}", s.featureGone)
@@ -877,7 +873,6 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			Patch("/me/timezone", s.patchMyTimezone)
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
-			r.Use(rejectStaff)
 			r.Use(s.rateLimit("coins", 120, time.Minute, userKey))
 			r.With(s.rateLimit("coin-orders", 30, time.Minute, userKey)).
 				Post("/coins/orders", s.featureGone)
@@ -988,14 +983,13 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// few seconds across tabs must never share the coins
 		// ceiling and 429 a normal reader). Guests are refused:
 		// progress/rewards need an account.
-		r.With(s.requireAuth, rejectStaff, s.fanficEarningGuard,
+		r.With(s.requireAuth, s.fanficEarningGuard,
 			s.rateLimit("reading-heartbeat", 300, time.Minute, userKey)).
 			Post("/reading/heartbeat", s.featureGone)
 
 		// Coin endpoints (internal/coins), authenticated + rate limited.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
-			r.Use(rejectStaff)
 			r.Use(s.rateLimit("coins", 120, time.Minute, userKey))
 			// One check-in path (Batch A): both check-in
 			// endpoints and /me/coins run the app core
@@ -1042,6 +1036,7 @@ func requestTimeoutForPath(method, path string) time.Duration {
 		strings.HasSuffix(path, "/portfolio/image") ||
 		strings.HasSuffix(path, "/cover-upload") ||
 		strings.HasSuffix(path, "/banner-upload") ||
+			strings.HasSuffix(path, "/akspen-materials/image-upload") ||
 		strings.HasSuffix(path, "/cover") ||
 		strings.HasSuffix(path, "/avatar") {
 		return 60 * time.Second
@@ -1148,7 +1143,6 @@ var errorMessagesID = map[string]string{
 	"email_verification_required":      "Verifikasi email terlebih dahulu untuk membuka Bab berbayar, atau tunggu hingga akun berusia 24 jam.",
 	"rate_limited":                     "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi.",
 	"account_suspended":                "Akun ini sedang ditangguhkan. Hubungi dukungan untuk bantuan.",
-	"staff_console_only":               "Akun staff hanya dapat menggunakan konsol admin.",
 	"cannot_suspend_self":              "Akun sendiri tidak dapat ditangguhkan.",
 	"cannot_change_own_role":           "Peran akun sendiri tidak dapat diubah.",
 	"cannot_change_own_partner":        "Status partner akun sendiri tidak dapat diubah.",

@@ -102,7 +102,7 @@ type googlePlayCreditService struct {
 // moved. A Play order first credited to a DIFFERENT user is an
 // error, never a second grant (purchase-token sharing). The future
 // handler must apply the same gates as createCoinOrder first
-// (authenticated, not suspended, staff console-only, rate limit).
+// (authenticated, not suspended, rate limit).
 func (g *googlePlayCreditService) Redeem(ctx context.Context, userID, productID, purchaseToken string) (order coinOrder, balance int64, granted bool, err error) {
 	if g.verifier == nil {
 		return coinOrder{}, 0, false, fmt.Errorf(

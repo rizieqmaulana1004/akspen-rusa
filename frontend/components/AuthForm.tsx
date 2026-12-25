@@ -37,7 +37,6 @@ import {
   fetchGooglePending,
   getGoogleAuthConfig,
   googleStartUrl,
-  isAdminRole,
   resendVerification,
   submitSuspensionAppeal,
   type AccountType,
@@ -597,25 +596,11 @@ function VerifyNotice({ email, next }: { email: string; next: string }) {
   );
 }
 
-function useStaffRedirect() {
-  const { user, loading } = useAuth();
-  const router = useRouter();
-  const { href: localizedHref } = useStudioHost();
-  // A staff session that lands on login/register belongs in the
-  // admin console, not on this form.
-  useEffect(() => {
-    if (!loading && user && isAdminRole(user.role)) {
-      router.replace(localizedHref("/admin"));
-    }
-  }, [loading, user, router, localizedHref]);
-}
-
 function LoginForm({ next, googleError }: { next: string; googleError: string | null }) {
   const { t } = useI18n();
   const { login } = useAuth();
   const router = useRouter();
   const { href: localizedHref } = useStudioHost();
-  useStaffRedirect();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -661,7 +646,7 @@ function LoginForm({ next, googleError }: { next: string; googleError: string | 
     setSubmitting(true);
     try {
       const user = await login(email.trim(), password);
-      // Staff always land in /admin; ?next= is ignored for staff.
+      // Everyone lands on Beranda, staff included.
       router.push(localizedHref(postLoginDestination(user.role, next)));
       router.refresh();
     } catch (err) {
@@ -852,7 +837,6 @@ function RegisterForm({
   const { register } = useAuth();
   const router = useRouter();
   const { href: localizedHref } = useStudioHost();
-  useStaffRedirect();
 
   const [accountType, setAccountType] = useState<AccountType | null>(
     initialType,
@@ -1233,7 +1217,6 @@ function GoogleCompleteForm({
   const { completeGoogle } = useAuth();
   const router = useRouter();
   const { href: localizedHref } = useStudioHost();
-  useStaffRedirect();
 
   const [pending, setPending] = useState<GooglePending | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);

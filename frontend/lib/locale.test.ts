@@ -210,9 +210,9 @@ test("internalPathnameForHost: path polos dan prefix lama sama", () => {
 });
 
 test("guards/gates/nav accept bare and legacy-prefixed pathnames", () => {
-  // Staff console-only + guest protection see through the prefix.
-  assert.equal(routeGuardAction("admin", "/library")?.kind, "staff-redirect");
-  assert.equal(routeGuardAction("admin", "/en/library")?.kind, "staff-redirect");
+  // Staff pass like members; guest protection sees through the prefix.
+  assert.equal(routeGuardAction("admin", "/library"), null);
+  assert.equal(routeGuardAction("admin", "/en/library"), null);
   assert.equal(routeGuardAction("admin", "/admin"), null);
   const guest = routeGuardAction(null, "/studio/writer", "?tab=works", "/writer");
   assert.deepEqual(guest, {
@@ -230,9 +230,9 @@ test("guards/gates/nav accept bare and legacy-prefixed pathnames", () => {
   assert.deepEqual(studioGateDecision(["author"], "/id/studio/write/abc/1"), { kind: "allow" });
   assert.equal(studioGateDecision(["reader"], "/studio/write/abc/1").kind, "redirect-gateway");
   assert.equal(studioGateDecision(["reader"], "/id/studio/write/abc/1").kind, "redirect-gateway");
-  assert.equal(shouldShowMobileBottomNav("/komunitas", false), true);
-  assert.equal(shouldShowMobileBottomNav("/studio/writer", false), false);
-  assert.equal(shouldShowMobileBottomNav("/novel/abc/chapter/1", false), false);
+  assert.equal(shouldShowMobileBottomNav("/komunitas"), true);
+  assert.equal(shouldShowMobileBottomNav("/studio/writer"), false);
+  assert.equal(shouldShowMobileBottomNav("/novel/abc/chapter/1"), false);
   assert.equal(shouldRunDeterrent("/studio/writer"), false);
   assert.equal(shouldRunDeterrent("/novel/abc"), true);
   assert.equal(isWritingEditorPath("/studio/write/abc/1"), true);

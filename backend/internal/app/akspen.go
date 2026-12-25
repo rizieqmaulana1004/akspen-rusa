@@ -172,6 +172,19 @@ func (b *akspenMaterialBody) applyTo(m *akspenMaterial) bool {
 
 var akspenSlugClean = regexp.MustCompile(`[^a-z0-9]+`)
 
+// Gambar sisipan di dalam isi materi ditulis markdown
+// ![keterangan](url) pada barisnya sendiri; reader materi
+// merendernya sebagai gambar di antara paragraf. URL-nya sama
+// ketatnya dengan image_url infografis: unggahan sendiri
+// (/uploads/...) atau http(s) — tidak ada data:/javascript:.
+var akspenInlineImageRe = regexp.MustCompile(`!\[[^\]]*\]\(([^)\s]+)\)`)
+
+func validAkspenImageURL(url string) bool {
+	return strings.HasPrefix(url, "/uploads/") ||
+		strings.HasPrefix(url, "https://") ||
+		strings.HasPrefix(url, "http://")
+}
+
 func akspenSlugify(title string) string {
 	s := akspenSlugClean.ReplaceAllString(strings.ToLower(title), "-")
 	return strings.Trim(s, "-")
@@ -197,10 +210,13 @@ func validateAkspenMaterial(m *akspenMaterial) string {
 		utf8.RuneCountInString(m.Duration) > 40 {
 		return "invalid_body"
 	}
-	if m.ImageURL != "" && !strings.HasPrefix(m.ImageURL, "/uploads/") &&
-		!strings.HasPrefix(m.ImageURL, "https://") &&
-		!strings.HasPrefix(m.ImageURL, "http://") {
+	if m.ImageURL != "" && !validAkspenImageURL(m.ImageURL) {
 		return "invalid_image_url"
+	}
+	for _, match := range akspenInlineImageRe.FindAllStringSubmatch(m.Body, -1) {
+		if len(match[1]) > 1000 || !validAkspenImageURL(match[1]) {
+			return "invalid_image_url"
+		}
 	}
 	switch m.Status {
 	case "draft", "published", "hold":
@@ -224,7 +240,7 @@ func validateAkspenMaterial(m *akspenMaterial) string {
 
 func (s *server) adminListAkspenMaterials(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionContentModeration) {
+	if !requireStaffAction(w, u, actionMaterialsWrite) {
 		return
 	}
 	rows, err := s.pool.Query(r.Context(),
@@ -245,7 +261,7 @@ func (s *server) adminListAkspenMaterials(w http.ResponseWriter, r *http.Request
 
 func (s *server) adminCreateAkspenMaterial(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionContentModeration) {
+	if !requireStaffAction(w, u, actionMaterialsWrite) {
 		return
 	}
 	var body akspenMaterialBody
@@ -284,7 +300,7 @@ func (s *server) adminCreateAkspenMaterial(w http.ResponseWriter, r *http.Reques
 
 func (s *server) adminPatchAkspenMaterial(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionContentModeration) {
+	if !requireStaffAction(w, u, actionMaterialsWrite) {
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -350,7 +366,7 @@ func (s *server) adminPatchAkspenMaterial(w http.ResponseWriter, r *http.Request
 
 func (s *server) adminDeleteAkspenMaterial(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionContentModeration) {
+	if !requireStaffAction(w, u, actionMaterialsWrite) {
 		return
 	}
 	id := chi.URLParam(r, "id")

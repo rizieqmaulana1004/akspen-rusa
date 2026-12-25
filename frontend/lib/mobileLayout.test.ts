@@ -424,9 +424,9 @@ test("navbar: Beranda/Materi/Novel Member/Event; Studio in profile menu", () => 
   // pill koin di navbar ukuran apa pun.
   assert.ok(!shell.includes('href="/coins"'), "no profile menu Koin item");
   assert.ok(!shell.includes("t.navCoins"), "no Koin label in shell");
-  // Studio in the profile menu, with icon, for
-  // signed-in non-staff only (the menu itself never renders for
-  // guests; staff stay console-only).
+  // Studio in the profile menu, with icon, for every signed-in
+  // account (the menu itself never renders for guests; staff
+  // write like members).
   assert.match(
     shell,
     /href=\{creatorHrefForHost\("\/studio"\)\} onClick=\{\(\) => setOpenMenu\(null\)\} className=\{menuItemClass\}>\s*<NavIcon path=\{ICONS\.studio\} \/>\s*\{t\.navStudio\}/,

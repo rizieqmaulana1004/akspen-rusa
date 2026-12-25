@@ -292,22 +292,45 @@ func TestCommunityPostFlow(t *testing.T) {
 		t.Fatalf("deleted detail: %d, want 404", res.status)
 	}
 
-	// Staff console-only: tidak bisa posting/like/komentar/upload.
+	// Staff ikut seperti member: posting/like/komentar/lapor/
+	// feed/upload semua terbuka.
 	staffToken, _ := makeStaff(t, "admin")
-	for label, res := range map[string]response{
-		"post":    do(t, "POST", "/api/v1/posts", staffToken, map[string]any{"body": "staff"}),
-		"like":    do(t, "POST", "/api/v1/posts/"+postID+"/like", staffToken, nil),
-		"comment": do(t, "POST", "/api/v1/posts/"+postID+"/comments", staffToken, map[string]any{"body": "staff"}),
-		"report":  do(t, "POST", "/api/v1/posts/"+postID+"/report", staffToken, map[string]any{"reason": "spam parah"}),
-		"feed":    do(t, "GET", "/api/v1/posts", staffToken, nil),
-		"upload":  cpUploadImage(t, staffToken),
-	} {
-		if res.status != 403 || res.body["error"] != "staff_console_only" {
-			t.Fatalf("staff %s: %d %s, want 403 staff_console_only",
-				label, res.status, res.raw)
-		}
+	staffPost := do(t, "POST", "/api/v1/posts", staffToken,
+		map[string]any{"body": "halo dari staff " + tok})
+	if staffPost.status != 201 {
+		t.Fatalf("staff post: %d %s, want 201", staffPost.status, staffPost.raw)
 	}
-	// Tapi staff bisa inspeksi detail untuk moderasi.
+	staffPostID, _ := staffPost.body["post"].(map[string]any)["id"].(string)
+	if res := do(t, "POST", "/api/v1/posts/"+postID+"/like", staffToken, nil); res.status != 200 {
+		t.Fatalf("staff like: %d %s, want 200", res.status, res.raw)
+	}
+	staffComment := do(t, "POST", "/api/v1/posts/"+postID+"/comments",
+		staffToken, map[string]any{"body": "komentar staff " + tok})
+	if staffComment.status != 201 {
+		t.Fatalf("staff comment: %d %s, want 201", staffComment.status, staffComment.raw)
+	}
+	staffCommentID, _ := staffComment.body["comment"].(map[string]any)["id"].(string)
+	if res := do(t, "POST", "/api/v1/posts/"+postID+"/report", staffToken,
+		map[string]any{"reason": "spam parah"}); res.status != 201 {
+		t.Fatalf("staff report: %d %s, want 201", res.status, res.raw)
+	}
+	if res := do(t, "GET", "/api/v1/posts", staffToken, nil); res.status != 200 {
+		t.Fatalf("staff feed: %d %s, want 200", res.status, res.raw)
+	}
+	if res := cpUploadImage(t, staffToken); res.status != 201 {
+		t.Fatalf("staff upload: %d %s, want 201", res.status, res.raw)
+	}
+	// Bersihkan jejak staff supaya assertion berikutnya utuh.
+	if res := do(t, "DELETE",
+		"/api/v1/posts/"+postID+"/comments/"+staffCommentID,
+		staffToken, nil); res.status != 200 {
+		t.Fatalf("staff delete own comment: %d %s", res.status, res.raw)
+	}
+	if res := do(t, "DELETE", "/api/v1/posts/"+staffPostID,
+		staffToken, nil); res.status != 200 {
+		t.Fatalf("staff delete own post: %d %s", res.status, res.raw)
+	}
+	// Staff juga tetap bisa inspeksi detail untuk moderasi.
 	if res := do(t, "GET", "/api/v1/posts/"+postID, staffToken, nil); res.status != 200 {
 		t.Fatalf("staff detail inspect: %d %s", res.status, res.raw)
 	}

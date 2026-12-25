@@ -9,7 +9,8 @@ import (
 // row, so composeRoles must not surface Penulis for a creator whose
 // only activity is a non-writer capability — while keeping author
 // for real writers, multi-role users, fresh-creator "creator" (never Penulis), and
-// staff console-only accounts.
+// staff accounts, who keep their staff role first and carry member
+// identities (author/capabilities/reader) behind it.
 func TestComposeRoles(t *testing.T) {
 	creator, reader := "creator", "reader"
 	cases := []struct {
@@ -36,8 +37,10 @@ func TestComposeRoles(t *testing.T) {
 		{"fresh reader", "reader", &reader, false, nil, []string{"reader"}},
 		{"reader with book", "reader", &reader, true, nil, []string{"author"}},
 		{"legacy editor no account type", "author", nil, false, []string{"editor"}, []string{"editor"}},
-		{"staff console only", "admin", nil, true, []string{"editor"}, []string{"admin"}},
-		{"super admin console only", "super_admin", nil, false, nil, []string{"super_admin"}},
+		{"staff author editor", "admin", nil, true, []string{"editor"}, []string{"admin", "author", "editor"}},
+		{"staff no activity", "admin", nil, false, nil, []string{"admin", "reader"}},
+		{"super admin author", "super_admin", nil, true, nil, []string{"super_admin", "author"}},
+		{"super admin no activity", "super_admin", nil, false, nil, []string{"super_admin", "reader"}},
 	}
 	for _, tc := range cases {
 		if got := composeRoles(tc.storedRole, tc.accountType, tc.hasBook, tc.caps); !reflect.DeepEqual(got, tc.want) {

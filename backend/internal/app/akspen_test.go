@@ -23,6 +23,54 @@ func TestValidateAkspenMaterial(t *testing.T) {
 	if code := validateAkspenMaterial(&m); code != "invalid_status" {
 		t.Fatalf("bogus status: %s", code)
 	}
+	// Gambar sisipan di isi: unggahan sendiri / http(s) boleh,
+	// skema lain ditolak.
+	m.Status = "published"
+	m.Body = "Paragraf.\n\n![Diagram dialog](/uploads/banners/abc.png)\n\n![Luar](https://example.com/x.jpg)"
+	if code := validateAkspenMaterial(&m); code != "" {
+		t.Fatalf("inline images rejected: %s", code)
+	}
+	m.Body = "![Jahat](javascript:alert(1))"
+	if code := validateAkspenMaterial(&m); code != "invalid_image_url" {
+		t.Fatalf("javascript image: %s", code)
+	}
+	m.Body = "![Data](data:image/png;base64,AAAA)"
+	if code := validateAkspenMaterial(&m); code != "invalid_image_url" {
+		t.Fatalf("data image: %s", code)
+	}
+}
+
+// Studio Materi: Super User + Admin Utama selalu boleh, Admin
+// biasa hanya dengan izin can_write_materials eksplisit.
+func TestCanWriteMaterialsMatrix(t *testing.T) {
+	superUser := user{Role: "super_admin"}
+	adminUtama := user{Role: "admin"} // Permissions nil = default set
+	adminBiasaTanpa := user{Role: "admin",
+		Permissions: []string{"overview", "content_moderation"}}
+	adminBiasaKosong := user{Role: "admin", Permissions: []string{}}
+	adminBiasaBerizin := user{Role: "admin",
+		Permissions: []string{"overview", "can_write_materials"}}
+	member := user{Role: "author"}
+
+	for name, tc := range map[string]struct {
+		u       user
+		write   bool
+		manage  bool
+	}{
+		"super user":          {superUser, true, true},
+		"admin utama":         {adminUtama, true, true},
+		"admin biasa tanpa":   {adminBiasaTanpa, false, false},
+		"admin biasa kosong":  {adminBiasaKosong, false, false},
+		"admin biasa berizin": {adminBiasaBerizin, true, false},
+		"member":              {member, false, false},
+	} {
+		if got := userCan(tc.u, actionMaterialsWrite); got != tc.write {
+			t.Errorf("%s write = %v, want %v", name, got, tc.write)
+		}
+		if got := canManageMaterialsPermission(tc.u); got != tc.manage {
+			t.Errorf("%s manage = %v, want %v", name, got, tc.manage)
+		}
+	}
 }
 
 func TestValidateAkspenHome(t *testing.T) {

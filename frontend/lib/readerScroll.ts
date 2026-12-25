@@ -250,7 +250,6 @@ export type ReaderTailKind =
   | "locked"
   | "adult"
   | "login"
-  | "staff"
   | "notfound"
   | "ratelimited"
   | "error"

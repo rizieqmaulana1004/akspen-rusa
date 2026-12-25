@@ -23,7 +23,6 @@ import {
   hasLegacySession,
   hasPendingLogout,
   sessionHintPresent,
-  isAdminRole,
   completeGoogleRegistration as apiCompleteGoogle,
   exchangeGoogleCode as apiExchangeGoogle,
   login as apiLogin,

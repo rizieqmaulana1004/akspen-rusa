@@ -23,8 +23,8 @@ test("shell shows the uploaded avatar, initial only as fallback", () => {
   const shell = read("components/AppShell.tsx");
   assert.ok(shell.includes("function ShellAvatar"));
   assert.ok(shell.includes("resolveCoverUrl(avatarUrl)"));
-  // Button + both dropdown variants.
-  assert.equal(shell.split("<ShellAvatar").length - 1, 3);
+  // Button + one dropdown header for everyone (staff included).
+  assert.equal(shell.split("<ShellAvatar").length - 1, 2);
 });
 
 test("gateway: explanation without a creator role, no triple nav", () => {
@@ -52,7 +52,8 @@ test("gateway: explanation without a creator role, no triple nav", () => {
 
 test("Pengaturan: no creator-profile forms for anyone (AKSPEN)", () => {
   const settings = read("components/PengaturanClient.tsx");
-  assert.ok(settings.includes("isAdminRole(user.role)"));
+  // Staff edit banner/avatar like members: no staff gate.
+  assert.ok(!settings.includes("isAdminRole(user.role)"));
   // Editor/Translator/Ilustrator/Voice Over profiles are gone:
   // member is Pembaca + Penulis only.
   assert.ok(!settings.includes('id="profil-kreator"'), "no Profil Kreator section");

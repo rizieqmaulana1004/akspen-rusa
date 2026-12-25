@@ -24,7 +24,7 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import { ModalShell } from "@/components/ModalShell";
 import { NovelCover } from "@/components/NovelCover";
 import { FramedAvatar, NameBadges } from "@/components/AchievementBadge";
-import { ApiError, blockChatUser, isAdminRole } from "@/lib/api";
+import { ApiError, blockChatUser } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatCount, formatDecimal, genreLabel, relativeTime, useI18n } from "@/lib/i18n";
 import type { Genre } from "@/lib/mock";
@@ -271,7 +271,6 @@ export function PostCard({
     }
   }, [highlighted]);
 
-  const isStaff = isAdminRole(user?.role);
   const requireLogin = () => {
     router.push(localizedHref(loginHref()));
   };
@@ -301,7 +300,7 @@ export function PostCard({
 
   async function onLike() {
     if (!user) return requireLogin();
-    if (likePending || isStaff) return;
+    if (likePending) return;
     const before = post;
     setPost(togglePostLike(post));
     setLikePending(true);
@@ -564,7 +563,7 @@ export function PostCard({
                     {t["post.reportPost"]}
                   </button>
                 )}
-                {!post.mine && !isStaff && (
+                {!post.mine && (
                   <button
                     type="button"
                     role="menuitem"
@@ -835,7 +834,7 @@ export function PostCard({
                       <p className="whitespace-pre-wrap break-words text-sm leading-6 text-ink/85 dark:text-white/85">
                         <SafeLinkText text={comment.body} />
                       </p>
-                      {!isStaff && (
+                      {(
                         <p className="-mb-1 mt-0.5 flex flex-wrap">
                           {comment.mine ? (
                             <button
@@ -875,7 +874,7 @@ export function PostCard({
               </button>
             )}
 
-            {user && !isStaff ? (
+            {user ? (
               <form onSubmit={onSubmitComment} className="mt-3 flex items-start gap-2.5">
                 <PostAvatar
                   name={user.displayName}
@@ -901,7 +900,7 @@ export function PostCard({
                 </button>
               </form>
             ) : (
-              !isStaff && (
+              (
                 <Link href={loginHref()} className="aks-btn-secondary mt-3">
                   {t.loginToComment}
                 </Link>

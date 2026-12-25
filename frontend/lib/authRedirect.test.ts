@@ -3,14 +3,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { postLoginDestination } from "./authRedirect.ts";
 
-test("staff always land in the admin console, next is ignored", () => {
+test("staff land on Beranda like members, next is ignored", () => {
   for (const role of ["admin", "super_admin"]) {
-    assert.equal(
-      postLoginDestination(role, "/novel/jane-eyre/chapter/1"),
-      "/admin",
-    );
-    assert.equal(postLoginDestination(role, "/"), "/admin");
-    assert.equal(postLoginDestination(role, "/admin?section=users"), "/admin");
+    assert.equal(postLoginDestination(role, "/novel/jane-eyre/chapter/1"), "/");
+    assert.equal(postLoginDestination(role, "/"), "/");
+    assert.equal(postLoginDestination(role, "/admin"), "/");
   }
 });
 

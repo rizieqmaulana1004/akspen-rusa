@@ -553,8 +553,6 @@ export function marketplaceErrorMessage(t: Dict, err: unknown): string {
     case "invalid_token":
     case "session_expired":
       return t.errUnauthorized;
-    case "staff_console_only":
-      return t.errStaffConsoleOnly;
     case "job_not_open":
     case "job_closed":
       return t.errJobNotOpen;

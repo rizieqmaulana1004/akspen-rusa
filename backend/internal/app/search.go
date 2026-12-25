@@ -130,8 +130,8 @@ type searchAuthor struct {
 }
 
 // searchAuthors: GET /search/authors?q= — PENULIS group in the search
-// panel. Only users with at least one public novel, never staff,
-// suspended, or deleted accounts.
+// panel. Only users with at least one public novel (staff authors
+// included — they write like members), never suspended/deleted.
 func (s *server) searchAuthors(w http.ResponseWriter, r *http.Request) {
 	q := normalizeSearchQuery(r.URL.Query().Get("q"))
 	if q == "" || utf8.RuneCountInString(q) > searchQueryMaxRunes {
@@ -143,7 +143,6 @@ func (s *server) searchAuthors(w http.ResponseWriter, r *http.Request) {
 		        u.username::text, u.avatar_url
 		   FROM users u
 		  WHERE u.deleted_at IS NULL AND u.suspended_at IS NULL
-		    AND u.role NOT IN ('admin', 'super_admin')
 		    AND EXISTS (SELECT 1 FROM novels n
 		                 WHERE n.author_id = u.id AND n.is_public
 		                   AND n.deleted_at IS NULL AND n.takedown_at IS NULL)

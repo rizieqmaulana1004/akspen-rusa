@@ -17,7 +17,7 @@ export function ChatBadgeLink({ icon }: { icon: React.ReactNode }) {
   const [unread, setUnread] = useState(0);
 
   useEffect(() => {
-    if (!user || user.role === "admin" || user.role === "super_admin") return;
+    if (!user) return;
     let cancelled = false;
     const load = () => {
       if (document.hidden) return;
@@ -44,7 +44,7 @@ export function ChatBadgeLink({ icon }: { icon: React.ReactNode }) {
     };
   }, [user]);
 
-  if (!user || user.role === "admin" || user.role === "super_admin") return null;
+  if (!user) return null;
   return (
     <Link
       href="/chat"

@@ -281,16 +281,6 @@ func hasVOSubscriptionTx(ctx context.Context, q querier, userID, voID string) (b
 	return ok, err
 }
 
-// staffReaderGate menolak staff di permukaan pembaca/kreator
-// (console-only, pola yang sama dengan gift fansart).
-func staffReaderGate(w http.ResponseWriter, u user) bool {
-	if isAdmin(u) {
-		writeError(w, http.StatusForbidden, "staff_console_only")
-		return true
-	}
-	return false
-}
-
 // --- Paket hemat: konfigurasi ---------------------------------------
 
 type bundleConfigBody struct {
@@ -317,9 +307,6 @@ type bundleConfigView struct {
 // yang tidak dikirim dipertahankan.
 func (s *server) bundleConfig(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if staffReaderGate(w, u) {
-		return
-	}
 	id := chi.URLParam(r, "id")
 	if !uuidRe.MatchString(id) {
 		writeError(w, http.StatusNotFound, "adaptation_not_found")
@@ -450,9 +437,6 @@ func (s *server) audiobookOptions(w http.ResponseWriter, r *http.Request) {
 	u, ok := userFromContext(r.Context())
 	if !ok {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
-		return
-	}
-	if staffReaderGate(w, u) {
 		return
 	}
 	chapterNum, err := strconv.Atoi(r.URL.Query().Get("chapter"))
@@ -657,9 +641,6 @@ func creditNovelBundleSplitTx(ctx context.Context, tx pgx.Tx,
 // kurang di bagian mana pun membatalkan semuanya.
 func (s *server) bundleUnlock(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if staffReaderGate(w, u) {
-		return
-	}
 	id := chi.URLParam(r, "id")
 	if !uuidRe.MatchString(id) {
 		writeError(w, http.StatusNotFound, "adaptation_not_found")
@@ -947,9 +928,6 @@ type voSubscriptionView struct {
 // dan masa berlakunya sudah snapshot di vo_subscriptions).
 func (s *server) putVOSubscriptionPlan(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if staffReaderGate(w, u) {
-		return
-	}
 	var body struct {
 		PriceCoins   *int  `json:"price_coins"`
 		DurationDays *int  `json:"duration_days"`
@@ -1000,7 +978,7 @@ func (s *server) lookupVOUser(w http.ResponseWriter, r *http.Request) (voID, voN
 		   FROM users
 		  WHERE lower(username::text) = lower($1)
 		    AND deleted_at IS NULL
-		    AND role NOT IN ('admin', 'super_admin')`,
+`,
 		username).Scan(&voID, &voName, &voUsername)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "user_not_found")
@@ -1071,9 +1049,6 @@ func (s *server) getVOSubscriptionPlan(w http.ResponseWriter, r *http.Request) {
 // bersamaan menumpuk rapi, bukan tumpang tindih.
 func (s *server) subscribeVO(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if staffReaderGate(w, u) {
-		return
-	}
 	var body struct {
 		IdempotencyKey string `json:"idempotency_key"`
 	}
@@ -1317,9 +1292,6 @@ func (s *server) subscribeVO(w http.ResponseWriter, r *http.Request) {
 // berlaku sekarang), terbaru berakhir duluan.
 func (s *server) myVOSubscriptions(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if staffReaderGate(w, u) {
-		return
-	}
 	rows, err := s.pool.Query(r.Context(),
 		`SELECT vs.id::text, vs.vo_id::text, vo.display_name,
 		        COALESCE(vo.username::text, ''), vs.price_coins,

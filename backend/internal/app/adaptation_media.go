@@ -42,8 +42,8 @@ var adaptationAudioNameRe = regexp.MustCompile(`^[a-f0-9]{32}\.(wav|mp3)$`)
 // rujukan yang memberi hak.
 func (s *server) adaptationMediaEntitled(r *http.Request, matchSQL, publicPath string, audio bool) bool {
 	viewer, signedIn := userFromContext(r.Context())
-	if !signedIn || isAdmin(viewer) || s.pool == nil {
-		// Staff console-only: permukaan pembaca tertutup server-side.
+	if !signedIn || s.pool == nil {
+		// Tamu tidak berhak; staff dinilai sama seperti member.
 		return false
 	}
 	subscription := ""

@@ -1,14 +1,12 @@
 package app
 
-// Staff console (Batch B, Maulana 2026-12-15): admin/super_admin
-// accounts are CONSOLE-ONLY. They land on /admin after login
-// (landing_path in every auth response + /me) and the ordinary-user
-// surface — catalogue/detail/reader, library, marketplace,
-// contracts, coins/check-in/purchase, author & role studios — is
-// closed to them on the server (rejectStaff in server.go), not just
-// hidden in the UI. Staff functions that live outside /admin stay
-// reachable: marketplace dispute resolve, retainer batch, profile
-// security settings, notifications, timezone.
+// Staff console: admin/super_admin (Super User/Admin Utama/Admin)
+// are members like everyone else (AKSPEN RUSA, Rizieq 2026-12-25) —
+// they read books, write in Studio Penulis, keep a profile and a
+// library, and land on Beranda after login. The Novelovia
+// console-only rule is revoked: no rejectStaff 403s on the ordinary
+// surface. /admin stays staff-only (route guards + requireStaffAction);
+// that is the only surface ordinary members cannot open.
 //
 // Console management added here: coin-package pricing, the platform
 // fee rate (platform_settings, 000045), payment-gateway config
@@ -47,17 +45,14 @@ import (
 	"novelovia/backend/internal/config"
 )
 
-// --- Console-only account shape -------------------------------------------
+// --- Staff account shape ----------------------------------------------------
 
-const staffLandingPath = "/admin"
 const userLandingPath = "/"
 
-// landingPathForRole is where the client must send the account right
-// after login/refresh: staff to the console, everyone else home.
+// landingPathForRole is where the client sends the account right
+// after login/refresh: Beranda for everyone, staff included — the
+// console is one menu entry away, not a forced landing.
 func landingPathForRole(role string) string {
-	if role == "admin" || role == "super_admin" {
-		return staffLandingPath
-	}
 	return userLandingPath
 }
 
@@ -91,32 +86,17 @@ func classificationForUser(u user) string {
 	return "reader"
 }
 
-// decorateUser fills the console-only flags on a user payload. Every
-// user loaded by requireAuth/optionalAuth passes through here, so
-// is_staff/console_only/landing_path are never stale defaults.
+// decorateUser fills the staff flags on a user payload. Every user
+// loaded by requireAuth/optionalAuth passes through here, so
+// is_staff/landing_path are never stale defaults. ConsoleOnly is
+// kept in the payload shape for older clients and is always false:
+// staff use the ordinary surface like any member.
 func decorateUser(u user) user {
 	u.IsStaff = isAdmin(u)
-	u.ConsoleOnly = u.IsStaff
+	u.ConsoleOnly = false
 	u.LandingPath = landingPathForRole(u.Role)
 	u.Classification = classificationForUser(u)
 	return u
-}
-
-// rejectStaff closes an ordinary-user surface to staff accounts.
-// Anonymous requests pass (public catalogue); a staff token gets a
-// machine-readable 403 pointing at the console.
-func rejectStaff(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if u, ok := userFromContext(r.Context()); ok && isAdmin(u) {
-			writeErrorFields(w, http.StatusForbidden, "staff_console_only",
-				map[string]any{
-					"is_staff": true, "console_only": true,
-					"landing_path": staffLandingPath,
-				})
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
 }
 
 // adminDashboardConsole wraps adminDashboard (economy.go): the owner

@@ -83,7 +83,8 @@ func TestCoinEventBannerJoinAndEnded(t *testing.T) {
 		res.body["participants_count"] != float64(2) {
 		t.Fatalf("join other: %d %s", res.status, res.raw)
 	}
-	// Upcoming may be joined early; ended rejects; staff rejects.
+	// Upcoming may be joined early; ended rejects; staff join
+	// like members (upcoming, so ongoing counts stay put).
 	if res := join(readerAccess, upcoming["id"].(string)); res.status != 200 {
 		t.Errorf("join upcoming: %d %s, want 200", res.status, res.raw)
 	}
@@ -91,8 +92,9 @@ func TestCoinEventBannerJoinAndEnded(t *testing.T) {
 		res.body["error"] != "event_ended" {
 		t.Errorf("join ended: %d %s, want 409 event_ended", res.status, res.raw)
 	}
-	if res := join(ownerAccess, ongoing["id"].(string)); res.status != 403 {
-		t.Errorf("staff join: %d %s, want 403", res.status, res.raw)
+	if res := join(ownerAccess, upcoming["id"].(string)); res.status != 200 ||
+		res.body["joined"] != true {
+		t.Errorf("staff join: %d %s, want 200 joined", res.status, res.raw)
 	}
 
 	list := func(status string) []map[string]any {

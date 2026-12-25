@@ -170,7 +170,7 @@ func (s *server) followTarget(w http.ResponseWriter, r *http.Request) (string, b
 		SELECT EXISTS (
 		  SELECT 1 FROM users
 		   WHERE id = $1 AND deleted_at IS NULL AND suspended_at IS NULL
-		     AND role NOT IN ('admin', 'super_admin'))`, id).Scan(&exists)
+)`, id).Scan(&exists)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "22P02" {

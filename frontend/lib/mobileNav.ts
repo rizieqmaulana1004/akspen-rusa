@@ -5,11 +5,10 @@
 // nav, so the bar must never render there (the component also
 // carries lg:hidden — this helper decides route/account fit).
 //
-// The bar stays out of surfaces that already own the bottom edge:
-//   - staff accounts: console-only, AdminShell has its own phone
-//     bottom bar; the ordinary nav must never appear for them.
-//   - /admin: same bar, and hiding by path also covers the brief
-//     session-loading window before the staff role is known.
+// Staff get the same bar as members (AKSPEN, 2026-12-25), with
+// the Admin entry added by AppShell. The bar stays out of
+// surfaces that already own the bottom edge:
+//   - /admin: AdminShell has its own phone bottom bar there.
 //   - reader chapters: the reader's sticky control bar (chapter
 //     list / comfort / next chapter) owns the thumb zone there.
 //   - /chat: the chat card is viewport-height with its composer
@@ -27,6 +26,13 @@ export function isReaderChapterPath(pathname: string): boolean {
   );
 }
 
+/** Reader materi route: /materi/<slug>/bagian/<number>. */
+export function isMateriReaderPath(pathname: string): boolean {
+  return /^\/materi\/[^/]+\/bagian\/[^/]+\/?$/.test(
+    stripLocalePrefix(pathname),
+  );
+}
+
 const AUTH_PATHS = new Set([
   "/login",
   "/register",
@@ -37,12 +43,14 @@ const AUTH_PATHS = new Set([
 
 export function shouldShowMobileBottomNav(
   pathname: string | null | undefined,
-  isStaff: boolean,
 ): boolean {
-  if (!pathname || isStaff) return false;
+  if (!pathname) return false;
   pathname = stripLocalePrefix(pathname);
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return false;
   if (isReaderChapterPath(pathname)) return false;
+  // Reader materi: bar pill Daftar Bagian/Aa/Bagian Berikutnya
+  // memegang zona jempol, sama seperti reader bab novel.
+  if (isMateriReaderPath(pathname)) return false;
   if (pathname === "/chat" || pathname.startsWith("/chat/")) return false;
   // Seluruh area Studio tanpa bottom nav pembaca (audit
   // 2026-12-24): Studio peran punya floating pill sendiri

@@ -28,8 +28,8 @@ type scheduledChapter struct {
 // authorScheduledChapters: GET /author/scheduled-chapters?limit=50
 //
 // limit defaults to 50, clamped to 1..100; a non-numeric limit
-// is 400 invalid_query. Staff never reach this group
-// (rejectStaff), anonymous callers get 401 from requireAuth.
+// is 400 invalid_query. Own schedule only (staff authors too);
+// anonymous callers get 401 from requireAuth.
 func (s *server) authorScheduledChapters(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	limit := 50

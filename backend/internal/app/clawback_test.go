@@ -453,11 +453,11 @@ func TestReadingRequiresLoginFreeAndLocked(t *testing.T) {
 			t.Fatalf("guest POST %s: %d %s, want 401", tc.path, res.status, res.raw)
 		}
 	}
-	// Staff console-only still applies to chapter content.
+	// Staff read chapter content like members.
 	staffAccess, _ := makeStaff(t, "admin")
 	res = do(t, "GET", "/api/v1/novels/"+slug+"/chapters/1", staffAccess, nil)
-	if res.status != 403 || res.body["error"] != "staff_console_only" {
-		t.Fatalf("staff chapter content: %d %s", res.status, res.raw)
+	if res.status != 200 {
+		t.Fatalf("staff chapter content: %d %s, want 200", res.status, res.raw)
 	}
 }
 

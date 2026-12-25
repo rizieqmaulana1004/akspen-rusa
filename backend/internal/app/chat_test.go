@@ -2,7 +2,7 @@ package app_test
 
 // Chat (Maulana, 2026-12-16): support user<->admin, direct
 // reader<->creator + creator<->creator, reader<->reader refused,
-// unread counts, block/report, staff console-only on user routes.
+// unread counts, block/report, staff on ordinary routes like members.
 
 import (
 	"testing"
@@ -88,10 +88,10 @@ func TestChatFlows(t *testing.T) {
 	if res.status != 201 {
 		t.Fatalf("admin support reply: %d %s", res.status, res.raw)
 	}
-	// Staff cannot use ordinary chat routes (console-only).
+	// Staff use ordinary chat routes like members.
 	res = do(t, "GET", "/api/v1/chat/conversations", adminAccess, nil)
-	if res.status != 403 {
-		t.Fatalf("staff ordinary chat: %d, want 403", res.status)
+	if res.status != 200 {
+		t.Fatalf("staff ordinary chat: %d %s, want 200", res.status, res.raw)
 	}
 	// Reader sees admin reply unread.
 	res = do(t, "GET", "/api/v1/chat/unread-count", readerAccess, nil)

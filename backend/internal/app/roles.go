@@ -110,9 +110,21 @@ func (s *server) derivedCapabilities(ctx context.Context, userID string) ([]capa
 // write, then capabilities.
 func composeRoles(storedRole string, accountType *string, hasBook bool, caps []string) []string {
 	if storedRole == "admin" || storedRole == "super_admin" {
-		// Console-only staff (Batch B): no reader/author/role-
-		// studio identities, whatever legacy activity exists.
-		return []string{storedRole}
+		// Staff are members too (AKSPEN, 2026-12-25): the staff
+		// role stays FIRST (primary identity, /admin access), and
+		// the member identities ride along — author once a book
+		// exists, derived capabilities, reader otherwise — so
+		// Studio Penulis and the reader surface open for them
+		// exactly like for an ordinary account.
+		roles := []string{storedRole}
+		if hasBook {
+			roles = append(roles, "author")
+		}
+		roles = append(roles, caps...)
+		if !hasBook && len(caps) == 0 {
+			roles = append(roles, "reader")
+		}
+		return roles
 	}
 	explicitWriter := storedRole == "author" &&
 		accountType != nil && *accountType == "reader"
@@ -133,9 +145,8 @@ func composeRoles(storedRole string, accountType *string, hasBook bool, caps []s
 
 // derivedRoles is the display role list (see composeRoles).
 func (s *server) derivedRoles(ctx context.Context, u user) ([]string, error) {
-	if isAdmin(u) {
-		return composeRoles(u.Role, u.AccountType, false, nil), nil
-	}
+	// Staff derive member roles from activity too (book ownership,
+	// capabilities) — see composeRoles.
 	var hasBook bool
 	if err := s.pool.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM novels WHERE author_id = $1)`,

@@ -72,9 +72,9 @@ type user struct {
 	// responses) expose it, so other user payloads never claim a
 	// false "unverified".
 	EmailVerified *bool `json:"email_verified,omitempty"`
-	// Console-only staff shape (Batch B): admin/super_admin
-	// accounts land on /admin and cannot use the ordinary-user
-	// surface. Filled by decorateUser on every auth load.
+	// Staff shape: admin/super_admin are members like everyone
+	// (landing Beranda, console_only always false). Filled by
+	// decorateUser on every auth load.
 	// Permissions is the granular admin grant set (000047), loaded
 	// per request for admin accounts. nil = default employee set;
 	// non-nil (possibly empty) = exactly these grants.
@@ -252,6 +252,12 @@ const (
 	actionSuspendUser          adminAction = "suspend_user"
 	actionTaxonomyManage       adminAction = "taxonomy_manage"
 	actionContentModeration    adminAction = "content_moderation"
+	// Studio Materi AKSPEN RUSA: menulis/mengelola materi.
+	// Super User (super_admin) dan Admin Utama (admin tanpa
+	// custom grant set, jadi default set berlaku) selalu bisa;
+	// Admin biasa (custom grant set) hanya bila diberi izin
+	// can_write_materials ini secara eksplisit.
+	actionMaterialsWrite       adminAction = "can_write_materials"
 	actionPayoutsManage        adminAction = "payouts_manage"
 	actionChatManage           adminAction = "chat_manage"
 	// Owner (super_admin) only, never grantable.
@@ -277,7 +283,8 @@ var allAdminActionsList = []adminAction{
 	actionHeroManage, actionAuditLogRead, actionCoinPackagesRead,
 	actionPlatformSettingsRead, actionUsersList, actionUsersManage,
 	actionCoinAdjust, actionSuspendUser, actionTaxonomyManage,
-	actionContentModeration, actionPayoutsManage, actionChatManage,
+	actionContentModeration, actionMaterialsWrite, actionPayoutsManage,
+	actionChatManage,
 	actionRoleChange, actionPartnerChange, actionRetainersBatch,
 	actionAdminsManage, actionCoinPackagesManage,
 	actionPlatformSettingsManage, actionPaymentConfigManage,
@@ -295,6 +302,7 @@ var defaultEmployeeActions = map[adminAction]bool{
 	actionUsersList: true, actionUsersManage: true,
 	actionCoinAdjust: true, actionSuspendUser: true,
 	actionTaxonomyManage: true, actionContentModeration: true,
+	actionMaterialsWrite: true,
 	actionPayoutsManage: true, actionChatManage: true,
 }
 
@@ -1023,6 +1031,7 @@ func bodyLimitForPath(method, path string) int64 {
 			return 21 << 20 // voice sample, handler cap 20MiB
 		case strings.HasSuffix(path, "/cover-upload"),
 			strings.HasSuffix(path, "/banner-upload"),
+			strings.HasSuffix(path, "/akspen-materials/image-upload"),
 			strings.HasSuffix(path, "/portfolio/image"),
 			strings.HasSuffix(path, "/posts/image"),
 			strings.HasSuffix(path, "/cover"),

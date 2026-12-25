@@ -1,38 +1,39 @@
 package app_test
 
-// Staff console (Batch B) integration tests: console-only staff
-// accounts (landing + ordinary surface closed on the server),
-// revenue/orders super_admin-only, and permission tests for every
-// new admin endpoint (admin vs super_admin vs ordinary user).
+// Staff console integration tests: staff accounts are members
+// too (Beranda landing + ordinary surface open on the server,
+// /admin still staff-only), revenue/orders super_admin-only, and
+// permission tests for every admin endpoint (admin vs
+// super_admin vs ordinary user).
 
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"strings"
 	"testing"
 	"time"
 )
 
-func TestStaffConsoleOnlySurface(t *testing.T) {
+func TestStaffMemberSurface(t *testing.T) {
 	setup(t)
 	adminAccess, _ := makeStaff(t, "admin")
 	superAccess, _ := makeStaff(t, "super_admin")
 	readerAccess, _, _ := register(t, "reader", "id")
 
-	// /me carries the landing instruction for staff, home for users.
+	// /me: everyone lands on Beranda; staff keep is_staff and
+	// carry member roles behind the staff role.
 	for _, tc := range []struct {
 		token, landing string
 		staff          bool
 	}{
-		{adminAccess, "/admin", true},
-		{superAccess, "/admin", true},
+		{adminAccess, "/", true},
+		{superAccess, "/", true},
 		{readerAccess, "/", false},
 	} {
 		res := do(t, "GET", "/api/v1/me", tc.token, nil)
 		if res.status != 200 || res.body["landing_path"] != tc.landing ||
 			res.body["is_staff"] != tc.staff ||
-			res.body["console_only"] != tc.staff {
+			res.body["console_only"] != false {
 			t.Fatalf("me landing: %d %s", res.status, res.raw)
 		}
 		usr, _ := res.body["user"].(map[string]any)
@@ -41,49 +42,51 @@ func TestStaffConsoleOnlySurface(t *testing.T) {
 		}
 		if tc.staff {
 			roles, _ := usr["roles"].([]any)
-			if len(roles) != 1 {
-				t.Fatalf("staff roles must be staff-only: %s", res.raw)
+			if len(roles) != 2 || roles[1] != "reader" {
+				t.Fatalf("staff roles must carry member role: %s", res.raw)
 			}
 		}
 	}
 
-	// Ordinary-user surface is closed to staff on the server.
-	blocked := []struct{ method, path string }{
-		{"GET", "/api/v1/novels"},
-		{"GET", "/api/v1/novels/senja-di-pelabuhan-sunda"},
-		{"GET", "/api/v1/novels/senja-di-pelabuhan-sunda/chapters"},
-		{"GET", "/api/v1/novels/senja-di-pelabuhan-sunda/chapters/1"},
-		{"GET", "/api/v1/tags"},
-		{"GET", "/api/v1/hero-slides"},
-		{"GET", "/api/v1/search/popular"},
-		{"GET", "/api/v1/library"},
-		{"GET", "/api/v1/marketplace/jobs"},
-		{"GET", "/api/v1/me/contracts"},
-		{"GET", "/api/v1/me/earnings"},
-		{"GET", "/api/v1/coins/packages"},
-		{"GET", "/api/v1/me/coins"},
-		{"POST", "/api/v1/coins/check-in"},
-		{"POST", "/api/v1/coins/orders"},
-		{"GET", "/api/v1/coins/events"},
-		{"GET", "/api/v1/me/streak"},
-		{"GET", "/api/v1/me/referral"},
-		{"GET", "/api/v1/author/novels"},
-		{"GET", "/api/v1/me/capabilities"},
-		{"GET", "/api/v1/me/editor/queue"},
-		{"GET", "/api/v1/me/translator/stats"},
-		{"GET", "/api/v1/talent"},
-		{"GET", "/api/v1/cover-jobs"},
-		{"GET", "/api/v1/audiobook/jobs"},
-		{"POST", "/api/v1/reports"},
+	// Ordinary-user surface is OPEN to staff on the server, like
+	// any member: catalogue/detail/reader, library, Studio data,
+	// marketplace catalogue, search. (Coin/marketplace-money doors
+	// answer feature_removed for everyone in AKSPEN; role-studio
+	// data without that role answers role_not_active, same as a
+	// reader — never staff_console_only.)
+	open := []string{
+		"/api/v1/novels",
+		"/api/v1/novels/senja-di-pelabuhan-sunda",
+		"/api/v1/novels/senja-di-pelabuhan-sunda/chapters",
+		"/api/v1/novels/senja-di-pelabuhan-sunda/chapters/1",
+		"/api/v1/tags",
+		"/api/v1/hero-slides",
+		"/api/v1/search/popular",
+		"/api/v1/library",
+		"/api/v1/author/novels",
+		"/api/v1/me/capabilities",
+		"/api/v1/talent",
+		"/api/v1/cover-jobs",
+		"/api/v1/audiobook/jobs",
+		"/api/v1/marketplace/jobs",
+		"/api/v1/chat/conversations",
+		"/api/v1/chat/people",
 	}
 	for _, token := range []string{adminAccess, superAccess} {
-		for _, b := range blocked {
-			res := do(t, b.method, b.path, token, nil)
-			if res.status != http.StatusForbidden ||
-				res.body["error"] != "staff_console_only" ||
-				res.body["landing_path"] != "/admin" {
-				t.Errorf("staff %s %s = %d %s, want 403 staff_console_only",
-					b.method, b.path, res.status, res.raw)
+		for _, path := range open {
+			res := do(t, "GET", path, token, nil)
+			if res.status != 200 {
+				t.Errorf("staff GET %s = %d %s, want 200",
+					path, res.status, res.raw)
+			}
+		}
+		for _, path := range []string{
+			"/api/v1/me/editor/queue", "/api/v1/me/translator/stats",
+		} {
+			res := do(t, "GET", path, token, nil)
+			if res.status != 403 || res.body["error"] != "role_not_active" {
+				t.Errorf("staff GET %s = %d %s, want role_not_active",
+					path, res.status, res.raw)
 			}
 		}
 	}
@@ -91,8 +94,7 @@ func TestStaffConsoleOnlySurface(t *testing.T) {
 	// The same surface stays open to ordinary users and anonymous
 	// catalogue reads.
 	for _, path := range []string{
-		"/api/v1/novels", "/api/v1/library", "/api/v1/coins/packages",
-		"/api/v1/me/coins", "/api/v1/marketplace/jobs",
+		"/api/v1/novels", "/api/v1/library", "/api/v1/marketplace/jobs",
 	} {
 		if res := do(t, "GET", path, readerAccess, nil); res.status != 200 {
 			t.Errorf("reader GET %s = %d %s, want 200", path, res.status, res.raw)
@@ -120,6 +122,10 @@ func TestStaffConsoleOnlySurface(t *testing.T) {
 		}
 	}
 
+	// /admin stays staff-only: ordinary member gets 403.
+	if res := do(t, "GET", "/api/v1/admin/dashboard", readerAccess, nil); res.status != 403 {
+		t.Errorf("reader admin dashboard = %d, want 403", res.status)
+	}
 	// Console + account-security surfaces stay open to staff.
 	for _, path := range []string{
 		"/api/v1/admin/dashboard", "/api/v1/admin/overview",
@@ -150,15 +156,15 @@ func TestStaffLoginLanding(t *testing.T) {
 	res = do(t, "POST", "/api/v1/auth/login", "", map[string]any{
 		"email": email, "password": "password-tes-123",
 	})
-	if res.status != 200 || res.body["landing_path"] != "/admin" ||
-		res.body["is_staff"] != true || res.body["console_only"] != true {
+	if res.status != 200 || res.body["landing_path"] != "/" ||
+		res.body["is_staff"] != true || res.body["console_only"] != false {
 		t.Fatalf("staff login landing: %d %s", res.status, res.raw)
 	}
-	// Refresh keeps the console landing too.
+	// Refresh keeps the Beranda landing too.
 	res = do(t, "POST", "/api/v1/auth/refresh", "", map[string]any{
 		"refresh_token": res.body["refresh_token"],
 	})
-	if res.status != 200 || res.body["landing_path"] != "/admin" {
+	if res.status != 200 || res.body["landing_path"] != "/" {
 		t.Fatalf("staff refresh landing: %d %s", res.status, res.raw)
 	}
 }

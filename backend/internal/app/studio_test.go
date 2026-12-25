@@ -174,14 +174,16 @@ func TestBecomeAuthorAndCapabilities(t *testing.T) {
 		"novels"); len(novels) != 0 {
 		t.Fatalf("new author novels = %v, want empty", novels)
 	}
-	// Staff are console-only (Batch B): become-author is closed
-	// to them on the server, so they can never gain an author
-	// identity (and are never demoted either).
+	// Staff become authors like members, without losing the
+	// staff role: become-author never demotes an admin.
 	adminToken, _ := makeStaff(t, "admin")
 	res = do(t, "POST", "/api/v1/me/become-author", adminToken, map[string]any{})
-	if res.status != 403 || res.body["error"] != "staff_console_only" {
-		t.Fatalf("admin become-author: %d %s, want 403 staff_console_only",
+	if res.status != 200 {
+		t.Fatalf("admin become-author: %d %s, want 200",
 			res.status, res.raw)
+	}
+	if res := do(t, "GET", "/api/v1/me", adminToken, nil); res.body["user"].(map[string]any)["role"] != "admin" {
+		t.Fatalf("admin role after become-author: %s", res.raw)
 	}
 }
 

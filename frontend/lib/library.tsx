@@ -20,7 +20,6 @@ import {
 import {
   addToLibrary,
   fetchLibrary,
-  isAdminRole,
   postReadingProgress,
   removeFromLibrary,
   type LibraryEntry,
@@ -77,14 +76,6 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const load = useCallback(async (force = false) => {
     if (!user) return;
-    // Staff are console-only: /library 403s for them by design.
-    if (isAdminRole(user.role)) {
-      loadedForRef.current = user.id;
-      entriesForRef.current = user.id;
-      setEntries([]);
-      setLoadError(false);
-      return;
-    }
     const forUserId = user.id;
     if (!force && loadedForRef.current === forUserId) return;
     if (inFlightRef.current?.userId === forUserId) {

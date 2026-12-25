@@ -625,10 +625,7 @@ const id = {
   errContractNotActive: "Kontrak ini sudah tidak aktif.",
   errInvalidState: "Status sudah berubah, sehingga tindakan ini tidak dapat dilakukan lagi. Muat ulang halaman untuk melihat status terbaru.",
   errUnauthorized: "Sesi berakhir. Masuk lagi untuk melanjutkan.",
-  errStaffConsoleOnly: "Akun staf hanya dapat menggunakan konsol admin. Masuk dengan akun pembaca untuk membuka halaman ini.",
   errLoginRequired: "Masuk untuk melanjutkan.",
-  staffRedirectNotice: "Akun staf hanya untuk konsol admin. Halaman pembaca dan kreator tertutup untuk akun ini. Untuk membaca atau berkarya, keluar lalu masuk dengan akun pembaca.",
-  staffRedirectDismiss: "Mengerti",
   errApiDown: "Tidak dapat terhubung ke server. Coba lagi nanti.",
   errGeneric: "Terjadi kesalahan. Coba lagi.",
   // Admin panel
