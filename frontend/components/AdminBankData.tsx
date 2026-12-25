@@ -1,12 +1,14 @@
 "use client";
 
-// Panel Admin AKSPEN RUSA di /admin (bank data): satu halaman, section bertumpuk
-// (tanpa sub-tab kecil), tabel ringkas satu baris per data yang
-// bergulir di dalam kotaknya sendiri. Materi dan konfigurasi Beranda dinamis dari server;
-// section lain masih contoh statis berlabel contoh.
+// Panel Admin AKSPEN RUSA di /admin: layout sidebar kayak Studio
+// (Rizieq, 2026-12-25 "panel admin di bikin sidebar aja biar rapih").
+// PC sidebar melayang blur kiri, klik item tampil section itu saja;
+// HP pill chip geser di atas konten. Materi dan konfigurasi Beranda
+// dinamis dari server; section lain masih contoh statis berlabel contoh.
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { AdminAkspenHome, AdminAkspenMateri } from "@/components/AdminAkspen";
+import { LogoMark, LogoWordmark } from "@/components/Logo";
 
 type Baris = { sel: string[]; status: string };
 type Seksi = {
@@ -203,78 +205,176 @@ function SeksiTabel({ seksi, query }: { seksi: Seksi; query: string }) {
   );
 }
 
-export function AdminBankData() {
-  const [query, setQuery] = useState("");
-  const total = useMemo(
-    () => SEKSI.reduce((sum, s) => sum + s.baris.length, 0),
-    [],
+type PanelId =
+  | "ringkasan"
+  | "materi"
+  | "beranda"
+  | "member"
+  | "event"
+  | "pengajuan"
+  | "pengumuman"
+  | "arsip";
+
+const NAV: { id: PanelId; label: string; icon: string; contoh?: boolean }[] = [
+  { id: "ringkasan", label: "Ringkasan", icon: "M4 5h16M4 12h16M4 19h10" },
+  { id: "materi", label: "Materi", icon: "M5 4h11l3 3v13H5zM9 9h6M9 13h6" },
+  { id: "beranda", label: "Konfigurasi Beranda", icon: "M4 11l8-7 8 7M6 9v11h12V9" },
+  { id: "member", label: "Member", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20c1.5-3.5 4-5 7-5s5.5 1.5 7 5", contoh: true },
+  { id: "event", label: "Event", icon: "M5 6h14v14H5zM5 10h14M9 4v4M15 4v4", contoh: true },
+  { id: "pengajuan", label: "Pengajuan", icon: "M5 5h14v11H9l-4 4z", contoh: true },
+  { id: "pengumuman", label: "Pengumuman", icon: "M4 10v4h3l9 5V5l-9 5H4zM18 9a4 4 0 0 1 0 6", contoh: true },
+  { id: "arsip", label: "Arsip", icon: "M4 6h16v4H4zM6 10v9h12v-9M10 14h4", contoh: true },
+];
+
+function NavIcon({ d }: { d: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0">
+      <path d={d} />
+    </svg>
   );
+}
+
+function panelFromHash(): PanelId {
+  if (typeof window === "undefined") return "ringkasan";
+  const raw = window.location.hash.replace("#", "").replace(/^bank-/, "");
+  return NAV.some((n) => n.id === raw) ? (raw as PanelId) : "ringkasan";
+}
+
+export function AdminBankData() {
+  const [panel, setPanel] = useState<PanelId>("ringkasan");
+  const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    setPanel(panelFromHash());
+    const onHash = () => setPanel(panelFromHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  const pilih = (id: PanelId) => {
+    setPanel(id);
+    window.history.replaceState(null, "", `#${id}`);
+  };
+
+  const seksiAktif = SEKSI.find((s) => s.id === panel);
 
   return (
-    <div className="w-full py-6 sm:py-10">
-      <header>
-        <p className="aks-kicker">AKSPEN RUSA · Panel Admin</p>
-        <h1 className="aks-section-title mt-1.5 text-[32px] sm:text-[38px]">
-          Panel Admin
-        </h1>
-        <span aria-hidden="true" className="mt-2.5 block h-[2px] w-14 rounded-full bg-ice" />
-        <p className="mt-3 max-w-3xl text-[15px] leading-7 text-ink/70 dark:text-white/70">
-          Ringkasan data materi, member, event, pengajuan, pengumuman, dan
-          arsip dalam satu halaman. Setiap tabel bergulir di dalam kotaknya
-          sendiri.
-        </p>
-      </header>
-
-      <div
-        role="note"
-        className="mt-5 rounded-lg border border-warning/30 bg-warning-soft px-4 py-3 text-sm font-semibold leading-6 text-warning dark:border-warning-bright/30 dark:bg-warning/10 dark:text-warning-bright"
-      >
-        Materi dan konfigurasi Beranda sudah dinamis dari server. Section
-        member, event, pengajuan, pengumuman, dan arsip di bawah masih contoh.
-      </div>
-
-      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        {SEKSI.map((s) => (
-          <a
-            key={s.id}
-            href={`#bank-${s.id}`}
-            className="aks-card p-2 transition hover:border-ice-deep/40 dark:hover:border-ice-bright/40"
+    <div className="w-full py-5 sm:py-8 lg:grid lg:grid-cols-[248px_minmax(0,1fr)] lg:items-start lg:gap-6">
+      {/* HP: pill chip geser, tidak makan tempat */}
+      <nav aria-label="Panel Admin" className="mb-4 flex items-center gap-2 overflow-x-auto rounded-full border border-ink/10 bg-white/75 p-1.5 shadow-sm backdrop-blur dark:border-white/10 dark:bg-graphite-surface/75 lg:hidden">
+        <LogoMark className="ml-1 h-8 w-8" />
+        {NAV.map((n) => (
+          <button
+            key={n.id}
+            type="button"
+            onClick={() => pilih(n.id)}
+            aria-current={panel === n.id ? "page" : undefined}
+            className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition ${
+              panel === n.id
+                ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                : "text-ink/65 hover:text-ink dark:text-white/65 dark:hover:text-white"
+            }`}
           >
-            <span className="block rounded-md border border-ink/10 px-3.5 py-3 dark:border-white/10">
-              <span className="block text-[13px] font-semibold text-ink/60 dark:text-white/60">
-                {s.judul}
-              </span>
-              <span className="mt-0.5 block font-reader text-[26px] font-bold leading-none text-ink dark:text-white">
-                {s.baris.length}
-              </span>
-            </span>
-          </a>
+            <NavIcon d={n.icon} />
+            {panel === n.id ? n.label : null}
+            <span className={panel === n.id ? "sr-only" : "sr-only"}>{n.label}</span>
+          </button>
         ))}
-      </div>
-      <p className="mt-2.5 text-[13px] font-semibold text-ink/50 dark:text-white/50">
-        {`Total ${total} baris data contoh. Klik kartu untuk loncat ke section-nya.`}
-      </p>
+      </nav>
 
-      <div className="mt-6">
-        <label htmlFor="cari-bank-data" className="aks-label">
-          Cari di semua tabel
-        </label>
-        <input
-          id="cari-bank-data"
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Coba: dialog, menunggu, member…"
-          className="aks-input max-w-xl"
-        />
-      </div>
+      {/* PC: sidebar melayang blur kayak Studio */}
+      <aside className="sticky top-24 hidden rounded-2xl border border-ink/10 bg-white/75 p-3 shadow-sm backdrop-blur dark:border-white/10 dark:bg-graphite-surface/75 lg:block">
+        <div className="flex items-center gap-2.5 px-2 pb-3 pt-1">
+          <LogoMark className="h-11 w-11" />
+          <span>
+            <LogoWordmark className="block text-[16px]" />
+            <span className="block text-[12px] font-semibold text-ink/55 dark:text-white/55">Panel Admin</span>
+          </span>
+        </div>
+        <nav aria-label="Panel Admin" className="space-y-1 border-t border-ink/[0.07] pt-3 dark:border-white/[0.07]">
+          {NAV.map((n) => (
+            <button
+              key={n.id}
+              type="button"
+              onClick={() => pilih(n.id)}
+              aria-current={panel === n.id ? "page" : undefined}
+              className={`flex min-h-[42px] w-full items-center gap-2.5 rounded-full px-3.5 text-left text-[14px] font-semibold transition ${
+                panel === n.id
+                  ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                  : "text-ink/65 hover:bg-ink/[0.04] hover:text-ink dark:text-white/65 dark:hover:bg-white/[0.05] dark:hover:text-white"
+              }`}
+            >
+              <NavIcon d={n.icon} />
+              <span className="min-w-0 flex-1 truncate">{n.label}</span>
+              {n.contoh ? (
+                <span className="shrink-0 rounded-full bg-warning-soft px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-warning dark:bg-warning/15 dark:text-warning-bright">
+                  Contoh
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </nav>
+      </aside>
 
-      <div className="mt-6 space-y-5">
-        <AdminAkspenMateri />
-        <AdminAkspenHome />
-        {SEKSI.map((s) => (
-          <SeksiTabel key={s.id} seksi={s} query={query} />
-        ))}
+      <div className="min-w-0">
+        <header className="mb-5">
+          <p className="aks-kicker">AKSPEN RUSA · Panel Admin</p>
+          <h1 className="aks-section-title mt-1.5 text-[30px] sm:text-[36px]">
+            {NAV.find((n) => n.id === panel)?.label}
+          </h1>
+          <span aria-hidden="true" className="mt-2.5 block h-[2px] w-14 rounded-full bg-ice" />
+        </header>
+
+        {panel === "ringkasan" ? (
+          <section className="aks-card p-2">
+            <div className="rounded-md border border-ink/10 p-4 dark:border-white/10 sm:p-5">
+              <p className="text-sm leading-6 text-ink/65 dark:text-white/65">
+                Materi dan konfigurasi Beranda sudah dinamis dari server.
+                Member, event, pengajuan, pengumuman, dan arsip masih contoh.
+              </p>
+              <ul className="mt-4 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
+                {NAV.slice(1).map((n) => {
+                  const seksi = SEKSI.find((s) => s.id === n.id);
+                  return (
+                    <li key={n.id}>
+                      <button
+                        type="button"
+                        onClick={() => pilih(n.id)}
+                        className="flex min-h-[48px] w-full items-center gap-3 py-2 text-left transition hover:text-ice-deep dark:hover:text-ice-bright"
+                      >
+                        <span className="text-ink/55 dark:text-white/55"><NavIcon d={n.icon} /></span>
+                        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink dark:text-white">{n.label}</span>
+                        <span className="shrink-0 text-[13px] font-semibold text-ink/50 dark:text-white/50">
+                          {seksi ? `${seksi.baris.length} data contoh` : "Dinamis"}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </section>
+        ) : null}
+
+        {panel === "materi" ? <AdminAkspenMateri /> : null}
+        {panel === "beranda" ? <AdminAkspenHome /> : null}
+
+        {seksiAktif ? (
+          <div>
+            <div className="mb-4">
+              <label htmlFor="cari-bank-data" className="aks-label">Cari di tabel ini</label>
+              <input
+                id="cari-bank-data"
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Coba: dialog, menunggu, member…"
+                className="aks-input max-w-xl"
+              />
+            </div>
+            <SeksiTabel seksi={seksiAktif} query={query} />
+          </div>
+        ) : null}
       </div>
     </div>
   );
