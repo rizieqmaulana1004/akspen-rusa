@@ -991,6 +991,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/admin/novels", s.listAdminNovels)
 			r.Post("/admin/novels/{slug}/takedown", s.adminNovelTakedown)
 			r.Post("/admin/novels/{slug}/restore", s.adminNovelRestore)
+			r.Delete("/admin/novels/{slug}", s.adminDeleteNovel)
 			r.Get("/admin/comments", s.listAdminComments)
 			r.Delete("/admin/comments/{id}", s.deleteAdminComment)
 			// Dynamic dashboard (Maulana 2026-12-15): taxonomy,

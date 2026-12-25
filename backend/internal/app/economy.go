@@ -2579,6 +2579,80 @@ func (s *server) adminNovelVisibility(w http.ResponseWriter, r *http.Request, ta
 	})
 }
 
+// adminDeleteNovel: DELETE /admin/novels/{slug} — hapus novel
+// permanen dari Panel Admin AKSPEN (Rizieq, 2026-12-25: novel seed
+// di Beranda tidak bisa dihapus dari panel). Staff moderasi saja,
+// hierarki sama takedown. Bab/komentar/like cascade; tabel warisan
+// marketplace/audiobook/cover tanpa cascade dibersihkan dulu, slug
+// dicabut dari section Beranda + konfigurasi Beranda.
+func (s *server) adminDeleteNovel(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionContentModeration) || s.rejectIfSuspended(w, r, u) {
+		return
+	}
+	slug := chi.URLParam(r, "slug")
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var novelID, authorID, authorRole, title string
+	err = tx.QueryRow(ctx,
+		`SELECT n.id::text, n.author_id::text, au.role, n.title
+		   FROM novels n JOIN users au ON au.id = n.author_id
+		  WHERE n.slug = $1 FOR UPDATE OF n`, slug).
+		Scan(&novelID, &authorID, &authorRole, &title)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "novel_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if !employeeMayTargetAccount(u.Role, authorRole) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	for _, q := range []string{
+		`UPDATE contracts SET translated_novel_id = NULL WHERE translated_novel_id = $1`,
+		`DELETE FROM contracts WHERE novel_id = $1`,
+		`DELETE FROM marketplace_jobs WHERE novel_id = $1`,
+		`DELETE FROM audiobook_projects WHERE novel_id = $1`,
+		`DELETE FROM audiobook_jobs WHERE novel_id = $1`,
+		`DELETE FROM cover_contracts WHERE novel_id = $1`,
+		`DELETE FROM cover_jobs WHERE novel_id = $1`,
+		`UPDATE home_sections SET novel_slugs = array_remove(novel_slugs, $2) WHERE $2 = ANY(novel_slugs)`,
+		`UPDATE akspen_home_config SET featured_novel_slugs = array_remove(featured_novel_slugs, $2),
+		        hero_novel_slug = CASE WHEN hero_novel_slug = $2 THEN '' ELSE hero_novel_slug END`,
+	} {
+		args := []any{novelID}
+		if strings.Contains(q, "$2") {
+			args = append(args, slug)
+		}
+		if _, err := tx.Exec(ctx, q, args...); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM novels WHERE id = $1`, novelID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := auditAdminTx(ctx, tx, u.ID, "novel.delete", "novel", novelID,
+		map[string]any{"slug": slug, "title": title, "author_id": authorID}); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "slug": slug})
+}
+
 // --- Admin comments -------------------------------------------------------
 
 type adminComment struct {
