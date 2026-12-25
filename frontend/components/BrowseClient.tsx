@@ -113,6 +113,13 @@ export function BrowseClient({
           </svg>
           {pageTitle}
         </h1>
+        {!filtering && !filters.q && !filters.source && (
+          <p className="aks-page-sub">
+            {lang === "id"
+              ? "Novel karya member AKSPEN RUSA. Saring pakai Filter, urutkan sesukamu."
+              : "Novels by AKSPEN RUSA members. Filter and sort them your way."}
+          </p>
+        )}
       </div>
       {(() => {
         const parts = [
@@ -169,7 +176,7 @@ export function BrowseClient({
             <RankingPodium novels={browse.slice(0, 10)} />
           </div>
           {browse.length > 10 && (
-            <div className="aks-stagger mt-8 grid grid-cols-2 gap-x-4 gap-y-6 min-[480px]:grid-cols-3 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5">
+            <div key={filtersKey} className="aks-stagger mt-8 grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-5 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
               {browse.slice(10).map((novel, i) => (
                 <NovelCard key={novel.id} novel={novel} rank={i + 11} />
               ))}
@@ -177,7 +184,7 @@ export function BrowseClient({
           )}
         </>
       ) : (
-        <div className="aks-stagger mt-6 grid grid-cols-2 gap-x-4 gap-y-6 min-[480px]:grid-cols-3 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5">
+        <div key={filtersKey} className="aks-stagger mt-6 grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-5 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
           {browse.map((novel, i) => (
             <NovelCard
               key={novel.id}

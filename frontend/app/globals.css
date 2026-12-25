@@ -1908,10 +1908,11 @@
     }
   }
 
-  /* ---- Panel Admin AKSPEN (/admin saja, Rizieq 2026-12-25):
-     tema simple elegan ala iPhone — semua chrome floating
-     pill/blur, bukan kartu datar hitam. Scoped .aks-admin-*
-     supaya permukaan lain tidak ikut berubah; token warna dan
+  /* ---- Panel Admin AKSPEN (/admin, Rizieq 2026-12-25) +
+     kartu auth login/register: tema simple elegan ala iPhone —
+     semua chrome floating pill/blur, bukan kartu datar hitam.
+     Scoped .aks-admin- dan .aks-auth-shell supaya permukaan lain
+     tidak ikut berubah; token warna dan
      kurva spring tetap token Novelovia di atas. Radius besar
      ditulis eksplisit di JSX (rounded-[24px] dst) karena skala
      radius Tailwind proyek ini meng-alias xl-4xl ke 8px. ---- */
@@ -1996,10 +1997,14 @@
   .aks-admin-shell .aks-btn-primary,
   .aks-admin-shell .aks-btn-secondary,
   .aks-admin-shell .aks-btn-ghost,
-  .aks-admin-shell .aks-btn-danger {
+  .aks-admin-shell .aks-btn-danger,
+  .aks-auth-shell .aks-btn-primary,
+  .aks-auth-shell .aks-btn-secondary,
+  .aks-auth-shell .aks-btn-ghost {
     border-radius: 999px;
   }
-  .aks-admin-shell .aks-input {
+  .aks-admin-shell .aks-input,
+  .aks-auth-shell .aks-input {
     border-radius: 16px;
     background: rgb(255 255 255 / 0.72);
     -webkit-backdrop-filter: blur(12px);
@@ -2009,14 +2014,16 @@
       box-shadow 0.25s ease-out,
       background-color 0.25s ease-out;
   }
-  .dark .aks-admin-shell .aks-input {
+  .dark .aks-admin-shell .aks-input,
+  .dark .aks-auth-shell .aks-input {
     background: rgb(17 17 19 / 0.55);
   }
   @media (prefers-reduced-motion: reduce) {
     .aks-admin-card,
     .aks-admin-nav-indicator,
     .aks-admin-nav-item svg,
-    .aks-admin-shell .aks-input {
+    .aks-admin-shell .aks-input,
+    .aks-auth-shell .aks-input {
       transition: none;
     }
     .aks-admin-card:hover,

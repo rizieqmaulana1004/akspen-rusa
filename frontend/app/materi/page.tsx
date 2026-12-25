@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { AkspenMateri } from "@/components/AkspenMateri";
 
 export const metadata: Metadata = {
-  title: "Materi Menulis · AKSPEN RUSA",
+  title: "Materi · AKSPEN RUSA",
   description:
-    "Materi kepenulisan AKSPEN RUSA: POV ruangan, dialog natural, dialog aksi dan dialog tag, serta deskripsi.",
+    "Materi AKSPEN RUSA.",
 };
 
 export default function MateriPage() {

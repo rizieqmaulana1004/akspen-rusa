@@ -399,7 +399,7 @@ export function FilterBar({
 
   const panel = (
     <div>
-      <div className="sticky -top-5 z-10 -mx-5 -mt-5 flex items-center justify-between gap-3 bg-white px-5 pb-3 pt-5 dark:bg-graphite-surface sm:-top-6 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6 [@media(max-height:600px)]:-top-4 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:-mt-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pt-4">
+      <div className="sticky -top-5 z-10 -mx-5 -mt-5 flex items-center justify-between gap-3 bg-white/80 px-5 pb-3 pt-5 backdrop-blur-xl dark:bg-graphite-surface/80 sm:-top-6 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6 [@media(max-height:600px)]:-top-4 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:-mt-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pt-4">
         <h3 className="aks-h2">
           {t.filterTitle}
         </h3>
@@ -587,7 +587,7 @@ export function FilterBar({
         ))}
       </div>
 
-      <div className="sticky -bottom-5 -mx-5 mt-2 border-t border-ink/10 bg-white px-5 pb-5 pt-4 dark:border-white/10 dark:bg-graphite-surface sm:-bottom-6 sm:-mx-6 sm:px-6 sm:pb-6 [@media(max-height:600px)]:-bottom-4 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pb-4">
+      <div className="sticky -bottom-5 -mx-5 mt-2 border-t border-ink/10 bg-white/80 px-5 pb-5 pt-4 backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/80 sm:-bottom-6 sm:-mx-6 sm:px-6 sm:pb-6 [@media(max-height:600px)]:-bottom-4 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pb-4">
         <p className="aks-meta" aria-live="polite">
           {draftCount > 0
             ? `${t.filterActive.replace("{count}", String(draftCount))}: ${draftSummary.join(", ")}`
@@ -626,32 +626,35 @@ export function FilterBar({
 
   return (
     <div className="relative">
-      {/* One tidy bar: Filter button + result count + sort */}
-      <div className="flex items-center gap-3">
+      {/* Baris atas katalog (screenshot Rizieq): tombol Filter
+          (corong) + teks jumlah novel + dropdown urutan, dalam
+          pill melayang blur navy-putih yang nempel di bawah
+          navbar pas scroll. */}
+      <div className="sticky top-[4.75rem] z-30 flex items-center gap-2 rounded-full border border-ink/10 bg-white/85 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/85 sm:gap-3 sm:p-2">
         <button
           type="button"
           onClick={() => { setDraft(filters); setOpen((v) => !v); }}
           aria-expanded={open}
           aria-haspopup="dialog"
-          className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg px-4 text-sm font-semibold transition active:scale-[0.98] ${
+          className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold sm:gap-2 sm:px-4 transition active:scale-[0.97] ${
             count > 0
-              ? "bg-ice-calm text-white hover:bg-ice-calmHover dark:bg-ice-calmDark"
-              : "border border-ink/15 bg-white text-ink hover:border-ink/35 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/60 dark:hover:text-ice-bright"
+              ? "bg-ice-calm text-white shadow-card hover:bg-ice-calmHover dark:bg-ice-calmDark"
+              : "bg-ice-soft text-ice-deep hover:bg-ice/20 dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25"
           }`}
         >
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
-            <path d="M4 6h16M7 12h10M10 18h4" />
+            <path d="M4 5h16l-6.2 7.2V19l-3.6-2v-4.8L4 5Z" />
           </svg>
           {t.filter}
           {count > 0 && " "}
           {count > 0 && (
-            <span className="flex h-5 min-w-5 items-center justify-center rounded bg-white/20 px-1 text-[11px] font-semibold tabular-nums text-white">
+            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white/25 px-1 text-[11px] font-bold tabular-nums text-white">
               {count}
             </span>
           )}
         </button>
 
-        <p className="aks-meta hidden shrink-0 whitespace-nowrap tabular-nums min-[400px]:block">
+        <p aria-live="polite" className="aks-meta shrink-0 whitespace-nowrap tabular-nums">
           {t.filterResults.replace(
             "{count}",
             resultCapped ? `${resultCount}+` : String(resultCount),
@@ -660,8 +663,10 @@ export function FilterBar({
 
         <label className="ml-auto flex min-w-0 items-center justify-end gap-2 text-sm font-medium text-ink/60 dark:text-white/60">
           <span className="hidden sm:inline">{t.sortLabel}</span>
-          {/* Sort select dressed as the same pill as the filter chips:
-              native select (a11y/keyboard intact), custom chevron. */}
+          {/* Dropdown urutan: native select (a11y/keyboard utuh),
+              chevron custom. Pilihan = sort yang backend dukung
+              (popular/updated/latest/rating/chapters), default
+              Terpopuler. */}
           <span className="relative inline-flex min-w-0">
             <select
               value={filters.sort}
@@ -669,7 +674,7 @@ export function FilterBar({
                 onChange({ ...filters, sort: e.target.value as NovelSort })
               }
               aria-label={t.sortLabel}
-              className="min-h-[44px] w-full min-w-0 cursor-pointer appearance-none truncate rounded-lg border border-ink/15 bg-white py-2 pl-3.5 pr-9 text-sm font-semibold text-ink outline-none transition hover:border-ink/35 focus:border-ice-deep focus:ring-2 focus:ring-ice/25 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/60 [&>option]:bg-white [&>option]:text-ink dark:[&>option]:bg-graphite-surface dark:[&>option]:text-white"
+              className="min-h-[44px] w-full min-w-0 cursor-pointer appearance-none truncate rounded-full border border-transparent bg-ink/[0.05] py-2 pl-3.5 pr-9 text-sm font-semibold text-ink outline-none transition hover:bg-ink/[0.08] focus:border-ice-deep focus:ring-2 focus:ring-ice/25 active:scale-[0.98] dark:bg-white/[0.08] dark:text-white dark:hover:bg-white/[0.12] [&>option]:bg-white [&>option]:text-ink dark:[&>option]:bg-graphite-surface dark:[&>option]:text-white"
             >
               <option value="popular">{t.sortPopular}</option>
               <option value="updated">{t.sortUpdated}</option>
@@ -723,6 +728,7 @@ export function FilterBar({
           label={t.filterTitle}
           onClose={() => setOpen(false)}
           closeOnBack
+          frosted
           panelClassName="max-w-4xl"
         >
           {panel}

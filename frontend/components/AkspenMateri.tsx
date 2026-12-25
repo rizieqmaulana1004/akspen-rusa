@@ -63,13 +63,9 @@ export function AkspenMateri() {
       <header>
         <p className="aks-kicker">AKSPEN RUSA · Materi</p>
         <h1 className="aks-section-title mt-1.5 text-[32px] sm:text-[38px]">
-          Materi Menulis
+          Materi
         </h1>
         <span aria-hidden="true" className="mt-2.5 block h-[2px] w-14 rounded-full bg-ice" />
-        <p className="mt-3 max-w-3xl text-[15px] leading-7 text-ink/70 dark:text-white/70">
-          Bahan belajar kepenulisan untuk member AKSPEN RUSA. Baca materinya,
-          kerjakan latihannya, lalu bawa hasilnya ke karya dan diskusi grup.
-        </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <span className="inline-flex min-h-[36px] items-center rounded-full border border-ink/10 bg-white/70 px-3.5 text-[13px] font-semibold text-ink/75 backdrop-blur dark:border-white/10 dark:bg-graphite-surface/70 dark:text-white/80">
             {`${terbit} materi terbit`}

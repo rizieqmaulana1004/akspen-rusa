@@ -1224,7 +1224,7 @@ func (s *server) adminUserDetail(w http.ResponseWriter, r *http.Request) {
 		   FROM users u WHERE u.id = $1 AND u.id <> $2`,
 		id, coins.PlatformUserID).
 		Scan(&usr.ID, &usr.DisplayName, &usr.FullName, &usr.AccountType,
-			&usr.Email, &usr.Role,
+			&usr.Username, &usr.Email, &usr.Role,
 			&usr.Capabilities, &usr.CreatedAt, &suspendedAt, &suspendReason,
 			&verifiedAt, &deletedAt, &coinBalance, &paidBalance, &freeBalance,
 			&novelsCount, &chaptersCount, &publishedChapters)
@@ -1268,11 +1268,11 @@ func (s *server) adminUserDetail(w http.ResponseWriter, r *http.Request) {
 		"id": usr.ID, "display_name": usr.DisplayName,
 		"full_name": usr.FullName, "account_type": usr.AccountType,
 		"email": usr.Email,
-		"role": usr.Role, "roles": usr.Roles,
+		"role":  usr.Role, "roles": usr.Roles,
 		"stored_role":    usr.StoredRole,
 		"classification": usr.Classification,
-		"capabilities": usr.Capabilities,
-		"created_at":   usr.CreatedAt, "suspended_at": suspendedAt,
+		"capabilities":   usr.Capabilities,
+		"created_at":     usr.CreatedAt, "suspended_at": suspendedAt,
 		"suspend_reason": suspendReason, "email_verified": verifiedAt != nil,
 		"email_verified_at": verifiedAt, "deleted_at": deletedAt,
 		"coin_balance": coinBalance, "paid_balance": paidBalance,
@@ -1409,7 +1409,7 @@ func (s *server) adminUserRelatedAccounts(ctx context.Context, userID string) ([
 			"id": id, "display_name": name, "email": email,
 			"role": rel.Role, "roles": rel.Roles,
 			"classification": rel.Classification,
-			"suspended": suspended, "created_at": createdAt,
+			"suspended":      suspended, "created_at": createdAt,
 			"shared_via": via, "last_shared_at": lastShared,
 		})
 	}

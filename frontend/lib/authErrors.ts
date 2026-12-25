@@ -39,6 +39,11 @@ export type AuthErrorKey =
   | "paymentRequired"
   | "paymentDestinationInvalid"
   | "paymentNameMismatch"
+  // Kode akses AKSPEN RUSA (pendaftaran tertutup grup WA).
+  | "authAccessCodeRequired"
+  | "authAccessCodeInvalid"
+  | "authAccessCodeExpired"
+  | "authAccessCodeUsed"
   | "authGoogleEmailExists"
   | "authGoogleFailed"
   | "authGoogleExpired";
@@ -69,6 +74,15 @@ const BY_CODE: Record<string, AuthErrorKey> = {
   payment_name_mismatch: "paymentNameMismatch",
   // Google callback bounces to /login?google_error=email_exists;
   // the same code can also surface from complete/exchange.
+  access_code_required: "authAccessCodeRequired",
+  invalid_access_code: "authAccessCodeInvalid",
+  access_code_invalid: "authAccessCodeInvalid",
+  access_code_not_found: "authAccessCodeInvalid",
+  access_code_inactive: "authAccessCodeInvalid",
+  access_code_expired: "authAccessCodeExpired",
+  access_code_used: "authAccessCodeUsed",
+  access_code_exhausted: "authAccessCodeUsed",
+  access_code_already_used: "authAccessCodeUsed",
   email_exists: "authGoogleEmailExists",
   google_email_exists: "authGoogleEmailExists",
   invalid_google_token: "authGoogleExpired",
@@ -113,6 +127,7 @@ export type AuthErrorField =
   | "email"
   | "password"
   | "passwordConfirmation"
+  | "accessCode"
   | "payment"
   | "paymentDestination"
   | "paymentAccountName";
@@ -128,6 +143,15 @@ const FIELD_BY_CODE: Record<string, AuthErrorField> = {
   password_too_short: "password",
   password_too_long: "password",
   password_confirmation_mismatch: "passwordConfirmation",
+  access_code_required: "accessCode",
+  invalid_access_code: "accessCode",
+  access_code_invalid: "accessCode",
+  access_code_not_found: "accessCode",
+  access_code_inactive: "accessCode",
+  access_code_expired: "accessCode",
+  access_code_used: "accessCode",
+  access_code_exhausted: "accessCode",
+  access_code_already_used: "accessCode",
   payment_required: "payment",
   invalid_destination: "paymentDestination",
   payment_name_mismatch: "paymentAccountName",

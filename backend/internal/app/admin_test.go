@@ -370,10 +370,12 @@ func TestSuperAdminUserRoles(t *testing.T) {
 		}
 		if usr["id"] == targetID {
 			found = true
-			if usr["role"] != "reader" || usr["email"] != targetEmail {
+			// AKSPEN member: author primary, reader alongside.
+			if usr["role"] != "author" || usr["email"] != targetEmail {
 				t.Fatalf("target user shape: %v", usr)
 			}
-			if caps, ok := usr["capabilities"].([]any); !ok || len(caps) != 0 {
+			if caps, ok := usr["capabilities"].([]any); !ok ||
+				len(caps) != 1 || caps[0] != "author" {
 				t.Fatalf("target capabilities: %v", usr["capabilities"])
 			}
 		}

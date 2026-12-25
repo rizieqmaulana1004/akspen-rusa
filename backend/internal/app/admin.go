@@ -887,7 +887,14 @@ type adminUser struct {
 	// reader/creator choice behind Classification.
 	FullName    string  `json:"full_name"`
 	AccountType *string `json:"account_type"`
-	Email string `json:"email"`
+	Username    *string `json:"username"`
+	Email       string  `json:"email"`
+	// AkspenRole/EmailVerified are only filled by the create
+	// response (POST /admin/users), where the requested AKSPEN
+	// role (member/admin/admin_utama/super_admin) is known;
+	// list/detail rows omit them.
+	AkspenRole    string `json:"akspen_role,omitempty"`
+	EmailVerified *bool  `json:"email_verified,omitempty"`
 	// Role/Roles are the activity-derived display roles (same
 	// composeRoles as /me): a fresh creator reads "creator", an
 	// editor with no book reads "editor" — never the stored
@@ -943,7 +950,7 @@ const adminCapabilitiesExpr = `COALESCE((SELECT array_agg(capability ORDER BY ca
 	          ) caps), '{}')`
 
 const adminUserCols = `u.id::text, u.display_name, u.full_name, u.account_type,
-	u.email::text, u.role,
+	u.username::text, u.email::text, u.role,
 	` + adminCapabilitiesExpr + `,
 	u.created_at`
 
@@ -995,7 +1002,7 @@ func finalizeAdminUser(usr *adminUser) {
 func scanAdminUser(row pgx.Row) (adminUser, error) {
 	var usr adminUser
 	err := row.Scan(&usr.ID, &usr.DisplayName, &usr.FullName,
-		&usr.AccountType, &usr.Email, &usr.Role,
+		&usr.AccountType, &usr.Username, &usr.Email, &usr.Role,
 		&usr.Capabilities, &usr.CreatedAt)
 	finalizeAdminUser(&usr)
 	return usr, err
@@ -1152,7 +1159,8 @@ type patchUserRoleBody struct {
 }
 
 // patchUserRole changes a user's primary role. Guard rails: the new
-// role can never be super_admin (no API path creates one), a super
+// role can never be super_admin here (only a Super User creating a
+// fresh account via POST /admin/users may mint one), a super
 // admin cannot change their own role, and the platform system user is
 // untouchable (404, as if it did not exist). Demoting an admin — or
 // another super admin — to a lower role is allowed.

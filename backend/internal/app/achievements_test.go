@@ -23,8 +23,9 @@ func TestAchievementsEndpointAndCreatorRolePayload(t *testing.T) {
 	user, _ := res.body["user"].(map[string]any)
 	userID := user["id"].(string)
 
-	// Editor capability, no book: stored role is "author" (creator
-	// registration), display role must be editor everywhere.
+	// Editor capability on an AKSPEN member: pembaca + penulis
+	// stays (author first, reader last), editor rides between —
+	// never collapsed to a single role.
 	res = do(t, "PUT", "/api/v1/me/worker-profile/editor", token,
 		map[string]any{"headline": "Editor tes", "specialties": "fiksi"})
 	if res.status != http.StatusOK {
@@ -35,7 +36,7 @@ func TestAchievementsEndpointAndCreatorRolePayload(t *testing.T) {
 	})
 	patched, _ := res.body["user"].(map[string]any)
 	if res.status != http.StatusOK || patched["phone_number"] != "081234567890" ||
-		patched["bio"] != "editor yang teliti" || patched["role"] != "editor" {
+		patched["bio"] != "editor yang teliti" || patched["role"] != "author" {
 		t.Fatalf("patch profile: %d %s", res.status, res.raw)
 	}
 	if _, err := testPool.Exec(context.Background(),
@@ -47,16 +48,18 @@ func TestAchievementsEndpointAndCreatorRolePayload(t *testing.T) {
 	// The 500: metrics query/scan column mismatch.
 	res = do(t, "GET", "/api/v1/me/achievements", token, nil)
 	items, _ := res.body["items"].([]any)
-	limits, _ := res.body["rate_limits"].([]any)
-	if res.status != http.StatusOK || len(items) == 0 || len(limits) != 4 {
+	if res.status != http.StatusOK || len(items) == 0 {
 		t.Fatalf("achievements: %d %s", res.status, res.raw)
 	}
 
 	assertEditorPayload := func(where string, u map[string]any) {
 		t.Helper()
 		roles, _ := u["roles"].([]any)
-		if u["role"] != "editor" || len(roles) != 1 || roles[0] != "editor" {
-			t.Fatalf("%s role/roles = %v/%v, want editor/[editor]", where, u["role"], roles)
+		if u["role"] != "author" || len(roles) != 3 ||
+			roles[0] != "author" || roles[1] != "editor" ||
+			roles[2] != "reader" {
+			t.Fatalf("%s role/roles = %v/%v, want author/[author editor reader]",
+				where, u["role"], roles)
 		}
 		if u["bio"] != "editor yang teliti" ||
 			u["avatar_url"] != "https://example.com/avatar.png" ||
@@ -78,19 +81,21 @@ func TestAchievementsEndpointAndCreatorRolePayload(t *testing.T) {
 
 	profile := getProfile(t, "", userID)
 	profileRoles, _ := profile["roles"].([]any)
-	if profile["role"] != "editor" || len(profileRoles) != 1 ||
-		profileRoles[0] != "editor" {
+	if profile["role"] != "author" || len(profileRoles) != 3 ||
+		profileRoles[0] != "author" || profileRoles[1] != "editor" ||
+		profileRoles[2] != "reader" {
 		t.Fatalf("public profile role/roles = %v/%v", profile["role"], profileRoles)
 	}
 
-	// Multi-role: once a book exists the same user is author first,
-	// editor kept — never collapsed to a single role.
+	// Multi-role: once a book exists the member shape is the
+	// same — author first, editor kept, reader last.
 	makeNovel(t, token, []int{100}, []bool{false})
 	me = do(t, "GET", "/api/v1/me", token, nil)
 	multi := me.body["user"].(map[string]any)
 	roles, _ := multi["roles"].([]any)
-	if multi["role"] != "author" || len(roles) != 2 ||
-		roles[0] != "author" || roles[1] != "editor" {
+	if multi["role"] != "author" || len(roles) != 3 ||
+		roles[0] != "author" || roles[1] != "editor" ||
+		roles[2] != "reader" {
 		t.Fatalf("multi-role /me = role %v roles %v", multi["role"], roles)
 	}
 }

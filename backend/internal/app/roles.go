@@ -133,6 +133,15 @@ func composeRoles(storedRole string, accountType *string, hasBook bool, caps []s
 		roles = append(roles, "author")
 	}
 	roles = append(roles, caps...)
+	// AKSPEN member (account_type reader who writes — every new
+	// registration, become-author, or a reader with a book) is
+	// pembaca + penulis: reader rides along behind author/caps
+	// instead of disappearing once writing starts. Creator-type
+	// accounts keep the old shape (author/caps only).
+	if len(roles) > 0 && roles[0] == "author" &&
+		accountType != nil && *accountType == "reader" {
+		roles = append(roles, "reader")
+	}
 	if len(roles) == 0 {
 		if storedRole == "author" ||
 			(accountType != nil && *accountType == "creator") {

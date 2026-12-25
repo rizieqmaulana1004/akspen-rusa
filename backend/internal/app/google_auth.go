@@ -529,6 +529,10 @@ type googleCompleteBody struct {
 	PreferredLanguage string       `json:"preferred_language"`
 	ReferralCode      string       `json:"referral_code"`
 	Payment           *paymentBody `json:"payment"`
+	// AccessCode: AKSPEN invite code (000098), mandatory when
+	// this completion creates a new account. Returning Google
+	// users never reach here (callback issues a login code).
+	AccessCode string `json:"access_code"`
 }
 
 // googleComplete: POST /auth/google/complete — creates the
@@ -566,6 +570,13 @@ func (s *server) googleComplete(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		referralCode = code
+	}
+	// Checked before the pending token is touched, so a missing
+	// or wrong code never burns the Google session — the form
+	// can be resubmitted with a valid code.
+	if normalizeAccessCode(body.AccessCode) == "" {
+		writeError(w, http.StatusBadRequest, errAccessCodeRequired)
+		return
 	}
 
 	ctx := r.Context()
@@ -608,6 +619,7 @@ func (s *server) googleComplete(w http.ResponseWriter, r *http.Request) {
 		PreferredLanguage: body.PreferredLanguage,
 		ReferralCode:      referralCode,
 		Payment:           body.Payment,
+		AccessCode:        body.AccessCode,
 	})
 	if err != nil {
 		s.serverError(w, err)

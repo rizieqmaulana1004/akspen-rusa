@@ -30,6 +30,11 @@ import (
 	"novelovia/backend/internal/migrate"
 )
 
+// testAccessCode is the unlimited invite code seeded by setup()
+// for register helpers (see akspen_access_codes_test.go for the
+// negative cases, which use their own codes).
+const testAccessCode = "TEST-ACCESS-CODE"
+
 var (
 	testOnce   sync.Once
 	testSkip   string
@@ -86,6 +91,18 @@ func setup(t *testing.T) {
 			return
 		}
 		testPool = pool
+		// AKSPEN registration is invite-only (000098): one shared
+		// unlimited test code so every register helper/body below
+		// passes the gate. Negative access-code cases insert
+		// their own codes (akspen_access_codes_test.go). This row
+		// exists only in the throwaway test schema.
+		if _, err := pool.Exec(ctx,
+			`INSERT INTO akspen_access_codes (code, label, max_uses)
+			 VALUES ($1, 'test helper', NULL)
+			 ON CONFLICT (code) DO NOTHING`, testAccessCode); err != nil {
+			testSkip = fmt.Sprintf("seed test access code: %v", err)
+			return
+		}
 		uploadDir, err := os.MkdirTemp("", "novelovia-test-uploads")
 		if err != nil {
 			testSkip = fmt.Sprintf("upload temp dir: %v", err)
@@ -174,12 +191,13 @@ func uniqueEmail(prefix string) string {
 		time.Now().UnixNano(), emailSeq.Add(1))
 }
 
-// register creates an account through the new registration
-// contract (000059): role "author" maps to account_type creator
-// (with the mandatory payout destination), "reader" to reader.
-// Full name is "Penulis Tes" so payout tests' account_name
-// passes the full-name lock; username/destination are unique
-// per call.
+// register creates an account through the AKSPEN registration
+// contract: valid access code (testAccessCode), result is always
+// a member (pembaca + penulis: account_type reader, stored role
+// author, roles [author reader]) whatever role the caller asks
+// for — "reader"/"author" only select the account_type/payment
+// fields sent, proving both doors land on the same member.
+// Full name is "Penulis Tes"; username is unique per call.
 func register(t *testing.T, role, language string) (access, refresh string, user map[string]any) {
 	t.Helper()
 	seq := emailSeq.Add(1)
@@ -191,6 +209,7 @@ func register(t *testing.T, role, language string) (access, refresh string, user
 		"password":              "password-tes-123",
 		"password_confirmation": "password-tes-123",
 		"preferred_language":    language,
+		"access_code":           testAccessCode,
 	}
 	if role == "author" {
 		accountType = "creator"
@@ -212,16 +231,20 @@ func register(t *testing.T, role, language string) (access, refresh string, user
 	if res.body["token_type"] != "Bearer" || res.body["expires_in"] != float64(900) {
 		t.Fatalf("register token fields: %s", res.raw)
 	}
-	if user["account_type"] != accountType ||
-		user["classification"] != accountType ||
+	roles, _ := user["roles"].([]any)
+	if user["account_type"] != "reader" ||
+		user["classification"] != "creator" ||
+		user["role"] != "author" ||
+		len(roles) != 2 || roles[0] != "author" || roles[1] != "reader" ||
 		user["full_name"] != "Penulis Tes" {
-		t.Fatalf("register user shape: %s", res.raw)
+		t.Fatalf("register member shape: %s", res.raw)
 	}
 	return access, refresh, user
 }
 
-// registerBodyFor builds a valid new-contract register payload
-// for direct-call tests; mutate the returned map per case.
+// registerBodyFor builds a valid AKSPEN register payload
+// (including the shared test access code) for direct-call tests;
+// mutate the returned map per case.
 func registerBodyFor(accountType string) map[string]any {
 	seq := emailSeq.Add(1)
 	body := map[string]any{
@@ -232,6 +255,7 @@ func registerBodyFor(accountType string) map[string]any {
 		"password":              "password-tes-123",
 		"password_confirmation": "password-tes-123",
 		"preferred_language":    "id",
+		"access_code":           testAccessCode,
 	}
 	if accountType == "creator" {
 		body["payment"] = map[string]any{
@@ -446,7 +470,7 @@ func TestAuthFlowAndRefreshReuse(t *testing.T) {
 	// /me with and without a token.
 	res = do(t, "GET", "/api/v1/me", access, nil)
 	me, _ := res.body["user"].(map[string]any)
-	if res.status != 200 || me["email"] != email || me["role"] != "reader" ||
+	if res.status != 200 || me["email"] != email || me["role"] != "author" ||
 		me["preferred_language"] != "en" {
 		t.Fatalf("me: %d %s", res.status, res.raw)
 	}

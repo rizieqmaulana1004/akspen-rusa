@@ -277,10 +277,12 @@ func TestRolesDerivedFromActivity(t *testing.T) {
 		}
 		return false
 	}
-	if roles := rolesOf(readerToken); !has(roles, "reader") || has(roles, "author") {
-		t.Fatalf("fresh reader roles = %v", roles)
+	// AKSPEN member is pembaca + penulis from registration.
+	if roles := rolesOf(readerToken); !has(roles, "reader") ||
+		!has(roles, "author") {
+		t.Fatalf("fresh member roles = %v", roles)
 	}
-	// Writing a first book makes you a writer — no activation step.
+	// Writing a first book needs no activation step.
 	slug := fmt.Sprintf("peran-otomatis-%d", time.Now().UnixNano())
 	res := do(t, "POST", "/api/v1/author/novels", readerToken, map[string]any{
 		"title": "Peran Otomatis", "slug": slug, "genre": "fantasy",
@@ -293,8 +295,9 @@ func TestRolesDerivedFromActivity(t *testing.T) {
 		_, _ = testPool.Exec(context.Background(),
 			`DELETE FROM novels WHERE slug = $1`, slug)
 	})
-	if roles := rolesOf(readerToken); !has(roles, "author") {
-		t.Fatalf("roles after first book = %v, want author", roles)
+	if roles := rolesOf(readerToken); !has(roles, "author") ||
+		!has(roles, "reader") {
+		t.Fatalf("roles after first book = %v, want author+reader", roles)
 	}
 	// Capabilities endpoint derives from activity too (empty here).
 	caps := itemsOf(t, do(t, "GET", "/api/v1/me/capabilities", readerToken, nil), "capabilities")

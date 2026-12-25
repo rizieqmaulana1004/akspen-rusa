@@ -104,6 +104,8 @@ test("register-flow dictionary keys exist in ID", () => {
     "authGoogleEmailExists", "authGoogleFailed", "authGoogleExpired",
     "googleCompleteTitle", "googleCompleteSubtitle", "googlePendingError",
     "googleExchangeTitle", "googleExchangeError",
+    "registerSubtitle", "accessCode", "accessCodePlaceholder",
+    "accessCodeHint", "accessCodeRequired", "registerLegalNoteBefore",
     "payout.accountNameLockedNote", "admFullName", "admFullNameHint",
     "admFullNameSave", "admFullNameSaved",
   ] as const;

@@ -914,7 +914,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </Link>
                 <Link
                   href="/register"
-                  className="aks-btn-primary px-3 sm:px-6"
+                  className="aks-btn-primary rounded-full px-4 sm:px-6"
                 >
                   {t.register}
                 </Link>

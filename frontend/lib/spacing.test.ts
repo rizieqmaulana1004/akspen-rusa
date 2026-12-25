@@ -78,8 +78,8 @@ test("i18n copy never glues a word onto Novelovia", () => {
   assert.deepEqual(glued, []);
   // The exact strings behind "akunNovelovia" / "keNovelovia"
   // (satu bahasa: Indonesia saja, dictionary Inggris dihapus).
-  assert.ok(src.includes('registerTitle: "Buat Akun Novelovia"'));
-  assert.ok(src.includes('loginTitle: "Masuk ke Novelovia"'));
+  assert.ok(src.includes('registerTitle: "Buat Akun AKSPEN RUSA"'));
+  assert.ok(src.includes('loginTitle: "Masuk ke AKSPEN RUSA"'));
 });
 
 // Audit 2026-12-14 (worker C): "10koin" / "1.000koin" (reader

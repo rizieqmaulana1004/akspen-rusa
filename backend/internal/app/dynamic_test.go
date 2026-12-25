@@ -266,12 +266,15 @@ func TestDynamicAdminPermissionsAndUsers(t *testing.T) {
 		t.Fatalf("admin create user: %d %s", res.status, res.raw)
 	}
 	createdID := res.body["user"].(map[string]any)["id"].(string)
+	// Only a Super User may create staff accounts; an Admin
+	// Utama creating an admin is refused 403 (AKSPEN panel
+	// account creation, akspen_access_codes_test.go).
 	if res := do(t, "POST", "/api/v1/admin/users", adminAccess, map[string]any{
 		"email":    "jahat-" + suffix + "@test.novelovia.dev",
 		"password": "password-uji-123", "display_name": "Jahat",
 		"role": "admin",
-	}); res.status != 400 {
-		t.Fatalf("admin create staff via users: %d, want 400", res.status)
+	}); res.status != 403 {
+		t.Fatalf("admin create staff via users: %d, want 403", res.status)
 	}
 	res = do(t, "DELETE", "/api/v1/admin/users/"+createdID, adminAccess, nil)
 	if res.status != 204 {

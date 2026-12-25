@@ -1,9 +1,10 @@
 package app_test
 
-// Registration contract (000059): reader/creator account types,
-// full name + username, password confirmation, creator payout
-// destination locked to the full name, admin full-name correction,
-// and the Google OAuth flow against a stub Google server.
+// AKSPEN registration contract: access-code-gated member
+// registration (pembaca + penulis), full name + username,
+// password confirmation, admin full-name correction, and the
+// Google OAuth flow against a stub Google server. Access-code
+// cases themselves live in akspen_access_codes_test.go.
 
 import (
 	"bytes"
@@ -24,11 +25,25 @@ import (
 	"novelovia/backend/internal/config"
 )
 
+// assertMemberShape checks the AKSPEN member result: pembaca +
+// penulis (account_type reader, primary role author, roles
+// [author reader]) whatever door the account came through.
+func assertMemberShape(t *testing.T, where string, u map[string]any) {
+	t.Helper()
+	roles, _ := u["roles"].([]any)
+	if u["account_type"] != "reader" ||
+		u["classification"] != "creator" ||
+		u["role"] != "author" ||
+		len(roles) != 2 || roles[0] != "author" || roles[1] != "reader" {
+		t.Fatalf("%s member shape: %v", where, u)
+	}
+}
+
 func TestRegisterFlowContract(t *testing.T) {
 	setup(t)
 	ctx := context.Background()
 
-	// Reader: no payment, classification reader, no destination row.
+	// Reader door: member result, no payout destination row.
 	readerBody := registerBodyFor("reader")
 	readerBody["full_name"] = "  Pembaca   Setia "
 	res := do(t, "POST", "/api/v1/auth/register", "", readerBody)
@@ -36,11 +51,9 @@ func TestRegisterFlowContract(t *testing.T) {
 		t.Fatalf("reader register: %d %s", res.status, res.raw)
 	}
 	reader := res.body["user"].(map[string]any)
+	assertMemberShape(t, "reader door", reader)
 	if reader["full_name"] != "Pembaca Setia" ||
 		reader["display_name"] != "Pembaca Setia" ||
-		reader["account_type"] != "reader" ||
-		reader["classification"] != "reader" ||
-		reader["role"] != "reader" ||
 		reader["username"] != readerBody["username"] {
 		t.Fatalf("reader user shape: %v", reader)
 	}
@@ -48,11 +61,11 @@ func TestRegisterFlowContract(t *testing.T) {
 	if err := testPool.QueryRow(ctx,
 		`SELECT COUNT(*) FROM payout_destinations WHERE user_id = $1`,
 		reader["id"]).Scan(&destCount); err != nil || destCount != 0 {
-		t.Fatalf("reader destination rows = %d err=%v, want 0", destCount, err)
+		t.Fatalf("member destination rows = %d err=%v, want 0", destCount, err)
 	}
 
-	// Creator: payment stored encrypted + masked, account name is
-	// the full name even when sent with different case/spacing.
+	// Creator door (legacy client): same member, payment payload
+	// ignored and never stored (AKSPEN has no payouts).
 	creatorBody := registerBodyFor("creator")
 	creatorBody["full_name"] = "Kreator Hebat"
 	creatorBody["payment"] = map[string]any{
@@ -65,39 +78,34 @@ func TestRegisterFlowContract(t *testing.T) {
 	}
 	creator := res.body["user"].(map[string]any)
 	creatorAccess := res.body["access_token"].(string)
-	if creator["account_type"] != "creator" ||
-		creator["classification"] != "creator" ||
-		creator["role"] != "creator" {
-		t.Fatalf("creator user shape: %v", creator)
-	}
-	var accountName, ciphertext, last4 string
+	assertMemberShape(t, "creator door", creator)
 	if err := testPool.QueryRow(ctx,
-		`SELECT account_name, destination_ciphertext, destination_last4
-		   FROM payout_destinations WHERE user_id = $1`, creator["id"]).
-		Scan(&accountName, &ciphertext, &last4); err != nil {
-		t.Fatalf("creator destination row: %v", err)
+		`SELECT COUNT(*) FROM payout_destinations WHERE user_id = $1`,
+		creator["id"]).Scan(&destCount); err != nil || destCount != 0 {
+		t.Fatalf("creator-door destination rows = %d err=%v, want 0",
+			destCount, err)
 	}
-	if accountName != "Kreator Hebat" || last4 != "7890" ||
-		ciphertext == "" || strings.Contains(ciphertext, "1234567890") {
-		t.Fatalf("destination stored wrong: name=%q last4=%q cipher=%q",
-			accountName, last4, ciphertext)
+	if strings.Contains(res.raw, "1234567890") {
+		t.Fatalf("payment payload echoed: %s", res.raw)
 	}
-	res = do(t, "GET", "/api/v1/me/payouts", creatorAccess, nil)
-	dest, _ := res.body["destination"].(map[string]any)
-	if res.status != 200 || dest == nil ||
-		dest["account_name"] != "Kreator Hebat" ||
-		!strings.Contains(dest["masked_destination"].(string), "7890") ||
-		strings.Contains(res.raw, "1234567890") {
-		t.Fatalf("masked destination view: %d %s", res.status, res.raw)
-	}
-	// /me carries the new fields too.
+	// /me carries the member shape too.
 	res = do(t, "GET", "/api/v1/me", creatorAccess, nil)
 	me := res.body["user"].(map[string]any)
-	if me["full_name"] != "Kreator Hebat" ||
-		me["account_type"] != "creator" ||
-		me["classification"] != "creator" {
+	assertMemberShape(t, "/me", me)
+	if me["full_name"] != "Kreator Hebat" {
 		t.Fatalf("/me shape: %v", me)
 	}
+
+	// No account_type at all (AKSPEN member form): defaults to
+	// member instead of demanding a reader/creator choice.
+	b := registerBodyFor("reader")
+	delete(b, "account_type")
+	res = do(t, "POST", "/api/v1/auth/register", "", b)
+	if res.status != 201 {
+		t.Fatalf("register without account_type: %d %s", res.status, res.raw)
+	}
+	assertMemberShape(t, "no account_type",
+		res.body["user"].(map[string]any))
 
 	// Specific failures.
 	for name, tc := range map[string]struct {
@@ -125,35 +133,6 @@ func TestRegisterFlowContract(t *testing.T) {
 			t.Fatalf("%s: %d %s, want %d %s", name, res.status, res.raw,
 				tc.status, tc.code)
 		}
-	}
-	// Creator without payment / with mismatched name / bad destination.
-	b := registerBodyFor("creator")
-	delete(b, "payment")
-	res = do(t, "POST", "/api/v1/auth/register", "", b)
-	if res.status != 400 || res.body["error"] != "payment_required" {
-		t.Fatalf("creator no payment: %d %s", res.status, res.raw)
-	}
-	b = registerBodyFor("creator")
-	b["payment"] = map[string]any{
-		"method": "BCA", "destination": "1234567890",
-		"account_name": "Orang Lain",
-	}
-	res = do(t, "POST", "/api/v1/auth/register", "", b)
-	if res.status != 400 || res.body["error"] != "payment_name_mismatch" {
-		t.Fatalf("creator name mismatch: %d %s", res.status, res.raw)
-	}
-	b = registerBodyFor("creator")
-	b["payment"] = map[string]any{"method": "BCA", "destination": "12"}
-	res = do(t, "POST", "/api/v1/auth/register", "", b)
-	if res.status != 400 || res.body["error"] != "invalid_destination" {
-		t.Fatalf("creator bad destination: %d %s", res.status, res.raw)
-	}
-	// Reader sending payment is refused, not silently stored.
-	b = registerBodyFor("reader")
-	b["payment"] = map[string]any{"method": "BCA", "destination": "1234567890"}
-	res = do(t, "POST", "/api/v1/auth/register", "", b)
-	if res.status != 400 || res.body["error"] != "payment_not_allowed" {
-		t.Fatalf("reader with payment: %d %s", res.status, res.raw)
 	}
 	// display_name legacy alias still works as the full name.
 	b = registerBodyFor("reader")
@@ -183,7 +162,7 @@ func TestRegisterFlowContract(t *testing.T) {
 		t.Fatalf("username reserved check: %d %s", res.status, res.raw)
 	}
 
-	// Admin list classification follows account_type.
+	// Admin list shows the member with username + derived roles.
 	adminAccess, _ := makeStaff(t, "admin")
 	res = do(t, "GET", "/api/v1/admin/users?limit=200", adminAccess, nil)
 	if res.status != 200 {
@@ -194,91 +173,52 @@ func TestRegisterFlowContract(t *testing.T) {
 		u := raw.(map[string]any)
 		found[u["id"].(string)] = u
 	}
-	if u := found[creator["id"].(string)]; u == nil ||
-		u["classification"] != "creator" ||
-		u["account_type"] != "creator" ||
-		u["full_name"] != "Kreator Hebat" {
-		t.Fatalf("admin list creator row: %v", u)
-	}
-	if u := found[reader["id"].(string)]; u == nil ||
-		u["classification"] != "reader" || u["account_type"] != "reader" {
-		t.Fatalf("admin list reader row: %v", u)
+	for _, want := range []map[string]any{reader, creator} {
+		u := found[want["id"].(string)]
+		roles, _ := u["roles"].([]any)
+		if u == nil || u["account_type"] != "reader" ||
+			u["stored_role"] != "author" || u["role"] != "author" ||
+			u["username"] != want["username"] ||
+			len(roles) != 2 || roles[0] != "author" || roles[1] != "reader" {
+			t.Fatalf("admin list member row: %v", u)
+		}
 	}
 }
 
-func TestPayoutNameLockAndAdminFullName(t *testing.T) {
+// Admin full-name correction (the payout-name lock it used to
+// feed is gone with AKSPEN payouts; the correction + audit stay).
+func TestAdminFullNameCorrection(t *testing.T) {
 	setup(t)
 	ctx := context.Background()
-	creatorAccess, _, creator := register(t, "author", "id")
-	creatorID := creator["id"].(string) // full_name "Penulis Tes"
-	verifyEmail(t, creatorID)
-
-	// PUT destination with someone else's name: refused.
-	res := do(t, "PUT", "/api/v1/me/payout-destination", creatorAccess,
-		map[string]any{"method": "BCA", "account_name": "Orang Lain",
-			"destination": "9876543210"})
-	if res.status != 400 || res.body["error"] != "payment_name_mismatch" {
-		t.Fatalf("put destination mismatch: %d %s", res.status, res.raw)
-	}
-	// Empty account_name defaults to the full name.
-	res = do(t, "PUT", "/api/v1/me/payout-destination", creatorAccess,
-		map[string]any{"method": "BCA", "destination": "9876543210"})
-	if res.status != 200 ||
-		res.body["destination"].(map[string]any)["account_name"] != "Penulis Tes" {
-		t.Fatalf("put destination default name: %d %s", res.status, res.raw)
-	}
-	// Create payout with a new destination under another name: refused.
-	seedEarned(t, creatorID, 600, 20,
-		fmt.Sprintf("lock-seed-%d", time.Now().UnixNano()))
-	res = do(t, "POST", "/api/v1/me/payouts", creatorAccess, map[string]any{
-		"coins": 500, "method": "BCA", "account_name": "Orang Lain",
-		"destination":     "111122223333",
-		"idempotency_key": fmt.Sprintf("lock-%d", time.Now().UnixNano()),
-	})
-	if res.status != 400 || res.body["error"] != "payment_name_mismatch" {
-		t.Fatalf("create payout mismatch: %d %s", res.status, res.raw)
-	}
+	memberAccess, _, member := register(t, "author", "id")
+	memberID := member["id"].(string) // full_name "Penulis Tes"
 
 	// The user cannot change full_name through the profile patch.
-	res = do(t, "PATCH", "/api/v1/me/profile", creatorAccess,
+	res := do(t, "PATCH", "/api/v1/me/profile", memberAccess,
 		map[string]any{"full_name": "Nama Baru"})
 	if res.status != 400 {
 		t.Fatalf("profile full_name patch: %d %s, want 400", res.status, res.raw)
 	}
 
-	// Staff can: destination name syncs, audit row written.
 	adminAccess, _ := makeStaff(t, "admin")
-	res = do(t, "PATCH", "/api/v1/admin/users/"+creatorID+"/full-name",
+	res = do(t, "PATCH", "/api/v1/admin/users/"+memberID+"/full-name",
 		adminAccess, map[string]any{"full_name": "Penulis Terkoreksi"})
 	if res.status != 200 ||
 		res.body["user"].(map[string]any)["full_name"] != "Penulis Terkoreksi" {
 		t.Fatalf("admin full-name: %d %s", res.status, res.raw)
 	}
-	var destName string
-	if err := testPool.QueryRow(ctx,
-		`SELECT account_name FROM payout_destinations WHERE user_id = $1`,
-		creatorID).Scan(&destName); err != nil || destName != "Penulis Terkoreksi" {
-		t.Fatalf("destination name after admin edit = %q err=%v", destName, err)
-	}
 	var auditCount int
 	if err := testPool.QueryRow(ctx,
 		`SELECT COUNT(*) FROM admin_audit_log
 		  WHERE action = 'user.full_name_change' AND target_id = $1`,
-		creatorID).Scan(&auditCount); err != nil || auditCount != 1 {
+		memberID).Scan(&auditCount); err != nil || auditCount != 1 {
 		t.Fatalf("full_name audit rows = %d err=%v, want 1", auditCount, err)
 	}
-	// Now the old name no longer passes the lock, the new one does.
-	res = do(t, "PUT", "/api/v1/me/payout-destination", creatorAccess,
-		map[string]any{"method": "BCA", "account_name": "Penulis Tes",
-			"destination": "9876543210"})
-	if res.status != 400 || res.body["error"] != "payment_name_mismatch" {
-		t.Fatalf("old name after correction: %d %s", res.status, res.raw)
-	}
 	// Non-staff cannot use the endpoint; employees cannot target staff.
-	res = do(t, "PATCH", "/api/v1/admin/users/"+creatorID+"/full-name",
-		creatorAccess, map[string]any{"full_name": "Coba Coba"})
+	res = do(t, "PATCH", "/api/v1/admin/users/"+memberID+"/full-name",
+		memberAccess, map[string]any{"full_name": "Coba Coba"})
 	if res.status != 403 {
-		t.Fatalf("creator admin full-name: %d, want 403", res.status)
+		t.Fatalf("member admin full-name: %d, want 403", res.status)
 	}
 	_, staffID := makeStaff(t, "admin")
 	res = do(t, "PATCH", "/api/v1/admin/users/"+staffID+"/full-name",
@@ -286,7 +226,7 @@ func TestPayoutNameLockAndAdminFullName(t *testing.T) {
 	if res.status != 403 {
 		t.Fatalf("employee targeting staff: %d %s, want 403", res.status, res.raw)
 	}
-	res = do(t, "PATCH", "/api/v1/admin/users/"+creatorID+"/full-name",
+	res = do(t, "PATCH", "/api/v1/admin/users/"+memberID+"/full-name",
 		adminAccess, map[string]any{"full_name": "x"})
 	if res.status != 400 || res.body["error"] != "invalid_full_name" {
 		t.Fatalf("admin invalid full-name: %d %s", res.status, res.raw)
@@ -486,16 +426,24 @@ func TestGoogleOAuthFlow(t *testing.T) {
 		t.Fatalf("pending info: %d %s", res.status, res.raw)
 	}
 	username := "google_" + suffix[len(suffix)-8:]
-	// Creator completion without payment is refused, token survives.
+	// New Google account without an access code is refused and
+	// the pending token survives for a retry with a valid code.
 	res = doAt(t, base, "POST", "/api/v1/auth/google/complete", "",
 		map[string]any{"token": pendingToken, "username": username})
-	if res.status != 400 || res.body["error"] != "payment_required" {
-		t.Fatalf("complete no payment: %d %s", res.status, res.raw)
+	if res.status != 400 || res.body["error"] != "access_code_required" {
+		t.Fatalf("complete no access code: %d %s", res.status, res.raw)
+	}
+	res = doAt(t, base, "POST", "/api/v1/auth/google/complete", "",
+		map[string]any{"token": pendingToken, "username": username,
+			"access_code": "KODE-NGAWUR-123"})
+	if res.status != 403 || res.body["error"] != "access_code_invalid" {
+		t.Fatalf("complete wrong access code: %d %s", res.status, res.raw)
 	}
 	res = doAt(t, base, "POST", "/api/v1/auth/google/complete", "",
 		map[string]any{
 			"token": pendingToken, "username": username,
 			"preferred_language": "id",
+			"access_code":        testAccessCode,
 			"payment": map[string]any{
 				"method": "DANA", "destination": "081234567890",
 				"account_name": "google kreator",
@@ -506,9 +454,8 @@ func TestGoogleOAuthFlow(t *testing.T) {
 		t.Fatalf("complete creator: %d %s", res.status, res.raw)
 	}
 	gUser := res.body["user"].(map[string]any)
-	if gUser["account_type"] != "creator" || gUser["role"] != "creator" ||
-		gUser["classification"] != "creator" ||
-		gUser["full_name"] != "Google Kreator" {
+	assertMemberShape(t, "google creator door", gUser)
+	if gUser["full_name"] != "Google Kreator" {
 		t.Fatalf("google creator user: %v", gUser)
 	}
 	var passwordHash *string
@@ -523,7 +470,8 @@ func TestGoogleOAuthFlow(t *testing.T) {
 	}
 	// Pending token is single-use.
 	res = doAt(t, base, "POST", "/api/v1/auth/google/complete", "",
-		map[string]any{"token": pendingToken, "username": username + "x"})
+		map[string]any{"token": pendingToken, "username": username + "x",
+			"access_code": testAccessCode})
 	if res.status != 400 || res.body["error"] != "invalid_google_token" {
 		t.Fatalf("complete replay: %d %s", res.status, res.raw)
 	}
@@ -554,7 +502,8 @@ func TestGoogleOAuthFlow(t *testing.T) {
 		t.Fatalf("exchange replay: %d %s", res.status, res.raw)
 	}
 
-	// Reader completion needs no payment; evil next collapses to /.
+	// Reader-door completion also needs the access code and
+	// lands on the same member; evil next collapses to /.
 	state = googleStartState(t, base,
 		"account_type=reader&next="+url.QueryEscape("https://evil.example/phish"))
 	res = doAt(t, base, "GET",
@@ -570,11 +519,13 @@ func TestGoogleOAuthFlow(t *testing.T) {
 	}
 	res = doAt(t, base, "POST", "/api/v1/auth/google/complete", "",
 		map[string]any{"token": pendingToken,
-			"username": "gpembaca_" + suffix[len(suffix)-8:]})
-	if res.status != 201 ||
-		res.body["user"].(map[string]any)["classification"] != "reader" {
+			"username":    "gpembaca_" + suffix[len(suffix)-8:],
+			"access_code": testAccessCode})
+	if res.status != 201 {
 		t.Fatalf("complete reader: %d %s", res.status, res.raw)
 	}
+	assertMemberShape(t, "google reader door",
+		res.body["user"].(map[string]any))
 
 	// Existing email account is never auto-linked.
 	existing := registerBodyFor("reader")

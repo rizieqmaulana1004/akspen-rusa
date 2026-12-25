@@ -4,7 +4,7 @@
 // (Rizieq, 2026-12-25 "panel admin di bikin sidebar aja biar rapih").
 // PC sidebar melayang blur kiri, klik item tampil section itu saja;
 // HP sidebar drawer melayang dari kiri (bukan navbar chip). Materi, konfigurasi Beranda,
-// dan Email dinamis dari server; section lain masih contoh statis berlabel contoh.
+// Email, dan Kode Akses dinamis dari server; section lain masih contoh statis berlabel contoh.
 //
 // Tema simple elegan ala iPhone (Rizieq, 2026-12-25: panel lama
 // "jelek banget", tampil datar hitam di HP): semua chrome floating
@@ -16,6 +16,8 @@
 // di globals.css; konten tetap tampil.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AdminAccessCodes } from "@/components/AdminAccessCodes";
+import { AdminCreateAccount } from "@/components/AdminCreateAccount";
 import { AdminAkspenHome, AdminAkspenMateri } from "@/components/AdminAkspen";
 import { AdminEmail } from "@/components/AdminEmail";
 import {
@@ -239,6 +241,7 @@ type PanelId =
   | "materi"
   | "beranda"
   | "email"
+  | "kode-akses"
   | "member"
   | "event"
   | "pengajuan"
@@ -250,6 +253,7 @@ const NAV: { id: PanelId; label: string; icon: string; contoh?: boolean }[] = [
   { id: "materi", label: "Materi", icon: "M5 4h11l3 3v13H5zM9 9h6M9 13h6" },
   { id: "beranda", label: "Konfigurasi Beranda", icon: "M4 11l8-7 8 7M6 9v11h12V9" },
   { id: "email", label: "Email", icon: "M4 6h16v12H4zM4 7l8 6 8-6" },
+  { id: "kode-akses", label: "Kode Akses", icon: "M14 10a4 4 0 1 0-4 4c.5 0 1-.1 1.4-.3L13 15h2v2h2v2h3v-3l-4.3-4.3c.2-.4.3-.9.3-1.4z" },
   { id: "member", label: "Member", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20c1.5-3.5 4-5 7-5s5.5 1.5 7 5", contoh: true },
   { id: "event", label: "Event", icon: "M5 6h14v14H5zM5 10h14M9 4v4M15 4v4", contoh: true },
   { id: "pengajuan", label: "Pengajuan", icon: "M5 5h14v11H9l-4 4z", contoh: true },
@@ -386,7 +390,7 @@ function SidebarIsi({
         ))}
       </nav>
       <p className="mt-3 shrink-0 border-t border-ink/[0.07] px-3.5 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/[0.07] dark:text-white/50">
-        Materi, Konfigurasi Beranda, dan Email dinamis dari server.
+        Materi, Konfigurasi Beranda, Email, dan Kode Akses dinamis dari server.
       </p>
     </div>
   );
@@ -560,7 +564,7 @@ export function AdminBankData() {
             {panel === "ringkasan" ? (
               <section className="aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6">
                 <p className="text-sm leading-6 text-ink/65 dark:text-white/65">
-                  Materi, konfigurasi Beranda, dan Email sudah dinamis dari server.
+                  Materi, konfigurasi Beranda, Email, dan Kode Akses sudah dinamis dari server.
                   Member, event, pengajuan, pengumuman, dan arsip masih contoh.
                 </p>
                 <ul className="aks-stagger mt-5 space-y-1.5">
@@ -599,9 +603,16 @@ export function AdminBankData() {
             ) : null}
             {panel === "beranda" ? <AdminAkspenHome /> : null}
             {panel === "email" ? <AdminEmail /> : null}
+            {panel === "kode-akses" ? (
+              <>
+                <AdminCreateAccount />
+                <AdminAccessCodes />
+              </>
+            ) : null}
 
             {seksiAktif ? (
               <div>
+                {panel === "member" ? <AdminCreateAccount /> : null}
                 <div className="mb-4">
                   <label htmlFor="cari-bank-data" className="aks-label">Cari di tabel ini</label>
                   <div className="relative mt-1.5 max-w-xl">

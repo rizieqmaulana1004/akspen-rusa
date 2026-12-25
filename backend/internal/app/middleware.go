@@ -257,9 +257,14 @@ const (
 	// custom grant set, jadi default set berlaku) selalu bisa;
 	// Admin biasa (custom grant set) hanya bila diberi izin
 	// can_write_materials ini secara eksplisit.
-	actionMaterialsWrite       adminAction = "can_write_materials"
-	actionPayoutsManage        adminAction = "payouts_manage"
-	actionChatManage           adminAction = "chat_manage"
+	actionMaterialsWrite adminAction = "can_write_materials"
+	// Kode akses registrasi AKSPEN RUSA: membuat/mengubah/
+	// menonaktifkan kode undangan member. Sama seperti materi:
+	// Super User + Admin Utama selalu, Admin biasa hanya bila
+	// diberi izin manage_access_codes ini.
+	actionAccessCodesManage adminAction = "manage_access_codes"
+	actionPayoutsManage     adminAction = "payouts_manage"
+	actionChatManage        adminAction = "chat_manage"
 	// Owner (super_admin) only, never grantable.
 	actionRoleChange     adminAction = "role_change"
 	actionPartnerChange  adminAction = "partner_change"
@@ -283,7 +288,8 @@ var allAdminActionsList = []adminAction{
 	actionHeroManage, actionAuditLogRead, actionCoinPackagesRead,
 	actionPlatformSettingsRead, actionUsersList, actionUsersManage,
 	actionCoinAdjust, actionSuspendUser, actionTaxonomyManage,
-	actionContentModeration, actionMaterialsWrite, actionPayoutsManage,
+	actionContentModeration, actionMaterialsWrite, actionAccessCodesManage,
+	actionPayoutsManage,
 	actionChatManage,
 	actionRoleChange, actionPartnerChange, actionRetainersBatch,
 	actionAdminsManage, actionCoinPackagesManage,
@@ -302,7 +308,7 @@ var defaultEmployeeActions = map[adminAction]bool{
 	actionUsersList: true, actionUsersManage: true,
 	actionCoinAdjust: true, actionSuspendUser: true,
 	actionTaxonomyManage: true, actionContentModeration: true,
-	actionMaterialsWrite: true,
+	actionMaterialsWrite: true, actionAccessCodesManage: true,
 	actionPayoutsManage: true, actionChatManage: true,
 }
 

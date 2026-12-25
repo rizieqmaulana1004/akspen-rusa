@@ -1,22 +1,23 @@
 "use client";
 
-// Login + register surfaces.
+// Login + register AKSPEN RUSA.
 //
-// Register flow: /register opens an inline chooser (Pembaca vs
-// Creator; ?type=reader|creator skips straight to the form, ref
-// and next are preserved either way). The form collects full name
-// (locked after registration — it is the Creator payout holder
-// name), username (debounced availability check), email, password
-// + confirmation, preferred language and legal agreement.
-// Creators continue to step 2 (payout destination, holder name
-// locked to the full name) and everything submits in ONE
-// POST /auth/register. Google sign-in sits under an "atau"
-// divider; a brand-new Google user lands back on
-// /register?google_token=… to finish (locked name/email, username,
-// creator payout step) via POST /auth/google/complete.
+// Register (/register) langsung formulir satu langkah: nama
+// lengkap, username (cek ketersediaan debounce), email, kata
+// sandi, dan kode akses dari admin grup WhatsApp. Tidak ada
+// pilihan Pembaca/Kreator dan tidak ada step pembayaran —
+// AKSPEN RUSA komunitas menulis/bahasa, bukan platform
+// komersial. Semua terkirim dalam satu POST /api/v1/auth/register
+// dengan access_code; akun baru jadi member biasa (account_type
+// "reader" dikirim diam-diam demi kompatibilitas backend lama).
+// Tautan undangan boleh membawa kode: /register?kode=AKSPEN-XXXX
+// mengisi field kode akses otomatis. Masuk dengan Google hanya
+// ada di halaman login (akun yang sudah terdaftar), supaya
+// pendaftaran baru tidak bisa melewati kode akses.
 //
-// Errors are stored as dictionary KEYS, never rendered strings,
-// so switching the UI language re-localizes a visible error.
+// Error klien disimpan sebagai KEY kamus; pesan error dari
+// server ditampilkan apa adanya (backend mengirim pesan bahasa
+// Indonesia) supaya penyebab gagalnya jelas, bukan generik.
 
 import { Logo } from "@/components/Logo";
 import { AuthBackdrop } from "@/components/AuthBackdrop";
@@ -33,14 +34,13 @@ import {
   type ReactNode,
 } from "react";
 import {
+  ApiError,
   checkUsernameAvailable,
-  fetchGooglePending,
   getGoogleAuthConfig,
   googleStartUrl,
   resendVerification,
   submitSuspensionAppeal,
   type AccountType,
-  type GooglePending,
 } from "@/lib/api";
 import {
   authErrorField,
@@ -56,32 +56,20 @@ import {
   fullNameProblem,
   isValidUsername,
   normalizeUsername,
-  parseAccountType,
-  paymentProblem,
   safeNextPath,
 } from "@/lib/registerFlow";
 
-type FieldErrorKey =
-  | AuthErrorKey
-  | "legalAgreeRequired"
-  | "passwordRequired"
-  | "passwordConfirmationRequired"
-  | "paymentMethodRequired"
-  | "paymentDestinationRequired";
+type FieldErrorKey = AuthErrorKey | "passwordRequired";
 
 interface FieldErrors {
   fullName?: FieldErrorKey;
   username?: FieldErrorKey;
   email?: FieldErrorKey;
   password?: FieldErrorKey;
-  passwordConfirmation?: FieldErrorKey;
-  legal?: FieldErrorKey;
-  paymentMethod?: FieldErrorKey;
-  paymentDestination?: FieldErrorKey;
-  paymentAccountName?: FieldErrorKey;
 }
 
 type UsernameStatus = "idle" | "checking" | "available" | "taken" | "invalid";
+
 
 /** Debounced username availability (public endpoint). A failed
  *  check (older backend/offline) stays neutral — the register
@@ -117,6 +105,7 @@ function useUsernameCheck(username: string): UsernameStatus {
   return status;
 }
 
+
 function FieldError({ id, errorKey }: { id: string; errorKey?: FieldErrorKey }) {
   const { t } = useI18n();
   if (!errorKey) return null;
@@ -131,115 +120,60 @@ function FieldError({ id, errorKey }: { id: string; errorKey?: FieldErrorKey }) 
   );
 }
 
-function ErrorBanner({ errorKey }: { errorKey: AuthErrorKey | null }) {
+
+function ErrorBanner({
+  errorKey,
+  message,
+}: {
+  errorKey: AuthErrorKey | null;
+  /** Pesan server apa adanya; menang atas errorKey bila ada. */
+  message?: string | null;
+}) {
   const { t } = useI18n();
-  if (!errorKey) return null;
+  const text = message ?? (errorKey ? t[errorKey] : null);
+  if (!text) return null;
   return (
     <p
       role="alert"
-      className="rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
+      className="aks-alert rounded-[16px] border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
     >
-      {t[errorKey]}
+      {text}
     </p>
   );
 }
 
 function AuthCard({
   title,
+  subtitle,
   children,
   footer,
 }: {
   title: string;
+  subtitle?: string;
   children: ReactNode;
   footer: ReactNode;
 }) {
   return (
-    <div className="relative z-10 mx-auto max-w-md py-10 sm:py-14">
+    <div className="aks-auth-shell relative z-10 mx-auto w-full max-w-md px-1 py-10 sm:py-14">
       <AuthBackdrop />
-      <div className="aks-card p-6 sm:p-8">
+      {/* Kartu kaca blur navy-putih ala iPhone, sama seperti
+          chrome Panel Admin (.aks-admin-glass): melayang di atas
+          backdrop rak buku, masuk dengan fade-rise spring. */}
+      <div className="aks-admin-glass aks-panel-in rounded-[28px] p-6 sm:p-8">
         <p aria-hidden="true" className="flex justify-center">
           <Logo markClassName="h-9 w-9" wordmarkClassName="text-2xl" />
         </p>
-        <h1 className="aks-page-title mt-4 text-[28px] sm:text-[32px]">
+        <h1 className="aks-page-title mt-4 text-center text-[28px] sm:text-[32px]">
           {title}
         </h1>
+        {subtitle ? (
+          <p className="aks-meta mt-2 text-center leading-6">{subtitle}</p>
+        ) : null}
         {children}
         <p className="aks-meta mt-6 border-t border-ink/10 pt-5 text-center dark:border-white/10">
           {footer}
         </p>
       </div>
-    </div>
-  );
-}
-
-function AccountTypeIcon({ type }: { type: AccountType }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="h-7 w-7 shrink-0"
-    >
-      {type === "reader" ? (
-        <path d="M12 6c-1.5-1.4-3.6-2-6-2v14c2.4 0 4.5.6 6 2 1.5-1.4 3.6-2 6-2V4c-2.4 0-4.5.6-6 2zM12 6v14" />
-      ) : (
-        <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
-      )}
-    </svg>
-  );
-}
-
-/** The two big choice cards, shared by the chooser dialog and the
- *  inline fallback behind it (closing the dialog never dead-ends
- *  the page). */
-function AccountTypeCards({
-  selected,
-  onSelect,
-}: {
-  selected: AccountType | null;
-  onSelect: (type: AccountType) => void;
-}) {
-  const { t } = useI18n();
-  const options: { type: AccountType; title: string; desc: string }[] = [
-    { type: "reader", title: t.registerAsReader, desc: t.registerReaderDesc },
-    {
-      type: "creator",
-      title: t.registerAsCreator,
-      desc: t.registerCreatorDesc,
-    },
-  ];
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      {options.map((option) => {
-        const active = selected === option.type;
-        return (
-          <button
-            key={option.type}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onSelect(option.type)}
-            className={`flex min-h-[44px] flex-col items-start gap-2 rounded-lg border p-4 text-left transition active:scale-[0.99] ${
-              active
-                ? "border-ice-deep bg-ice-soft dark:border-ice-bright dark:bg-ice/15"
-                : "border-ink/15 bg-white hover:border-ink/35 dark:border-white/20 dark:bg-graphite-surface dark:hover:border-ice/60"
-            }`}
-          >
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-              <AccountTypeIcon type={option.type} />
-            </span>
-            <span className="text-base font-bold text-ink dark:text-white">
-              {option.title}
-            </span>
-            <span className="text-sm leading-6 text-ink/70 dark:text-white/70">
-              {option.desc}
-            </span>
-          </button>
-        );
-      })}
     </div>
   );
 }
@@ -307,6 +241,7 @@ function GoogleButton({
     </div>
   );
 }
+
 
 function UsernameField({
   value,
@@ -378,150 +313,6 @@ function UsernameField({
   );
 }
 
-function LegalCheckbox({
-  agreed,
-  onChange,
-  error,
-}: {
-  agreed: boolean;
-  onChange: (agreed: boolean) => void;
-  error?: FieldErrorKey;
-}) {
-  const { t } = useI18n();
-  return (
-    <div>
-      <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-ink/80 dark:text-white/80">
-        <input
-          type="checkbox"
-          name="legal_agree"
-          checked={agreed}
-          onChange={(e) => onChange(e.target.checked)}
-          aria-invalid={Boolean(error)}
-          aria-describedby={error ? "legal-agree-error" : undefined}
-          className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-ice-deep"
-        />
-        <span>
-          {t.legalAgreeBefore}
-          <Link href="/legal/terms" target="_blank" className="aks-link">
-            {t.legalTerms}
-          </Link>
-          {t.legalAgreeAnd}
-          <Link href="/legal/privacy" target="_blank" className="aks-link">
-            {t.legalPrivacy}
-          </Link>
-          {t.legalAgreeAfter}
-        </span>
-      </label>
-      <FieldError id="legal-agree-error" errorKey={error} />
-    </div>
-  );
-}
-
-/** Creator payout step fields. Holder name is readonly = full
- *  name; only an admin can change it later. */
-function PaymentFields({
-  method,
-  onMethodChange,
-  destination,
-  onDestinationChange,
-  accountName,
-  errors,
-}: {
-  method: string;
-  onMethodChange: (value: string) => void;
-  destination: string;
-  onDestinationChange: (value: string) => void;
-  accountName: string;
-  errors: FieldErrors;
-}) {
-  const { t } = useI18n();
-  return (
-    <>
-      <p className="aks-meta leading-6">{t.registerPaymentIntro}</p>
-      <div>
-        <label htmlFor="payment-method" className="aks-label">
-          {t["payout.method"]}
-        </label>
-        <input
-          id="payment-method"
-          name="payment_method"
-          maxLength={60}
-          placeholder={t["payout.methodPlaceholder"]}
-          value={method}
-          onChange={(e) => onMethodChange(e.target.value)}
-          className="aks-input"
-          aria-invalid={Boolean(errors.paymentMethod)}
-          aria-describedby={
-            errors.paymentMethod ? "payment-method-error" : undefined
-          }
-          required
-        />
-        <FieldError id="payment-method-error" errorKey={errors.paymentMethod} />
-      </div>
-      <div>
-        <label htmlFor="payment-destination" className="aks-label">
-          {t["payout.destination"]}
-        </label>
-        <input
-          id="payment-destination"
-          name="payment_destination"
-          maxLength={64}
-          autoComplete="off"
-          inputMode="numeric"
-          value={destination}
-          onChange={(e) => onDestinationChange(e.target.value)}
-          className="aks-input"
-          aria-invalid={Boolean(errors.paymentDestination)}
-          aria-describedby={
-            errors.paymentDestination
-              ? "payment-destination-error"
-              : "payment-destination-hint"
-          }
-          required
-        />
-        {errors.paymentDestination ? (
-          <FieldError
-            id="payment-destination-error"
-            errorKey={errors.paymentDestination}
-          />
-        ) : (
-          <p id="payment-destination-hint" className="aks-meta mt-1.5">
-            {t["payout.destinationHint"]}
-          </p>
-        )}
-      </div>
-      <div>
-        <label htmlFor="payment-account-name" className="aks-label">
-          {t["payout.accountName"]}
-        </label>
-        <input
-          id="payment-account-name"
-          name="payment_account_name"
-          value={accountName}
-          readOnly
-          aria-readonly="true"
-          aria-invalid={Boolean(errors.paymentAccountName)}
-          aria-describedby={
-            errors.paymentAccountName
-              ? "payment-account-name-error"
-              : "payment-account-name-note"
-          }
-          className="aks-input bg-ink/[0.03] text-ink/70 dark:bg-white/5 dark:text-white/70"
-        />
-        {errors.paymentAccountName ? (
-          <FieldError
-            id="payment-account-name-error"
-            errorKey={errors.paymentAccountName}
-          />
-        ) : (
-          <p id="payment-account-name-note" className="aks-meta mt-1.5">
-            {t.paymentNameLockedNote}
-          </p>
-        )}
-      </div>
-    </>
-  );
-}
 
 /** Post-register verification notice (account exists + session
  *  live, email not yet verified) instead of silently landing home. */
@@ -596,6 +387,7 @@ function VerifyNotice({ email, next }: { email: string; next: string }) {
   );
 }
 
+
 function LoginForm({ next, googleError }: { next: string; googleError: string | null }) {
   const { t } = useI18n();
   const { login } = useAuth();
@@ -619,7 +411,7 @@ function LoginForm({ next, googleError }: { next: string; googleError: string | 
   >("idle");
 
   useEffect(() => {
-    document.title = `${t.tabLogin} — Novelovia`;
+    document.title = `${t.tabLogin} — AKSPEN RUSA`;
   }, [t]);
 
   async function onAppeal() {
@@ -784,100 +576,58 @@ function LoginForm({ next, googleError }: { next: string; googleError: string | 
   );
 }
 
-/** Map a failed register/complete call onto field errors + the
- *  step that owns the field; unmapped causes stay a banner. */
-function applyServerError(
-  err: unknown,
-  setFieldErrors: (updater: (prev: FieldErrors) => FieldErrors) => void,
-  setError: (key: AuthErrorKey | null) => void,
-  setStep: (step: 1 | 2) => void,
-) {
-  const key = authErrorKey(err);
-  const field = authErrorField(err);
-  switch (field) {
-    case "fullName":
-    case "username":
-    case "email":
-    case "password":
-    case "passwordConfirmation":
-      setStep(1);
-      setFieldErrors((prev) => ({ ...prev, [field]: key }));
-      setError(null);
-      return;
-    case "paymentDestination":
-      setStep(2);
-      setFieldErrors((prev) => ({ ...prev, paymentDestination: key }));
-      setError(null);
-      return;
-    case "paymentAccountName":
-      setStep(2);
-      setFieldErrors((prev) => ({ ...prev, paymentAccountName: key }));
-      setError(null);
-      return;
-    case "payment":
-      // Whole payout block missing: jump to step 2 with the banner.
-      setStep(2);
-      setError(key);
-      return;
-    default:
-      setError(key);
+
+/** Pesan server apa adanya bila backend mengirimnya (pesan
+ *  bahasa Indonesia), selain itu null dan pemanggil memakai
+ *  key kamus dari kode errornya. */
+function serverMessage(err: unknown): string | null {
+  if (
+    err instanceof ApiError &&
+    err.message &&
+    err.message !== err.code &&
+    !/^HTTP \d+$/.test(err.message)
+  ) {
+    return err.message;
   }
+  return null;
 }
 
 function RegisterForm({
   next,
-  referralCode,
-  initialType,
+  initialAccessCode,
 }: {
   next: string;
-  referralCode: string;
-  initialType: AccountType | null;
+  initialAccessCode: string;
 }) {
   const { t } = useI18n();
   const { register } = useAuth();
   const router = useRouter();
   const { href: localizedHref } = useStudioHost();
 
-  const [accountType, setAccountType] = useState<AccountType | null>(
-    initialType,
-  );
-  // One chooser only (audit klik user): inline cards, no dialog
-  // stacked over the same choice. "Ganti tipe akun" returns here.
-  const [step, setStep] = useState<1 | 2>(1);
-
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
   const usernameStatus = useUsernameCheck(username);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [passwordConfirmation, setPasswordConfirmation] = useState("");
-  // Satu bahasa saja: bahasa pilihan selalu Indonesia, tanpa pemilih.
-  const preferredLanguage: Language = "id";
-  const [legalAgreed, setLegalAgreed] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState("");
-  const [paymentDestination, setPaymentDestination] = useState("");
+  const [accessCode, setAccessCode] = useState(initialAccessCode);
 
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  // Error kode akses disimpan sebagai teks jadi: pesan server
+  // apa adanya bila ada, key kamus diterjemahkan saat gagal.
+  const [accessCodeError, setAccessCodeError] = useState<string | null>(null);
   const [error, setError] = useState<AuthErrorKey | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
-  const stepHeadingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    document.title = `${t.tabRegister} — Novelovia`;
+    document.title = `${t.tabRegister} — AKSPEN RUSA`;
   }, [t]);
 
-  const isCreator = accountType === "creator";
   const clearField = (field: keyof FieldErrors) =>
     setFieldErrors((prev) => ({ ...prev, [field]: undefined }));
 
-  function chooseType(type: AccountType) {
-    setAccountType(type);
-    setStep(1);
-    setError(null);
-  }
-
-  function validateAccountStep(): FieldErrors {
+  function validate(): boolean {
     const errors: FieldErrors = {};
     const nameProblem = fullNameProblem(fullName);
     if (nameProblem) errors.fullName = nameProblem;
@@ -888,80 +638,71 @@ function RegisterForm({
     }
     if (password.length < 8) errors.password = "passwordTooShort";
     else if (password.length > 72) errors.password = "passwordTooLong";
-    if (passwordConfirmation.length === 0) {
-      errors.passwordConfirmation = "passwordConfirmationRequired";
-    } else if (passwordConfirmation !== password) {
-      errors.passwordConfirmation = "passwordConfirmationMismatch";
-    }
-    if (!legalAgreed) errors.legal = "legalAgreeRequired";
-    return errors;
-  }
-
-  function goToPaymentStep() {
-    setError(null);
-    const errors = validateAccountStep();
     setFieldErrors(errors);
-    if (Object.keys(errors).length > 0) return;
-    setStep(2);
-    requestAnimationFrame(() => stepHeadingRef.current?.focus());
+    const codeMissing = accessCode.trim().length === 0;
+    setAccessCodeError(codeMissing ? t.accessCodeRequired : null);
+    return Object.keys(errors).length === 0 && !codeMissing;
   }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!accountType) return;
     setError(null);
-    const errors = validateAccountStep();
-    setFieldErrors(errors);
-    if (Object.keys(errors).length > 0) {
-      // Account-step problems send the creator back to step 1.
-      if (
-        errors.fullName ||
-        errors.username ||
-        errors.email ||
-        errors.password ||
-        errors.passwordConfirmation ||
-        errors.legal
-      ) {
-        setStep(1);
-      }
-      return;
-    }
+    setServerError(null);
+    if (!validate()) return;
     setSubmitting(true);
     try {
       const user = await register({
-        accountType,
+        // Tanpa pilihan tipe akun: member AKSPEN biasa. Nilai
+        // "reader" hanya kompatibilitas backend lama.
+        accountType: "reader",
         fullName: fullName.trim(),
         username: normalizeUsername(username),
         email: email.trim(),
         password,
-        passwordConfirmation,
-        preferredLanguage,
-        ...(referralCode ? { referralCode } : {}),
+        // Formulir tidak lagi meminta konfirmasi; backend lama
+        // tetap menerima password_confirmation yang sama.
+        passwordConfirmation: password,
+        preferredLanguage: "id",
+        accessCode: accessCode.trim(),
       });
       if (user.emailVerified === false) {
         setVerifyNotice(user.email);
         return;
       }
-      router.push(localizedHref("/"));
+      router.push(localizedHref(next));
       router.refresh();
     } catch (err) {
-      applyServerError(err, setFieldErrors, setError, setStep);
+      // Error server tampil jelas: pesan backend apa adanya
+      // ditempel ke field penyebabnya (termasuk kode akses),
+      // sisanya jadi banner. Key kamus hanya cadangan bila
+      // server tidak mengirim pesan.
+      const key = authErrorKey(err);
+      const field = authErrorField(err);
+      const message = serverMessage(err);
+      if (field === "accessCode") {
+        setAccessCodeError(message ?? t[key]);
+      } else if (
+        field === "fullName" ||
+        field === "username" ||
+        field === "email" ||
+        field === "password"
+      ) {
+        setFieldErrors((prev) => ({ ...prev, [field]: key }));
+        if (message) setServerError(message);
+      } else if (message) {
+        setServerError(message);
+      } else {
+        setError(key);
+      }
     } finally {
       setSubmitting(false);
     }
   }
 
-  const title = verifyNotice
-    ? t.verifyEmailTitle
-    : accountType === "reader"
-      ? t.registerReaderTitle
-      : accountType === "creator"
-        ? t.registerCreatorTitle
-        : t.registerTitle;
-
   return (
     <AuthCard
-      title={title}
+      title={verifyNotice ? t.verifyEmailTitle : t.registerTitle}
+      subtitle={verifyNotice ? undefined : t.registerSubtitle}
       footer={
         <>
           {`${t.haveAccount} `}
@@ -978,460 +719,153 @@ function RegisterForm({
     >
       {verifyNotice ? (
         <VerifyNotice email={verifyNotice} next={next} />
-      ) : accountType === null ? (
-        <div className="mt-6">
-          <p className="aks-meta leading-6">{t.registerChooseSubtitle}</p>
-          <div className="mt-4">
-            <AccountTypeCards selected={null} onSelect={chooseType} />
-          </div>
-        </div>
       ) : (
         <form onSubmit={onSubmit} className="mt-6 space-y-5" noValidate>
-          {referralCode && (
-            <p
-              role="note"
-              className="border-l-2 border-ice-deep/60 py-1 pl-3 text-sm leading-6 text-ink/80 dark:border-ice-bright/60 dark:text-white/80"
-            >
-              {t["cn.registerReferralNote"].replace("{code}", referralCode)}
-            </p>
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {isCreator ? (
-              <p className="aks-meta font-semibold">
-                {t.registerStepOf
-                  .replace("{step}", String(step))
-                  .replace("{total}", "2")}
+          <div>
+            <label htmlFor="full-name" className="aks-label">
+              {t.fullName}
+            </label>
+            <input
+              id="full-name"
+              name="full_name"
+              autoComplete="name"
+              maxLength={FULL_NAME_MAX}
+              value={fullName}
+              onChange={(e) => {
+                setFullName(e.target.value);
+                clearField("fullName");
+              }}
+              className="aks-input"
+              aria-invalid={Boolean(fieldErrors.fullName)}
+              aria-describedby={
+                fieldErrors.fullName ? "full-name-error" : "full-name-hint"
+              }
+              required
+            />
+            {fieldErrors.fullName ? (
+              <FieldError id="full-name-error" errorKey={fieldErrors.fullName} />
+            ) : (
+              <p id="full-name-hint" className="aks-meta mt-1.5">
+                {t.fullNameHint}
+              </p>
+            )}
+          </div>
+          <UsernameField
+            value={username}
+            onChange={(value) => {
+              setUsername(value);
+              clearField("username");
+            }}
+            error={fieldErrors.username}
+            status={usernameStatus}
+          />
+          <div>
+            <label htmlFor="email" className="aks-label">
+              {t.email}
+            </label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                clearField("email");
+              }}
+              className="aks-input"
+              aria-invalid={Boolean(fieldErrors.email)}
+              aria-describedby={fieldErrors.email ? "email-error" : undefined}
+              required
+            />
+            <FieldError id="email-error" errorKey={fieldErrors.email} />
+          </div>
+          <div>
+            <label htmlFor="password" className="aks-label">
+              {t.password}
+            </label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                clearField("password");
+              }}
+              className="aks-input"
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={
+                fieldErrors.password ? "password-error" : "password-hint"
+              }
+              required
+            />
+            {fieldErrors.password ? (
+              <FieldError id="password-error" errorKey={fieldErrors.password} />
+            ) : (
+              <p id="password-hint" className="aks-meta mt-1.5">
+                {t.passwordTooShort}
+              </p>
+            )}
+          </div>
+          <div>
+            <label htmlFor="access-code" className="aks-label">
+              {t.accessCode}
+            </label>
+            <input
+              id="access-code"
+              name="access_code"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              maxLength={64}
+              placeholder={t.accessCodePlaceholder}
+              value={accessCode}
+              onChange={(e) => {
+                setAccessCode(e.target.value);
+                setAccessCodeError(null);
+              }}
+              className="aks-input font-mono tracking-wide"
+              aria-invalid={Boolean(accessCodeError)}
+              aria-describedby={
+                accessCodeError ? "access-code-error" : "access-code-hint"
+              }
+              required
+            />
+            {accessCodeError ? (
+              <p
+                id="access-code-error"
+                role="alert"
+                className="aks-alert mt-1.5 text-sm font-medium text-danger dark:text-danger-bright"
+              >
+                {accessCodeError}
               </p>
             ) : (
-              <span />
+              <p id="access-code-hint" className="aks-meta mt-1.5 leading-6">
+                {t.accessCodeHint}
+              </p>
             )}
-            <button
-              type="button"
-              onClick={() => setAccountType(null)}
-              className="aks-btn-ghost aks-btn-sm"
-            >
-              {t.registerChangeType}
-            </button>
           </div>
-
-          {step === 1 ? (
-            <>
-              <div>
-                <label htmlFor="full-name" className="aks-label">
-                  {t.fullName}
-                </label>
-                <input
-                  id="full-name"
-                  name="full_name"
-                  autoComplete="name"
-                  maxLength={FULL_NAME_MAX}
-                  value={fullName}
-                  onChange={(e) => {
-                    setFullName(e.target.value);
-                    clearField("fullName");
-                    clearField("paymentAccountName");
-                  }}
-                  className="aks-input"
-                  aria-invalid={Boolean(fieldErrors.fullName)}
-                  aria-describedby={
-                    fieldErrors.fullName ? "full-name-error" : "full-name-hint"
-                  }
-                  required
-                />
-                {fieldErrors.fullName ? (
-                  <FieldError id="full-name-error" errorKey={fieldErrors.fullName} />
-                ) : (
-                  <p id="full-name-hint" className="aks-meta mt-1.5">
-                    {t.fullNameHint}
-                  </p>
-                )}
-              </div>
-              <UsernameField
-                value={username}
-                onChange={(value) => {
-                  setUsername(value);
-                  clearField("username");
-                }}
-                error={fieldErrors.username}
-                status={usernameStatus}
-              />
-              <div>
-                <label htmlFor="email" className="aks-label">
-                  {t.email}
-                </label>
-                <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    clearField("email");
-                  }}
-                  className="aks-input"
-                  aria-invalid={Boolean(fieldErrors.email)}
-                  aria-describedby={fieldErrors.email ? "email-error" : undefined}
-                  required
-                />
-                <FieldError id="email-error" errorKey={fieldErrors.email} />
-              </div>
-              <div>
-                <label htmlFor="password" className="aks-label">
-                  {t.password}
-                </label>
-                <input
-                  id="password"
-                  name="password"
-                  type="password"
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    clearField("password");
-                  }}
-                  className="aks-input"
-                  aria-invalid={Boolean(fieldErrors.password)}
-                  aria-describedby={
-                    fieldErrors.password ? "password-error" : undefined
-                  }
-                  required
-                />
-                <FieldError id="password-error" errorKey={fieldErrors.password} />
-              </div>
-              <div>
-                <label htmlFor="password-confirmation" className="aks-label">
-                  {t.passwordConfirmation}
-                </label>
-                <input
-                  id="password-confirmation"
-                  name="password_confirmation"
-                  type="password"
-                  autoComplete="new-password"
-                  value={passwordConfirmation}
-                  onChange={(e) => {
-                    setPasswordConfirmation(e.target.value);
-                    clearField("passwordConfirmation");
-                  }}
-                  className="aks-input"
-                  aria-invalid={Boolean(fieldErrors.passwordConfirmation)}
-                  aria-describedby={
-                    fieldErrors.passwordConfirmation
-                      ? "password-confirmation-error"
-                      : undefined
-                  }
-                  required
-                />
-                <FieldError
-                  id="password-confirmation-error"
-                  errorKey={fieldErrors.passwordConfirmation}
-                />
-              </div>
-              <LegalCheckbox
-                agreed={legalAgreed}
-                onChange={(agreed) => {
-                  setLegalAgreed(agreed);
-                  if (agreed) clearField("legal");
-                }}
-                error={fieldErrors.legal}
-              />
-            </>
-          ) : (
-            <>
-              <h2
-                ref={stepHeadingRef}
-                tabIndex={-1}
-                className="aks-h3 outline-none"
-              >
-                {t.registerPaymentTitle}
-              </h2>
-              <PaymentFields
-                method={paymentMethod}
-                onMethodChange={(value) => {
-                  setPaymentMethod(value);
-                  clearField("paymentMethod");
-                }}
-                destination={paymentDestination}
-                onDestinationChange={(value) => {
-                  setPaymentDestination(value);
-                  clearField("paymentDestination");
-                }}
-                accountName={fullName.trim()}
-                errors={fieldErrors}
-              />
-            </>
-          )}
-
-          <ErrorBanner errorKey={error} />
-          {isCreator && step === 2 ? (
-            <div className="flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={() => setStep(1)}
-                className="aks-btn-secondary"
-              >
-                {t.registerBack}
-              </button>
-              <button
-                type="submit"
-                disabled={submitting || usernameStatus === "checking"}
-                className="aks-btn-primary flex-1 disabled:opacity-50"
-              >
-                {submitting ? t.submitting : t.register}
-              </button>
-            </div>
-          ) : (
-            <button
-              type="submit"
-              disabled={submitting || usernameStatus === "checking"}
-              className="aks-btn-primary w-full disabled:opacity-50"
-            >
-              {submitting ? t.submitting : t.register}
-            </button>
-          )}
-          {step === 1 && (
-            <GoogleButton
-              accountType={accountType}
-              next={next}
-              referralCode={referralCode}
-            />
-          )}
-        </form>
-      )}
-    </AuthCard>
-  );
-}
-
-/** Finish a Google registration: identity locked to the Google
- *  account, username + (creator) payout step collected here. */
-function GoogleCompleteForm({
-  token,
-  next,
-  referralCode,
-}: {
-  token: string;
-  next: string;
-  referralCode: string;
-}) {
-  const { t } = useI18n();
-  const { completeGoogle } = useAuth();
-  const router = useRouter();
-  const { href: localizedHref } = useStudioHost();
-
-  const [pending, setPending] = useState<GooglePending | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [step, setStep] = useState<1 | 2>(1);
-  const [username, setUsername] = useState("");
-  const usernameStatus = useUsernameCheck(username);
-  // Satu bahasa saja: bahasa pilihan selalu Indonesia, tanpa pemilih.
-  const preferredLanguage: Language = "id";
-  const [legalAgreed, setLegalAgreed] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState("");
-  const [paymentDestination, setPaymentDestination] = useState("");
-  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  const [error, setError] = useState<AuthErrorKey | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
-  const stepHeadingRef = useRef<HTMLHeadingElement>(null);
-
-  useEffect(() => {
-    document.title = `${t.tabRegister} — Novelovia`;
-  }, [t]);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchGooglePending(token)
-      .then((data) => {
-        if (!cancelled) setPending(data);
-      })
-      .catch(() => {
-        if (!cancelled) setLoadFailed(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [token]);
-
-  const isCreator = pending?.accountType === "creator";
-  const destination = pending
-    ? safeNextPath(pending.next) !== "/"
-      ? safeNextPath(pending.next)
-      : next
-    : next;
-  const clearField = (field: keyof FieldErrors) =>
-    setFieldErrors((prev) => ({ ...prev, [field]: undefined }));
-
-  function validateAccountStep(): FieldErrors {
-    const errors: FieldErrors = {};
-    if (!isValidUsername(username)) errors.username = "usernameInvalid";
-    else if (usernameStatus === "taken") errors.username = "usernameTaken";
-    if (!legalAgreed) errors.legal = "legalAgreeRequired";
-    return errors;
-  }
-
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (!pending) return;
-    setError(null);
-    const errors = validateAccountStep();
-    setFieldErrors(errors);
-    if (Object.keys(errors).length > 0) {
-      if (errors.username || errors.legal) setStep(1);
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const user = await completeGoogle({
-        token,
-        username: normalizeUsername(username),
-        preferredLanguage,
-        ...(referralCode ? { referralCode } : {}),
-      });
-      if (user.emailVerified === false) {
-        setVerifyNotice(user.email);
-        return;
-      }
-      router.push(localizedHref(postLoginDestination(user.role, destination)));
-      router.refresh();
-    } catch (err) {
-      applyServerError(err, setFieldErrors, setError, setStep);
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return (
-    <AuthCard
-      title={verifyNotice ? t.verifyEmailTitle : t.googleCompleteTitle}
-      footer={
-        <>
-          {`${t.haveAccount} `}
-          <Link href="/login" className="aks-link">
-            {t.login}
-          </Link>
-        </>
-      }
-    >
-      {verifyNotice ? (
-        <VerifyNotice email={verifyNotice} next={destination} />
-      ) : loadFailed ? (
-        <div className="mt-6 space-y-4">
-          <p
-            role="alert"
-            className="rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
+          <ErrorBanner errorKey={error} message={serverError} />
+          <button
+            type="submit"
+            disabled={submitting || usernameStatus === "checking"}
+            className="aks-btn-primary w-full disabled:opacity-50"
           >
-            {t.googlePendingError}
+            {submitting ? t.submitting : t.register}
+          </button>
+          <p className="aks-meta text-center leading-6">
+            {t.registerLegalNoteBefore}
+            <Link href="/legal/terms" target="_blank" className="aks-link">
+              {t.legalTerms}
+            </Link>
+            {t.legalAgreeAnd}
+            <Link href="/legal/privacy" target="_blank" className="aks-link">
+              {t.legalPrivacy}
+            </Link>
+            {t.legalAgreeAfter}
           </p>
-          <Link href="/register" className="aks-btn-primary w-full">
-            {t.register}
-          </Link>
-        </div>
-      ) : pending === null ? (
-        <div className="mt-6 flex flex-col gap-2" aria-busy="true">
-          <div className="aks-skeleton h-12" />
-          <div className="aks-skeleton h-12" />
-          <div className="aks-skeleton h-12" />
-        </div>
-      ) : (
-        <form onSubmit={onSubmit} className="mt-6 space-y-5" noValidate>
-          <p className="aks-meta leading-6">{t.googleCompleteSubtitle}</p>
-          {step === 1 ? (
-            <>
-              <div>
-                <label htmlFor="google-full-name" className="aks-label">
-                  {t.fullName}
-                </label>
-                <input
-                  id="google-full-name"
-                  value={pending.fullName}
-                  readOnly
-                  aria-readonly="true"
-                  className="aks-input bg-ink/[0.03] text-ink/70 dark:bg-white/5 dark:text-white/70"
-                />
-              </div>
-              <div>
-                <label htmlFor="google-email" className="aks-label">
-                  {t.email}
-                </label>
-                <input
-                  id="google-email"
-                  type="email"
-                  value={pending.email}
-                  readOnly
-                  aria-readonly="true"
-                  className="aks-input bg-ink/[0.03] text-ink/70 dark:bg-white/5 dark:text-white/70"
-                />
-              </div>
-              <UsernameField
-                value={username}
-                onChange={(value) => {
-                  setUsername(value);
-                  clearField("username");
-                }}
-                error={fieldErrors.username}
-                status={usernameStatus}
-              />
-              <LegalCheckbox
-                agreed={legalAgreed}
-                onChange={(agreed) => {
-                  setLegalAgreed(agreed);
-                  if (agreed) clearField("legal");
-                }}
-                error={fieldErrors.legal}
-              />
-            </>
-          ) : (
-            <>
-              <h2
-                ref={stepHeadingRef}
-                tabIndex={-1}
-                className="aks-h3 outline-none"
-              >
-                {t.registerPaymentTitle}
-              </h2>
-              <PaymentFields
-                method={paymentMethod}
-                onMethodChange={(value) => {
-                  setPaymentMethod(value);
-                  clearField("paymentMethod");
-                }}
-                destination={paymentDestination}
-                onDestinationChange={(value) => {
-                  setPaymentDestination(value);
-                  clearField("paymentDestination");
-                }}
-                accountName={pending.fullName}
-                errors={fieldErrors}
-              />
-            </>
-          )}
-          <ErrorBanner errorKey={error} />
-          {isCreator && step === 2 ? (
-            <div className="flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={() => setStep(1)}
-                className="aks-btn-secondary"
-              >
-                {t.registerBack}
-              </button>
-              <button
-                type="submit"
-                disabled={submitting || usernameStatus === "checking"}
-                className="aks-btn-primary flex-1 disabled:opacity-50"
-              >
-                {submitting ? t.submitting : t.register}
-              </button>
-            </div>
-          ) : (
-            <button
-              type="submit"
-              disabled={submitting || usernameStatus === "checking"}
-              className="aks-btn-primary w-full disabled:opacity-50"
-            >
-              {submitting ? t.submitting : t.register}
-            </button>
-          )}
         </form>
       )}
     </AuthCard>
@@ -1444,25 +878,17 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
   if (mode === "login") {
     return <LoginForm next={next} googleError={searchParams.get("google_error")} />;
   }
-  // Invite link (/register?ref=CODE): forwarded as referral_code.
-  const referralCode = (searchParams.get("ref") ?? "").trim().slice(0, 64);
-  const googleToken = searchParams.get("google_token");
-  if (googleToken) {
-    return (
-      <GoogleCompleteForm
-        token={googleToken}
-        next={next}
-        referralCode={referralCode}
-      />
-    );
-  }
-  return (
-    <RegisterForm
-      next={next}
-      referralCode={referralCode}
-      initialType={parseAccountType(searchParams.get("type"))}
-    />
-  );
+  // Tautan undangan grup WA boleh membawa kode akses:
+  // /register?kode=AKSPEN-XXXX (access_code/code juga diterima).
+  const initialAccessCode = (
+    searchParams.get("kode") ??
+    searchParams.get("access_code") ??
+    searchParams.get("code") ??
+    ""
+  )
+    .trim()
+    .slice(0, 64);
+  return <RegisterForm next={next} initialAccessCode={initialAccessCode} />;
 }
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {

@@ -817,6 +817,13 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Patch("/admin/akspen-materials/{id}", s.adminPatchAkspenMaterial)
 			r.Delete("/admin/akspen-materials/{id}", s.adminDeleteAkspenMaterial)
 			r.Patch("/admin/admins/{id}/materials-permission", s.patchAdminMaterialsPermission)
+			// Kode akses registrasi AKSPEN (000098): registrasi
+			// member wajib kode; kelola di sini (permission
+			// manage_access_codes dicek di handler).
+			r.Get("/admin/akspen-access-codes", s.adminListAkspenAccessCodes)
+			r.Post("/admin/akspen-access-codes", s.adminCreateAkspenAccessCode)
+			r.Patch("/admin/akspen-access-codes/{id}", s.adminPatchAkspenAccessCode)
+			r.Delete("/admin/akspen-access-codes/{id}", s.adminDeleteAkspenAccessCode)
 			r.With(s.rateLimit("admin-email-send", 60, time.Hour, userKey)).
 				Post("/admin/email/send", s.adminSendEmail)
 			r.Get("/admin/email/messages", s.adminListEmails)
@@ -832,7 +839,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// Owner only (super_admin): everything that lists accounts or
 		// touches an account's role, partner status, coin balance, or
 		// suspension. Employees get 403 here even with a direct API
-		// call. No API path creates a super_admin (see patchUserRole).
+		// call. A super_admin account can only be minted by a Super
+		// User creating a fresh account (POST /admin/users, handler
+		// guard in createAdminUser) — never by role patch.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
 			r.Use(requireRole("super_admin"))
@@ -1128,7 +1137,7 @@ var errorMessagesID = map[string]string{
 	"invalid_tool_kind":                "Alat Studio tidak dikenal.",
 	"invalid_timezone":                 "Zona waktu tidak valid.",
 	"invalid_language":                 "Pilihan bahasa tidak valid. Pilih Bahasa Indonesia atau Inggris.",
-	"invalid_role":                     "Pilihan peran tidak valid. Pilih Pembaca atau Kreator.",
+	"invalid_role":                     "Pilihan peran tidak valid. Pilih Member, Admin, Admin Utama, atau Super User.",
 	"invalid_account_type":             "Pilih jenis akun terlebih dahulu: Pembaca atau Kreator.",
 	"invalid_full_name":                "Nama lengkap wajib diisi sesuai nama pemilik rekening.",
 	"full_name_too_long":               "Nama lengkap terlalu panjang.",
@@ -1326,6 +1335,17 @@ var errorMessagesID = map[string]string{
 	"event_not_eligible":               "Syarat Event belum terpenuhi.",
 	"event_target_not_reached":         "Target Event belum tercapai.",
 	"staff_cannot_claim_event":         "Akun staff tidak dapat mengklaim hadiah Event.",
+	"access_code_required":             "Kode akses wajib diisi. Minta kode akses ke admin grup AKSPEN RUSA.",
+	"access_code_invalid":              "Kode akses tidak dikenal. Periksa kembali kodenya.",
+	"access_code_inactive":             "Kode akses ini sudah dinonaktifkan. Minta kode baru ke admin.",
+	"access_code_expired":              "Kode akses ini sudah kedaluwarsa. Minta kode baru ke admin.",
+	"access_code_exhausted":            "Kode akses ini sudah habis dipakai. Minta kode baru ke admin.",
+	"access_code_taken":                "Kode akses tersebut sudah ada. Pilih kode lain.",
+	"access_code_not_found":            "Kode akses tidak ditemukan.",
+	"invalid_access_code_format":       "Kode akses harus 4–64 karakter: huruf, angka, strip, atau garis bawah.",
+	"invalid_label":                    "Label kode akses maksimal 120 karakter.",
+	"invalid_max_uses":                 "Batas pakai harus 1–100.000 dan tidak boleh di bawah jumlah yang sudah terpakai.",
+	"invalid_expires_at":               "Tanggal kedaluwarsa harus waktu yang valid dan belum lewat.",
 	"invalid_referral_code":            "Kode undangan tidak valid.",
 	"referral_not_found":               "Kode undangan tidak ditemukan.",
 	"referral_already_used":            "Akun ini sudah pernah memakai kode undangan.",

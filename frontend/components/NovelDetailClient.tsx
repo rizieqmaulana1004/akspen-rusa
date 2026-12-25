@@ -392,7 +392,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               </div>
             )}
           </div>
-          <div className="flex items-end gap-4 sm:gap-6 lg:items-start lg:gap-10">
+          <div className="flex items-end gap-4 sm:gap-6 lg:items-stretch lg:gap-10">
             {/* Cover utuh: fit="contain" shows the whole cover
                 inside the portrait frame, never fill/crop. */}
             <div className="relative w-[118px] shrink-0 min-[360px]:w-[126px] min-[400px]:w-[132px] sm:w-[160px] lg:w-[240px]">
@@ -411,7 +411,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 <AdultBadge className="absolute left-2 top-2" />
               )}
             </div>
-            <div className="min-w-0 flex-1 pb-0.5">
+            <div className="min-w-0 flex-1 pb-0.5 lg:flex lg:flex-col lg:pb-0">
               <p className="pr-11 text-[11px] font-bold uppercase tracking-[0.14em] text-ice-bright sm:text-xs">
                 {genreLabel(t, novel.genre)}
               </p>
@@ -443,9 +443,14 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 <StarIcon className="h-3.5 w-3.5 shrink-0 text-warning-bright" />
                 {formatLikeRating(novel, lang) ?? formatDecimal(0, lang)}
               </span>
-              {/* Desktop mockup: statistik + tombol kanan cover,
-                  inside the blurred header. */}
-              <div className="mt-8 hidden lg:block">{renderActions(true)}</div>
+              {/* Desktop: tombol kanan cover didorong ke bawah
+                  (mt-auto) sejajar area bawah cover, tepat di
+                  atas bar statistik (Rizieq, 2026-12-25:
+                  "kurang turun tuh tombolnya"). Judul panjang
+                  yang melebihi tinggi cover tetap dapat jarak
+                  minimum pt-8. HP tidak berubah: tombol di
+                  bawah panel header. */}
+              <div className="hidden lg:block lg:mt-auto lg:pt-8">{renderActions(true)}</div>
             </div>
           </div>
           {/* Statistik di bar bawah panel header, sejajar rata

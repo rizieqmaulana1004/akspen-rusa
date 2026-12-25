@@ -21,7 +21,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/crypto/bcrypt"
 
 	"novelovia/backend/internal/coins"
@@ -46,6 +45,7 @@ var permissionLabels = map[adminAction][2]string{
 	actionTaxonomyManage:         {"Kelola kategori Novel", "Manage novel categories"},
 	actionContentModeration:      {"Moderasi konten", "Content moderation"},
 	actionMaterialsWrite:         {"Tulis materi (Studio Materi)", "Write materials (Materials Studio)"},
+	actionAccessCodesManage:      {"Kelola kode akses registrasi", "Manage registration access codes"},
 	actionPayoutsManage:          {"Konfirmasi Penarikan", "Confirm withdrawals"},
 	actionChatManage:             {"Kelola chat dukungan", "Manage support chat"},
 	actionRoleChange:             {"Ubah peran pengguna", "Change user roles"},
@@ -190,16 +190,28 @@ func (s *server) listAdmins(w http.ResponseWriter, r *http.Request) {
 }
 
 type createAccountBody struct {
-	Email       string   `json:"email"`
-	Password    string   `json:"password"`
+	Email string `json:"email"`
+	// FullName is the panel form's "nama"; DisplayName is the
+	// legacy alias. FullName wins when both are sent.
+	FullName    string   `json:"full_name"`
 	DisplayName string   `json:"display_name"`
+	Username    string   `json:"username"`
+	Password    string   `json:"password"`
 	Role        string   `json:"role"`
 	Permissions []string `json:"permissions"`
 }
 
+// accountName resolves nama from full_name/display_name.
+func (b createAccountBody) accountName() string {
+	if strings.TrimSpace(b.FullName) != "" {
+		return b.FullName
+	}
+	return b.DisplayName
+}
+
 func validNewAccount(body createAccountBody) (email, name string, ok bool) {
 	email = strings.ToLower(strings.TrimSpace(body.Email))
-	name = strings.TrimSpace(body.DisplayName)
+	name = strings.TrimSpace(body.accountName())
 	ok = emailRe.MatchString(email) && len(email) <= 254 &&
 		utf8.RuneCountInString(name) >= 1 && utf8.RuneCountInString(name) <= 80 &&
 		len(body.Password) >= 8 && len(body.Password) <= 72 &&
@@ -249,18 +261,28 @@ func (s *server) createAdmin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	username := normalizeUsername(body.Username)
+	if body.Username != "" && !validUsername(username) {
+		writeError(w, http.StatusBadRequest, "invalid_username")
+		return
+	}
+	var usernameArg *string
+	if username != "" {
+		usernameArg = &username
+	}
 	var id string
 	var createdAt time.Time
 	err = tx.QueryRow(ctx,
-		`INSERT INTO users (display_name, full_name, email, password_hash, role,
+		`INSERT INTO users (display_name, full_name, username, email,
+		                    password_hash, role,
 		                    preferred_language, email_verified_at)
-		 VALUES ($1, $1, $2, $3, 'admin', 'id', now())
-		 RETURNING id::text, created_at`, name, email, string(hash)).
+		 VALUES ($1, $1, $4, $2, $3, 'admin', 'id', now())
+		 RETURNING id::text, created_at`, name, email, string(hash),
+		usernameArg).
 		Scan(&id, &createdAt)
 	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			writeError(w, http.StatusConflict, "email_taken")
+		if code := uniqueViolationCode(err); code != "" {
+			writeError(w, http.StatusConflict, code)
 			return
 		}
 		s.serverError(w, err)
@@ -438,8 +460,47 @@ func (s *server) deleteAdmin(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// createAdminUser: POST /admin/users (admin + super_admin). Role is
-// reader/author only — staff accounts go through /admin/admins.
+// akspenCreateRole maps the panel's role choice to stored
+// users.role/account_type plus whether a custom admin permission
+// set must be written:
+//
+//	member      -> role author, account_type reader (pembaca +
+//	               penulis, same shape as access-code registration;
+//	               legacy reader/author also land here)
+//	admin       -> role admin + custom grant set (Admin biasa:
+//	               only the permissions sent, possibly none)
+//	admin_utama -> role admin, no custom set (default employee
+//	               permissions apply)
+//	super_admin -> role super_admin (Super User)
+//
+// ok=false for anything else.
+func akspenCreateRole(raw string) (akspenRole, storedRole string,
+	accountType *string, customPerms, ok bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "member", "reader", "author":
+		reader := "reader"
+		return "member", "author", &reader, false, true
+	case "admin":
+		return "admin", "admin", nil, true, true
+	case "admin_utama":
+		return "admin_utama", "admin", nil, false, true
+	case "super_admin":
+		return "super_admin", "super_admin", nil, false, true
+	}
+	return "", "", nil, false, false
+}
+
+// createAdminUser: POST /admin/users — panel "buat akun".
+// Body: full_name (atau display_name), username, email, password,
+// role member|admin|admin_utama|super_admin, permissions hanya
+// untuk role admin (Admin biasa). Email langsung terverifikasi
+// (admin yang membuatkan akunnya), tanpa kode akses.
+//
+// Guard: membuat member butuh izin users_manage (pola lama:
+// Super User + Admin Utama, Admin biasa hanya bila diberi izin).
+// Membuat akun staff (admin/admin_utama/super_admin) HANYA Super
+// User — Admin Utama pun ditolak 403, jadi tidak ada jalur
+// eskalasi dari panel selain pemilik sendiri.
 func (s *server) createAdminUser(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	if !requireStaffAction(w, u, actionUsersManage) {
@@ -449,14 +510,60 @@ func (s *server) createAdminUser(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &body, 8192, false) {
 		return
 	}
-	email, name, ok := validNewAccount(body)
-	role := strings.ToLower(strings.TrimSpace(body.Role))
-	if role == "" {
-		role = "reader"
-	}
-	if !ok || (role != "reader" && role != "author") {
-		writeError(w, http.StatusBadRequest, "invalid_body")
+	akspenRole, storedRole, accountType, customPerms, roleOK :=
+		akspenCreateRole(body.Role)
+	if !roleOK {
+		writeError(w, http.StatusBadRequest, "invalid_role")
 		return
+	}
+	if storedRole == "admin" || storedRole == "super_admin" {
+		if u.Role != "super_admin" {
+			writeError(w, http.StatusForbidden, "forbidden")
+			return
+		}
+	}
+	var perms []string
+	if body.Permissions != nil {
+		if akspenRole != "admin" {
+			// Admin Utama memakai set default; member/Super User
+			// tidak punya grant set. Tolak supaya tidak ada izin
+			// yang diam-diam tidak berlaku.
+			writeError(w, http.StatusBadRequest, "invalid_permission")
+			return
+		}
+		var valid bool
+		perms, valid = validateGrantSet(body.Permissions)
+		if !valid {
+			writeError(w, http.StatusBadRequest, "invalid_permission")
+			return
+		}
+	}
+	fullName, nameCode := validateFullName(body.accountName())
+	email := strings.ToLower(strings.TrimSpace(body.Email))
+	username := normalizeUsername(body.Username)
+	switch {
+	case nameCode != "":
+		writeError(w, http.StatusBadRequest, nameCode)
+		return
+	case body.Username != "" && !validUsername(username):
+		writeError(w, http.StatusBadRequest, "invalid_username")
+		return
+	case len(email) > 254 || !emailRe.MatchString(email):
+		writeError(w, http.StatusBadRequest, "invalid_email")
+		return
+	case len(body.Password) < 8:
+		writeError(w, http.StatusBadRequest, "password_too_short")
+		return
+	case len(body.Password) > 72:
+		writeError(w, http.StatusBadRequest, "password_too_long")
+		return
+	case weakPassword(body.Password, email, fullName):
+		writeError(w, http.StatusBadRequest, "password_too_weak")
+		return
+	}
+	var usernameArg *string
+	if username != "" {
+		usernameArg = &username
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(body.Password), bcryptCost)
 	if err != nil {
@@ -471,24 +578,37 @@ func (s *server) createAdminUser(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	usr, err := scanAdminUser(tx.QueryRow(ctx,
-		`INSERT INTO users (display_name, full_name, account_type, email,
-		                    password_hash, role,
+		`INSERT INTO users (display_name, full_name, account_type, username,
+		                    email, password_hash, role,
 		                    preferred_language, email_verified_at)
-		 VALUES ($1, $1, $5, $2, $3, $4, 'id', now())
+		 VALUES ($1, $1, $5, $6, $2, $3, $4, 'id', now())
 		 RETURNING id::text, display_name, full_name, account_type,
-		           email::text, role, '{}'::text[], created_at`,
-		name, email, string(hash), role, accountTypeForRole(role)))
+		           username::text, email::text, role,
+		           CASE WHEN role = 'author' AND account_type = 'reader'
+		                THEN ARRAY['author'] ELSE '{}'::text[] END,
+		           created_at`,
+		fullName, email, string(hash), storedRole, accountType,
+		usernameArg))
 	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			writeError(w, http.StatusConflict, "email_taken")
+		if code := uniqueViolationCode(err); code != "" {
+			writeError(w, http.StatusConflict, code)
 			return
 		}
 		s.serverError(w, err)
 		return
 	}
+	if customPerms {
+		// Admin biasa: custom set (sentinel row even when empty)
+		// so default employee permissions do NOT apply.
+		if err := setAdminPermissionsTx(ctx, tx, u.ID, usr.ID, perms,
+			false); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
 	if err := auditAdminTx(ctx, tx, u.ID, "user.create", "user", usr.ID,
-		map[string]any{"email": email, "role": role}); err != nil {
+		map[string]any{"email": email, "username": username,
+			"role": storedRole, "akspen_role": akspenRole}); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -496,6 +616,9 @@ func (s *server) createAdminUser(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	usr.AkspenRole = akspenRole
+	verified := true
+	usr.EmailVerified = &verified
 	writeJSON(w, http.StatusCreated, map[string]any{"user": usr})
 }
 
