@@ -24,15 +24,16 @@ import {
   type AkspenAiMessage,
 } from "@/lib/akspenAi";
 import { ApiError } from "@/lib/api";
+import { CleanAiText } from "@/components/AiResultCard";
 import { EjaanSection, KbbiSection } from "@/components/KbbiTools";
 import { GlossarySection } from "@/components/GlossaryTools";
 import {
-  AnalisisDialogSection,
   KamusBahasaSection,
   KosakataSastraSection,
   NamaTokohSection,
   TesaurusSection,
 } from "@/components/ToolsExtra";
+import { AnalisisBabSection, AnalisisDialogAiSection, AnalisisNarasiSection, PromptLatihanAi } from "@/components/AiAnalysisTools";
 import { useAuth } from "@/lib/auth";
 import {
   adjacentRepeats,
@@ -216,8 +217,8 @@ export function TanyaAi() {
                 key={`${i}-${msg.createdAt ?? ""}`}
                 className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
               >
-                <p
-                  className={`max-w-[85%] whitespace-pre-line break-words rounded-2xl px-4 py-3 text-sm leading-6 sm:max-w-[75%] ${
+                <div
+                  className={`max-w-[85%] break-words rounded-2xl px-4 py-3 text-sm leading-6 sm:max-w-[75%] ${
                     msg.role === "user"
                       ? "rounded-br-md bg-ice-calm text-white"
                       : "rounded-bl-md bg-ink/[0.05] text-ink/90 dark:bg-white/[0.07] dark:text-white/90"
@@ -226,8 +227,10 @@ export function TanyaAi() {
                   <span className="sr-only">
                     {msg.role === "user" ? "Kamu: " : "AI: "}
                   </span>
-                  {msg.content}
-                </p>
+                  {msg.role === "assistant"
+                    ? <CleanAiText text={msg.content} />
+                    : <span className="whitespace-pre-line">{msg.content}</span>}
+                </div>
               </div>
             ))
           )}
@@ -445,9 +448,11 @@ export function ToolsBelajarClient() {
         <GlossarySection />
         <EjaanSection />
         <TextTools />
-        <AnalisisDialogSection />
+        <AnalisisBabSection />
+        <AnalisisDialogAiSection />
+        <AnalisisNarasiSection />
         <NamaTokohSection />
-        <PromptLatihan />
+        <PromptLatihanAi />
       </div>
     </div>
   );

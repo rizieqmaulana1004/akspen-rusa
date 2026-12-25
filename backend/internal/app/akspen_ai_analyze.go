@@ -21,29 +21,46 @@ import (
 
 const akspenAIAnalyzeMaxRunes = 12000
 
+// Format jawaban dikunci pendek dan tanpa markdown supaya
+// frontend bisa merendernya jadi card Skor/Ringkas/Kekuatan/
+// Masalah/Saran. Parser frontend tetap membersihkan markdown
+// lama sebagai pengaman.
+const akspenAIAnalysisFormat = `
+Jawab PERSIS format ini, bahasa Indonesia sederhana:
+Skor: <angka 0-100>/100
+Ringkas: <1 kalimat, maks 18 kata>
+Kekuatan:
+- <maks 3 poin, tiap poin maks 14 kata>
+Masalah:
+- <maks 3 poin, tiap poin maks 14 kata>
+Saran:
+- <maks 3 poin konkret, tiap poin maks 14 kata>
+Total maks 130 kata. DILARANG memakai markdown: tanpa **, #, backtick, atau judul lain. Jangan mengarang statistik.`
+
 var akspenAIAnalyzeKinds = map[string]struct {
-	label  string
-	system string
+	label     string
+	system    string
+	maxTokens int
 }{
 	"bab": {
-		label:  "Analisis Bab",
-		system: `Kamu editor kepenulisan AKSPEN RUSA. Analisis bab berikut secara kualitatif, bahasa Indonesia ringkas dan terstruktur dengan judul: Kekuatan, Masalah Utama, Struktur & Ritme, Tokoh & POV, Hook & Penutup, 3 Langkah Revisi. Sebut bukti konkret dari teks (kutip frasa pendek). Jangan menulis ulang babnya, jangan mengarang hitungan kata/statistik. Maksimal sekitar 450 kata.`,
+		label: "Analisis Bab", maxTokens: 384,
+		system: "Kamu editor kepenulisan AKSPEN RUSA. Nilai bab ini: struktur, ritme, tokoh, POV, hook, penutup. Sebut bukti frasa pendek bila perlu. Jangan menulis ulang babnya." + akspenAIAnalysisFormat,
 	},
 	"dialog": {
-		label:  "Analisis Dialog",
-		system: `Kamu editor dialog AKSPEN RUSA. Analisis dialog dalam teks berikut, bahasa Indonesia ringkas terstruktur: Kealamian, Suara Tokoh, Subteks, Dialog Tag & Aksi, 3 Langkah Perbaikan. Kutip frasa pendek sebagai bukti. Jangan menulis ulang seluruh adegan, jangan mengarang statistik. Maksimal sekitar 350 kata.`,
+		label: "Analisis Dialog", maxTokens: 384,
+		system: "Kamu editor dialog AKSPEN RUSA. Nilai dialog teks ini: kealamian, suara tokoh, subteks, dialog tag dan aksi. Jangan menulis ulang adegannya." + akspenAIAnalysisFormat,
 	},
 	"narasi": {
-		label:  "Analisis Narasi",
-		system: `Kamu editor narasi AKSPEN RUSA. Analisis narasi teks berikut, bahasa Indonesia ringkas terstruktur: POV & Jarak Narator, Deskripsi & Indra, Ritme Kalimat, Show vs Tell, 3 Langkah Perbaikan. Kutip frasa pendek sebagai bukti. Jangan menulis ulang seluruh teks, jangan mengarang statistik. Maksimal sekitar 350 kata.`,
+		label: "Analisis Narasi", maxTokens: 384,
+		system: "Kamu editor narasi AKSPEN RUSA. Nilai narasi teks ini: POV, deskripsi dan indra, ritme kalimat, show vs tell. Jangan menulis ulang teksnya." + akspenAIAnalysisFormat,
 	},
 	"prompt": {
-		label: "Prompt Latihan",
-		system: `Kamu pelatih menulis AKSPEN RUSA. Buat SATU prompt latihan menulis yang segar dan spesifik dalam bahasa Indonesia. Format persis:
+		label: "Prompt Latihan", maxTokens: 192,
+		system: `Kamu pelatih menulis AKSPEN RUSA. Buat SATU prompt latihan segar dan spesifik, bahasa Indonesia sederhana. Format persis:
 Tema: <tema singkat>
 Target: <target kata/waktu>
-Prompt: <2-3 kalimat instruksi konkret dengan situasi, batasan teknik, dan twist kecil>
-Jangan beri penjelasan lain di luar format itu.`,
+Prompt: <maks 2 kalimat, total maks 45 kata, ada situasi dan batasan teknik>
+Tanpa markdown (tanpa **, #, backtick) dan tanpa penjelasan lain.`,
 	},
 }
 
@@ -107,7 +124,7 @@ func (s *server) akspenAIAnalyze(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	reply, err := s.aiGenerate(ctx, aiCfg, kind.system, nil, message)
+	reply, err := s.aiGenerate(ctx, aiCfg, kind.system, nil, message, kind.maxTokens)
 	if err != nil {
 		if derr := store.deleteMessage(ctx, userMsgID); derr != nil {
 			log.Printf("akspen-rusa: tools ai refund kuota gagal: %v", derr)

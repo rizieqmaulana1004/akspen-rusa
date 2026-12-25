@@ -34,6 +34,20 @@ func TestAkspenAIAnalyzeSharesQuota(t *testing.T) {
 	if rec.Code != http.StatusOK || body["reply"] == "" {
 		t.Fatalf("analisis bab: %d %v", rec.Code, body)
 	}
+	// Format card ringkas + batas token hemat harus terkirim.
+	system, _ := gemini.lastBody["systemInstruction"].(map[string]any)
+	parts, _ := system["parts"].([]any)
+	prompt, _ := parts[0].(map[string]any)["text"].(string)
+	for _, want := range []string{"Skor:", "Ringkas:", "Kekuatan:",
+		"Masalah:", "Saran:", "maks 130 kata", "DILARANG memakai markdown"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("prompt analisis tidak memuat %q", want)
+		}
+	}
+	gen, _ := gemini.lastBody["generationConfig"].(map[string]any)
+	if gen["maxOutputTokens"] != float64(384) {
+		t.Errorf("maxOutputTokens = %v, mau 384", gen["maxOutputTokens"])
+	}
 	// Kuota bersama: prompt berikutnya kena batas yang sama.
 	rec, _ = aiAnalyzeRequest(t, s,
 		map[string]string{"kind": "prompt", "tema": "horor"})

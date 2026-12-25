@@ -193,7 +193,7 @@ const TOOL_NAMES: Record<string, string> = {
   "cek-ejaan": "Cek Ejaan PUEBI/EYD",
   "hitung-kata": "Hitung Kata & Kata Berulang",
   "analisis-bab": "Analisis Bab",
-  "analisis-dialog": "Analisis Dialog & Narasi",
+  "analisis-dialog": "Analisis Dialog & Narasi", "analisis-narasi": "Analisis Narasi",
   "nama-tokoh": "Generator Nama Tokoh",
   "prompt-latihan": "Prompt Latihan",
 };

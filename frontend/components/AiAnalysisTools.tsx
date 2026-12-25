@@ -9,6 +9,7 @@ import Link from "@/components/LocaleLink";
 import { useMemo, useState } from "react";
 import { runAkspenAiTool, type AkspenAiToolKind } from "@/lib/akspenAi";
 import { useAuth } from "@/lib/auth";
+import { AiAnalysisCard, AiPromptCard } from "@/components/AiResultCard";
 import { randomPracticePrompt, repeatedWords, textStats, type PracticePrompt } from "@/lib/toolsBelajar";
 
 function Title({ children, sub }: { children: string; sub: string }) {
@@ -53,6 +54,7 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
   const { user } = useAuth();
   const [text, setText] = useState("");
   const [reply, setReply] = useState("");
+  const [replyLocal, setReplyLocal] = useState(false);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const stats = useMemo(() => localStats(text), [text]);
@@ -62,11 +64,11 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
     setBusy(true); setNote(""); setReply("");
     try {
       const r = await runAkspenAiTool(kind, text.slice(0, 12000));
-      setReply(r.reply);
+      setReply(r.reply); setReplyLocal(false);
       if (r.remaining !== null) setNote(`Sisa kuota AI hari ini: ${r.remaining}.`);
     } catch {
       setNote("AI belum bisa dipakai (kuota habis / provider gagal). Ini analisis lokalnya:");
-      setReply(localVerdict(kind, stats));
+      setReply(localVerdict(kind, stats)); setReplyLocal(true);
     } finally { setBusy(false); }
   }
 
@@ -111,11 +113,7 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
           Hitungan di atas lokal dan pasti. Analisis AI memakai kuota harian yang sama dengan Tanya AI.
         </p>
         {note ? <p role="status" className="mt-3 text-sm font-semibold">{note}</p> : null}
-        {reply ? (
-          <div className="mt-3 whitespace-pre-wrap rounded-[18px] border border-ink/10 bg-white/50 px-4 py-3 text-sm leading-7 dark:border-white/10 dark:bg-black/20">
-            {reply}
-          </div>
-        ) : null}
+        {reply ? <AiAnalysisCard reply={reply} local={replyLocal} /> : null}
       </div>
     </section>
   );
@@ -131,6 +129,12 @@ export function AnalisisDialogAiSection() {
   return <AnalysisSection kind="dialog" title="Analisis Dialog & Narasi"
     sub="Porsi dialog dihitung lokal, kealamian dialog dan narasi dinilai AI."
     placeholder="Tempel adeganmu di sini…" />;
+}
+
+export function AnalisisNarasiSection() {
+  return <AnalysisSection kind="narasi" title="Analisis Narasi"
+    sub="POV, deskripsi, ritme kalimat, dan show vs tell dinilai AI."
+    placeholder="Tempel narasi atau adeganmu di sini…" />;
 }
 
 export function PromptLatihanAi() {
@@ -159,9 +163,7 @@ export function PromptLatihanAi() {
     <section aria-label="Prompt Latihan Acak">
       <Title sub="Prompt pendek buat pemanasan menulis, lokal atau dibuat AI.">Prompt Latihan Acak</Title>
       <div className="aks-card aks-card-pad mt-4">
-        {aiPrompt ? (
-          <p className="max-w-3xl whitespace-pre-wrap font-reader text-[17px] leading-relaxed text-ink dark:text-white">{aiPrompt}</p>
-        ) : (
+        {aiPrompt ? <AiPromptCard reply={aiPrompt} /> : (
           <>
             <p className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-ice-soft px-3 py-1 text-[12px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">{prompt.tema}</span>

@@ -203,7 +203,7 @@ func (s *server) akspenAIChat(w http.ResponseWriter, r *http.Request) {
 
 	reply, err := s.aiGenerate(ctx, aiCfg,
 		akspenAISystemPrompt(relatedMaterialsOf(materials, related)),
-		history, message)
+		history, message, 512)
 	if err != nil {
 		// Kuota dikembalikan: hapus pesan user yang tidak terjawab.
 		if derr := store.deleteMessage(ctx, userMsgID); derr != nil {
@@ -312,7 +312,12 @@ Aturan menjawab:
 - Jangan menuliskan bab utuh, adegan panjang, atau melanjutkan naskah member. Kamu pelatih, bukan penulis pengganti: bantu member menemukan caranya, bukan mengerjakan tulisannya.
 - Bila ada materi AKSPEN terkait pada daftar di bawah, arahkan member ke materi itu dengan menyebut judulnya persis, dan jelaskan bagian mana yang relevan dengan masalahnya. Jangan mengarang judul materi di luar daftar; bila daftar kosong atau tidak ada yang cocok, katakan belum ada materi AKSPEN yang spesifik untuk masalah ini.
 - Di luar topik kepenulisan dan pembuatan novel, tolak dengan sopan dan arahkan kembali ke masalah menulisnya.
-- Jawaban ringkas dan terstruktur: Diagnosis, Langkah, lalu Materi terkait (bila ada). Hindari ceramah panjang.`)
+- Jawaban SANGAT ringkas, total maks 150 kata. Format persis:
+Diagnosis: <maks 2 kalimat>
+Langkah:
+- <maks 3 poin, tiap poin maks 16 kata>
+Materi terkait: <judul materi saja, bila ada>
+- DILARANG memakai markdown: tanpa **, #, backtick, atau judul lain.`)
 
 	b.WriteString("\n\nMateri AKSPEN yang mungkin terkait dengan pertanyaan ini:")
 	if len(related) == 0 {
@@ -531,14 +536,17 @@ func geminiContents(history []akspenAIMessage, message string) []geminiContent {
 // teks jawaban. Key dikirim lewat header, bukan query string,
 // supaya tidak bocor ke log URL.
 func (c geminiClient) generate(ctx context.Context, system string,
-	history []akspenAIMessage, message string) (string, error) {
+	history []akspenAIMessage, message string, maxTokens int) (string, error) {
+	if maxTokens <= 0 {
+		maxTokens = 512
+	}
 	payload := map[string]any{
 		"systemInstruction": geminiContent{
 			Parts: []geminiPart{{Text: system}}},
 		"contents": geminiContents(history, message),
 		"generationConfig": map[string]any{
 			"temperature":     0.7,
-			"maxOutputTokens": 1024,
+			"maxOutputTokens": maxTokens,
 		},
 	}
 	raw, err := json.Marshal(payload)
@@ -604,8 +612,9 @@ func (c geminiClient) generate(ctx context.Context, system string,
 // aiGenerate memilih provider dari konfigurasi admin. Bila provider
 // utama gagal dan cadangan terkonfigurasi, cadangan dicoba sekali.
 func (s *server) aiGenerate(ctx context.Context, cfg akspenAIConfig,
-	system string, history []akspenAIMessage, message string) (string, error) {
-	reply, err := s.aiGenerateOne(ctx, cfg, system, history, message)
+	system string, history []akspenAIMessage, message string,
+	maxTokens int) (string, error) {
+	reply, err := s.aiGenerateOne(ctx, cfg, system, history, message, maxTokens)
 	if err == nil {
 		return reply, nil
 	}
@@ -618,13 +627,14 @@ func (s *server) aiGenerate(ctx context.Context, cfg akspenAIConfig,
 		APIKey: cfg.FallbackAPIKey, BaseURL: cfg.FallbackBaseURL,
 		DailyLimit: cfg.DailyLimit,
 	}
-	return s.aiGenerateOne(ctx, fallback, system, history, message)
+	return s.aiGenerateOne(ctx, fallback, system, history, message, maxTokens)
 }
 
 func (s *server) aiGenerateOne(ctx context.Context, cfg akspenAIConfig,
-	system string, history []akspenAIMessage, message string) (string, error) {
+	system string, history []akspenAIMessage, message string,
+	maxTokens int) (string, error) {
 	if cfg.Provider == "openai" {
-		return openAIGenerate(ctx, cfg, system, history, message)
+		return openAIGenerate(ctx, cfg, system, history, message, maxTokens)
 	}
 	base := strings.TrimSuffix(strings.TrimSpace(cfg.BaseURL), "/")
 	if base == "" {
@@ -635,11 +645,15 @@ func (s *server) aiGenerateOne(ctx context.Context, cfg akspenAIConfig,
 	}
 	client := geminiClient{apiKey: cfg.APIKey, model: cfg.Model,
 		baseURL: base, httpClient: &http.Client{Timeout: 45 * time.Second}}
-	return client.generate(ctx, system, history, message)
+	return client.generate(ctx, system, history, message, maxTokens)
 }
 
 func openAIGenerate(ctx context.Context, cfg akspenAIConfig,
-	system string, history []akspenAIMessage, message string) (string, error) {
+	system string, history []akspenAIMessage, message string,
+	maxTokens int) (string, error) {
+	if maxTokens <= 0 {
+		maxTokens = 512
+	}
 	base := strings.TrimSuffix(strings.TrimSpace(cfg.BaseURL), "/")
 	if base == "" {
 		base = "https://api.openai.com/v1"
@@ -657,7 +671,7 @@ func openAIGenerate(ctx context.Context, cfg akspenAIConfig,
 		"role": "user", "content": message})
 	payload := map[string]any{
 		"model": cfg.Model, "messages": messages,
-		"temperature": 0.7, "max_tokens": 2048,
+		"temperature": 0.7, "max_tokens": maxTokens,
 	}
 	// GLM thinking selalu menyala dan memakan max_tokens sebelum
 	// content keluar; effort low membuatnya hemat dan tetap menjawab.

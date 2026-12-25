@@ -15,6 +15,7 @@ import {
 import {
   AnalisisBabSection,
   AnalisisDialogAiSection,
+  AnalisisNarasiSection,
   PromptLatihanAi,
 } from "@/components/AiAnalysisTools";
 import {
@@ -45,6 +46,7 @@ export const TOOLS: ToolDef[] = [
   { slug: "hitung-kata", name: "Hitung Kata & Kata Berulang", desc: "Statistik draf dan kata yang berulang.", icon: "M4 6h16M4 12h16M4 18h10", render: () => <TextTools /> },
   { slug: "analisis-bab", name: "Analisis Bab", desc: "Struktur, ritme, hook bab dinilai AI.", icon: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z", render: () => <AnalisisBabSection /> },
   { slug: "analisis-dialog", name: "Analisis Dialog & Narasi", desc: "Porsi dialog lokal, kualitas dinilai AI.", icon: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", render: () => <AnalisisDialogAiSection /> },
+  { slug: "analisis-narasi", name: "Analisis Narasi", desc: "POV, deskripsi, ritme dinilai AI.", icon: "M4 6h16M4 12h16M4 18h10", render: () => <AnalisisNarasiSection /> },
   { slug: "nama-tokoh", name: "Generator Nama Tokoh", desc: "Nama acak buat tokohmu.", icon: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", render: () => <NamaTokohSection /> },
   { slug: "prompt-latihan", name: "Prompt Latihan", desc: "Prompt lokal atau dibuat AI.", icon: "M13 2L3 14h7l-1 8 10-12h-7z", render: () => <PromptLatihanAi /> },
 ];
