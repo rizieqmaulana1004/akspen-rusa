@@ -295,6 +295,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 				Get("/kbbi", s.lookupKbbi)
 			r.With(s.optionalAuth, s.rateLimit("kbbi-autocomplete", 600, time.Minute, ipKey)).
 				Get("/kbbi/autocomplete", s.autocompleteKbbi)
+			r.With(s.optionalAuth, s.rateLimit("kbbi-list", 300, time.Minute, ipKey)).
+				Get("/kbbi/list", s.listKbbi)
 			// Jalur badge ujian materi (000101, akspen_exams.go):
 			// tamu melihat jalurnya, member sekalian progresnya.
 			r.With(s.optionalAuth).Get("/akspen-badge-paths", s.listAkspenBadgePathsHandler)

@@ -16,6 +16,7 @@ import {
   type KbbiResult,
 } from "@/lib/kbbi";
 import { bentukBaku } from "@/lib/kataBaku";
+import { DictionaryList } from "@/components/DictionaryList";
 
 function Title({ id, children, sub }: { id: string; children: string; sub: string }) {
   return (
@@ -318,6 +319,7 @@ export function KbbiSection() {
             <Attribution />
           </div>
         ) : null}
+        <DictionaryList kind="kbbi" query={input} onPick={(w) => void lookup(w)} />
       </div>
     </section>
   );

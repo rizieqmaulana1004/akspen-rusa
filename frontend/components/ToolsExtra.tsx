@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { fetchGlossaryTerms, type GlossaryTerm } from "@/lib/glossary";
 import { lookupKbbi } from "@/lib/kbbi";
+import { DictionaryList } from "@/components/DictionaryList";
 
 function Title({ children, sub }: { children: string; sub: string }) {
   return (
@@ -96,6 +97,7 @@ export function TesaurusSection() {
             </div>
           </div>
         )}
+        <DictionaryList kind="tesaurus" query={word} onPick={(w) => void search(w)} />
       </div>
     </section>
   );
@@ -198,6 +200,31 @@ export function KamusBahasaSection() {
             ))}
           </div>
         )}
+        <div className="mt-6 border-t border-ink/10 pt-4 dark:border-white/10">
+          <h3 className="text-sm font-bold">Daftar Bahasa</h3>
+          <p className="mt-1 text-[13px] text-ink/55 dark:text-white/55">
+            {LANGUAGES.length} bahasa. Klik buat jadi bahasa tujuan.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {LANGUAGES.map(([code, name]) => (
+              <button key={code} type="button" onClick={() => setTo(code)}
+                className={to === code
+                  ? "rounded-full bg-ice px-3 py-1.5 text-sm font-semibold text-white"
+                  : chip}>
+                {name}
+              </button>
+            ))}
+          </div>
+          <h3 className="mt-5 text-sm font-bold">Kata Umum</h3>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {["cinta", "rumah", "buku", "air", "makan", "tidur", "jalan", "waktu", "hati", "cerita", "malam", "pagi"].map((w) => (
+              <button key={w} type="button" className={chip}
+                onClick={() => { setWord(w); }}>
+                {w}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
     </section>
   );
@@ -210,6 +237,7 @@ export function KosakataSastraSection() {
   const [q, setQ] = useState("");
   const [category, setCategory] = useState("");
   const [error, setError] = useState(false);
+  const [limit, setLimit] = useState(20);
 
   useEffect(() => {
     fetchGlossaryTerms("", "sastra")
@@ -257,7 +285,7 @@ export function KosakataSastraSection() {
               {shown.length} kata
             </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              {shown.map((t) => (
+              {shown.slice(0, limit).map((t) => (
                 <article key={t.id}
                   className="rounded-2xl bg-ink/[0.04] px-4 py-3.5 dark:bg-white/[0.06]">
                   <p className="flex flex-wrap items-baseline gap-x-2">
@@ -275,6 +303,12 @@ export function KosakataSastraSection() {
                 </article>
               ))}
             </div>
+            {shown.length > limit && (
+              <button type="button" className="aks-btn-secondary mt-4"
+                onClick={() => setLimit((n) => n + 20)}>
+                Muat Lagi ({shown.length - limit} kata lagi)
+              </button>
+            )}
             {shown.length === 0 && terms.length > 0 && (
               <p className="mt-4 text-sm text-ink/60 dark:text-white/60">
                 Tidak ada kata yang cocok. Coba kata lain.

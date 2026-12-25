@@ -16,6 +16,7 @@ export function GlossarySection() {
   const [error, setError] = useState(false);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
+  const [limit, setLimit] = useState(24);
 
   useEffect(() => {
     let cancelled = false;
@@ -103,7 +104,7 @@ export function GlossarySection() {
               {`${visible.length} istilah`}
             </p>
             <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {visible.map((term) => (
+              {visible.slice(0, limit).map((term) => (
                 <li
                   key={term.id || term.slug}
                   className="flex h-full flex-col rounded-2xl border border-ink/10 bg-ink/[0.02] px-4 py-4 dark:border-white/10 dark:bg-white/[0.03]"
@@ -127,6 +128,12 @@ export function GlossarySection() {
                 </li>
               ))}
             </ul>
+            {visible.length > limit ? (
+              <button type="button" className="aks-btn-secondary mt-4"
+                onClick={() => setLimit((n) => n + 24)}>
+                {`Muat Lagi (${visible.length - limit} istilah lagi)`}
+              </button>
+            ) : null}
           </>
         )}
       </div>

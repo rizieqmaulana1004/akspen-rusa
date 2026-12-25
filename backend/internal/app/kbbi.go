@@ -18,6 +18,7 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"sort"
@@ -31,12 +32,13 @@ import (
 var kbbiDatasetB64 string
 
 type kbbiDataset struct {
-	Source   string                   `json:"source"`
-	Entries  map[string]kbbiEntryData `json:"entries"`
-	Synonyms map[string][]string      `json:"synonyms"`
-	Antonyms map[string][]string      `json:"antonyms"`
-	Baku     map[string]string        `json:"baku"`
-	keys     []string                 `json:"-"`
+	Source       string                   `json:"source"`
+	Entries      map[string]kbbiEntryData `json:"entries"`
+	Synonyms     map[string][]string      `json:"synonyms"`
+	Antonyms     map[string][]string      `json:"antonyms"`
+	Baku         map[string]string        `json:"baku"`
+	keys         []string                 `json:"-"`
+	tesaurusKeys []string                 `json:"-"`
 }
 
 // kbbiEntryData: [suku_kata, kelas_kata, [makna...]]
@@ -96,6 +98,11 @@ func loadKbbi() (*kbbiDataset, error) {
 			ds.keys = append(ds.keys, k)
 		}
 		sort.Strings(ds.keys)
+		for _, k := range ds.keys {
+			if len(ds.Synonyms[k]) > 0 || len(ds.Antonyms[k]) > 0 {
+				ds.tesaurusKeys = append(ds.tesaurusKeys, k)
+			}
+		}
 		kbbiData = &ds
 	})
 	return kbbiData, kbbiErr
@@ -233,4 +240,118 @@ func (s *server) autocompleteKbbi(w http.ResponseWriter, r *http.Request) {
 		out = append(out, ds.suggestions(q, 8)...)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"suggestions": out})
+}
+
+// GET /kbbi/list?kind=kbbi|tesaurus&q=&page=&per_page=
+// Daftar kata buat dijelajahi, bukan cuma cari (Rizieq
+// 2026-12-25). Tesaurus hanya kata yang punya sinonim/antonim.
+func (s *server) listKbbi(w http.ResponseWriter, r *http.Request) {
+	ds, err := loadKbbi()
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	kind := r.URL.Query().Get("kind")
+	if kind != "tesaurus" {
+		kind = "kbbi"
+	}
+	q := normalizeKbbiQuery(r.URL.Query().Get("q"))
+	page, perPage := 1, 20
+	fmt.Sscanf(r.URL.Query().Get("page"), "%d", &page)
+	fmt.Sscanf(r.URL.Query().Get("per_page"), "%d", &perPage)
+	if page < 1 {
+		page = 1
+	}
+	if perPage < 1 || perPage > 50 {
+		perPage = 20
+	}
+	type item struct {
+		Lemma     string   `json:"lemma"`
+		WordClass string   `json:"word_class"`
+		Meaning   string   `json:"meaning"`
+		Synonyms  []string `json:"synonyms"`
+		Antonyms  []string `json:"antonyms"`
+	}
+	custom := map[string]akspenKamusCustom{}
+	if s.pool != nil {
+		if rows, qerr := s.pool.Query(r.Context(),
+			`SELECT id::text, word, word_class, meaning, standard_form, synonyms, antonyms FROM akspen_kamus_custom`); qerr == nil {
+			for rows.Next() {
+				var e akspenKamusCustom
+				var syn, ant []byte
+				if rows.Scan(&e.ID, &e.Word, &e.WordClass, &e.Meaning, &e.StandardForm, &syn, &ant) == nil {
+					_ = json.Unmarshal(syn, &e.Synonyms)
+					_ = json.Unmarshal(ant, &e.Antonyms)
+					custom[e.Word] = e
+				}
+			}
+			rows.Close()
+		}
+	}
+	keys := ds.keys
+	if kind == "tesaurus" {
+		keys = ds.tesaurusKeys
+	}
+	seen := map[string]bool{}
+	matched := []string{}
+	for _, k := range keys {
+		if q == "" || strings.Contains(k, q) {
+			matched = append(matched, k)
+			seen[k] = true
+		}
+	}
+	for word, e := range custom {
+		if seen[word] || (q != "" && !strings.Contains(word, q)) {
+			continue
+		}
+		if kind == "tesaurus" && len(e.Synonyms) == 0 && len(e.Antonyms) == 0 {
+			continue
+		}
+		matched = append(matched, word)
+	}
+	sort.Strings(matched)
+	total := len(matched)
+	start := (page - 1) * perPage
+	if start > total {
+		start = total
+	}
+	end := start + perPage
+	if end > total {
+		end = total
+	}
+	items := []item{}
+	for _, k := range matched[start:end] {
+		it := item{Lemma: k, Synonyms: []string{}, Antonyms: []string{}}
+		if e, ok := ds.Entries[k]; ok {
+			it.WordClass = e.WordClass
+			if len(e.Meanings) > 0 {
+				it.Meaning = e.Meanings[0]
+			}
+		}
+		if syn := ds.Synonyms[k]; syn != nil {
+			it.Synonyms = syn
+		}
+		if ant := ds.Antonyms[k]; ant != nil {
+			it.Antonyms = ant
+		}
+		if e, ok := custom[k]; ok {
+			if e.WordClass != "" {
+				it.WordClass = e.WordClass
+			}
+			if e.Meaning != "" {
+				it.Meaning = e.Meaning
+			}
+			if len(e.Synonyms) > 0 {
+				it.Synonyms = e.Synonyms
+			}
+			if len(e.Antonyms) > 0 {
+				it.Antonyms = e.Antonyms
+			}
+		}
+		items = append(items, it)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"kind": kind, "query": q, "page": page, "per_page": perPage,
+		"total": total, "items": items,
+	})
 }

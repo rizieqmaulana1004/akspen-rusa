@@ -296,3 +296,38 @@ export async function lookupKbbi(rawWord: string): Promise<KbbiResult> {
     };
   }
 }
+
+export interface KbbiListItem {
+  lemma: string;
+  wordClass: string;
+  meaning: string;
+  synonyms: string[];
+  antonyms: string[];
+}
+
+/** Daftar kata KBBI/tesaurus buat dijelajahi + pagination. */
+export async function fetchKbbiList(
+  kind: "kbbi" | "tesaurus",
+  q: string,
+  page: number,
+  perPage = 20,
+): Promise<{ items: KbbiListItem[]; total: number }> {
+  const data = await fetchJson(
+    `/api/v1/kbbi/list?kind=${kind}&q=${encodeURIComponent(q.trim().toLowerCase())}&page=${page}&per_page=${perPage}`,
+  );
+  const root = asRecord(data);
+  const items = asArray(root?.items).flatMap((raw) => {
+    const rec = asRecord(raw);
+    const lemma = str(rec?.lemma);
+    if (!lemma) return [];
+    return [{
+      lemma,
+      wordClass: str(rec?.word_class),
+      meaning: str(rec?.meaning),
+      synonyms: wordList(rec?.synonyms),
+      antonyms: wordList(rec?.antonyms),
+    }];
+  });
+  const total = typeof root?.total === "number" ? root.total : items.length;
+  return { items, total };
+}
