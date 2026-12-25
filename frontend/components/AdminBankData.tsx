@@ -128,7 +128,7 @@ function Chip({ children, contoh = false }: { children: React.ReactNode; contoh?
     <span
       className={`inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full px-3 text-[12px] font-bold ring-1 ring-inset backdrop-blur ${
         contoh
-          ? "bg-warning-soft/80 text-warning ring-warning/25 dark:bg-warning/15 dark:text-warning-bright dark:ring-warning/30"
+          ? "bg-ink/[0.05] text-ink/55 ring-ink/10 dark:bg-white/[0.07] dark:text-white/55 dark:ring-white/15"
           : "bg-ice-soft/80 text-ice-deep ring-ice-calm/20 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30"
       }`}
     >
@@ -319,8 +319,8 @@ function SidebarIsi({
   }, [ukur]);
 
   return (
-    <>
-      <div className="flex items-center gap-2.5 rounded-[20px] bg-ice-soft/60 p-3 ring-1 ring-inset ring-ice-calm/10 backdrop-blur dark:bg-white/[0.06] dark:ring-white/10">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 items-center gap-2.5 rounded-[20px] bg-ice-soft/60 p-3 ring-1 ring-inset ring-ice-calm/10 backdrop-blur dark:bg-white/[0.06] dark:ring-white/10">
         <LogoMark className="h-11 w-11 shrink-0" />
         <span className="min-w-0 flex-1">
           <LogoWordmark className="block truncate text-[16px]" />
@@ -343,7 +343,7 @@ function SidebarIsi({
       <nav
         ref={navRef}
         aria-label="Panel Admin"
-        className="relative mt-3 space-y-1"
+        className="relative mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain pr-0.5"
       >
         <span
           aria-hidden="true"
@@ -375,17 +375,17 @@ function SidebarIsi({
             <NavIcon d={n.icon} />
             <span className="min-w-0 flex-1 truncate">{n.label}</span>
             {n.contoh ? (
-              <span className="shrink-0 rounded-full bg-warning-soft/90 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-warning ring-1 ring-inset ring-warning/25 dark:bg-warning/15 dark:text-warning-bright dark:ring-warning/30">
+              <span className="shrink-0 rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ink/50 ring-1 ring-inset ring-ink/10 dark:bg-white/[0.07] dark:text-white/50 dark:ring-white/15">
                 Contoh
               </span>
             ) : null}
           </button>
         ))}
       </nav>
-      <p className="mt-3 border-t border-ink/[0.07] px-3.5 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/[0.07] dark:text-white/50">
+      <p className="mt-3 shrink-0 border-t border-ink/[0.07] px-3.5 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/[0.07] dark:text-white/50">
         Materi dan Konfigurasi Beranda dinamis dari server.
       </p>
-    </>
+    </div>
   );
 }
 
@@ -410,14 +410,14 @@ export function AdminBankData() {
 
   const tutupSidebar = useCallback(() => {
     setSidebarBuka(false);
-    tombolMenuRef.current?.focus();
+    tombolMenuRef.current?.focus({ preventScroll: true });
   }, []);
 
   // Drawer terbuka: Esc menutup, scroll latar dikunci, fokus
   // pindah ke tombol tutup (dan balik ke tombol menu saat tutup).
   useEffect(() => {
     if (!sidebarBuka) return;
-    tombolTutupRef.current?.focus();
+    tombolTutupRef.current?.focus({ preventScroll: true });
     const overflowLama = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
@@ -438,7 +438,7 @@ export function AdminBankData() {
 
   const pilihDariDrawer = (id: PanelId) => {
     pilih(id);
-    tombolMenuRef.current?.focus();
+    tombolMenuRef.current?.focus({ preventScroll: true });
   };
 
   useEffect(() => {
@@ -461,7 +461,7 @@ export function AdminBankData() {
       <span aria-hidden="true" className="pointer-events-none absolute right-0 top-[30rem] -z-10 h-80 w-80 rounded-full bg-ice-soft/80 opacity-60 blur-3xl dark:bg-navy/50 dark:opacity-70" />
 
       {/* HP: chrome floating pill nempel di bawah header AppShell */}
-      <div className="aks-admin-glass sticky top-[4.75rem] z-sticky mb-4 flex items-center gap-2 rounded-full p-1.5 lg:hidden">
+      <div className="aks-admin-glass aks-panel-in mb-5 flex items-center gap-2 rounded-full p-1.5 lg:hidden">
         <button
           ref={tombolMenuRef}
           type="button"
@@ -502,7 +502,7 @@ export function AdminBankData() {
           aria-modal="true"
           aria-label="Sidebar Panel Admin"
           data-open={sidebarBuka}
-          className="aks-drawer-panel aks-admin-glass absolute inset-y-3 left-3 w-[min(308px,88vw)] overflow-y-auto rounded-[28px] p-3"
+          className="aks-drawer-panel aks-admin-glass absolute bottom-3 left-3 top-3 flex w-[min(308px,88vw)] flex-col overflow-hidden rounded-[28px] p-3"
         >
           <SidebarIsi
             nav={nav}
@@ -518,7 +518,7 @@ export function AdminBankData() {
       <div className="lg:grid lg:grid-cols-[256px_minmax(0,1fr)] lg:items-start lg:gap-6">
         {/* PC: sidebar melayang blur kayak Studio */}
         <aside className="aks-panel-in sticky top-24 hidden lg:block">
-          <div className="aks-admin-glass rounded-[28px] p-3">
+          <div className="aks-admin-glass flex max-h-[calc(100dvh-8rem)] flex-col rounded-[28px] p-3">
             <SidebarIsi nav={nav} panel={panel} pilih={pilih} stagger />
           </div>
         </aside>
@@ -546,21 +546,7 @@ export function AdminBankData() {
                   Materi dan konfigurasi Beranda sudah dinamis dari server.
                   Member, event, pengajuan, pengumuman, dan arsip masih contoh.
                 </p>
-                <div className="aks-stagger mt-5 grid grid-cols-2 gap-3">
-                  <div className="rounded-[20px] bg-ice-soft/70 p-4 ring-1 ring-inset ring-ice-calm/15 backdrop-blur dark:bg-ice/10 dark:ring-ice/25">
-                    <p className="font-reader text-[28px] font-bold leading-none text-ice-deep dark:text-ice-bright">2</p>
-                    <p className="mt-1.5 text-[13px] font-semibold text-ink/60 dark:text-white/60">
-                      Section dinamis
-                    </p>
-                  </div>
-                  <div className="rounded-[20px] bg-warning-soft/70 p-4 ring-1 ring-inset ring-warning/20 backdrop-blur dark:bg-warning/10 dark:ring-warning/25">
-                    <p className="font-reader text-[28px] font-bold leading-none text-warning dark:text-warning-bright">5</p>
-                    <p className="mt-1.5 text-[13px] font-semibold text-ink/60 dark:text-white/60">
-                      Section contoh
-                    </p>
-                  </div>
-                </div>
-                <ul className="aks-stagger mt-4 space-y-1.5">
+                <ul className="aks-stagger mt-5 space-y-1.5">
                   {NAV.slice(1).map((n) => {
                     const seksi = SEKSI.find((s) => s.id === n.id);
                     return (
