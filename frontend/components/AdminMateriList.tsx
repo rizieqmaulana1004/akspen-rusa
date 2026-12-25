@@ -95,30 +95,30 @@ export function AdminMateriList() {
       <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
       {msg ? <p role="status" className="mt-3 text-sm font-semibold">{msg}</p> : null}
 
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
           placeholder="Cari materi…" aria-label="Cari materi"
-          className="aks-input min-w-[180px] flex-1 rounded-full" />
+          className="aks-input col-span-2 min-w-0 flex-1 rounded-full sm:col-span-1 sm:min-w-[180px]" />
         <select value={status} onChange={(e) => setStatus(e.target.value)}
-          aria-label="Filter status" className="aks-input w-auto rounded-full">
+          aria-label="Filter status" className="aks-input min-w-0 w-full rounded-full sm:w-auto">
           <option value="all">Semua status</option>
           <option value="published">Terbit</option>
           <option value="draft">Draf</option>
           <option value="hold">Segera</option>
         </select>
         <select value={typeId} onChange={(e) => setTypeId(e.target.value)}
-          aria-label="Filter tipe" className="aks-input w-auto rounded-full">
+          aria-label="Filter tipe" className="aks-input min-w-0 w-full rounded-full sm:w-auto">
           <option value="all">Semua tipe</option>
           {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
       </div>
 
-      <div className="mt-4 max-h-[420px] overflow-auto rounded-[20px] border border-ink/10 bg-white/45 dark:border-white/10 dark:bg-black/20">
-        <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+      <div className="mt-4 max-h-[420px] max-w-full overflow-auto rounded-[20px] border border-ink/10 bg-white/45 dark:border-white/10 dark:bg-black/20">
+        <table className="w-full min-w-[520px] border-collapse text-left text-sm sm:min-w-[680px]">
           <thead className="sticky top-0 bg-ice-soft/85 backdrop-blur-xl dark:bg-graphite-raised/90">
             <tr>
               {["Judul", "Tipe", "Tema", "Level", "Status", "Aksi"].map((h) => (
-                <th key={h} scope="col" className="whitespace-nowrap px-3.5 py-2.5 text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60">{h}</th>
+                <th key={h} scope="col" className={`whitespace-nowrap px-3.5 py-2.5 text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60 ${h === "Tema" || h === "Level" ? "hidden md:table-cell" : ""}`}>{h}</th>
               ))}
             </tr>
           </thead>
@@ -128,10 +128,10 @@ export function AdminMateriList() {
                 Tidak ada materi yang cocok.</td></tr>
             ) : rows.map((m) => (
               <tr key={m.id} className="border-t border-ink/[0.07] hover:bg-ice-soft/50 dark:border-white/[0.07] dark:hover:bg-white/[0.05]">
-                <td className="max-w-[260px] truncate whitespace-nowrap px-3.5 py-2 font-semibold" title={m.title}>{m.title}</td>
+                <td className="max-w-[150px] truncate whitespace-nowrap px-3.5 py-2 font-semibold sm:max-w-[260px]" title={m.title}>{m.title}</td>
                 <td className="whitespace-nowrap px-3.5 py-2">{m.type_name ?? "—"}</td>
-                <td className="max-w-[160px] truncate whitespace-nowrap px-3.5 py-2" title={m.theme}>{m.theme || "—"}</td>
-                <td className="whitespace-nowrap px-3.5 py-2">{m.level || "—"}</td>
+                <td className="hidden max-w-[160px] truncate whitespace-nowrap px-3.5 py-2 md:table-cell" title={m.theme}>{m.theme || "—"}</td>
+                <td className="hidden whitespace-nowrap px-3.5 py-2 md:table-cell">{m.level || "—"}</td>
                 <td className="whitespace-nowrap px-3.5 py-2">
                   {m.status === "published" ? "Terbit" : m.status === "hold" ? "Segera" : "Draf"}
                 </td>

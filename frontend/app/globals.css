@@ -2006,7 +2006,9 @@
   .aks-admin-shell .aks-input,
   .aks-auth-shell .aks-input {
     border-radius: 16px;
-    background: rgb(255 255 255 / 0.72);
+    /* background-color, bukan shorthand: shorthand me-reset
+       background-repeat chevron select jadi tiling numpuk. */
+    background-color: rgb(255 255 255 / 0.72);
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
     transition:
@@ -2016,7 +2018,7 @@
   }
   .dark .aks-admin-shell .aks-input,
   .dark .aks-auth-shell .aks-input {
-    background: rgb(17 17 19 / 0.55);
+    background-color: rgb(17 17 19 / 0.55);
   }
   @media (prefers-reduced-motion: reduce) {
     .aks-admin-card,
