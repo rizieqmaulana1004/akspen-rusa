@@ -22,10 +22,9 @@ import {
   type User,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { uiLanguages, useI18n, type UiLanguage } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n";
 import { withLocale } from "@/lib/locale";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { RoleProfileSettings } from "@/components/RoleProfileSettings";
 import {
   Alert,
   LoadingState,
@@ -159,7 +158,7 @@ function StateNote({ state }: { state: FormState }) {
 }
 
 export function PengaturanClient() {
-  const { t, lang, setLang } = useI18n();
+  const { t, lang } = useI18n();
   const id = lang === "id";
   const { user, loading, updateUser } = useAuth();
   useEffect(() => {
@@ -198,20 +197,20 @@ export function PengaturanClient() {
   const [exportState, setExportState] = useState<FormState>(IDLE);
   const [devVerifyToken, setDevVerifyToken] = useState<string | null>(null);
 
-  // Bookmark lama ?section=profile (dan #profil-kreator) harus
-  // mendarat di Profil Kreator sesudah sesi termuat — anchor
-  // bawaan browser gagal karena section belum render saat load.
+  // Bookmark lama ?section=profil / #profil mendarat di section
+  // Profil sesudah sesi termuat — anchor bawaan browser gagal
+  // karena section belum render saat load. (Profil role
+  // creator lain sudah tidak ada di AKSPEN; bookmark lamanya
+  // tidak menunjuk ke mana-mana.)
   useEffect(() => {
     if (!user) return;
     const params = new URLSearchParams(window.location.search);
     const section = params.get("section");
     const hash = window.location.hash.replace("#", "");
     const target =
-      section === "profile" || section === "profil-kreator" || hash === "profil-kreator"
-        ? "profil-kreator"
-        : section === "profil" || hash === "profil"
-          ? "profil"
-          : null;
+      section === "profil" || section === "profile" || hash === "profil"
+        ? "profil"
+        : null;
     if (!target) return;
     // Instant, retried: smooth scroll over a still-growing page
     // (banner image, async role forms) lands short of the
@@ -579,12 +578,6 @@ export function PengaturanClient() {
                 ["tampilan", id ? "Tampilan" : "Appearance"],
                 ["konten", id ? "Konten" : "Content"],
                 ["profil", t.settingsProfile],
-                // Staff are console-only: creator profiles and
-                // avatar/banner saves 403 for them, so neither the
-                // nav entry nor the forms render (audit 2026-12-24).
-                ...(isAdminRole(user.role)
-                  ? []
-                  : [["profil-kreator", id ? "Profil Kreator" : "Creator Profiles"]] as const),
                 ["email", "Email"],
                 ["kata-sandi", t.settingsPassword],
                 ["data-saya", id ? "Data Saya" : "My Data"],
@@ -618,8 +611,8 @@ export function PengaturanClient() {
         title={id ? "Tampilan" : "Appearance"}
         hint={
           id
-            ? "Tema dan bahasa antarmuka di perangkat ini."
-            : "Theme and interface language on this device."
+            ? "Tema antarmuka di perangkat ini."
+            : "Interface theme on this device."
         }
       >
         <div className="flex min-h-[48px] items-center justify-between gap-3 border-b aks-divider py-2">
@@ -629,23 +622,6 @@ export function PengaturanClient() {
           <span className="shrink-0">
             <ThemeToggle />
           </span>
-        </div>
-        <div className="flex min-h-[48px] items-center justify-between gap-3 border-b aks-divider py-2">
-          <span className="aks-h3 min-w-0">
-            {t.languageLabel}
-          </span>
-          <select
-            aria-label={t.languageLabel}
-            value={lang}
-            onChange={(e) => setLang(e.target.value as UiLanguage)}
-            className="aks-input min-h-[44px] w-auto shrink-0 font-semibold"
-          >
-            {uiLanguages.map((option) => (
-              <option key={option.code} value={option.code}>
-                {option.nativeName}
-              </option>
-            ))}
-          </select>
         </div>
       </Section>
 
@@ -1114,21 +1090,6 @@ export function PengaturanClient() {
         </form>
       </Section>
 
-      {!isAdminRole(user.role) && (
-      <Section
-        id="profil-kreator"
-        wide
-        title={id ? "Profil Kreator" : "Creator Profiles"}
-        hint={
-          id
-            ? "Profil Editor, Translator, Ilustrator, dan Voice Over diatur di sini. Studio fokus buat kerja saja."
-            : "Editor, Translator, Illustrator, and Voice Over profiles live here. Studio stays focused on work."
-        }
-      >
-        <RoleProfileSettings />
-      </Section>
-      )}
-
       <Section
         id="email"
         title="Email"
@@ -1257,8 +1218,8 @@ export function PengaturanClient() {
         title={id ? "Data Saya" : "My Data"}
         hint={
           id
-            ? "Unduh salinan data akunmu — profil, Perpustakaan, koleksi baca, progres, suka, komentar, dan riwayat koin — dalam satu berkas JSON. Kata sandi, token, dan tujuan pembayaran tidak pernah disertakan."
-            : "Download a copy of your account data — profile, Library, reading lists, progress, likes, comments, and coin history — as one JSON file. Passwords, tokens, and payout destinations are never included."
+            ? "Unduh salinan data akunmu — profil, Perpustakaan, koleksi baca, progres, suka, dan komentar — dalam satu berkas JSON. Kata sandi dan token tidak pernah disertakan."
+            : "Download a copy of your account data — profile, Library, reading lists, progress, likes, and comments — as one JSON file. Passwords and tokens are never included."
         }
       >
         <button

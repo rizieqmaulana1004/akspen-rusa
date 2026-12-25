@@ -27,8 +27,6 @@ import {
   type StudioNovel,
 } from "@/lib/studio";
 import type { TagFacet } from "@/lib/tags";
-import { CoverJobForm } from "./CoverJobForm";
-import { AdaptationLicenseSettings } from "./AdaptationUi";
 import { CoverUpload } from "./CoverUpload";
 import { StudioEmptyState } from "./StudioEmptyState";
 import { ErrorBox, LoginPrompt, SuccessBox } from "./MarketplaceUi";
@@ -46,7 +44,6 @@ import {
   type NovelFormValue,
 } from "./StudioUi";
 import { PendingLink } from "./PendingLink";
-import { NovelTargetComments } from "./NovelTargetComments";
 import {
   ShareCardEditor,
   shareLayoutLabel,
@@ -69,7 +66,6 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
   const [editing, setEditing] = useState<ChapterFormValue | null>(null);
   const [editingNumber, setEditingNumber] = useState<number | null>(null);
   const [showNewChapter, setShowNewChapter] = useState(false);
-  const [showCoverJob, setShowCoverJob] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   // Settings below the chapters start folded; one open at a time.
   const [openSection, setOpenSection] = useState<string | null>(null);
@@ -249,9 +245,9 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
         number: full.number,
         title: full.title,
         body: full.body,
-        isLocked: full.isLocked,
+        isLocked: false,
         isPublished: full.isPublished,
-        unlockCostCoins: full.unlockCostCoins,
+        unlockCostCoins: 0,
         scheduledAt: full.scheduledAt,
       });
       setEditingNumber(full.number);
@@ -296,10 +292,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
               {` ${formatLikeRating(novel)}`}
             </>
           )}
-          {novel.earningsCoins > 0 &&
-            ` · ${formatCount(novel.earningsCoins, lang)} ${t.coins} ${t.studioEarnings.toLowerCase()}`}
           {novel.readsCount === 0 &&
-            novel.earningsCoins === 0 &&
             !formatLikeRating(novel) &&
             ` · ${lang === "id" ? "belum ada pembaca" : "no readers yet"}`}
         </p>
@@ -367,9 +360,6 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                       : chapter.isPublished
                         ? t.studioPublished
                         : t.studioDraft}
-                    {chapter.isLocked
-                      ? ` · ${t.unlockFor} ${chapter.unlockCostCoins} ${t.coins}`
-                      : ` · ${t.free}`}
                     {chapter.hasPendingEdit &&
                       ` · ${lang === "id" ? "ada perubahan belum diterbitkan" : "unpublished changes"}`}
                   </span>
@@ -421,9 +411,9 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                 const updated = await patchChapter(slug, editingNumber, {
                   title: value.title,
                   body: value.body,
-                  isLocked: value.isLocked,
+                  isLocked: false,
                   isPublished: value.isPublished,
-                  unlockCostCoins: value.unlockCostCoins,
+                  unlockCostCoins: 0,
                   ...(value.scheduledAt !== undefined
                     ? { scheduledAt: value.scheduledAt }
                     : {}),
@@ -458,7 +448,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                 body: "",
                 isLocked: false,
                 isPublished: false,
-                unlockCostCoins: 10,
+                unlockCostCoins: 0,
               }}
               mode="create"
               submitLabel={t.studioCreateChapter}
@@ -469,9 +459,9 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                   number: value.number,
                   title: value.title,
                   body: value.body,
-                  isLocked: value.isLocked,
+                  isLocked: false,
                   isPublished: value.isPublished,
-                  unlockCostCoins: value.unlockCostCoins,
+                  unlockCostCoins: 0,
                   scheduledAt: value.scheduledAt,
                 });
                 setChapters((prev) =>
@@ -659,50 +649,8 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                   }
                 : undefined
             }
-            onNoCover={() => setShowCoverJob((v) => !v)}
           />
-          {showCoverJob && (
-            <div className="mt-4 border-t aks-divider pt-4">
-              <h3 className="mb-1 aks-h3">
-                {t.illPostJob}
-              </h3>
-              <p className="aks-meta mb-3">
-                {t.illPostJobHint}
-              </p>
-              <CoverJobForm novelSlug={novel.slug} />
-            </div>
-          )}
         </AccordionSection>
-      )}
-
-      {novel && user && (
-        <div id="komentar-editor">
-          <AccordionSection
-            title={lang === "id" ? "Komentar Editor" : "Editor Comments"}
-            open={openSection === "editor-comments"}
-            onToggle={() =>
-              setOpenSection(
-                openSection === "editor-comments" ? null : "editor-comments",
-              )
-            }
-          >
-            <NovelTargetComments
-              slug={novel.slug}
-              targets={[
-                "title",
-                "cover",
-                "synopsis",
-                "tag",
-                "detail",
-                "outline",
-                "structure",
-                "notes",
-                "character",
-              ]}
-              currentUserId={user.id}
-            />
-          </AccordionSection>
-        </div>
       )}
 
       {novel && (
@@ -734,22 +682,6 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
           fanfic_licenses); tawaran fanfic diputuskan di tab
           Penawaran Studio Penulis, bukan dobel di pengelola novel. */}
 
-      {novel && (
-        <AccordionSection
-          title={lang === "id" ? "Izin Adaptasi" : "Adaptation Licenses"}
-          summary={
-            lang === "id"
-              ? "Audiobook · Komik · Fanfic · Terjemahan"
-              : "Audiobook · Comic · Fanfic · Translation"
-          }
-          open={openSection === "adaptation"}
-          onToggle={() =>
-            setOpenSection(openSection === "adaptation" ? null : "adaptation")
-          }
-        >
-          <AdaptationLicenseSettings slug={novel.slug} />
-        </AccordionSection>
-      )}
       </div>
     </div>
   );

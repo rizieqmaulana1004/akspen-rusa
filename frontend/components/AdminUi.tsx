@@ -21,7 +21,6 @@ import { useAuth } from "@/lib/auth";
 import { useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
 import { ErrorBox, errorCode, primaryButtonClass, secondaryButtonClass } from "@/components/MarketplaceUi";
 import { ModalShell } from "@/components/ModalShell";
-import { humanizeKey } from "@/lib/apiShape";
 import {
   adminSectionHref,
   isAdminSection,
@@ -29,7 +28,6 @@ import {
 } from "@/lib/adminRoutes";
 import { computeAdminBadges } from "@/lib/adminBadges";
 import {
-  adminListPayouts,
   fetchAdminDashboard,
 } from "@/lib/adminConsoleApi";
 import {
@@ -38,22 +36,14 @@ import {
 } from "@/lib/platformApi";
 import { adminOpenPostReportCount } from "@/lib/postsApi";
 
+// AKSPEN roles only (2026-12-25): a member is Pembaca +
+// Penulis. Inherited worker/partner roles in backend payloads
+// never label themselves — they read as Pembaca here.
 export function roleLabel(t: Dict, role: Role): string {
   switch (role) {
     case "creator":
-      return t.admClassCreator;
     case "author":
       return t.roleAuthor;
-    case "editor":
-      return t.mpTypeEditor;
-    case "translator":
-      return t.mpTranslator;
-    case "illustrator":
-      return t.studioRoleIllustrator;
-    case "voice_over":
-      return t.studioRoleVoice;
-    case "partner":
-      return "Partner";
     case "admin":
       return t.roleAdmin;
     case "super_admin":
@@ -97,9 +87,8 @@ export function RoleBadge({ role }: { role: Role }) {
 }
 
 /**
- * Simple user classification (Maulana 2026-12-15): Pembaca vs
- * Creator — a writer who also edits/narrates is one Creator with
- * capability badges, not one ambiguous role. Staff stay
+ * Simple user classification: Pembaca vs Penulis (the member
+ * is both; "creator" in the payload is the writer). Staff stay
  * Admin/Super Admin.
  */
 export function classificationLabel(
@@ -108,7 +97,8 @@ export function classificationLabel(
 ): string {
   switch (classification) {
     case "creator":
-      return t.admClassCreator;
+    case "author":
+      return t.roleAuthor;
     case "admin":
       return t.roleAdmin;
     case "super_admin":
@@ -137,29 +127,20 @@ export function ClassificationBadge({
   );
 }
 
-/** Localized creator-capability badge label (activity-derived). */
+/** Capability badge label: only Penulis exists in AKSPEN.
+ *  Inherited worker/partner capabilities label nothing ("")
+ *  and render sites filter them out. */
 export function capabilityLabel(
   t: Dict,
   capability: string,
-  lang: UiLanguage = "id",
+  _lang: UiLanguage = "id",
 ): string {
   switch (capability) {
     case "creator":
-      return t.admClassCreator;
     case "author":
       return t.admCapAuthor;
-    case "editor":
-      return t.admCapEditor;
-    case "translator":
-      return t.admCapTranslator;
-    case "illustrator":
-      return t.admCapIllustrator;
-    case "voice_over":
-      return t.admCapVoiceOver;
-    case "partner":
-      return t.admCapPartner;
     default:
-      return humanizeKey(capability, lang);
+      return "";
   }
 }
 
@@ -617,8 +598,6 @@ export type AdminNavGroupKey =
   | "overview"
   | "moderation"
   | "catalog"
-  | "coins"
-  | "finance"
   | "system";
 export type AdminNavGroup = {
   key: AdminNavGroupKey;
@@ -673,29 +652,7 @@ export function adminNavGroups(t: Dict, isOwner: boolean): AdminNavGroup[] {
         item("taxonomy", t["admx.navTaxonomy"]),
         item("hero", t.adminHeroCardTitle),
         item("home", t["home.adminTitle"]),
-      ],
-    },
-    {
-      key: "coins",
-      label: t["admx.groupCoins"],
-      items: [
-        item("packages", t["admx.navPackages"]),
-        item("rates", t["admx.navRates"]),
         item("coin-events", t["admx.navEvents"]),
-      ],
-    },
-    {
-      key: "finance",
-      label: t["admx.groupFinance"],
-      items: [
-        item("payouts", t["admx.navPayouts"]),
-        ...(isOwner
-          ? [
-              item("finance", t["admx.navFinance"]),
-              item("coin-orders", t["admx.navOrders"]),
-              item("ledger", t["admx.navLedger"]),
-            ]
-          : []),
       ],
     },
     {
@@ -706,7 +663,6 @@ export function adminNavGroups(t: Dict, isOwner: boolean): AdminNavGroup[] {
         // (payment_config_manage): employees never see the entry.
         ...(isOwner
           ? [
-              item("payment", t["admx.navPayment"]),
               item("integrations", t["admx.navIntegrations"]),
               item("admins", t["admx.navAdmins"]),
             ]
@@ -790,36 +746,10 @@ const ADMIN_ICONS: Record<AdminSection, ReactNode> = {
   home: (
     <path d="M3 11.5 12 4l9 7.5M5.5 10v10h13V10M9.5 20v-6h5v6" />
   ),
-  packages: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v10M15 9.5c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .9-3 2.2 0 3 6 1.6 6 4 0 1.3-1.3 2.3-3 2.3-1.4 0-2.6-.6-3.2-1.7" />
-    </>
-  ),
-  rates: <path d="M19 5 5 19M7.5 9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM16.5 20a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />,
   "coin-events": (
     <>
       <rect x="3" y="5" width="18" height="16" rx="2" />
       <path d="M3 10h18M8 3v4M16 3v4" />
-    </>
-  ),
-  payouts: (
-    <>
-      <rect x="3" y="6" width="18" height="13" rx="2" />
-      <path d="M3 10h18M7 15h4" />
-    </>
-  ),
-  finance: <path d="M3 17l6-6 4 4 8-8M15 7h6v6" />,
-  "coin-orders": (
-    <path d="M6 3h12l1 5H5zM5 8v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M9 13h6" />
-  ),
-  ledger: (
-    <path d="M5 3h14a1 1 0 0 1 1 1v17l-3-2-2.5 2L12 19l-2.5 2L7 19l-3 2V4a1 1 0 0 1 1-1zM8 8h8M8 12h8" />
-  ),
-  payment: (
-    <>
-      <rect x="3" y="5" width="18" height="14" rx="2" />
-      <path d="M3 10h18" />
     </>
   ),
   integrations: (
@@ -867,11 +797,10 @@ function useAdminBadges(enabled: boolean): AdminBadges {
       }
       // No abuse-queue fetch: flag count comes from dashboard
       // totals; dedupe rule lives in computeAdminBadges.
-      const [dashboard, overview, payouts, plagiarism, chatUnread, postReports] =
+      const [dashboard, overview, plagiarism, chatUnread, postReports] =
         await Promise.allSettled([
           fetchAdminDashboard(),
           adminOverview(),
-          adminListPayouts("pending"),
           adminPlagiarismOpenCount(),
           fetchChatUnreadCount(true),
           adminOpenPostReportCount(),
@@ -885,8 +814,7 @@ function useAdminBadges(enabled: boolean): AdminBadges {
         dashboard:
           dashboard.status === "fulfilled" ? dashboard.value.totals : null,
         disputeHolds: typeof holds?.holds === "number" ? holds.holds : null,
-        payoutsPending:
-          payouts.status === "fulfilled" ? payouts.value.payouts.length : null,
+        payoutsPending: null,
         plagiarismOpen:
           plagiarism.status === "fulfilled" ? plagiarism.value : null,
         chatUnread:
@@ -997,13 +925,6 @@ const ADMIN_GROUP_ICONS: Record<AdminNavGroupKey, ReactNode> = {
   catalog: (
     <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
   ),
-  coins: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v10M15 9.5c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .9-3 2.2 0 3 6 1.6 6 4 0 1.3-1.3 2.3-3 2.3-1.4 0-2.6-.6-3.2-1.7" />
-    </>
-  ),
-  finance: <path d="M3 17l6-6 4 4 8-8M15 7h6v6" />,
   system: (
     <>
       <circle cx="12" cy="12" r="3" />

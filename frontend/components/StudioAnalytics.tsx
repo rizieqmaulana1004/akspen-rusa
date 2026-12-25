@@ -93,11 +93,7 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
       : "—";
   const stats: { label: string; value: string }[] = [
     { label: t.studioAnalyticsNewReaders, value: formatCount(data.window.newReaders, lang) },
-    { label: t.studioAnalyticsUnlocks, value: formatCount(data.window.unlocks, lang) },
-    { label: t.studioAnalyticsEarnings, value: formatCount(data.window.earningsCoins, lang) },
     { label: t.studioAnalyticsViews, value: formatCount(data.window.views, lang) },
-    { label: t.studioAnalyticsPaywallHits, value: formatCount(data.window.paywallHits, lang) },
-    { label: t.studioAnalyticsConversion, value: conversion },
     { label: t.studioAnalyticsComments, value: formatCount(data.window.comments, lang) },
     { label: t.studioAnalyticsLikes, value: formatCount(data.window.likes, lang) },
     { label: t.studioAnalyticsSaves, value: formatCount(data.window.saves, lang) },
@@ -180,7 +176,7 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
                 <div
                   key={day.date}
                   className="group relative flex h-full min-w-0 flex-1 items-end"
-                  title={`${day.date}: ${day.newReaders} ${t.studioAnalyticsNewReaders}, ${day.unlocks} ${t.studioAnalyticsUnlocks}, ${day.earningsCoins} ${t.coins}`}
+                  title={`${day.date}: ${day.newReaders} ${t.studioAnalyticsNewReaders}`}
                 >
                   <div
                     className="w-full rounded-t-[3px] bg-ice-deep/60 transition group-hover:bg-ice-deep dark:bg-ice/50 dark:group-hover:bg-ice"
@@ -231,19 +227,12 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
                   <span aria-hidden="true" className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[2px] bg-ink/10 dark:bg-white/10" />
                   {`${t.studioAnalyticsViews} `}
                 </span>
-                <span>
-                  <span aria-hidden="true" className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[2px] bg-ice-calm dark:bg-ice" />
-                  {t.studioAnalyticsPaywallHits}
-                </span>
               </p>
             </>
           )}
 
           <p className="aks-meta mt-3 tabular-nums">
-            {`${t.studioAnalyticsAllTime}: ${formatCount(data.allTime.readers, lang)} ${t.studioAnalyticsNewReaders.toLowerCase()} · ${formatCount(data.allTime.unlocks, lang)} ${t.studioAnalyticsUnlocks.toLowerCase()} · ${formatCount(data.allTime.earningsCoins, lang)} ${t.coins}`}
-            {data.allTime.heldCoins > 0
-              ? ` · ${t.studioAnalyticsHeld}: ${formatCount(data.allTime.heldCoins, lang)} ${t.coins}`
-              : ""}
+            {`${t.studioAnalyticsAllTime}: ${formatCount(data.allTime.readers, lang)} ${t.studioAnalyticsNewReaders.toLowerCase()}`}
           </p>
 
           {data.novels.length > 0 && (
@@ -261,8 +250,6 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
                   <tr>
                     <th>{t.studioNovelsTitle}</th>
                     <th className="text-right">{t.studioAnalyticsNewReaders}</th>
-                    <th className="text-right">{t.studioAnalyticsUnlocks}</th>
-                    <th className="text-right">{t.studioAnalyticsEarnings}</th>
                     <th className="text-right">{t.studioAnalyticsComments}</th>
                   </tr>
                 </thead>
@@ -285,8 +272,6 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
                         </button>
                       </td>
                       <td className="text-right tabular-nums">{formatCount(novel.readers, lang)}</td>
-                      <td className="text-right tabular-nums">{formatCount(novel.unlocks, lang)}</td>
-                      <td className="text-right font-semibold tabular-nums">{formatCount(novel.earningsCoins, lang)}</td>
                       <td className="text-right tabular-nums">{formatCount(novel.comments, lang)}</td>
                     </tr>
                   ))}
@@ -310,8 +295,6 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
                     <th className="text-right">{t.studioAnalyticsReached}</th>
                     <th className="text-right">{t.studioAnalyticsFinished}</th>
                     <th className="text-right">{t.studioAnalyticsDropOff}</th>
-                    <th className="text-right">{t.studioAnalyticsUnlocks}</th>
-                    <th className="text-right">{t.studioAnalyticsEarnings}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -330,19 +313,13 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
                     return (
                       <tr key={chapter.number}>
                         <td className="max-w-[260px] truncate font-semibold">
-                          {`${chapter.number}. ${chapter.title} · ${
-                            chapter.isLocked
-                              ? `${t.studioAnalyticsLocked} ${chapter.unlockCostCoins} ${t.coins}`
-                              : t.studioAnalyticsFree
-                          }`}
+                          {`${chapter.number}. ${chapter.title}`}
                         </td>
                         <td className="text-right tabular-nums">{formatCount(chapter.readersReached, lang)}</td>
                         <td className="text-right tabular-nums">{formatCount(chapter.readersFinished, lang)}</td>
                         <td className="text-right tabular-nums">
                           {drop === null ? "—" : `${drop}%`}
                         </td>
-                        <td className="text-right tabular-nums">{formatCount(chapter.unlocks, lang)}</td>
-                        <td className="text-right font-semibold tabular-nums">{formatCount(chapter.earningsCoins, lang)}</td>
                       </tr>
                     );
                   })}

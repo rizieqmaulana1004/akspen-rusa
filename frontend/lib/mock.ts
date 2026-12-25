@@ -519,14 +519,13 @@ export function mockChapters(slug: string): ChapterSummary[] {
   if (!novel || !seed) return [];
   return seed.map((ch, i) => {
     const number = i + 1;
-    const locked = number >= 3;
     return {
       id: `mock-${slug}-${number}`,
       novelId: novel.id,
       number,
       title: ch.title,
-      isLocked: locked,
-      unlockCostCoins: locked ? 10 : 0,
+      isLocked: false,
+      unlockCostCoins: 0,
       isPublished: true,
       publishedAt: number === 3 ? novel.latestChapterPublishedAt : novel.createdAt,
       wordCount: ch.body.split(/\s+/).length,

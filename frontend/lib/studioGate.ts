@@ -11,12 +11,13 @@
 // which explains how the role activates. Multi-role accounts pass
 // every studio whose role they hold; nothing locks them to one.
 //
-// Activation stays reachable without the role:
-//   - writer: creating the first novel (/studio/novels/new);
-//   - editor/translator/illustrator/voice: the profile form in
-//     Pengaturan (?activate=<role>), or bidding on Pekerjaan.
-// The hub's "Peran lain" cards link to those, not to the gated
-// dashboard.
+// AKSPEN RUSA (2026-12-25) keeps only the writer studio: the
+// inherited editor/translator/illustrator/voice routes answer
+// 404 (their page files call notFound()), so the gate must not
+// redirect them to the gateway or explain an activation path
+// that no longer exists. Writer activation stays reachable
+// without the role: creating the first novel
+// (/studio/novels/new).
 
 import { stripLocalePrefix } from "./locale.ts";
 
@@ -44,14 +45,14 @@ export const STUDIO_GATE_ROLES: StudioGateRole[] = [
   "voice",
 ];
 
-/** Creator roles present in a /me roles list, as-is. */
+/** Studio roles present in a /me roles list. AKSPEN keeps only
+ *  the writer studio, so inherited worker roles in the payload
+ *  never count as a studio role here. */
 export function studioRolesOf(
   roles: readonly string[] | null | undefined,
 ): StudioGateRole[] {
   if (!roles) return [];
-  return STUDIO_GATE_ROLES.filter((role) =>
-    roles.includes(STUDIO_ROLE_NAME[role]),
-  );
+  return roles.includes(STUDIO_ROLE_NAME.writer) ? ["writer"] : [];
 }
 
 export function hasAnyStudioRole(
@@ -78,13 +79,12 @@ export function studioRouteRequirement(
     case "writer":
       return "writer";
     case "editor":
-      return "editor";
     case "translator":
-      return "translator";
     case "illustrator":
-      return "illustrator";
     case "voice":
-      return "voice";
+      // Removed creator studios: the route itself 404s; the
+      // gate stays out of the way instead of redirecting.
+      return null;
     case "novels":
       // Creating the first novel is how the writer role activates;
       // the list/manager are the writer's own shelf.
@@ -92,10 +92,9 @@ export function studioRouteRequirement(
         ? null
         : "writer";
     case "write":
-      // The writing editor opens an existing novel for its author,
-      // and the same room is the contracted editor's guest room
-      // (mark/comment/suggest on the live text). Either role may
-      // enter; the API decides owner vs guest per book.
+      // The writing editor opens an existing novel for its
+      // author only; there is no contracted-editor guest room
+      // in AKSPEN.
       return "write";
     default:
       // Unknown /studio/* subroute: treat as gateway territory,
@@ -125,7 +124,7 @@ export function studioGateDecision(
   if (requirement === null || requirement === "hub") return { kind: "allow" };
   const held = studioRolesOf(roles);
   if (requirement === "write") {
-    return held.includes("writer") || held.includes("editor")
+    return held.includes("writer")
       ? { kind: "allow" }
       : { kind: "redirect-gateway", role: "writer" };
   }
@@ -133,22 +132,19 @@ export function studioGateDecision(
   return { kind: "redirect-gateway", role: requirement };
 }
 
-/** Where an inactive role activates (hub "Peran lain" cards). */
+/** Where the writer role activates (hub card). Removed worker
+ *  roles have no activation path; they land on the gateway. */
 export function studioActivationHref(role: StudioGateRole): string {
   if (role === "writer") return "/studio/novels/new";
-  return `/pengaturan?activate=${STUDIO_ROLE_NAME[role]}#profil-kreator`;
+  return "/studio";
 }
 
-/** Parse ?activate= for Pengaturan (accepts voice/voice_over). */
+/** ?activate= belonged to the removed creator-profile forms;
+ *  it activates nothing in AKSPEN. */
 export function studioRoleFromActivateParam(
-  raw: string | null | undefined,
+  _raw: string | null | undefined,
 ): StudioGateRole | null {
-  if (!raw) return null;
-  if (raw === "voice") return "voice";
-  const found = STUDIO_GATE_ROLES.find(
-    (role) => STUDIO_ROLE_NAME[role] === raw,
-  );
-  return found && found !== "writer" ? found : null;
+  return null;
 }
 
 /** Cached /me roles for the gate: moving between Studio

@@ -87,7 +87,7 @@ test("google start URL carries type/next/ref, sanitized", () => {
   );
 });
 
-test("register-flow dictionary keys exist in ID and EN", () => {
+test("register-flow dictionary keys exist in ID", () => {
   const keys = [
     "registerChooseTitle", "registerChooseSubtitle", "registerAsReader",
     "registerAsCreator", "registerReaderDesc", "registerCreatorDesc",
@@ -109,6 +109,5 @@ test("register-flow dictionary keys exist in ID and EN", () => {
   ] as const;
   for (const key of keys) {
     assert.ok(dictionaries.id[key].length > 0, `id.${key}`);
-    assert.ok(dictionaries.en[key].length > 0, `en.${key}`);
   }
 });

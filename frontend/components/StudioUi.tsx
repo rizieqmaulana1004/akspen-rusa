@@ -156,7 +156,7 @@ const KIND_LABEL_KEY: Record<string, keyof Dict> = {
 export function kindLabel(
   t: Dict,
   kind: string,
-  lang: UiLanguage = "en",
+  lang: UiLanguage = "id",
 ): string {
   const key = KIND_LABEL_KEY[kind];
   if (key) return String(t[key]);
@@ -690,7 +690,6 @@ export function NovelFormFields({
                 ? async () => onChange({ coverUrl: "" })
                 : undefined
             }
-            noCoverHref="/studio/illustrator"
           />
         </div>
       )}
@@ -777,16 +776,6 @@ export function ChapterEditorForm({
       setError(t.studioErrChapterFields);
       return;
     }
-    if (
-      mode !== "editor" &&
-      value.isLocked &&
-      (!Number.isInteger(value.unlockCostCoins) ||
-        value.unlockCostCoins < 1 ||
-        value.unlockCostCoins > 1000)
-    ) {
-      setError(t.pubPriceError);
-      return;
-    }
     // Publishing a not-yet-published chapter goes through the
     // explicit free/locked + author-price dialog first.
     if (mode !== "editor" && value.isPublished && !initial.isPublished) {
@@ -796,7 +785,7 @@ export function ChapterEditorForm({
     setBusy(true);
     setError(null);
     try {
-      await onSubmit(value);
+      await onSubmit({ ...value, isLocked: false, unlockCostCoins: 0 });
     } catch (err) {
       setError(studioErrorMessage(t, err));
     } finally {
@@ -876,51 +865,6 @@ export function ChapterEditorForm({
               className={switchClass}
             />
           </label>
-          <label className={toggleRow}>
-            <span className="aks-h3">
-              {t.studioLockedToggle}
-            </span>
-            <input
-              type="checkbox"
-              checked={value.isLocked}
-              onChange={(e) =>
-                setValue((v) => ({
-                  ...v,
-                  isLocked: e.target.checked,
-                  // Free chapters persist price 0; locking seeds a
-                  // valid default price (author-editable below).
-                  unlockCostCoins:
-                    e.target.checked && v.unlockCostCoins < 1
-                      ? 10
-                      : v.unlockCostCoins,
-                }))
-              }
-              className={switchClass}
-            />
-          </label>
-          {value.isLocked && (
-            <div className="sm:col-span-2 sm:max-w-xs">
-              <label className={labelClass} htmlFor={`${idPrefix}-cost`}>
-                {t.studioUnlockCost}
-              </label>
-              <input
-                id={`${idPrefix}-cost`}
-                type="number"
-                min={1}
-                max={1000}
-                step={1}
-                inputMode="numeric"
-                className={inputClass}
-                value={value.unlockCostCoins}
-                onChange={(e) =>
-                  setValue((v) => ({ ...v, unlockCostCoins: Number(e.target.value) }))
-                }
-              />
-              <p className="aks-meta mt-1">
-                {t.studioUnlockCostHint}
-              </p>
-            </div>
-          )}
         </div>
       )}
       {error && <ErrorBox message={error} />}
@@ -948,7 +892,8 @@ export function ChapterEditorForm({
           onCancel={() => setShowPublish(false)}
           onConfirm={(locked, price, scheduledAt) => {
             setShowPublish(false);
-            const next = { ...value, isLocked: locked, unlockCostCoins: price, isPublished: true, scheduledAt };
+            void locked; void price;
+            const next = { ...value, isLocked: false, unlockCostCoins: 0, isPublished: true, scheduledAt };
             setValue(next);
             setBusy(true);
             setError(null);

@@ -409,13 +409,7 @@ export function CommunityClient() {
             {sidebarEventTitle(sidebarContest)}
           </h2>
           <p className="aks-meta mt-1">
-            {t["cn.eventReward"].replace(
-              "{coins}",
-              formatCount(sidebarContest.rewardCoins, lang),
-            )}
-            {sidebarDaysLeft(sidebarContest)
-              ? ` · ${sidebarDaysLeft(sidebarContest)}`
-              : ""}
+            {sidebarDaysLeft(sidebarContest)}
           </p>
           <Link
             href={`/acara?event=${encodeURIComponent(sidebarContest.id)}`}
@@ -484,13 +478,7 @@ export function CommunityClient() {
                       {sidebarEventTitle(event)}
                     </span>
                     <span className="aks-meta block truncate">
-                      {t["cn.eventReward"].replace(
-                        "{coins}",
-                        formatCount(event.rewardCoins, lang),
-                      )}
-                      {sidebarDaysLeft(event)
-                        ? ` · ${sidebarDaysLeft(event)}`
-                        : ""}
+                      {sidebarDaysLeft(event)}
                     </span>
                   </span>
                   <span aria-hidden="true" className="shrink-0 text-ink/35 dark:text-white/35">

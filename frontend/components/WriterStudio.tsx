@@ -25,19 +25,9 @@ import {
   type ReactNode,
 } from "react";
 import { formatChapterTitle } from "@/lib/formatChapter";
-import { FanficOffersInbox } from "@/components/FanficUi";
-import {
-  AdaptationOffersInbox,
-  adaptationKindLabel,
-} from "@/components/AdaptationUi";
-import { fetchMyAdaptationOffers } from "@/lib/adaptations";
 import { formatCount, formatDecimal, useI18n } from "@/lib/i18n";
 import {
   deleteChapter,
-  fetchAudiobookJobs,
-  fetchCoverJobs,
-  fetchMyFanficOffers,
-  fetchNovelEarningsSeries,
   fetchNovelAnalysis,
   fetchReaderSeries,
   fetchScheduledChapters,
@@ -45,7 +35,6 @@ import {
   patchNovel,
   removeNovelCover,
   uploadNovelCover,
-  type NovelEarningsSeries,
   type SeriesDays,
   type NovelAnalysis,
   type ReaderSeries,
@@ -72,7 +61,6 @@ import {
   type NovelExportFormat,
 } from "@/lib/api";
 import type { Novel } from "@/lib/mock";
-import { CreateFanficButton } from "./FanficUi";
 import { MARKET_LANGUAGES } from "@/lib/marketplace";
 import {
   genreOptionsFromFacets,
@@ -82,7 +70,6 @@ import {
 } from "@/lib/tags";
 import { ModalShell } from "./ModalShell";
 import { languageName } from "./MarketplaceUi";
-import { fetchJobs } from "@/lib/marketplace";
 import { STUDIO_NAV_ICONS, StudioFloatingNav } from "./StudioFloatingNav";
 import {
   STUDIO_COUNTRIES,
@@ -94,12 +81,6 @@ import {
 import { NovelCover } from "./NovelCover";
 import { StudioContinueCard } from "./StudioContinueCard";
 import { PendingLink } from "./PendingLink";
-import {
-  WriterOfferDecisions,
-  type SelectedOfferJob,
-} from "./WriterOfferDecisions";
-import { countWriterOffers, isFanficMyTurn } from "@/lib/writerOffers";
-import type { AudiobookJob, CoverJob } from "@/lib/studio";
 
 const ICONS = {
   pen: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z",
@@ -298,9 +279,6 @@ function useReaderSeries(slug: string | null, days: SeriesDays) {
   return useSeries<ReaderSeries>(slug, days, fetchReaderSeries);
 }
 
-function useEarningsSeries(slug: string | null, days: SeriesDays) {
-  return useSeries<NovelEarningsSeries>(slug, days, fetchNovelEarningsSeries);
-}
 
 /** One crypto-style slide (Statistik Pembaca / Pendapatan). */
 function CryptoSlide({
@@ -508,80 +486,6 @@ function ReaderSlide({
   );
 }
 
-function IncomeSlide({
-  novel,
-  analysis,
-  days,
-  active,
-  onOpen,
-}: {
-  novel: StudioNovel;
-  analysis: NovelAnalysis | undefined;
-  days: SeriesDays;
-  active: boolean;
-  onOpen: () => void;
-}) {
-  const { t, lang } = useI18n();
-  const [seen, setSeen] = useState(active);
-  useEffect(() => {
-    if (active) setSeen(true);
-  }, [active]);
-  const { series, error, retry } = useEarningsSeries(
-    seen ? novel.slug : null,
-    days,
-  );
-  const values = series?.points.map((p) => p.coins) ?? [];
-  const today = values[values.length - 1] ?? 0;
-  const total = analysis?.totalEarnings ?? novel.earningsCoins;
-  return (
-    <CryptoSlide
-      title={novel.title}
-      coverUrl={novel.coverUrl}
-      ariaLabel={`${t.wr2IncomeStats}: ${novel.title}`}
-      totalValue={`${formatCount(total, lang)} ${t.wr2Coins}`}
-      totalLabel={t.wr2TotalIncome}
-      rangeText={rangeLabel(t, days)}
-      delta={series ? seriesDelta(series.totalCoins, series.prevCoins) : null}
-      error={error}
-      onRetry={retry}
-      onOpen={onOpen}
-      chart={chartState(
-        series === null,
-        error,
-        series !== null && values.every((v) => v === 0),
-        t.wr2NoIncomeData,
-        t.wr2SeriesError,
-        values,
-      )}
-      footer={
-        <>
-          <span>
-            {`${t.wr2IncomeToday}: `}
-            <strong className="text-ink dark:text-white">
-              {formatCount(today, lang)} {t.wr2Coins}
-            </strong>
-          </span>
-          <span className="sr-only">{" · "}</span>
-          <span>
-            {`${t.wr2TotalUnlocks}: `}
-            <strong className="text-ink dark:text-white">
-              {analysis ? formatCount(analysis.totalUnlocks, lang) : "—"}
-            </strong>
-          </span>
-          <span className="sr-only">{" · "}</span>
-          <span>
-            {`${t.wr2PaidChapters}: `}
-            <strong className="text-ink dark:text-white">
-              {analysis ? formatCount(analysis.paidChapters, lang) : "—"}
-            </strong>
-          </span>
-        </>
-      }
-    />
-  );
-}
-
-/** Sliding carousel, one work per slide (Statistik sections). */
 function CryptoCarousel<T extends { id: string; title: string }>({
   items,
   renderSlide,
@@ -1623,126 +1527,6 @@ function ReaderStatsDetail({
   );
 }
 
-/** Statistik Pendapatan detail: per-work daily income series. */
-function IncomeStatsDetail({
-  novels,
-  analysisBySlug,
-  selectedSlug,
-  onSelect,
-}: {
-  novels: StudioNovel[];
-  analysisBySlug: Map<string, NovelAnalysis>;
-  selectedSlug: string | null;
-  onSelect: (slug: string) => void;
-}) {
-  const { t, lang } = useI18n();
-  const [days, setDays] = useState<SeriesDays>(30);
-  const sorted = useMemo(
-    () =>
-      [...novels].sort(
-        (a, b) =>
-          (analysisBySlug.get(b.slug)?.totalEarnings ?? b.earningsCoins) -
-          (analysisBySlug.get(a.slug)?.totalEarnings ?? a.earningsCoins),
-      ),
-    [novels, analysisBySlug],
-  );
-  const selected =
-    sorted.find((n) => n.slug === selectedSlug) ?? sorted[0] ?? null;
-  const { series, error, retry } = useEarningsSeries(
-    selected?.slug ?? null,
-    days,
-  );
-  if (sorted.length === 0) {
-    return <p className="aks-card aks-meta mt-3 px-4 py-5 text-center">{t.wr2NoWorks}</p>;
-  }
-  const values = series?.points.map((p) => p.coins) ?? [];
-  const analysis = selected ? analysisBySlug.get(selected.slug) : undefined;
-  return (
-    <div className="mt-3 min-w-0">
-      <div className="flex flex-wrap gap-2">
-        <select
-          aria-label={t.wr2WorkLabel}
-          value={selected?.slug ?? ""}
-          onChange={(e) => onSelect(e.target.value)}
-          className="aks-input min-h-[44px] min-w-0 grow px-3 text-sm font-semibold sm:max-w-xs"
-        >
-          {sorted.map((novel) => (
-            <option key={novel.id} value={novel.slug}>
-              {novel.title}
-            </option>
-          ))}
-        </select>
-        <RangeSelect days={days} onChange={setDays} />
-      </div>
-      <div className="aks-card mt-3 p-4">
-        {error ? (
-          <p className="aks-meta">
-            {`${t.wr2SeriesError} `}
-            <button type="button" onClick={retry} className="aks-link font-semibold">
-              {t.wr2Retry}
-            </button>
-          </p>
-        ) : series === null ? (
-          <div aria-hidden="true" className="h-40 animate-pulse rounded-lg bg-ink/[0.03] dark:bg-white/5" />
-        ) : values.every((v) => v === 0) ? (
-          <p className="aks-meta flex min-h-[160px] items-center">{t.wr2NoIncomeData}</p>
-        ) : (
-          <>
-            <dl className="flex flex-wrap gap-x-10 gap-y-3">
-              <div>
-                <dt className="aks-stat-label">{t.wr2TotalIncome}</dt>
-                <dd className="aks-stat-num mt-1 tabular-nums">
-                  {formatCount(series.totalCoins, lang)} {t.wr2Coins}
-                </dd>
-              </div>
-              <div>
-                <dt className="aks-stat-label">{t.wr2IncomeToday}</dt>
-                <dd className="aks-stat-num mt-1 tabular-nums">
-                  {formatCount(values[values.length - 1] ?? 0, lang)} {t.wr2Coins}
-                </dd>
-              </div>
-              <div>
-                <dt className="aks-stat-label">{t.wr2TotalUnlocks}</dt>
-                <dd className="aks-stat-num mt-1 tabular-nums">
-                  {formatCount(analysis?.totalUnlocks ?? 0, lang)}
-                </dd>
-              </div>
-              <div>
-                <dt className="aks-stat-label">{t.wr2PaidChapters}</dt>
-                <dd className="aks-stat-num mt-1 tabular-nums">
-                  {formatCount(analysis?.paidChapters ?? 0, lang)}
-                </dd>
-              </div>
-            </dl>
-            <div className="mt-4">
-              <Sparkline values={values} height={160} />
-            </div>
-            <div aria-hidden="true" className="aks-meta mt-1.5 flex justify-between font-semibold tabular-nums">
-              {[series.points[0], series.points[series.points.length - 1]]
-                .filter(Boolean)
-                .map((point, i) => (
-                  <span key={`${point.date}-${i}`}>
-                    {point.date.includes("T")
-                      ? point.date.slice(11, 16)
-                      : new Date(`${point.date}T00:00:00`).toLocaleDateString(
-                          lang === "id" ? "id-ID" : "en-US",
-                          { day: "numeric", month: "short" },
-                        )}
-                  </span>
-                ))}
-            </div>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/**
- * Tab Karya action buttons: Import/Export Naskah saja. Buat
- * Novel/Fanfic sudah ada di tombol + pill bawah (modal pilihan,
- * Rizieq 2026-12-23), jangan dobel di isi halaman.
- */
 function WorksActions({
   novels,
   onImport,
@@ -1808,13 +1592,7 @@ function WorksActions({
  * bukan langsung Buat Novel. Novel Baru ke alur buat novel,
  * Fanfic Baru ke FanficPickerModal yang sudah ada.
  */
-function CreateChoiceModal({
-  onClose,
-  onFanfic,
-}: {
-  onClose: () => void;
-  onFanfic: () => void;
-}) {
+function CreateChoiceModal({ onClose }: { onClose: () => void }) {
   const { lang } = useI18n();
   const option =
     "flex min-h-[72px] w-full items-center gap-3.5 rounded-3xl border border-ink/10 bg-white/70 p-4 text-left shadow-card transition-all duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)] hover:border-ice-calm/50 hover:bg-white active:scale-[0.98] dark:border-white/10 dark:bg-white/[0.06] dark:hover:bg-white/[0.1]";
@@ -1847,112 +1625,6 @@ function CreateChoiceModal({
           </span>
           <Icon d={ICONS.chevronRight} className="h-5 w-5 shrink-0 text-ink/35 dark:text-white/35" />
         </PendingLink>
-        <button type="button" onClick={onFanfic} className={option}>
-          <span className={chip}>
-            <Icon d={ICONS.book} className="h-5 w-5" />
-          </span>
-          <span className="min-w-0 grow">
-            <span className="block font-semibold text-ink dark:text-white">
-              {lang === "id" ? "Fanfic Baru" : "New Fanfic"}
-            </span>
-            <span className="aks-meta block">
-              {lang === "id" ? "Dari novel berlisensi fanfic" : "From a fanfic-licensed novel"}
-            </span>
-          </span>
-          <Icon d={ICONS.chevronRight} className="h-5 w-5 shrink-0 text-ink/35 dark:text-white/35" />
-        </button>
-      </div>
-    </ModalShell>
-  );
-}
-
-/** Pick a fanfic-licensed original, then the existing create flow. */
-function FanficPickerModal({ onClose }: { onClose: () => void }) {
-  const { t } = useI18n();
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Novel[] | null>(null);
-  const [loadError, setLoadError] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
-  useEffect(() => {
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      // Filter lisensi fanfic di server, bukan sesudah ambil daftar umum.
-      // belum mengeksposnya; ambil halaman maksimum (100) dulu
-      // baru saring lisensi, jangan 30 terpopuler saja — novel
-      // berlisensi di luar 30 besar ikut hilang dari picker.
-      fetchNovels({ q: query.trim() || undefined, limit: 100, fanficLicensed: true })
-        .then((rows) => {
-          if (!cancelled) {
-            setLoadError(false);
-            setResults(rows.filter((n) => n.fanficLicenseEnabled));
-          }
-        })
-        .catch(() => {
-          if (!cancelled) {
-            setResults([]);
-            setLoadError(true);
-          }
-        });
-    }, 300);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [query, reloadKey]);
-  return (
-    <ModalShell label={t.wr2FanficPick} onClose={onClose} closeOnBack panelClassName="max-w-lg">
-      <div className="p-5 sm:p-6">
-        <h2 className="aks-section-title">{t.wr2FanficPick}</h2>
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={t.wr2FanficSearch}
-          aria-label={t.wr2FanficSearch}
-          className="aks-input mt-4 min-h-[44px] w-full"
-        />
-        <div className="mt-3 max-h-[50dvh] overflow-y-auto">
-          {results === null ? (
-            <p className="aks-meta py-4">…</p>
-          ) : loadError ? (
-            <p role="alert" className="aks-meta py-4">
-              {`${t.mpLoadError} `}
-              <button type="button" onClick={() => setReloadKey((k) => k + 1)} className="aks-link font-semibold">
-                {t.wr2Retry}
-              </button>
-            </p>
-          ) : results.length === 0 ? (
-            <p className="aks-meta py-4">{t.wr2FanficNone}</p>
-          ) : (
-            <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
-              {results.map((novel) => (
-                <li key={novel.id} className="flex min-w-0 items-center gap-3 py-2.5">
-                  <span className="w-9 shrink-0 overflow-hidden rounded">
-                    <NovelCover
-                      title={novel.title}
-                      coverUrl={novel.coverUrl}
-                      coverTone=""
-                      bare
-                      compact
-                      className="aspect-[2/3] w-full"
-                    />
-                  </span>
-                  <span className="min-w-0 grow">
-                    <span className="block truncate font-semibold text-ink dark:text-white">
-                      {novel.title}
-                    </span>
-                    <span className="aks-meta block truncate">
-                      {novel.author.displayName}
-                    </span>
-                  </span>
-                  <span className="shrink-0">
-                    <CreateFanficButton novel={novel} />
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
       </div>
     </ModalShell>
   );
@@ -2148,11 +1820,8 @@ export function WriterStudio({
   const { t, lang } = useI18n();
   const [manageNovel, setManageNovel] = useState<StudioNovel | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [fanficOpen, setFanficOpen] = useState(false);
   const [readerSlug, setReaderSlug] = useState<string | null>(null);
-  const [incomeSlug, setIncomeSlug] = useState<string | null>(null);
   const [readerDays, setReaderDays] = useState<SeriesDays>(30);
-  const [incomeDays, setIncomeDays] = useState<SeriesDays>(30);
   // Analisis totals per work (one request for all own novels).
   // Gagal muat = error jujur + retry; jangan fabrikasi rating
   // dari likes/reads atau angka 0 seolah data asli.
@@ -2182,224 +1851,18 @@ export function WriterStudio({
     [analysis],
   );
   const analysisRows = analysis;
-  // Penawaran masuk (Rizieq, 2026-12-23): fanfic yang giliran
-  // penulis memutuskan + bid editor/translator di job karya
-  // sendiri + bid ilustrator pending di cover job terbuka +
-  // lamaran VO pending di audiobook job terbuka + penawaran
-  // adaptasi masuk yang pending. Badge pill =
-  // total yang menunggu keputusan penulis, dihitung lib
-  // writerOffers yang sama dengan gerbang Studio (2026-12-24).
-  // Row cover/audio membuka section keputusan di tab ini —
-  // penulis murni tidak dikirim ke studio ilustrator/VO yang
-  // gate perannya membuang dia ke gerbang.
-  type OfferRow = {
-    key: string;
-    kind: string;
-    title: string;
-    meta: string;
-    href: string | null;
-    onClick?: () => void;
-  };
-  const [offerRows, setOfferRows] = useState<OfferRow[] | null>(null);
-  const [offerBadge, setOfferBadge] = useState(0);
-  const [offerError, setOfferError] = useState(false);
-  const [coverOfferJobs, setCoverOfferJobs] = useState<CoverJob[]>([]);
-  const [audioOfferJobs, setAudioOfferJobs] = useState<AudiobookJob[]>([]);
-  const [selectedOfferJob, setSelectedOfferJob] =
-    useState<SelectedOfferJob | null>(null);
-  const [focusContractId, setFocusContractId] = useState<string | null>(null);
-  const [focusProjectId, setFocusProjectId] = useState<string | null>(null);
-  const [fanficSection, setFanficSection] = useState<
-    "unknown" | "has" | "empty" | "error"
-  >("unknown");
-  // Deep link dari gerbang: ?tab=offers&part=cover&job=<id>
-  // (atau contract=/project=) membuka job/kontrak itu langsung.
-  useEffect(() => {
-    const query = new URLSearchParams(window.location.search);
-    const part = query.get("part");
-    const jobId = query.get("job");
-    if (jobId && (part === "cover" || part === "audio")) {
-      setSelectedOfferJob({ kind: part, jobId });
-    }
-    setFocusContractId(query.get("contract"));
-    setFocusProjectId(query.get("project"));
-  }, []);
-  const openOfferJob = useCallback((next: SelectedOfferJob) => {
-    setSelectedOfferJob(next);
-    window.setTimeout(() => {
-      document
-        .getElementById(`writer-${next.kind}-job-${next.jobId}`)
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 60);
-  }, []);
-  const ownSlugKey = novels.map((n) => n.slug).join(",");
-  const offersSeqRef = useRef(0);
-  const loadOffers = useCallback(async () => {
-    const seq = ++offersSeqRef.current;
-    const ownSlugs = new Set(ownSlugKey ? ownSlugKey.split(",") : []);
-    const [fanfic, jobs, cover, audio, adaptation] =
-      await Promise.allSettled([
-        fetchMyFanficOffers(),
-        fetchJobs(),
-        fetchCoverJobs(true),
-        fetchAudiobookJobs(true),
-        fetchMyAdaptationOffers(),
-      ]);
-    if (offersSeqRef.current !== seq) return;
-    const rows: OfferRow[] = [];
-    const failed =
-      fanfic.status === "rejected" ||
-      jobs.status === "rejected" ||
-      cover.status === "rejected" ||
-      audio.status === "rejected" ||
-      adaptation.status === "rejected";
-    const ownMarketJobs =
-      jobs.status === "fulfilled"
-        ? jobs.value.filter((job) => ownSlugs.has(job.novel.slug))
-        : [];
-    const ownCoverJobs =
-      cover.status === "fulfilled"
-        ? cover.value.filter(
-            (job) => job.status === "open" && job.pendingBidCount > 0,
-          )
-        : [];
-    const ownAudioJobs =
-      audio.status === "fulfilled"
-        ? audio.value.filter(
-            (job) =>
-              job.status === "open" && job.pendingApplicationCount > 0,
-          )
-        : [];
-    const counts = countWriterOffers({
-      fanfic: fanfic.status === "fulfilled" ? fanfic.value : [],
-      adaptationOffers:
-        adaptation.status === "fulfilled" ? adaptation.value : [],
-      marketJobs: ownMarketJobs,
-      coverJobs: cover.status === "fulfilled" ? cover.value : [],
-      audioJobs: audio.status === "fulfilled" ? audio.value : [],
-    });
-    if (fanfic.status === "fulfilled") {
-      setFanficSection(fanfic.value.length > 0 ? "has" : "empty");
-      for (const offer of fanfic.value) {
-        if (!isFanficMyTurn(offer)) continue;
-        rows.push({
-          key: `fanfic-${offer.id}`,
-          kind: "Fanfic",
-          title:
-            offer.direction === "incoming"
-              ? offer.fanficTitle
-              : offer.originalTitle,
-          meta:
-            offer.direction === "incoming"
-              ? lang === "id"
-                ? `Tawaran lisensi masuk · ${offer.proposedAuthorSharePercent}% untuk penulis asli`
-                : `Incoming license offer · ${offer.proposedAuthorSharePercent}% to the original author`
-              : lang === "id"
-                ? `Tawaran balik ${offer.counterAuthorSharePercent ?? offer.proposedAuthorSharePercent}% · perlu keputusanmu`
-                : `Counter-offer ${offer.counterAuthorSharePercent ?? offer.proposedAuthorSharePercent}% · needs your decision`,
-          href: "#writer-part-fanfic",
-        });
-      }
-    } else {
-      setFanficSection("error");
-    }
-    for (const job of ownMarketJobs) {
-      if (job.bidCount === 0 || job.status !== "open") continue;
-      rows.push({
-        key: `job-${job.id}`,
-        kind: job.type === "editor" ? "Editor" : "Translator",
-        title: job.novel.title,
-        meta: `${job.bidCount} ${lang === "id" ? "tawaran masuk" : "incoming bids"}`,
-        href: `/marketplace/jobs/${job.id}`,
-      });
-    }
-    for (const job of ownCoverJobs) {
-      rows.push({
-        key: `cover-${job.id}`,
-        kind: lang === "id" ? "Ilustrator" : "Illustrator",
-        title: job.novel.title,
-        meta: `${job.pendingBidCount} ${lang === "id" ? "tawaran masuk" : "incoming bids"}`,
-        href: null,
-        onClick: () => openOfferJob({ kind: "cover", jobId: job.id }),
-      });
-    }
-    for (const job of ownAudioJobs) {
-      rows.push({
-        key: `audio-${job.id}`,
-        kind: "Voice Over",
-        title: job.novel.title,
-        meta: `${job.pendingApplicationCount} ${lang === "id" ? "tawaran masuk" : "incoming bids"}`,
-        href: null,
-        onClick: () => openOfferJob({ kind: "audio", jobId: job.id }),
-      });
-    }
-    if (adaptation.status === "fulfilled") {
-      for (const offer of adaptation.value) {
-        if (offer.direction !== "incoming" || offer.status !== "pending") {
-          continue;
-        }
-        rows.push({
-          key: `adaptation-${offer.id}`,
-          kind: adaptationKindLabel(offer.kind, lang),
-          title: offer.adaptationTitle || offer.novelTitle,
-          meta:
-            lang === "id"
-              ? `Penawaran adaptasi masuk${offer.offeredAuthorSharePercent !== null ? ` · ${offer.offeredAuthorSharePercent}% untuk penulis asli` : ""}`
-              : `Incoming adaptation offer${offer.offeredAuthorSharePercent !== null ? ` · ${offer.offeredAuthorSharePercent}% to the original author` : ""}`,
-          href: "#writer-part-adaptation",
-        });
-      }
-    }
-    if (offersSeqRef.current !== seq) return;
-    setOfferRows(rows);
-    setOfferBadge(counts.total);
-    setOfferError(failed);
-    if (cover.status === "fulfilled") setCoverOfferJobs(ownCoverJobs);
-    if (audio.status === "fulfilled") setAudioOfferJobs(ownAudioJobs);
-  }, [ownSlugKey, lang, openOfferJob]);
-  useEffect(() => {
-    void loadOffers();
-  }, [loadOffers]);
   const readerAnalysisRows = useMemo(
     () => [...analysisRows].sort((a, b) => b.totalReaders - a.totalReaders),
-    [analysisRows],
-  );
-  const incomeAnalysisRows = useMemo(
-    () =>
-      [...analysisRows].sort(
-        (a, b) =>
-          b.totalUnlocks - a.totalUnlocks ||
-          b.totalEarnings - a.totalEarnings,
-      ),
     [analysisRows],
   );
   const readerCarouselNovels = useMemo(
     () => [...novels].sort((a, b) => b.readsCount - a.readsCount),
     [novels],
   );
-  const incomeCarouselNovels = useMemo(
-    () =>
-      [...novels].sort(
-        (a, b) =>
-          (analysisBySlug.get(b.slug)?.totalEarnings ?? b.earningsCoins) -
-          (analysisBySlug.get(a.slug)?.totalEarnings ?? a.earningsCoins),
-      ),
-    [novels, analysisBySlug],
-  );
   const tab = location.tab;
 
-  // Badge Penawaran segar selama tabnya dibuka: respond fanfic
-  // di inbox bawah (komponen terpisah, tanpa callback) dan bid
-  // baru tidak meninggalkan badge basi.
-  useEffect(() => {
-    if (tab !== "offers") return;
-    void loadOffers();
-    const timer = window.setInterval(() => void loadOffers(), 20000);
-    return () => window.clearInterval(timer);
-  }, [tab, loadOffers]);
-
   // Land on the requested part after a tab switch (the > icons).
-  // Fanfic/cover/audio sections render after their fetch, so
+  // Fanfic/adaptation sections render after their fetch, so
   // retry briefly instead of scrolling once into nothing.
   useEffect(() => {
     if (!location.part) return;
@@ -2440,14 +1903,6 @@ export function WriterStudio({
         ]}
         right={[
           { key: "stats", label: t.wr2TabStats, icon: STUDIO_NAV_ICONS.chart, active: tab === "stats", onClick: () => go("stats") },
-          {
-            key: "offers",
-            label: lang === "id" ? "Penawaran" : "Offers",
-            icon: STUDIO_NAV_ICONS.offers,
-            active: tab === "offers",
-            badge: offerBadge,
-            onClick: () => go("offers"),
-          },
         ]}
       />
 
@@ -2460,15 +1915,8 @@ export function WriterStudio({
       </h1>
 
       {createOpen && (
-        <CreateChoiceModal
-          onClose={() => setCreateOpen(false)}
-          onFanfic={() => {
-            setCreateOpen(false);
-            window.setTimeout(() => setFanficOpen(true), 60);
-          }}
-        />
+        <CreateChoiceModal onClose={() => setCreateOpen(false)} />
       )}
-      {fanficOpen && <FanficPickerModal onClose={() => setFanficOpen(false)} />}
 
       {tab === "home" && (
         <div role="tabpanel" id="writer-panel-home" aria-labelledby="writer-tab-home">
@@ -2484,7 +1932,7 @@ export function WriterStudio({
             const latest = novels.find((n) => n.slug === continueSlug);
             const totalReads = novels.reduce((sum, n) => sum + n.readsCount, 0);
             const totalLikes = novels.reduce((sum, n) => sum + n.likesCount, 0);
-            const totalCoins = novels.reduce((sum, n) => sum + n.earningsCoins, 0);
+            const totalChapters = novels.reduce((sum, n) => sum + n.publishedChapters, 0);
             return (
               <StudioContinueCard
                 label={t.wr2Continue}
@@ -2503,7 +1951,7 @@ export function WriterStudio({
                 stats={[
                   { value: formatCount(totalReads, lang), label: t.wr2TotalReaders },
                   { value: `♥ ${formatCount(totalLikes, lang)}`, label: t.wr2ColLikes },
-                  { value: formatCount(totalCoins, lang), label: t.wr2Coins },
+                  { value: formatCount(totalChapters, lang), label: t.wr2ColChapters },
                 ]}
               />
             );
@@ -2565,47 +2013,6 @@ export function WriterStudio({
             />
           </section>
 
-          <section id="writer-part-analysis" aria-label={t.wr2IncomeAnalysis} className="mt-10 min-w-0 scroll-mt-24 lg:mt-0">
-            <SectionHead title={t.wr2IncomeAnalysis} moreLabel={t.wr2SeeAll} onMore={() => go("stats", "analysis")} />
-            <AnalysisList
-              rows={incomeAnalysisRows}
-              state={analysisState}
-              onRetry={() => setAnalysisReload((k) => k + 1)}
-              paginate={false}
-              columns={[
-                { label: t.wr2PaidChapters, value: (row) => row.paidChapters },
-                { label: t.wr2TotalUnlocks, value: (row) => row.totalUnlocks },
-              ]}
-              onOpen={(slug) => {
-                setIncomeSlug(slug);
-                go("stats", "analysis");
-              }}
-            />
-          </section>
-
-          <section id="writer-part-income" aria-label={t.wr2IncomeStats} className="mt-10 min-w-0 scroll-mt-24 lg:mt-0 lg:col-span-2">
-            <SectionHead
-              title={t.wr2IncomeStats}
-              moreLabel={t.wr2SeeAll}
-              onMore={() => go("stats", "income")}
-              trailing={<RangeSelect days={incomeDays} onChange={setIncomeDays} />}
-            />
-            <CryptoCarousel
-              items={incomeCarouselNovels}
-              renderSlide={(novel, active) => (
-                <IncomeSlide
-                  novel={novel}
-                  analysis={analysisBySlug.get(novel.slug)}
-                  days={incomeDays}
-                  active={active}
-                  onOpen={() => {
-                    setIncomeSlug(novel.slug);
-                    go("stats", "income");
-                  }}
-                />
-              )}
-            />
-          </section>
           </div>
         </div>
       )}
@@ -2649,7 +2056,6 @@ export function WriterStudio({
                 },
                 { label: t.wr2ColLikes, value: (row) => row.likes },
                 { label: t.wr2ColComments, hideOnMobile: true, value: (row) => row.comments },
-                { label: t.wr2ColIncome, shortLabel: t.wr2Coins, value: (row) => row.totalEarnings },
               ]}
               onOpen={(slug) => {
                 const novel = novels.find((n) => n.slug === slug);
@@ -2691,154 +2097,7 @@ export function WriterStudio({
               }}
             />
           </section>
-          <section id="writer-part-income" aria-label={t.wr2IncomeStats} className="mt-12 min-w-0 scroll-mt-24 border-t aks-divider pt-8 lg:mt-0 lg:border-t-0 lg:pt-0">
-            <SectionHead title={t.wr2IncomeStats} moreLabel={t.wr2SeeAll} />
-            <IncomeStatsDetail
-              novels={novels}
-              analysisBySlug={analysisBySlug}
-              selectedSlug={incomeSlug}
-              onSelect={setIncomeSlug}
-            />
-          </section>
-          <section id="writer-part-analysis" aria-label={t.wr2IncomeAnalysis} className="mt-12 min-w-0 scroll-mt-24 border-t aks-divider pt-8 lg:mt-0 lg:border-t-0 lg:pt-0">
-            <SectionHead title={t.wr2IncomeAnalysis} moreLabel={t.wr2SeeAll} />
-            <AnalysisList
-              rows={incomeAnalysisRows}
-              state={analysisState}
-              onRetry={() => setAnalysisReload((k) => k + 1)}
-              paginate
-              columns={[
-                { label: t.wr2PaidChapters, value: (row) => row.paidChapters },
-                { label: t.wr2TotalUnlocks, value: (row) => row.totalUnlocks },
-              ]}
-              onOpen={(slug) => {
-                setIncomeSlug(slug);
-                go("stats", "income");
-              }}
-            />
-          </section>
           </div>
-        </div>
-      )}
-
-      {tab === "offers" && (
-        <div role="tabpanel" id="writer-panel-offers" aria-label={lang === "id" ? "Penawaran" : "Offers"}>
-          <section aria-label={lang === "id" ? "Tawaran masuk" : "Incoming offers"} className="mt-6">
-            <SectionHead
-              title={lang === "id" ? "Tawaran Masuk" : "Incoming Offers"}
-              moreLabel={t.wr2SeeAll}
-            />
-            {offerError && (
-              <p role="alert" className="aks-meta mt-3 font-semibold text-danger dark:text-danger-bright">
-                {`${lang === "id" ? "Sebagian tawaran gagal dimuat." : "Some offers failed to load."} `}
-                <button
-                  type="button"
-                  onClick={() => void loadOffers()}
-                  className="aks-link font-semibold"
-                >
-                  {t.wr2Retry}
-                </button>
-              </p>
-            )}
-            {offerRows === null ? (
-              <div
-                aria-hidden="true"
-                className="mt-3 h-20 animate-pulse rounded-2xl bg-ink/[0.03] dark:bg-white/5"
-              />
-            ) : offerRows.length === 0 ? (
-              offerError ? null : (
-                <p className="aks-meta mt-3">
-                  {offerBadge > 0
-                    ? lang === "id"
-                      ? "Ada tawaran yang menunggu keputusanmu di bawah."
-                      : "An offer below is waiting for your decision."
-                    : lang === "id"
-                      ? "Belum ada tawaran editor, translator, ilustrator, voice over, fanfic, atau adaptasi yang masuk."
-                      : "No editor, translator, illustrator, voice over, fanfic, or adaptation offers yet."}
-                </p>
-              )
-            ) : (
-              <ul className="aks-stagger aks-stagger-in mt-3 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
-                {offerRows.map((row) => {
-                  const rowClass =
-                    "flex min-h-[56px] w-full min-w-0 items-center gap-3 py-3 pl-4 pr-5 text-left transition hover:bg-ice-soft/40 dark:hover:bg-white/[0.04]";
-                  const rowBody = (
-                    <>
-                      <span className="aks-badge shrink-0 bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                        {row.kind}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-reader text-[17px] font-bold text-ink dark:text-white">
-                          {row.title}
-                        </span>
-                        <span className="aks-meta mt-0.5 block tabular-nums">{row.meta}</span>
-                      </span>
-                      <Icon d={ICONS.chevronRight} className="h-5 w-5 shrink-0 text-ice-deep dark:text-ice-bright" />
-                    </>
-                  );
-                  return (
-                    <li key={row.key}>
-                      {row.href ? (
-                        <PendingLink href={row.href} className={rowClass}>
-                          {rowBody}
-                        </PendingLink>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={row.onClick}
-                          className={rowClass}
-                        >
-                          {rowBody}
-                        </button>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-          <WriterOfferDecisions
-            coverJobs={coverOfferJobs}
-            audioJobs={audioOfferJobs}
-            selected={selectedOfferJob}
-            onSelect={setSelectedOfferJob}
-            focusContractId={focusContractId}
-            focusProjectId={focusProjectId}
-            forcePart={
-              location.part === "cover" || location.part === "audio"
-                ? location.part
-                : null
-            }
-            onChanged={() => void loadOffers()}
-          />
-          {(fanficSection === "has" || fanficSection === "error") && (
-            <section
-              id="writer-part-fanfic"
-              aria-label={t.wr2Fanfic}
-              className="mt-10 scroll-mt-24"
-              onClickCapture={() => {
-                // Respond di inbox: segarkan badge/row sesudahnya
-                // tanpa menunggu poll berikutnya.
-                window.setTimeout(() => void loadOffers(), 900);
-                window.setTimeout(() => void loadOffers(), 2500);
-              }}
-            >
-              {/* Heading dari inbox sendiri; heading tambahan di
-                  sini yatim saat inbox kosong (return null). */}
-              <FanficOffersInbox />
-            </section>
-          )}
-          <section
-            id="writer-part-adaptation"
-            aria-label={lang === "id" ? "Penawaran Adaptasi" : "Adaptation Offers"}
-            className="mt-10 scroll-mt-24"
-            onClickCapture={() => {
-              window.setTimeout(() => void loadOffers(), 900);
-              window.setTimeout(() => void loadOffers(), 2500);
-            }}
-          >
-            <AdaptationOffersInbox mode="author" />
-          </section>
         </div>
       )}
 

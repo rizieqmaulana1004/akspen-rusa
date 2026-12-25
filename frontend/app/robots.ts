@@ -6,13 +6,10 @@
 // metadata + paywall only (content never reaches anonymous HTML).
 
 import type { MetadataRoute } from "next";
-import { LOCALES } from "@/lib/locale";
 import { SITE_URL } from "@/lib/site";
 
-// Page URLs are locale-prefixed (/{locale}/...), so every rule
-// is emitted per locale plus the legacy unprefixed spelling
-// (which only redirects). Sitemap/robots themselves stay
-// unprefixed.
+// Page URLs carry no language prefix (satu bahasa saja,
+// 2026-12-25); legacy /id/... and /en/... only redirect here.
 const PRIVATE_PATHS = [
   "/admin",
   "/studio",
@@ -32,13 +29,8 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: LOCALES.map((locale) => `/${locale}/`),
-        disallow: [
-          ...PRIVATE_PATHS,
-          ...LOCALES.flatMap((locale) =>
-            PRIVATE_PATHS.map((path) => `/${locale}${path}`),
-          ),
-        ],
+        allow: ["/"],
+        disallow: PRIVATE_PATHS,
       },
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,

@@ -96,7 +96,7 @@ test("other known codes stay specific, unknown stays generic", () => {
   assert.equal(payoutErrorInfo("", undefined).key, "payout.errGeneric");
 });
 
-test("ID and EN strings name the numbers, never a bare generic", () => {
+test("ID strings name the numbers, never a bare generic", () => {
   const params = {
     min: 500,
     requested: 120,
@@ -107,7 +107,7 @@ test("ID and EN strings name the numbers, never a bare generic", () => {
     plagiarismDebt: 70,
     matured: 600,
   };
-  for (const lang of ["id", "en"] as const) {
+  for (const lang of ["id"] as const) {
     const t = dictionaries[lang] as unknown as Record<string, string>;
     for (const key of [
       "payout.errBelowMinimum",

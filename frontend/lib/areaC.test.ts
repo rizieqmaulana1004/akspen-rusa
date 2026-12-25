@@ -106,8 +106,11 @@ test("draft VO ikat user, card seleksi update, putar yang terakhir", () => {
   assert.match(reader, /ArrowDown/);
 });
 
-test("bookmark section=profile mendarat di Profil Kreator", () => {
+test("bookmark section=profile mendarat di Profil; Profil Kreator sudah tidak ada", () => {
   const settings = src("components/PengaturanClient.tsx");
   assert.match(settings, /section === "profile"/);
-  assert.match(settings, /profil-kreator/);
+  // AKSPEN: no Editor/Translator/Ilustrator/Voice Over creator
+  // profiles in Pengaturan anymore.
+  assert.doesNotMatch(settings, /id="profil-kreator"/);
+  assert.doesNotMatch(settings, /RoleProfileSettings/);
 });

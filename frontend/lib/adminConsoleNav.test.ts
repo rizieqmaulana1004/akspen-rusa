@@ -116,7 +116,7 @@ test("evidence-first anti-abuse + users features on phones", () => {
   const users = read("app/admin/users/page.tsx");
   assert.ok(!users.includes("hidden md:table-cell"), "capabilities hidden");
   assert.ok(!users.includes("hidden lg:table-cell"), "joined hidden");
-  assert.ok(users.includes("adminPartnerGrant"), "partner toggle present");
+  assert.ok(!users.includes("adminPartnerGrant"), "no Partner role in AKSPEN");
   assert.ok(users.includes("dangerOpen"), "danger forms in sheet");
 });
 

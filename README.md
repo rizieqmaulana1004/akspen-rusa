@@ -11,12 +11,23 @@ Konsekuensinya jujur: sebagian mesin Novelovia masih ada di backend
 
 Yang **tidak ada** di AKSPEN RUSA (dan tidak boleh muncul di UI/menu):
 
-- koin, saldo, unlock bab berbayar, pembayaran, payout
+- koin, label FREE, saldo, unlock bab berbayar, gift, pembayaran, payout
 - marketplace, kontrak kerja, escrow, bagi hasil
-- adaptasi komik/audiobook/fanfic berbayar
+- komik, audiobook, fanfic, adaptasi
+- role Editor, Translator, Ilustrator, Voice Over, Partner
+  (satu-satunya role kreator adalah Penulis yang juga Pembaca;
+  Member = pembaca + penulis)
+- sistem bahasa/pemilih bahasa: UI satu bahasa Indonesia,
+  URL tanpa prefix /[bahasa] (URL lama /id/* dan /en/* redirect
+  ke path polos)
 
-Menu utama: **Beranda · Materi · Novel Member · Event · Admin**
-(Admin hanya untuk Admin Utama/Admin/Super User).
+Isi web hanya **Novel, Materi, dan Event** (Ujian/Test menyusul
+nanti, belum dibuat). Semua bab member gratis dibaca member.
+Beranda tanpa kartu welcome dan tanpa daftar materi; materi hanya
+di halaman Materi.
+
+Menu utama: **Beranda · Materi · Novel Member · Event**
+(Admin di `/admin`, tersembunyi dari user biasa).
 
 Materi awal: POV Ruangan, Dialog Natural, Dialog Aksi dan Dialog Tag,
 Deskripsi. Materi Paragraf dan Narasi, Plot, dan KBBI masih ditahan

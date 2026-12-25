@@ -198,16 +198,18 @@ export function AdminUserDetailPanel({
                     tone={detail.suspended || detail.deletedAt ? "muted" : "green"}
                   />
                 </dd>
-                {detail.capabilities.length > 0 && (
+                {detail.capabilities.some((cap) => capabilityLabel(t, cap)) && (
                   <dd className="mt-1.5 flex flex-wrap gap-1">
-                    {detail.capabilities.map((cap) => (
+                    {detail.capabilities
+                      .filter((cap) => capabilityLabel(t, cap))
+                      .map((cap) => (
                       <span
                         key={cap}
                         className="aks-badge bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                       >
                         {capabilityLabel(t, cap)}
                       </span>
-                    ))}
+                      ))}
                   </dd>
                 )}
                 <dd className="aks-meta mt-1">
@@ -215,19 +217,6 @@ export function AdminUserDetailPanel({
                     ? t.admDetailEmailVerified
                     : t.admDetailEmailUnverified}
                   {detail.suspendReason ? ` · ${detail.suspendReason}` : ""}
-                </dd>
-              </div>
-              <div>
-                <dt className="aks-stat-label">{t.admDetailCoins}</dt>
-                <dd className="aks-stat-num mt-1 tabular-nums">
-                  {detail.coinBalance.toLocaleString(
-                    lang === "id" ? "id-ID" : "en-US",
-                  )}
-                </dd>
-                <dd className="aks-meta mt-1 tabular-nums">
-                  {t.admDetailCoinsPaidFree
-                    .replace("{paid}", String(detail.paidBalance))
-                    .replace("{free}", String(detail.freeBalance))}
                 </dd>
               </div>
               <div>

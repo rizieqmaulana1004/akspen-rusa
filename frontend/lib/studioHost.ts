@@ -1,11 +1,15 @@
 // Studio subdomain (Rizieq, 2026-12-19): studio.<domain> is the
-// creator gateway with short role URLs — studio.domain.com/writer,
-// /editor, /translator, /illustrator, /voice, /jobs. Entering
-// Studio/Pekerjaan is wajib lewat subdomain itu: entry links on
-// the root domain point straight at studio.<domain>, and the long
-// /studio/* + /marketplace paths (plus the short /writer, /jobs,
-// ... spellings) on the root domain redirect to the equivalent
-// short studio URL instead of serving creator pages there.
+// creator gateway with the short writer URL —
+// studio.domain.com/writer. Entering Studio is wajib lewat
+// subdomain itu: entry links on the root domain point straight
+// at studio.<domain>, and the long /studio/* paths (plus the
+// short /writer spelling) on the root domain redirect to the
+// equivalent short studio URL instead of serving creator pages
+// there. AKSPEN RUSA has no other creator roles (2026-12-25):
+// /editor, /translator, /illustrator, /voice, /jobs and the
+// long /studio/<role>, /marketplace, /contracts spellings are
+// not creator paths anymore — they fall through to the branded
+// 404 (the inherited route files call notFound()).
 // Middleware rewrites the short paths onto the existing app
 // routes; nothing is duplicated. The SSO cookie session is
 // domain-wide, so crossing root <-> studio never asks for a
@@ -13,8 +17,8 @@
 //
 // Reader surfaces opened on the studio host redirect to the same
 // path on the root domain (least confusing: reading lives there).
-// Auth/chat/coins/contracts/settings/guide stay on the studio
-// host so a creator never has to hop domains mid-work.
+// Auth/chat/coins/settings/guide stay on the studio host so a
+// member never has to hop domains mid-work.
 //
 // Locale prefix (2026-12-24, lib/locale.ts): the public URL is
 // /{locale}/... on every host — studio.domain.com/id/writer,
@@ -35,19 +39,30 @@ import {
  * Single-origin preview (Instabox VPS, 2026-12-23): the preview
  * host cannot publish a studio.<host> subdomain, so creator
  * surfaces stay on the same origin under their long /studio/*
- * + /marketplace paths. Opt-in via build env only; production
+ * paths. Opt-in via build env only; production
  * leaves it unset and the studio-subdomain rule is unchanged.
  */
 export const STUDIO_SINGLE_ORIGIN =
   process.env.NEXT_PUBLIC_STUDIO_SINGLE_ORIGIN === "1";
 
-export const STUDIO_ROLE_SEGMENTS = [
-  "writer",
+export const STUDIO_ROLE_SEGMENTS = ["writer"] as const;
+
+/** Removed Novelovia creator-role segments (AKSPEN, 2026-12-25):
+ *  their long /studio/<role> routes answer 404 in place instead
+ *  of redirecting anywhere. */
+const REMOVED_ROLE_SEGMENTS = new Set([
   "editor",
   "translator",
   "illustrator",
   "voice",
-] as const;
+]);
+
+function isRemovedRolePath(pathname: string): boolean {
+  if (!pathname.startsWith("/studio/")) return false;
+  return REMOVED_ROLE_SEGMENTS.has(
+    pathname.slice("/studio/".length).split("/")[0],
+  );
+}
 
 /** Hostname (no port) is the studio subdomain. */
 export function isStudioHostname(hostname: string): boolean {
@@ -70,12 +85,11 @@ function firstSegment(pathname: string): string {
  * Short studio-host path -> internal app route, or null when the
  * path is not a short creator path.
  *   /            -> /studio          (creator gateway)
- *   /writer...   -> /studio/writer... (same for the other roles)
+ *   /writer...   -> /studio/writer...
  *   /write/...   -> /studio/write/... (writing editor)
  *   /novels...   -> /studio/novels...
- *   /jobs        -> /marketplace
- *   /jobs/new    -> /marketplace/new
- *   /jobs/<id>   -> /marketplace/jobs/<id>
+ * Removed role/job spellings (/editor, /jobs, ...) map nowhere:
+ * they 404 on every host.
  */
 export function internalPathForStudioHost(pathname: string): string | null {
   if (pathname === "/" || pathname === "") return "/studio";
@@ -87,14 +101,6 @@ export function internalPathForStudioHost(pathname: string): string | null {
   ) {
     return `/studio${pathname}`;
   }
-  if (seg === "jobs") {
-    const rest = pathname.slice("/jobs".length);
-    if (rest === "" || rest === "/") return "/marketplace";
-    if (rest === "/new" || rest.startsWith("/new/")) {
-      return `/marketplace${rest}`;
-    }
-    return `/marketplace/jobs${rest}`;
-  }
   return null;
 }
 
@@ -103,22 +109,10 @@ export function internalPathForStudioHost(pathname: string): string | null {
  * pass through unchanged.
  *   /studio            -> /
  *   /studio/writer...  -> /writer...
- *   /marketplace       -> /jobs
- *   /marketplace/new   -> /jobs/new
- *   /marketplace/jobs/<id> -> /jobs/<id>
  */
 export function shortPathForInternal(pathname: string): string {
   if (pathname === "/studio" || pathname === "/studio/") return "/";
   if (pathname.startsWith("/studio/")) return pathname.slice("/studio".length);
-  if (pathname === "/marketplace" || pathname === "/marketplace/") {
-    return "/jobs";
-  }
-  if (pathname.startsWith("/marketplace/jobs/")) {
-    return `/jobs/${pathname.slice("/marketplace/jobs/".length)}`;
-  }
-  if (pathname.startsWith("/marketplace/")) {
-    return `/jobs/${pathname.slice("/marketplace/".length)}`;
-  }
   return pathname;
 }
 
@@ -141,13 +135,11 @@ export type StudioHostAction =
 
 /** What middleware should do with a request on the studio host. */
 export function studioHostAction(pathname: string): StudioHostAction {
+  // Removed role routes 404 in place (their page calls
+  // notFound()); never canonicalize them to a short spelling.
+  if (isRemovedRolePath(pathname)) return { kind: "next" };
   // Long creator URLs on the studio host canonicalize to short.
-  if (
-    pathname === "/studio" ||
-    pathname.startsWith("/studio/") ||
-    pathname === "/marketplace" ||
-    pathname.startsWith("/marketplace/")
-  ) {
+  if (pathname === "/studio" || pathname.startsWith("/studio/")) {
     return { kind: "redirect-short", to: shortPathForInternal(pathname) };
   }
   const internal = internalPathForStudioHost(pathname);
@@ -155,29 +147,25 @@ export function studioHostAction(pathname: string): StudioHostAction {
   if (READER_SEGMENTS.has(firstSegment(pathname))) {
     return { kind: "redirect-root", to: pathname };
   }
-  // Auth, chat, coins, contracts, settings, guide, legal, admin,
-  // and unknown paths (branded 404) stay on this host.
+  // Auth, chat, coins, settings, guide, legal, admin, removed
+  // creator spellings, and unknown paths (branded 404) stay on
+  // this host.
   return { kind: "next" };
 }
 
-/** Creator-surface path (long internal spelling)? */
+/** Creator-surface path (long internal spelling)? Removed
+ *  /marketplace + /contracts are not creator surfaces anymore. */
 export function isCreatorPath(pathname: string): boolean {
-  return (
-    pathname === "/studio" ||
-    pathname.startsWith("/studio/") ||
-    pathname === "/marketplace" ||
-    pathname.startsWith("/marketplace/")
-  );
+  return pathname === "/studio" || pathname.startsWith("/studio/");
 }
 
-/** Short creator spelling (/writer, /jobs, /write/..., /novels/...)? */
+/** Short creator spelling (/writer, /write/..., /novels/...)? */
 export function isShortCreatorPath(pathname: string): boolean {
   const seg = firstSegment(pathname);
   return (
     (STUDIO_ROLE_SEGMENTS as readonly string[]).includes(seg) ||
     seg === "write" ||
-    seg === "novels" ||
-    seg === "jobs"
+    seg === "novels"
   );
 }
 
@@ -209,11 +197,12 @@ export function studioHostname(
  * both land on the short studio path:
  *   /studio -> /            /studio/writer -> /writer
  *   /studio/write/x/1 -> /write/x/1
- *   /marketplace -> /jobs   /marketplace/new -> /jobs/new
- *   /marketplace/jobs/<id> -> /jobs/<id>
- *   /writer -> /writer      /jobs/<id> -> /jobs/<id>  (host swap)
+ *   /writer -> /writer  (host swap)
+ * Removed role/marketplace/contracts spellings return null:
+ * the root host serves their 404 directly.
  */
 export function rootCreatorRedirectPath(pathname: string): string | null {
+  if (isRemovedRolePath(pathname)) return null;
   if (isCreatorPath(pathname)) return shortPathForInternal(pathname);
   if (isShortCreatorPath(pathname)) return pathname;
   return null;
@@ -268,7 +257,7 @@ export function creatorHref(
   }
   if (singleOrigin) {
     // Same origin, long internal spelling: /studio/writer stays,
-    // short /writer and /jobs map onto their app routes.
+    // short /writer maps onto its app route.
     const internal = isCreatorPath(pathname)
       ? pathname
       : internalPathForStudioHost(pathname);

@@ -188,11 +188,14 @@ test("hero novel slide: banner blur cover + cover utuh, Baca + Detail", () => {
   assert.ok(detail.includes("withIcon"), "report carries the red ! icon");
   assert.ok(detail.includes("{t.by}"), "oleh + pen name beside cover");
   assert.ok(detail.includes("onDark"), "report form readable on dark header backdrop");
-  // Rizieq 2026-12-20: statistik di bar bawah panel header,
-  // ⋯ pojok kanan atas isi Fanfic/Penawaran/Koleksi/Laporkan.
+  // AKSPEN: ⋯ pojok kanan atas hanya Tambah ke Koleksi +
+  // Laporkan; Buat Fanfic/Penawaran jasa dicabut.
   assert.ok(detail.includes("absolute right-3 top-3"), "⋯ menu top-right of header");
-  assert.ok(detail.includes("t.fanficCreate") && detail.includes("t.offerMenu"), "menu has Buat Fanfic + Penawaran");
-  assert.ok(detail.includes("ServiceOfferDialog"), "Penawaran opens service offer dialog");
+  assert.ok(!detail.includes("t.fanficCreate"), "no Buat Fanfic in menu");
+  assert.ok(!detail.includes("t.offerMenu"), "no Penawaran in menu");
+  assert.ok(!detail.includes("ServiceOfferDialog"), "no service offer dialog");
+  assert.ok(detail.includes("Tambah ke Koleksi"), "menu has Tambah ke Koleksi");
+  assert.ok(detail.includes("menuItem"), "Laporkan inside menu");
   assert.ok(!detail.includes("justify-end gap-1 border-t border-white/15"), "old ⋯/Laporkan bottom bar gone");
   assert.ok(detail.includes("rounded-full bg-ice-calm"), "rating badge beside title block");
   assert.ok(detail.includes("t.readersLabel") && detail.includes("t.likesLabel") && detail.includes("t.statusLabel"), "labeled stats Suka/Pembaca/Bab/Status");
@@ -263,33 +266,25 @@ test("cover type scales with cover width; hero chip present", () => {
   assert.ok(filter.includes("shrink-0 whitespace-nowrap tabular-nums"));
 });
 
-test("marketplace public catalogue; gift hidden on own novel; ID labels", () => {
-  // Audit UI konsistensi 2026-12-16: katalog Pasar Kerja publik
-  // read-only — tamu melihat tab Lowongan|Talenta semua role,
-  // mutasi (pasang/tawar/rekrut) tetap lewat login.
-  const mp = read("components/MarketplaceClient.tsx");
-  assert.ok(mp.includes("const guest = !authLoading && !user;"));
-  assert.ok(mp.includes('key: "lowongan"') && mp.includes('key: "talenta"'), "tab Lowongan|Talenta");
-  assert.ok(mp.includes("fetchCoverJobs") && mp.includes("fetchAudiobookJobs"), "ilustrator+VO ikut di Lowongan");
-  assert.ok(mp.includes("katalog publik"), "tamu diberi tahu ini katalog publik");
-  assert.ok(!mp.includes("{!guest && ("), "board tidak lagi disembunyikan dari tamu");
-  const talent = read("components/TalentSearch.tsx");
-  assert.ok(talent.includes("?talent="), "rekrut membawa talenta");
-  const contracts = read("components/ContractsClient.tsx");
-  assert.ok(contracts.includes("statusFilter"), "filter status kontrak");
-  const detail = read("components/ContractDetailClient.tsx");
-  assert.ok(detail.includes('key: "pekerjaan"') && detail.includes('key: "pesan"') && detail.includes('key: "dokumen"'), "tab kontrak");
-  assert.ok(detail.includes("Zona bahaya"), "zona bahaya terpisah");
+test("marketplace/gift closed in AKSPEN; reader bar stays; ID labels", () => {
+  // AKSPEN: marketplace/Pekerjaan dan gift koin dicabut. Rute
+  // marketplace melayani 404 bermerek, shell tidak punya pintu
+  // Pekerjaan/Koin, dan reader/detail/profil tidak merender
+  // tombol hadiah.
+  const mpRoute = read("app/marketplace/page.tsx");
+  assert.ok(mpRoute.includes("notFound()"), "marketplace route closed");
+  const shell = read("components/AppShell.tsx");
+  assert.ok(!shell.includes('creatorHrefForHost("/marketplace")'), "no Pekerjaan door");
+  assert.ok(!shell.includes('href="/coins"'), "no Koin door");
   const readerBar = read("components/ReaderClient.tsx");
   assert.ok(readerBar.includes("Floating reader bar"), "reader floating bar");
   assert.ok(readerBar.includes("Bab Berikutnya ›") && readerBar.includes("goNextChapter"), "reader varian C tombol bab berikutnya");
   assert.ok(readerBar.includes('"Selesai"'), "bab terakhir tombol selesai");
   assert.ok(!readerBar.includes("· ${scrollPercent}%"), "reader tanpa persen");
   assert.ok(readerBar.includes("Kenyamanan membaca"), "sheet kenyamanan");
-  const reader = read("components/ReaderClient.tsx");
-  assert.ok(reader.includes("authorId={content.novel.authorId}"));
-  const bell = read("components/NotificationBell.tsx");
-  assert.ok(bell.includes("notifGiftReceivedProfile"));
+  assert.ok(!readerBar.includes("GiftButton"), "no gift in reader");
+  assert.ok(!read("components/NovelDetailClient.tsx").includes("GiftButton"), "no gift on detail");
+  assert.ok(!read("components/PublicProfileClient.tsx").includes("GiftButton"), "no gift on profile");
   const dict = read("lib/dictionaries.ts");
   const idHalf = dict.slice(0, dict.indexOf("const en"));
   for (const bad of ["Tarif & Fee", "Budget (koin)", "check-in dulu"]) {
@@ -352,33 +347,34 @@ test("editor queue table + translator panes + voice upload preview (HP 390)", ()
   assert.ok(player.includes("Number.MAX_SAFE_INTEGER"));
 });
 
-test("navbar: Beranda/Komunitas/Event/Perpustakaan; Studio in profile menu", () => {
-  // Rizieq, 2026-12-19: root domain is reader-focused. Main nav
-  // (desktop inline + phone bottom bar) is Beranda, Komunitas,
-  // Event, Perpustakaan; Studio in the profile menu, Pekerjaan
-  // into Studio (2026-12-20). Routes unchanged.
+test("navbar: Beranda/Materi/Novel Member/Event; Studio in profile menu", () => {
+  // AKSPEN RUSA menu utama (desktop inline + phone bottom bar):
+  // Beranda, Materi, Novel Member, Event. Studio di menu profil;
+  // Komunitas/Perpustakaan/Pekerjaan/Kontrak bukan menu utama.
   const shell = read("components/AppShell.tsx");
   const navModel = shell.slice(
     shell.indexOf("function useNavItems"),
     shell.indexOf("const navLinkClass"),
   );
-  assert.ok(navModel.includes('href: "/"'), "Beranda in main nav");
-  assert.ok(navModel.includes('href: "/komunitas"'), "Komunitas in main nav");
-  assert.ok(navModel.includes("t.navCommunity"), "Komunitas label in main nav");
+  assert.ok(navModel.includes('hrefFor("/")'), "Beranda in main nav");
+  assert.ok(navModel.includes("t.navHome"), "Beranda label in main nav");
+  assert.ok(navModel.includes('hrefFor("/materi")'), "Materi in main nav");
+  assert.ok(navModel.includes("t.navMateri"), "Materi label in main nav");
+  assert.ok(navModel.includes('hrefFor("/jelajahi")'), "Novel Member in main nav");
+  assert.ok(navModel.includes("t.navNovelMember"), "Novel Member label in main nav");
   assert.ok(
-    navModel.includes('href: "/acara"'),
+    navModel.includes('hrefFor("/acara")'),
     "Event in main nav (guest sees gate explanation)",
   );
   assert.ok(navModel.includes("t.navEvent"), "Event label in main nav");
-  assert.ok(navModel.includes('href: "/library"'), "Perpustakaan in main nav");
-  assert.ok(navModel.includes("t.navLibrary"), "Perpustakaan label in main nav");
-  assert.ok(!navModel.includes('"/jelajahi"'), "Jelajahi out of main nav");
+  assert.ok(!navModel.includes('"/komunitas"'), "Komunitas out of main nav");
+  assert.ok(!navModel.includes('"/library"'), "Perpustakaan out of main nav");
   assert.ok(!navModel.includes('href: "/studio"'), "Studio out of root main nav");
-  // Studio subdomain nav: short creator URLs + Beranda to root.
-  assert.ok(navModel.includes('href: "/jobs"'), "studio host Pekerjaan short URL");
-  assert.ok(navModel.includes('href: "/contracts"'), "studio host Kontrak");
-  assert.ok(navModel.includes('rootHref("/")'), "studio host Beranda to root domain");
-  assert.ok(!navModel.includes('href: "/marketplace"'), "Pekerjaan out of main nav");
+  assert.ok(!navModel.includes('"/jobs"'), "no Pekerjaan short URL");
+  assert.ok(!navModel.includes('"/contracts"'), "no Kontrak nav");
+  assert.ok(!navModel.includes('"/marketplace"'), "Pekerjaan out of main nav");
+  // Studio host: menu yang sama, link kembali ke root domain.
+  assert.ok(navModel.includes("onStudioHost ? rootHref"), "studio host links to root");
   // Phone bottom bar variant A (Rizieq, 2026-12-20): floating
   // pill, active menu icon + label in a filled ice pill, the
   // rest icon-only with 44px targets.
@@ -424,13 +420,10 @@ test("navbar: Beranda/Komunitas/Event/Perpustakaan; Studio in profile menu", () 
     shell.includes("flex min-h-[44px] w-full items-center gap-2.5"),
     "profile menu items keep 44px touch targets",
   );
-  // Koin reachable from the profile menu (no coin pill in the
-  // navbar on any size).
-  assert.match(
-    shell,
-    /href="\/coins" onClick=\{\(\) => setOpenMenu\(null\)\} className=\{menuItemClass\}>\s*<CoinMark \/>\s*\{t\.navCoins\}/,
-    "profile menu Koin item missing",
-  );
+  // AKSPEN tanpa koin: tidak ada item Koin di menu profil maupun
+  // pill koin di navbar ukuran apa pun.
+  assert.ok(!shell.includes('href="/coins"'), "no profile menu Koin item");
+  assert.ok(!shell.includes("t.navCoins"), "no Koin label in shell");
   // Studio in the profile menu, with icon, for
   // signed-in non-staff only (the menu itself never renders for
   // guests; staff stay console-only).
@@ -463,7 +456,8 @@ test("navbar: Beranda/Komunitas/Event/Perpustakaan; Studio in profile menu", () 
       shell.indexOf('href="/pengaturan"') < shell.indexOf("{t.logout}"),
     "Pengaturan sits above Keluar",
   );
-  // Perpustakaan is main-nav now: no duplicate profile item.
+  // Perpustakaan bukan menu utama AKSPEN dan tidak diduplikasi
+  // sebagai item menu profil.
   assert.ok(
     !shell.includes('href="/library"'),
     "Perpustakaan not duplicated in profile menu",
@@ -484,8 +478,12 @@ test("navbar: Beranda/Komunitas/Event/Perpustakaan; Studio in profile menu", () 
     "footer Hubungi kami link missing",
   );
   assert.ok(
-    shell.includes('{ href: "/studio", label: t.navStudio }'),
-    "footer Studio link missing",
+    shell.includes('{ href: "/materi", label: t.navMateri }'),
+    "footer Materi link missing",
+  );
+  assert.ok(
+    shell.includes('{ href: "/jelajahi", label: t.navNovelMember }'),
+    "footer Novel Member link missing",
   );
   assert.ok(
     shell.includes('{ href: "/legal", label: "Legal" }'),
@@ -496,8 +494,12 @@ test("navbar: Beranda/Komunitas/Event/Perpustakaan; Studio in profile menu", () 
     "footer legal link row removed",
   );
   assert.ok(
-    !shell.includes('{ href: "/acara", label: t.navEvent }'),
-    "footer sitemap columns removed",
+    shell.includes('{ href: "/acara", label: t.navEvent }'),
+    "footer Event link follows main menu",
+  );
+  assert.ok(
+    !shell.includes('{ href: "/studio", label: t.navStudio }'),
+    "footer has no Studio sitemap link",
   );
 });
 
@@ -509,9 +511,20 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
   );
   const home = read("components/HomeClient.tsx");
   assert.ok(home.includes("usableHeroPromoSlides"), "home filters hero promos");
+  // AKSPEN: tidak ada fallback promo bawaan (promo lama
+  // mengiklankan koin/marketplace). Hero hanya dirender bila ada
+  // slide yang bisa tampil; kosong = tidak ada frame hitam.
   assert.ok(
-    home.includes("heroSlides.push(...PROMO_SLIDES)"),
-    "home falls back to built-in promos when nothing usable remains",
+    !home.includes("heroSlides.push(...PROMO_SLIDES)"),
+    "no built-in promo fallback",
+  );
+  assert.ok(
+    home.includes("heroSlides.length > 0 && <HeroCarousel"),
+    "hero renders only with usable slides",
+  );
+  assert.ok(
+    home.includes("monetizationHref"),
+    "monetization promo slides filtered out",
   );
   const cover = read("components/NovelCover.tsx");
   assert.ok(
@@ -542,8 +555,8 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
   );
   assert.equal(
     shell.split('href="/coins"').length - 1,
-    1,
-    "only /coins link in the shell is the profile menu item",
+    0,
+    "no /coins link anywhere in the shell (AKSPEN tanpa koin)",
   );
   assert.ok(
     shell.includes('className="hidden shrink-0 lg:block"'),
@@ -574,8 +587,8 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
   assert.ok(settings.includes('"/api/v1/me/banner"'), "settings uploads banner");
   assert.ok(settings.includes("1920x480"), "banner size guide shown");
   assert.ok(settings.includes("bannerDraft"), "banner preview before save");
-  // Public profile variant A: Pesan/Hadiah icon-only on HP
-  // (44px, full aria-label), icon+label on desktop; Ikuti labelled.
+  // Public profile variant A: Pesan icon-only on HP (44px, full
+  // aria-label); Ikuti labelled. Hadiah/gift dicabut di AKSPEN.
   // Own profile aligned to variant A mockup: ⋯ top-right of
   // banner (banner editing lives inside Ubah profil/Pengaturan,
   // no separate menu item), 68px overlapping avatar, self
@@ -591,8 +604,6 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
   // profil (user report into the moderation queue).
   assert.ok(pubProfile.includes('targetType="user"'), "profile report target");
   assert.ok(pubProfile.includes("t.reportProfile"), "laporkan profil label");
-  assert.ok(pubProfile.includes("t.enterInviteCode"), "menu kode undangan");
-  assert.ok(pubProfile.includes("redeemReferralCode"), "redeem referral wired");
   assert.ok(pubProfile.includes("t.deleteAccount"), "menu hapus akun");
   assert.ok(pubProfile.includes("deleteMyAccount"), "hapus akun wired");
   assert.ok(!pubProfile.includes('"Ganti banner"'), "no banner text on banner");
@@ -600,23 +611,15 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
   assert.ok(pubProfile.includes('className="aks-btn-primary min-w-0 flex-1"'), "edit profile even row");
   assert.ok(pubProfile.includes('className="aks-btn-secondary min-w-0 flex-1"'), "open studio even row");
   assert.ok(pubProfile.includes("aspect-[15/4]"), "banner ratio mockup A");
-  assert.ok(pubProfile.includes("iconOnlyMobile"), "gift icon-only on HP");
+  assert.ok(!pubProfile.includes("GiftButton"), "no gift button on profile");
   assert.ok(pubProfile.includes('aria-label={t["chat.message"]}'), "message full aria-label");
-  assert.ok(pubProfile.includes("order-2 h-11 w-11"), "message 44px icon target HP");
-  assert.ok(pubProfile.includes("order-3 h-11 w-11"), "gift 44px icon target HP");
   assert.ok(pubProfile.includes("order-1 min-w-0 flex-1"), "follow primary labelled row");
-  // Worker role profile (Rizieq, 2026-12-21): one card per role,
-  // no doubled Editor header bio, chips + meta pills + package
-  // cards instead of uppercase label rows.
-  assert.ok(pubProfile.includes("!HIREABLE.includes(c.capability)"), "hireable bios not doubled in header");
-  assert.ok(pubProfile.includes("aks-card aks-card-pad aks-page-in mt-8"), "role section card");
-  assert.ok(pubProfile.includes("function Chips"), "specialty chips");
-  assert.ok(pubProfile.includes("function MetaPills"), "rate/hours meta pills");
-  assert.ok(!pubProfile.includes("aks-stat-label pt-0.5"), "no uppercase detail labels");
-  const talentPkgs = read("components/TalentPackagesEditor.tsx");
-  assert.ok(talentPkgs.includes("sm:grid-cols-2"), "package cards grid");
-  const giftBtn = read("components/GiftButton.tsx");
-  assert.ok(giftBtn.includes('"hidden sm:inline"'), "gift label desktop only");
+  // AKSPEN: profil hanya Pembaca/Penulis — tidak ada kartu peran
+  // worker (Editor/Translator/Ilustrator/VO), paket talenta, atau
+  // tombol hadiah di profil publik.
+  assert.ok(!pubProfile.includes("HIREABLE"), "no hireable worker roles");
+  assert.ok(!pubProfile.includes("TalentPackagesEditor"), "no talent packages");
+  assert.ok(!pubProfile.includes("GiftButton"), "no gift on profile");
   // Dropdown profile stats bar (Karya|Suka|Pengikut, real /me stats).
   assert.ok(shell.includes("user.stats.novels"), "dropdown stats novels");
   assert.ok(shell.includes("user.stats.likes"), "dropdown stats likes");

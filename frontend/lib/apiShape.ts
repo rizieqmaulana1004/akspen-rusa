@@ -298,7 +298,7 @@ const KEY_TOKEN_ID: Record<string, string> = {
  * "coins_earned" -> "Coins earned" (en) / "Koin diperoleh" (id)
  * for stat labels without a dict key.
  */
-export function humanizeKey(key: string, lang: "id" | "en" = "en"): string {
+export function humanizeKey(key: string, lang: "id" | "en" = "id"): string {
   const tokens = key
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .split(/[_\s.-]+/)

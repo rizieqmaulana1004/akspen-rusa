@@ -1,5 +1,5 @@
 // Compact count for tight surfaces (phone top-bar coin pill):
-// 1136 -> "1 rb" (id) / "1K" (en), so a large balance can
+// 1136 -> "1 rb", so a large balance can
 // never push the profile icon off a phone screen. Small counts
 // stay exact. Full numbers remain in aria-label/title and on
 // wider screens via formatCount in lib/i18n.
@@ -23,9 +23,9 @@ export function floorCompactValue(n: number, compactFrom = 1000): number {
   return Math.sign(safe) * Math.floor(abs / unit) * unit;
 }
 
-export function formatCompactCount(n: number, lang: UiLanguage): string {
+export function formatCompactCount(n: number, _lang?: UiLanguage): string {
   const safe = Number.isFinite(n) ? n : 0;
-  return new Intl.NumberFormat(lang === "id" ? "id-ID" : "en-US", {
+  return new Intl.NumberFormat("id-ID", {
     notation: Math.abs(safe) >= 1000 ? "compact" : "standard",
     maximumFractionDigits: 0,
   }).format(floorCompactValue(safe));

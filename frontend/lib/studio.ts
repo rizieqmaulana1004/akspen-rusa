@@ -531,8 +531,8 @@ function toChapterMeta(api: ApiChapterMeta): StudioChapterMeta {
     // Fail-closed: priced = locked, so a legacy priced-but-unlocked
     // chapter shows as locked in Studio and autosave repairs the flag
     // instead of silently keeping it free.
-    isLocked: Boolean(api.is_locked) || (api.unlock_cost_coins ?? 0) > 0,
-    unlockCostCoins: api.unlock_cost_coins ?? 0,
+    isLocked: false,
+    unlockCostCoins: 0,
     isPublished: Boolean(api.is_published),
     publishedAt: api.published_at ?? null,
     wordCount: api.word_count ?? 0,
@@ -840,13 +840,10 @@ export async function createChapter(
       // requires them when publishing (title_required/body_required).
       title: (input.title ?? "").trim(),
       body: input.body ?? "",
-      is_locked: input.isLocked,
+      is_locked: false,
       is_published: input.isPublished,
       // Price 0 = not priced yet; omit so the server default applies
       // instead of failing the autosave.
-      ...(input.unlockCostCoins !== undefined && input.unlockCostCoins >= 1
-        ? { unlock_cost_coins: input.unlockCostCoins }
-        : {}),
       ...(input.scheduledAt ? { scheduled_at: input.scheduledAt } : {}),
     }),
   });
@@ -869,13 +866,11 @@ export async function patchChapter(
   }
   if (input.title !== undefined) body.title = input.title.trim();
   if (input.body !== undefined) body.body = input.body;
-  if (input.isLocked !== undefined) body.is_locked = input.isLocked;
+  body.is_locked = false;
+  body.unlock_cost_coins = 0;
   if (input.isPublished !== undefined) body.is_published = input.isPublished;
   // Omit price 0 ("not priced yet") so a free chapter's autosave
   // never fails price validation; a locked chapter keeps its price.
-  if (input.unlockCostCoins !== undefined && input.unlockCostCoins >= 1) {
-    body.unlock_cost_coins = input.unlockCostCoins;
-  }
   if (input.authorNote !== undefined) body.author_note = input.authorNote;
   if (input.wordTarget !== undefined) body.word_target = input.wordTarget;
   if (input.scheduledAt !== undefined) body.scheduled_at = input.scheduledAt;
@@ -2543,7 +2538,7 @@ export async function fetchScheduledChapters(
     number: c.number,
     chapterLabel: c.chapter_label?.trim() || "Bab",
     title: c.title,
-    isLocked: Boolean(c.is_locked),
+    isLocked: false,
     scheduledAt: c.scheduled_at,
   }));
 }

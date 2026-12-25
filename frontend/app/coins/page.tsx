@@ -1,9 +1,8 @@
-import { pageTitle } from "@/lib/pageTitle";
+import { notFound } from "next/navigation";
 
-export const generateMetadata = () => pageTitle("tabCoins");
-
-import { CoinsClient } from "@/components/CoinsClient";
-
+// AKSPEN RUSA tidak punya fitur koin (Rizieq, 2026-12-25:
+// "fitur koin hapus total"). File rute tetap ada karena snapshot
+// push tidak bisa menghapus file remote, tapi isinya 404.
 export default function CoinsPage() {
-  return <CoinsClient />;
+  notFound();
 }

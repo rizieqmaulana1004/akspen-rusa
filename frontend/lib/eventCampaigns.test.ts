@@ -34,16 +34,16 @@ test("admin payload carries campaign config", () => {
   assert.ok(api.includes("RATE_TOGGLE_FIELDS"));
 });
 
-test("event page renders approved campaign cards", () => {
+test("event page renders AKSPEN campaign cards (no invite/check-in coin cards)", () => {
   const page = read("components/EventsClient.tsx");
-  // Undang Teman: kode putus-putus + Bagikan + teman bergabung.
-  assert.ok(page.includes("border-dashed"));
-  assert.ok(page.includes('t["ev.share"]'));
-  assert.ok(page.includes('t["ev.inviteJoined"]'));
-  // Login Harian: grid 7 hari, hari 7 emas, Klaim Hari Ini.
-  assert.ok(page.includes("grid-cols-7"));
+  // AKSPEN: kartu Undang Teman (kode referral) dan Login Harian
+  // (grid 7 hari + Klaim Hari Ini) adalah mesin koin, dicabut.
+  assert.ok(!page.includes('t["ev.inviteJoined"]'), "no invite card");
+  assert.ok(!page.includes("grid-cols-7"), "no 7-day check-in grid");
+  assert.ok(!page.includes('t["ev.claimToday"]'), "no daily claim");
+  assert.ok(!page.includes("claimCoinEvent"), "no coin claim flow");
+  // Yang tetap: emas podium kontes (#f5b301) di detail peringkat.
   assert.ok(page.includes("#f5b301"));
-  assert.ok(page.includes('t["ev.claimToday"]'));
   // Kontes Fansart banner blur + Lihat Peringkat + podium.
   assert.ok(page.includes('t["ev.contestFansart"]'));
   assert.ok(page.includes('t["ev.viewRanking"]'));
@@ -56,7 +56,7 @@ test("event page renders approved campaign cards", () => {
   assert.ok(page.includes('audience: "reader"'));
 });
 
-test("admin dashboard can rerun, delete, and pay contest winners", () => {
+test("admin dashboard can rerun, delete, and rank contest entries (no coin payout)", () => {
   const admin = read("components/AdminDashboardClient.tsx");
   for (const key of [
     "admx.eventAudience",
@@ -65,15 +65,15 @@ test("admin dashboard can rerun, delete, and pay contest winners", () => {
     "admx.eventContestMetric",
     "admx.eventDuplicate",
     "admx.eventDelete",
-    "admx.eventPayWinners",
-    "admx.rateCheckinEnabled",
-    "admx.rateReferralEnabled",
-    "admx.rateStreakEnabled",
+    "admx.eventRanking",
   ]) {
     assert.ok(admin.includes(key), key);
   }
+  // AKSPEN tanpa koin: tidak ada tombol bayar pemenang kontes,
+  // dan tipe streak/check-in tidak ditawarkan di form event.
+  assert.ok(!admin.includes("admx.eventPayWinners"), "no pay-winners button");
   for (const type of [
-    "streak_days",
+    "read_chapters",
     "give_likes",
     "write_comments",
     "post_fanwork",
@@ -81,6 +81,8 @@ test("admin dashboard can rerun, delete, and pay contest winners", () => {
   ]) {
     assert.ok(admin.includes(`value="${type}"`), type);
   }
+  assert.ok(!admin.includes('value="streak_days"'), "no streak event type");
+  assert.ok(!admin.includes('value="checkin_days"'), "no check-in event type");
 });
 
 test("event desktop grid + pill tab bar, community desktop sidebar", () => {

@@ -99,15 +99,6 @@ export function NovelCard({
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 overflow-hidden"
           >
-            {(novel.fanficOf || novel.fanficLicenseEnabled) && (
-              <span
-                className={`aks-badge absolute left-2 max-w-[calc(100%-1rem)] truncate bg-ice text-navy-deeper ${
-                  adult ? "top-11" : "top-2"
-                }`}
-              >
-                {novel.fanficOf ? t.fanficBadge : t.fanficLicensedBadge}
-              </span>
-            )}
             {/* 18+: top-left badge, adult novels only (under the
                 rank badge in rankings). */}
             {adult && (

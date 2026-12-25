@@ -1,45 +1,39 @@
-// frontend/lib/scraperDeterrent.ts — polite scraper deterrent.
+// frontend/lib/scraperDeterrent.ts — peringatan anti-copas AKSPEN RUSA.
 //
-// Three layers, all deterrents only (the real protection stays
-// server-side: login-to-read, paywall, throttling, abuse review):
-//   1. An HTML comment at the top of every document (ID + EN).
-//   2. A big, professional console warning when DevTools opens.
-//   3. A lightweight DevTools-open heuristic (window size delta);
-//      on detection the console warning shows and a signal rides
-//      the existing anti-abuse header path (flag + evidence for
-//      admin review, never an automatic ban).
+// Tiga lapis, semuanya hanya peringatan (perlindungan sungguhan
+// tetap di sisi server: login untuk membaca, pembatasan laju,
+// peninjauan penyalahgunaan):
+//   1. Komentar HTML di awal setiap dokumen, bahasa Indonesia.
+//   2. Peringatan besar dan jelas di console saat DevTools dibuka.
+//   3. Deteksi ringan DevTools terbuka (selisih ukuran jendela);
+//      saat terdeteksi, peringatan console tampil dan sinyalnya
+//      ikut jalur header anti-abuse yang sudah ada (tanda + bukti
+//      untuk peninjauan admin, bukan larangan otomatis).
 //
-// The heuristic never blocks reading and is skipped in Studio and
-// the admin console, so legitimate writers/staff are not punished.
+// Deteksi ini tidak pernah memblokir membaca dan dilewati di
+// Studio Penulis serta halaman admin, supaya penulis dan pengelola
+// yang bekerja wajar tidak ikut terkena.
 
 import { stripLocalePrefix } from "./locale.ts";
 
 export const SCRAPER_NOTICE_HTML = `<!--
-  Novelovia — Pemberitahuan untuk scraper / Notice to scrapers
+  PERINGATAN AKSPEN RUSA
 
-  Konten di Novelovia adalah karya para penulisnya. Dilarang
-  mengambil, menyalin, atau menerbitkan ulang bab, sinopsis,
-  sampul, dan konten lain tanpa izin tertulis dari penulis dan
-  Novelovia. Akses otomatis (scraping, crawling massal, bot)
-  tanpa izin dilarang dan aktivitasnya dicatat untuk peninjauan
-  anti-abuse. Temukan pelanggaran? Laporkan lewat tombol
-  Laporkan di halaman novel.
-
-  Content on Novelovia belongs to its writers. Do not scrape,
-  copy, or republish chapters, synopses, covers, or other
-  content without written permission from the writer and
-  Novelovia. Unauthorized automated access (scraping, bulk
-  crawling, bots) is prohibited and is logged for anti-abuse
-  review. Found a violation? Report it with the Report button
-  on the novel page.
+  Materi dan novel di AKSPEN RUSA adalah karya para penulis dan
+  pengelolanya. Dilarang menyalin, mengambil, atau menerbitkan
+  ulang materi, bab novel, sinopsis, sampul, dan konten lain
+  tanpa izin tertulis dari penulis dan pengelola AKSPEN RUSA.
+  Akses otomatis (scraping, crawling massal, bot) tanpa izin
+  dilarang, dan aktivitasnya dicatat untuk peninjauan admin.
+  Menemukan pelanggaran? Laporkan kepada admin AKSPEN RUSA.
 -->`;
 
-export const CONSOLE_WARNING_TITLE = "NOVELOVIA — PERINGATAN / WARNING";
+export const CONSOLE_WARNING_TITLE = "PERINGATAN AKSPEN RUSA";
 
 export const CONSOLE_WARNING_BODY = [
-  "Menyalin bab atau konten Novelovia tanpa izin penulis adalah pelanggaran hak cipta.",
-  "Copying Novelovia chapters or content without the writer's permission is a copyright violation.",
-  "Aktivitas akses otomatis dicatat untuk peninjauan anti-abuse. / Automated access is logged for anti-abuse review.",
+  "Dilarang menyalin materi atau novel AKSPEN RUSA tanpa izin. Menyalin tanpa izin adalah pelanggaran hak cipta penulis dan pengelola.",
+  "Akses otomatis tanpa izin, termasuk scraping dan crawling massal, dilarang dan aktivitasnya dicatat untuk peninjauan admin.",
+  "Silakan baca langsung di AKSPEN RUSA ya.",
 ].join("\n");
 
 /**

@@ -130,8 +130,9 @@ export function hubLegacyRedirect(
   if (view === "comments") return "/studio/writer?section=queue&view=comments";
   if (view === "dashboard") return "/studio/writer?section=workspace";
   if (!section || section === "summary" || section === "earnings") return null;
-  if (section in STUDIO_ROLE_HREFS) {
-    return STUDIO_ROLE_HREFS[section as StudioRole];
-  }
+  // AKSPEN keeps only Studio Penulis: legacy editor/translator/
+  // illustrator/voice sections stay on the gateway instead of
+  // redirecting into a removed (404) studio.
+  if (section === "writer") return STUDIO_ROLE_HREFS.writer;
   return null;
 }

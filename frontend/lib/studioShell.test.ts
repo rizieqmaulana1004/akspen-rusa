@@ -68,10 +68,10 @@ test("legacy per-role sections land on their canonical home", () => {
 
 test("hub is Ringkasan murni: role sections redirect to their studio", () => {
   assert.equal(hubLegacyRedirect("writer", null), "/studio/writer");
-  assert.equal(hubLegacyRedirect("editor", null), "/studio/editor");
-  assert.equal(hubLegacyRedirect("translator", null), "/studio/translator");
-  assert.equal(hubLegacyRedirect("illustrator", null), "/studio/illustrator");
-  assert.equal(hubLegacyRedirect("voice", null), "/studio/voice");
+  assert.equal(hubLegacyRedirect("editor", null), null); // removed studio: stay on gateway
+  assert.equal(hubLegacyRedirect("translator", null), null); // removed studio: stay on gateway
+  assert.equal(hubLegacyRedirect("illustrator", null), null); // removed studio: stay on gateway
+  assert.equal(hubLegacyRedirect("voice", null), null); // removed studio: stay on gateway
   assert.equal(
     hubLegacyRedirect(null, "comments"),
     "/studio/writer?section=queue&view=comments",

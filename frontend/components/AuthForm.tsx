@@ -418,33 +418,6 @@ function LegalCheckbox({
   );
 }
 
-function LanguageSelect({
-  value,
-  onChange,
-}: {
-  value: Language;
-  onChange: (value: Language) => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <div>
-      <label htmlFor="preferred-language" className="aks-label">
-        {t.preferredLanguage}
-      </label>
-      <select
-        id="preferred-language"
-        name="preferred_language"
-        value={value}
-        onChange={(e) => onChange(e.target.value as Language)}
-        className="aks-input"
-      >
-        <option value="id">{t.languageId}</option>
-        <option value="en">{t.languageEn}</option>
-      </select>
-    </div>
-  );
-}
-
 /** Creator payout step fields. Holder name is readonly = full
  *  name; only an admin can change it later. */
 function PaymentFields({
@@ -894,7 +867,8 @@ function RegisterForm({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
-  const [preferredLanguage, setPreferredLanguage] = useState<Language>("id");
+  // Satu bahasa saja: bahasa pilihan selalu Indonesia, tanpa pemilih.
+  const preferredLanguage: Language = "id";
   const [legalAgreed, setLegalAgreed] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("");
   const [paymentDestination, setPaymentDestination] = useState("");
@@ -951,23 +925,8 @@ function RegisterForm({
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (!accountType) return;
-    // Creator step 1 primary action is "Lanjut", not submit.
-    if (isCreator && step === 1) {
-      goToPaymentStep();
-      return;
-    }
     setError(null);
     const errors = validateAccountStep();
-    if (isCreator) {
-      const payment = paymentProblem({
-        method: paymentMethod,
-        destination: paymentDestination,
-      });
-      if (payment.method) errors.paymentMethod = payment.method;
-      if (payment.destination) {
-        errors.paymentDestination = payment.destination;
-      }
-    }
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
       // Account-step problems send the creator back to step 1.
@@ -994,15 +953,6 @@ function RegisterForm({
         passwordConfirmation,
         preferredLanguage,
         ...(referralCode ? { referralCode } : {}),
-        ...(isCreator
-          ? {
-              payment: {
-                method: paymentMethod.trim(),
-                destination: paymentDestination.trim(),
-                accountName: fullName.trim(),
-              },
-            }
-          : {}),
       });
       if (user.emailVerified === false) {
         setVerifyNotice(user.email);
@@ -1193,10 +1143,6 @@ function RegisterForm({
                   errorKey={fieldErrors.passwordConfirmation}
                 />
               </div>
-              <LanguageSelect
-                value={preferredLanguage}
-                onChange={setPreferredLanguage}
-              />
               <LegalCheckbox
                 agreed={legalAgreed}
                 onChange={(agreed) => {
@@ -1256,11 +1202,7 @@ function RegisterForm({
               disabled={submitting || usernameStatus === "checking"}
               className="aks-btn-primary w-full disabled:opacity-50"
             >
-              {submitting
-                ? t.submitting
-                : isCreator
-                  ? t.registerContinue
-                  : t.register}
+              {submitting ? t.submitting : t.register}
             </button>
           )}
           {step === 1 && (
@@ -1298,7 +1240,8 @@ function GoogleCompleteForm({
   const [step, setStep] = useState<1 | 2>(1);
   const [username, setUsername] = useState("");
   const usernameStatus = useUsernameCheck(username);
-  const [preferredLanguage, setPreferredLanguage] = useState<Language>("id");
+  // Satu bahasa saja: bahasa pilihan selalu Indonesia, tanpa pemilih.
+  const preferredLanguage: Language = "id";
   const [legalAgreed, setLegalAgreed] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("");
   const [paymentDestination, setPaymentDestination] = useState("");
@@ -1346,27 +1289,8 @@ function GoogleCompleteForm({
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (!pending) return;
-    if (isCreator && step === 1) {
-      setError(null);
-      const errors = validateAccountStep();
-      setFieldErrors(errors);
-      if (Object.keys(errors).length > 0) return;
-      setStep(2);
-      requestAnimationFrame(() => stepHeadingRef.current?.focus());
-      return;
-    }
     setError(null);
     const errors = validateAccountStep();
-    if (isCreator) {
-      const payment = paymentProblem({
-        method: paymentMethod,
-        destination: paymentDestination,
-      });
-      if (payment.method) errors.paymentMethod = payment.method;
-      if (payment.destination) {
-        errors.paymentDestination = payment.destination;
-      }
-    }
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
       if (errors.username || errors.legal) setStep(1);
@@ -1379,15 +1303,6 @@ function GoogleCompleteForm({
         username: normalizeUsername(username),
         preferredLanguage,
         ...(referralCode ? { referralCode } : {}),
-        ...(isCreator
-          ? {
-              payment: {
-                method: paymentMethod.trim(),
-                destination: paymentDestination.trim(),
-                accountName: pending.fullName,
-              },
-            }
-          : {}),
       });
       if (user.emailVerified === false) {
         setVerifyNotice(user.email);
@@ -1437,13 +1352,6 @@ function GoogleCompleteForm({
       ) : (
         <form onSubmit={onSubmit} className="mt-6 space-y-5" noValidate>
           <p className="aks-meta leading-6">{t.googleCompleteSubtitle}</p>
-          {isCreator && (
-            <p className="aks-meta font-semibold">
-              {t.registerStepOf
-                .replace("{step}", String(step))
-                .replace("{total}", "2")}
-            </p>
-          )}
           {step === 1 ? (
             <>
               <div>
@@ -1479,10 +1387,6 @@ function GoogleCompleteForm({
                 }}
                 error={fieldErrors.username}
                 status={usernameStatus}
-              />
-              <LanguageSelect
-                value={preferredLanguage}
-                onChange={setPreferredLanguage}
               />
               <LegalCheckbox
                 agreed={legalAgreed}
@@ -1542,11 +1446,7 @@ function GoogleCompleteForm({
               disabled={submitting || usernameStatus === "checking"}
               className="aks-btn-primary w-full disabled:opacity-50"
             >
-              {submitting
-                ? t.submitting
-                : isCreator
-                  ? t.registerContinue
-                  : t.register}
+              {submitting ? t.submitting : t.register}
             </button>
           )}
         </form>

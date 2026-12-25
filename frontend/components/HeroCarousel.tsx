@@ -372,23 +372,16 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
     return <RecommendedNovelSlideView slide={slide} />;
   }
   const id = lang === "id";
-  // The right column is real content, not decoration: marketplace
-  // promos list the four creator roles with their studios; event /
-  // writing promos list how taking part works; anything else (admin
-  // custom slides) falls back to its own CTA pair as a plain list.
-  const isMarketplace = slide.ctaHref.startsWith("/marketplace");
-  const rows: { label: string; hint: string; href?: string }[] = isMarketplace
-    ? [
-        { label: id ? "Penerjemah" : "Translator", hint: id ? "Per 1.000 kata, bagi hasil, atau lelang" : "Per 1,000 words, revenue share, or auction", href: "/studio/translator" },
-        { label: "Editor", hint: id ? "Retainer bulanan + bagi hasil" : "Monthly retainer + revenue share", href: "/studio/editor" },
-        { label: id ? "Ilustrator" : "Illustrator", hint: id ? "Cover novel lewat lelang tawaran" : "Novel covers via bidding", href: "/studio/illustrator" },
-        { label: id ? "Pengisi Suara" : "Voice Over", hint: id ? "Audiobook dari bab-babmu" : "Audiobooks from your chapters", href: "/studio/voice" },
-      ]
-    : slide.ctaHref.startsWith("/register") || slide.id.includes("event") || slide.id.includes("lomba")
+  // The right column is real content, not decoration: event /
+  // writing promos list how taking part works; anything else
+  // (admin custom slides) falls back to its own CTA pair as a
+  // plain list. AKSPEN has no creator-role marketplace, so no
+  // slide lists Editor/Translator/Ilustrator/Voice Over doors.
+  const rows: { label: string; hint: string; href?: string }[] =
+    slide.ctaHref.startsWith("/register") || slide.id.includes("event") || slide.id.includes("lomba")
       ? [
-          { label: id ? "Tulis bab pertama" : "Write the first chapter", hint: id ? "Gratis untuk semua peserta" : "Free for every entrant", href: "/studio" },
-          { label: id ? "Terbitkan per bab" : "Publish chapter by chapter", hint: id ? "Bab berikutnya dibuka dengan koin" : "Later chapters are unlocked with coins", href: "/panduan/studio#terbit" },
-          { label: id ? "Hadiah koin" : "Coin prizes", hint: id ? "Pemenang berpeluang diterjemahkan" : "Winners may be translated", href: "/marketplace" },
+          { label: id ? "Tulis bab pertama" : "Write the first chapter", hint: id ? "Untuk semua member" : "For every member", href: "/studio" },
+          { label: id ? "Terbitkan per bab" : "Publish chapter by chapter", hint: id ? "Semua bab bisa dibaca member" : "Every chapter is open to members", href: "/panduan/studio#terbit" },
         ]
       : [
           { label: slide.ctaLabel[lang], hint: slide.kicker[lang], href: slide.ctaHref },

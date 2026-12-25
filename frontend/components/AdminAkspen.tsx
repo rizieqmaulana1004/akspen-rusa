@@ -2,8 +2,11 @@
 
 // Editor dinamis AKSPEN di /admin: materi layaknya artikel
 // (tambah/edit/hapus/draf/terbit/hold + upload infografis) dan
-// konfigurasi Beranda (hero, pengumuman, event, pilihan, urutan
-// section). Semua tersimpan server-side lewat API.
+// konfigurasi Beranda (pengumuman, event yang ditonjolkan,
+// novel pilihan member, tampil/urutan section). Tanpa sambutan
+// hero dan tanpa materi pilihan: Beranda tidak lagi menampilkan
+// welcome/materi, materi hanya di halaman Materi. Semua
+// tersimpan server-side lewat API.
 
 import { useEffect, useState } from "react";
 import { adminUploadHeroBanner } from "@/lib/api";
@@ -359,7 +362,7 @@ export function AdminAkspenHome() {
       setConfig(await adminPutAkspenHome(config));
       setNotice("Konfigurasi Beranda tersimpan.");
     } catch {
-      setError("Konfigurasi gagal disimpan. Cek slug novel/materi pilihannya.");
+      setError("Konfigurasi gagal disimpan. Cek slug novel pilihannya.");
     } finally {
       setBusy(false);
     }
@@ -373,8 +376,9 @@ export function AdminAkspenHome() {
         </h2>
         <span aria-hidden="true" className="mt-2 block h-[2px] w-14 rounded-full bg-ice" />
         <p className="mt-2 text-sm leading-6 text-ink/65 dark:text-white/65">
-          Hero sambutan, pengumuman, event yang ditonjolkan, materi dan
-          novel pilihan, serta section yang tampil dan urutannya.
+          Pengumuman, event yang ditonjolkan, novel pilihan member,
+          serta section yang tampil dan urutannya. Materi tampil di
+          halaman Materi, bukan di Beranda.
         </p>
         {error ? <p role="alert" className="mt-4 text-sm font-semibold text-danger dark:text-danger-bright">{error}</p> : null}
         {notice ? <p role="status" className="mt-4 text-sm font-semibold text-success dark:text-success-bright">{notice}</p> : null}
@@ -386,33 +390,12 @@ export function AdminAkspenHome() {
             void save();
           }}
         >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Judul hero / sambutan">
-              <input className="aks-input" value={config.hero_title} onChange={(e) => set({ hero_title: e.target.value })} />
-            </Field>
-            <Field label="Slug materi hero">
-              <input className="aks-input" value={config.hero_material_slug} onChange={(e) => set({ hero_material_slug: e.target.value })} placeholder="pov-ruangan" />
-            </Field>
-            <Field label="Slug novel hero (opsional)">
-              <input className="aks-input" value={config.hero_novel_slug} onChange={(e) => set({ hero_novel_slug: e.target.value })} />
-            </Field>
-            <Field label="Materi pilihan (slug, pisah koma)">
-              <input
-                className="aks-input"
-                value={config.featured_material_slugs.join(", ")}
-                onChange={(e) => set({ featured_material_slugs: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
-              />
-            </Field>
-            <Field label="Novel pilihan member (slug, pisah koma)">
-              <input
-                className="aks-input"
-                value={config.featured_novel_slugs.join(", ")}
-                onChange={(e) => set({ featured_novel_slugs: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
-              />
-            </Field>
-          </div>
-          <Field label="Teks sambutan hero">
-            <textarea className="aks-input" rows={2} value={config.hero_text} onChange={(e) => set({ hero_text: e.target.value })} />
+          <Field label="Novel pilihan member (slug, pisah koma)">
+            <input
+              className="aks-input"
+              value={config.featured_novel_slugs.join(", ")}
+              onChange={(e) => set({ featured_novel_slugs: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
+            />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Pengumuman">
@@ -466,8 +449,8 @@ export function AdminAkspenHome() {
                     Tampil
                   </label>
                   <span className="ml-auto flex gap-1">
-                    <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => move(i, -1)} aria-label="Naikkan section">↑</button>
-                    <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => move(i, 1)} aria-label="Turunkan section">↓</button>
+                    <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => move(i, -1)} aria-label="Naikkan section">{"↑"}</button>
+                    <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => move(i, 1)} aria-label="Turunkan section">{"↓"}</button>
                   </span>
                 </div>
               ))}

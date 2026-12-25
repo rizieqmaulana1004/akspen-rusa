@@ -10,7 +10,6 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "AKSPEN RUSA",
     description:
       "Komunitas Aksara Pena Seluruh Indonesia.",
-    // "/" redirects to the preferred locale (middleware).
     start_url: "/",
     scope: "/",
     display: "standalone",
@@ -39,8 +38,8 @@ export default function manifest(): MetadataRoute.Manifest {
       },
     ],
     shortcuts: [
-      { name: "Materi", url: "/id/materi" },
-      { name: "Novel Member", url: "/id/jelajahi" },
+      { name: "Materi", url: "/materi" },
+      { name: "Novel Member", url: "/jelajahi" },
     ],
   };
 }

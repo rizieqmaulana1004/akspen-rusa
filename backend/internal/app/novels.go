@@ -661,16 +661,11 @@ func (s *server) listChapters(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
-		// Fail-closed paywall predicate (paywall bypass fix): a
-		// priced chapter is locked even if a legacy/buggy row has
-		// is_locked=false — the list must show the lock + price the
-		// content endpoint will enforce, never "free".
-		if c.UnlockCostCoins > 0 {
-			c.IsLocked = true
-		}
-		if c.IsLocked && !unlocked && !preview {
-			c.AuthorNote = ""
-		}
+		// AKSPEN: tidak ada bab berbayar. Baris warisan yang
+		// terkunci/berharga tampil dan terbaca sebagai bab biasa.
+		_ = unlocked
+		c.IsLocked = false
+		c.UnlockCostCoins = 0
 		chapters = append(chapters, c)
 	}
 	if err := rows.Err(); err != nil {
@@ -770,16 +765,10 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 	// price alone still paywalls it. Only an existing entitlement,
 	// the novel's author, or staff may read it; everyone else gets
 	// 403 with zero content (no chunks, no author note).
-	paywalled := isLocked || unlockCost > 0
-	if paywalled && !entitled && authorID != u.ID && !isAdmin(u) {
-		s.recordChapterView(r, u.ID, novelID, chapterID, "paywall_hit")
-		writeJSON(w, http.StatusForbidden, map[string]any{
-			"error": "chapter_locked", "chapter_id": chapterID,
-			"unlock_cost_coins": unlockCost,
-			"message":           errorMessagesID["chapter_locked"],
-		})
-		return
-	}
+	// AKSPEN: bab terbit terbaca member tanpa entitlement koin,
+	// termasuk baris warisan is_locked/berharga. Login tetap
+	// wajib (requireAuth di route), 18+ tetap di atas.
+	_, _, _ = isLocked, unlockCost, entitled
 	// Inline distinct-chapter velocity gate (chapter_velocity.go):
 	// a fast walk through many distinct chapters 429s here, before
 	// any body is served; normal reading, infinite scroll,
@@ -840,7 +829,7 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		},
 		"chapter": map[string]any{
 			"id": chapterID, "number": number, "title": title,
-			"is_locked": paywalled, "unlock_cost_coins": unlockCost,
+			"is_locked": false, "unlock_cost_coins": 0,
 			// Explicit access grant so the reader can fail closed:
 			// paywalled content without this flag is never rendered.
 			"access_granted": true,
@@ -1195,15 +1184,11 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 	// Price 0/omitted means "not priced yet" (free chapter, or the
 	// editor has not set a price): store the default instead of
 	// failing the whole autosave. Only out-of-range prices fail.
-	unlockCost := s.loadCoinRates(r.Context()).UnlockDefaultCost
-	if body.UnlockCostCoins != nil && *body.UnlockCostCoins != 0 {
-		unlockCost = *body.UnlockCostCoins
-	}
-	if unlockCost < 1 || unlockCost > 1000 {
-		writeError(w, http.StatusBadRequest, "invalid_unlock_price")
-		return
-	}
-	if !body.IsLocked {
+	// AKSPEN: klien lama yang masih mengirim is_locked/harga
+	// diabaikan; bab selalu tersimpan tidak terkunci, harga 0.
+	body.IsLocked = false
+	unlockCost := 0
+	if true {
 		// Invariant (000024): a free chapter carries price 0, so a
 		// positive price is an unambiguous paywall signal. The
 		// editor retains the author's last price client-side and

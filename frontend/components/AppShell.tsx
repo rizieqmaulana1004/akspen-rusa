@@ -79,12 +79,6 @@ const ICONS = {
   materi: (
     <path d="M12 6c-2-1.5-4.5-2-8-2v14c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2V4c-3.5 0-6 .5-8 2Zm0 0v14" />
   ),
-  marketplace: (
-    <path d="M4 7h16l-1.2 12.2a1 1 0 0 1-1 .8H6.2a1 1 0 0 1-1-.8L4 7zM8 10V6a4 4 0 0 1 8 0v4" />
-  ),
-  contracts: (
-    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6" />
-  ),
   admin: <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6zM9.5 12l2 2 3.5-4" />,
   studio: (
     <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
@@ -722,10 +716,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     const titles: Record<string, string> = {
       "/materi": t.navMateri,
       "/jelajahi": t.navNovelMember,
-      "/marketplace": t.navMarketplace,
-      "/marketplace/new": t.mpPostJob,
-      "/contracts": t.navContracts,
-      "/coins": t.navCoins,
       "/acara": t.navEvent,
       "/komunitas": t.navCommunity,
       "/library": t.libraryTitle,
@@ -735,21 +725,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       "/studio": t.navStudio,
       "/studio/novels": t.studioNovelsTitle,
       "/studio/novels/new": t.tabNewNovel,
-      "/studio/editor": t.tabEditorStudio,
-      "/studio/translator": t.tabTranslatorStudio,
-      "/studio/voice": t.tabVoiceStudio,
-      "/studio/illustrator": t.tabIllustratorStudio,
       "/admin": t.navAdmin,
     };
     const entry =
       titles[internalPathname] ??
-      (internalPathname.startsWith("/marketplace/jobs/")
-        ? t.tabMarketplaceJob
-        : internalPathname.startsWith("/contracts/")
-          ? t.tabContractDetail
-          : internalPathname.startsWith("/admin/")
-            ? t.navAdmin
-            : null);
+      (internalPathname.startsWith("/admin/") ? t.navAdmin : null);
     if (entry) document.title = `${entry} — AKSPEN RUSA`;
   }, [pathname, internalPathname, onStudioHost, t]);
 
@@ -1030,21 +1010,21 @@ export function AppShell({ children }: { children: ReactNode }) {
                           <NameBadges summary={user.achievements} />
                         </span>
                         <span className="mt-0.5 block truncate text-[13px] text-ice-bright">
-                          {(user.roles && user.roles.length > 0 ? user.roles : [user.role])
-                            .map((r) =>
-                              r === "translator"
-                                ? t.mpTranslator
-                                : r === "editor"
-                                  ? t.mpTypeEditor
-                                  : r === "illustrator"
-                                    ? t.studioRoleIllustrator
-                                    : r === "voice_over"
-                                      ? t.studioRoleVoice
-                                      : r === "partner"
-                                        ? "Partner"
-                                        : roleLabel(t, r as typeof user.role),
-                            )
-                            .join(" · ")}
+                          {(() => {
+                            // AKSPEN roles only: inherited worker
+                            // roles (editor/translator/...) never
+                            // label themselves in the shell.
+                            const shown = (
+                              user.roles && user.roles.length > 0
+                                ? user.roles
+                                : [user.role]
+                            ).filter((r) =>
+                              ["author", "reader", "admin", "super_admin"].includes(r),
+                            );
+                            return (shown.length > 0 ? shown : ["reader"])
+                              .map((r) => roleLabel(t, r as typeof user.role))
+                              .join(" · ");
+                          })()}
                         </span>
                       </span>
                       </div>
@@ -1104,21 +1084,21 @@ export function AppShell({ children }: { children: ReactNode }) {
                           <NameBadges summary={user.achievements} />
                         </span>
                         <span className="mt-0.5 block truncate text-[13px] text-ice-bright">
-                          {(user.roles && user.roles.length > 0 ? user.roles : [user.role])
-                            .map((r) =>
-                              r === "translator"
-                                ? t.mpTranslator
-                                : r === "editor"
-                                  ? t.mpTypeEditor
-                                  : r === "illustrator"
-                                    ? t.studioRoleIllustrator
-                                    : r === "voice_over"
-                                      ? t.studioRoleVoice
-                                      : r === "partner"
-                                        ? "Partner"
-                                        : roleLabel(t, r as typeof user.role),
-                            )
-                            .join(" · ")}
+                          {(() => {
+                            // AKSPEN roles only: inherited worker
+                            // roles (editor/translator/...) never
+                            // label themselves in the shell.
+                            const shown = (
+                              user.roles && user.roles.length > 0
+                                ? user.roles
+                                : [user.role]
+                            ).filter((r) =>
+                              ["author", "reader", "admin", "super_admin"].includes(r),
+                            );
+                            return (shown.length > 0 ? shown : ["reader"])
+                              .map((r) => roleLabel(t, r as typeof user.role))
+                              .join(" · ");
+                          })()}
                         </span>
                       </span>
                       </div>

@@ -10,14 +10,12 @@
 // 500 the sitemap. No mock fallback: seed novels must not be
 // submitted to search engines as if they were production content.
 //
-// Locale routing landed 2026-12-24: every entry is emitted per
-// locale (/{locale}/...) with hreflang alternates pointing at
-// each other; the sitemap file itself stays unprefixed.
+// Satu bahasa saja (2026-12-25): every entry is the bare
+// Indonesian URL, no language prefix, no hreflang alternates.
 
 import type { MetadataRoute } from "next";
 import { API_URL } from "@/lib/api";
 import { LEGAL_DOCS } from "@/lib/legalContent";
-import { LOCALES, withLocale } from "@/lib/locale";
 import { SITE_URL } from "@/lib/site";
 
 export const revalidate = 3600;
@@ -31,21 +29,12 @@ const STATIC_PATHS: { path: string; priority: number }[] = [
   ...LEGAL_DOCS.map((doc) => ({ path: `/legal/${doc}`, priority: 0.3 })),
 ];
 
-/** One sitemap entry per locale, hreflang alternates attached. */
+/** One sitemap entry: the bare path, no language prefix. */
 function localizedEntries(
   path: string,
   rest: Omit<MetadataRoute.Sitemap[number], "url" | "alternates">,
 ): MetadataRoute.Sitemap {
-  const languages: Record<string, string> = {};
-  for (const locale of LOCALES) {
-    languages[locale] = `${SITE_URL}${withLocale(path, locale)}`;
-  }
-  languages["x-default"] = languages[LOCALES[0]];
-  return LOCALES.map((locale) => ({
-    url: languages[locale],
-    alternates: { languages },
-    ...rest,
-  }));
+  return [{ url: `${SITE_URL}${path === "/" ? "" : path}`, ...rest }];
 }
 
 interface ApiNovelRow {

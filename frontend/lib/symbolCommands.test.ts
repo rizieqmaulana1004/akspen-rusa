@@ -156,14 +156,14 @@ test("alias hint follows UI language", async () => {
   assert.equal(aliasHint(bold, "en"), "bold");
 });
 
-test("every slash/format/tilde label+desc key exists in both i18n dicts", async () => {
+test("every slash/format/tilde label+desc key exists in the ID dict", async () => {
   // Regression: wrHelpTitle was missing, so the help command fell
-  // back to its first alias in both languages. Labels must resolve
-  // through i18n (garis bawah/coret/urungkan/ulangi in ID,
-  // underline/strikethrough/undo/redo in EN), never a raw alias.
+  // back to its first alias. Labels must resolve through the
+  // Indonesian dictionary (garis bawah/coret/urungkan/ulangi),
+  // never a raw alias. Satu bahasa saja (2026-12-25).
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("./dictionaries.ts", import.meta.url), "utf8");
-  const [idDict, enDict] = src.split("\nconst en: Dict = {");
+  const idDict = src;
   const cmds = [
     ...SLASH_COMMANDS,
     ...FORMAT_COMMANDS,
@@ -175,10 +175,6 @@ test("every slash/format/tilde label+desc key exists in both i18n dicts", async 
       assert.ok(
         new RegExp(`^\\s*${key}:`, "m").test(idDict),
         `${cmd.id}: ${key} missing from ID dict`,
-      );
-      assert.ok(
-        new RegExp(`^\\s*${key}:`, "m").test(enDict),
-        `${cmd.id}: ${key} missing from EN dict`,
       );
     }
     // ID alias first, so ID filtering (garis-bawah, coret, …) works.

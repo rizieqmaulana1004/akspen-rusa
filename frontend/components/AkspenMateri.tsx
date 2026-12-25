@@ -143,10 +143,10 @@ export function AkspenMateri() {
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <span className="inline-flex min-h-[36px] items-center rounded-full border border-ink/10 bg-white/70 px-3.5 text-[13px] font-semibold text-ink/75 backdrop-blur dark:border-white/10 dark:bg-graphite-surface/70 dark:text-white/80">
-            {terbit} materi terbit
+            {`${terbit} materi terbit`}
           </span>
           <span className="inline-flex min-h-[36px] items-center rounded-full border border-ink/10 bg-white/70 px-3.5 text-[13px] font-semibold text-ink/75 backdrop-blur dark:border-white/10 dark:bg-graphite-surface/70 dark:text-white/80">
-            {segera} materi segera
+            {`${segera} materi segera`}
           </span>
         </div>
       </header>

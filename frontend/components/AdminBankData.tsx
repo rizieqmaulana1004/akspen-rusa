@@ -133,7 +133,7 @@ function SeksiTabel({ seksi, query }: { seksi: Seksi; query: string }) {
           </div>
           <div className="flex shrink-0 gap-2">
             <span className="inline-flex min-h-[36px] items-center rounded-full border border-ink/10 bg-white/70 px-3 text-[13px] font-semibold text-ink/70 backdrop-blur dark:border-white/10 dark:bg-graphite-surface/70 dark:text-white/75">
-              {baris.length} data
+              {`${baris.length} data`}
             </span>
             <span className="inline-flex min-h-[36px] items-center rounded-full bg-warning-soft px-3 text-[13px] font-bold text-warning dark:bg-warning/15 dark:text-warning-bright">
               Contoh
@@ -252,7 +252,7 @@ export function AdminBankData() {
         ))}
       </div>
       <p className="mt-2.5 text-[13px] font-semibold text-ink/50 dark:text-white/50">
-        Total {total} baris data contoh. Klik kartu untuk loncat ke section-nya.
+        {`Total ${total} baris data contoh. Klik kartu untuk loncat ke section-nya.`}
       </p>
 
       <div className="mt-6">

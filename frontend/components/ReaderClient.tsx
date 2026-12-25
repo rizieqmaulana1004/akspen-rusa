@@ -19,7 +19,6 @@ import {
 } from "@/lib/popoverPlacement";
 import {
   ApiError,
-  completeReading,
   deleteComment,
   fetchChapterComments,
   fetchChapterContent,
@@ -28,18 +27,14 @@ import {
   fetchParagraphComments,
   postComment,
   reportBehaviorSignal,
-  sendHeartbeat,
-  unlockChapter,
   type ChapterComment,
   type ChapterContent,
 } from "@/lib/api";
 import { AdultHiddenCard } from "@/components/AdultContentGate";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { LikeButton } from "@/components/LikeButton";
-import { GiftButton } from "@/components/GiftButton";
 import { ShareNovelButton } from "@/components/ShareNovel";
 import { NovelCard } from "@/components/NovelCard";
-import { AudiobookSheetButton } from "@/components/AdaptationUi";
 import { ReportButton } from "@/components/ReportButton";
 import { FramedAvatar, NameBadges } from "@/components/AchievementBadge";
 import { useAuth } from "@/lib/auth";
@@ -49,7 +44,6 @@ import {
   formatChapterTitle,
   stripMarkup,
 } from "@/lib/formatChapter";
-import { checkInToast } from "@/lib/checkInToast";
 import { copyAttribution, encodeWatermark } from "@/lib/watermark";
 import {
   classifyChapterError,
@@ -414,7 +408,7 @@ type FetchResult =
 
 export function ReaderClient({ slug, number }: ReaderClientProps) {
   const { t, lang } = useI18n();
-  const { user, loading: authLoading, balance, setBalance, refreshBalance, checkIn, checkedInToday, logout } = useAuth();
+  const { user, loading: authLoading, logout } = useAuth();
   const { noteProgress } = useLibrary();
   const confirm = useConfirm();
 
@@ -431,7 +425,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   const [scrollPercent, setScrollPercent] = useState(0);
   const [recommendations, setRecommendations] = useState<Novel[]>([]);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
-  const [unlocking, setUnlocking] = useState(false);
   // 429 cooldown countdown: retry stays disabled until it ends
   // so neither the reader nor a tapping finger hammers the
   // throttle (which only extends it).
@@ -461,8 +454,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [throttleKey]);
-  const [checkingIn, setCheckingIn] = useState(false);
-  const [rewardMsg, setRewardMsg] = useState<string | null>(null);
   const [commentsError, setCommentsError] = useState(false);
   const [activePara, setActivePara] = useState<{
     chapterId: string;
@@ -757,7 +748,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     setCurrentNumber(number);
     currentRef.current = number;
     setActionMsg(null);
-    setRewardMsg(null);
     setActivePara(null);
     setRecommendations([]);
     setRecommendationsMock(false);
@@ -771,15 +761,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         // arrive without the backend's explicit access grant are
         // dropped, never rendered — initial chapter and infinite-
         // scroll next chapter alike. The unlock card takes over.
-        if (!mayRenderChapterContent(content.chapter)) {
-          void refreshBalance();
-          return {
-            kind: "locked",
-            chapterId: content.chapter.id,
-            cost: content.chapter.unlockCostCoins,
-            mock: false,
-          };
-        }
+        if (!mayRenderChapterContent(content.chapter)) return { kind: "error" };
         return {
           kind: "ready",
           segment: {
@@ -801,20 +783,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           // 429 throttle with its Retry-After so the UI waits
           // instead of retrying aggressively.
           const kind = classifyChapterError(err.status, err.code);
-          if (kind === "locked") {
-            if (userId) void refreshBalance();
-            const summary = chaptersRef.current.find(
-              (c) => c.number === chapterNumber,
-            );
-            return {
-              kind: "locked",
-              chapterId: String(err.data.chapter_id ?? summary?.id ?? ""),
-              cost: Number(
-                err.data.unlock_cost_coins ?? summary?.unlockCostCoins ?? 0,
-              ),
-              mock: false,
-            };
-          }
+          if (kind === "locked") return { kind: "error" };
           if (kind === "login") return { kind: "unauthorized" };
           if (kind === "ratelimited") {
             return {
@@ -829,9 +798,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         const body = mockChapterBody(slug, chapterNumber);
         const summary = mockChapters(slug).find((c) => c.number === chapterNumber);
         if (novel && body && summary) {
-          if (isPaywalledChapter(summary)) {
-            return { kind: "locked", chapterId: summary.id, cost: summary.unlockCostCoins, mock: true };
-          }
           return {
             kind: "ready",
             segment: {
@@ -874,7 +840,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         return { kind: "error" };
       }
     },
-    [slug, refreshBalance, userId],
+    [slug, userId],
   );
 
   // In-flight dedupe: StrictMode double-effects, the observer
@@ -945,11 +911,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       setTail({ kind: "idle" });
       setInitial({ kind: "ready" });
       loadSegmentComments(result.segment);
-    } else if (result.kind === "locked") {
-      // A locked chapter is a paywall, not a load error: never carry
-      // a stale action message into the paywall card.
-      setActionMsg(null);
-      setInitial({ kind: "locked", chapterId: result.chapterId, cost: result.cost, mock: result.mock });
     } else if (result.kind === "adult") {
       setInitial({ kind: "adult" });
     } else if (result.kind === "unauthorized") {
@@ -1052,15 +1013,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         );
         setTail({ kind: "idle" });
         loadSegmentComments(result.segment);
-      } else if (result.kind === "locked") {
-        setActionMsg(null);
-        setTail({
-          kind: "locked",
-          number: target,
-          chapterId: result.chapterId,
-          cost: result.cost,
-          mock: result.mock,
-        });
       } else if (result.kind === "adult") {
         setTail({ kind: "adult", number: target });
       } else if (result.kind === "unauthorized") {
@@ -1195,7 +1147,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             distanceToSentinelPx: distance,
             loading: loadingNextRef.current,
             hasNext: nextNumber() !== null,
-            locked: tail.kind === "locked",
+            locked: false,
             failed:
               tail.kind === "error" ||
               tail.kind === "adult" ||
@@ -1271,71 +1223,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     [sessionKey, slug, userId],
   );
 
-  const tryComplete = useCallback(
-    async (chapterNumber: number) => {
-      const session = sessionsRef.current.get(sessionKey(chapterNumber));
-      if (!session?.sessionId || session.completeInFlight || session.completeAttempted) return;
-      if (session.userId !== (userId ?? "anon") || session.slug !== slug) return;
-      const forIdentity = identityRef.current;
-      const elapsed = (Date.now() - session.startedAt) / 1000;
-      if (
-        session.maxScroll < MIN_SCROLL_PERCENT ||
-        elapsed < MIN_READ_SECONDS ||
-        session.heartbeatCount < 2
-      ) {
-        return;
-      }
-      session.completeAttempted = true;
-      session.completeInFlight = true;
-      try {
-        const result = await completeReading(session.sessionId);
-        if (identityRef.current !== forIdentity) return;
-        if (typeof result.balance === "number") setBalance(result.balance);
-        if (result.rewarded) {
-          setRewardMsg(`${t.rewardEarned}: +${result.amount ?? 0} ${t.coins}`);
-          window.setTimeout(() => setRewardMsg(null), 6000);
-        }
-      } catch {
-        session.completeAttempted = false;
-      } finally {
-        session.completeInFlight = false;
-      }
-    },
-    [sessionKey, setBalance, slug, t, userId],
-  );
-
-  const sendBeat = useCallback(
-    async (chapterNumber: number) => {
-      const segment = segmentsRef.current.find((s) => s.number === chapterNumber);
-      if (!segment || segment.mock || !userId) return;
-      const forIdentity = identityRef.current;
-      const session = sessionFor(chapterNumber, segment.content.chapter.id);
-      if (session.backoff) return;
-      if (Date.now() - session.lastHeartbeatAt < HEARTBEAT_INTERVAL_MS - 5_000) return;
-      session.lastHeartbeatAt = Date.now();
-      try {
-        const result = await sendHeartbeat({
-          sessionId: session.sessionId,
-          chapterId: segment.content.chapter.id,
-          scrollPercent: session.maxScroll,
-        });
-        if (identityRef.current !== forIdentity) return;
-        session.sessionId = result.sessionId;
-        session.heartbeatCount = result.heartbeatCount;
-        if (result.maxScrollPercent > session.maxScroll) {
-          session.maxScroll = result.maxScrollPercent;
-        }
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 429) {
-          session.backoff = true;
-          window.setTimeout(() => {
-            session.backoff = false;
-          }, HEARTBEAT_INTERVAL_MS);
-        }
-      }
-    },
-    [sessionFor, userId],
-  );
 
   // Restore the saved position once per identity, after the
   // initial chapter renders. Skipped for comment deep links
@@ -1503,8 +1390,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         savePosition(current.number, pct, true);
         noteProgress(slug, current.number, Math.round(pct));
         progressMarkRef.current = { number: current.number, mark: Math.floor(pct / 25) };
-        void tryComplete(previous);
-        void sendBeat(current.number);
       } else {
         const mark = Math.floor(pct / 25);
         if (mark > progressMarkRef.current.mark) {
@@ -1540,9 +1425,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     });
     window.addEventListener("resize", onResize);
     window.addEventListener("pagehide", onPageHide);
-    const heartbeatTimer = window.setInterval(() => void sendBeat(currentRef.current), HEARTBEAT_INTERVAL_MS);
-    const completeTimer = window.setInterval(() => void tryComplete(currentRef.current), 5_000);
-    void sendBeat(currentRef.current);
     return () => {
       if (raf) cancelAnimationFrame(raf);
       scheduleTrackerRef.current = null;
@@ -1550,10 +1432,8 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       document.removeEventListener("scroll", onUserScroll, { capture: true });
       window.removeEventListener("resize", onResize);
       window.removeEventListener("pagehide", onPageHide);
-      window.clearInterval(heartbeatTimer);
-      window.clearInterval(completeTimer);
     };
-  }, [initial.kind, slug, lang, noteProgress, savePosition, sendBeat, sessionFor, tryComplete, userId]);
+  }, [initial.kind, slug, lang, noteProgress, savePosition, sessionFor, userId]);
 
   // A newly appended/collapsed segment (or a font-size change that
   // reflows every segment) re-evaluates the active chapter even
@@ -1758,137 +1638,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     }
   }
 
-  async function onUnlock(
-    chapterId: string,
-    chapterNumber: number,
-    isInitial: boolean,
-    expectedPrice: number,
-    mock: boolean,
-  ) {
-    // A locked mock chapter is sample data: there is nothing real
-    // to unlock and no coins may move for it.
-    if (mock || unlocking) return;
-    // Price confirmation before any coin moves (audit HP): one
-    // tap used to charge immediately. The dialog names the exact
-    // price and the balance left after paying; cancelling (or
-    // backing out) charges nothing. expectedPrice is still sent
-    // to the API, so a price change mid-dialog 409s instead of
-    // charging the new price silently.
-    const summary = chapters.find((c) => c.number === chapterNumber);
-    const chapterName = summary
-      ? formatChapterTitle(summary.chapterLabel, summary.number, summary.title)
-      : lang === "id"
-        ? `Bab ${chapterNumber}`
-        : `Chapter ${chapterNumber}`;
-    const priceText = `${formatCount(expectedPrice, lang)} ${t.coins}`;
-    const balanceText =
-      balance !== null
-        ? lang === "id"
-          ? `\nSaldo kamu ${formatCount(balance, lang)} ${t.coins}, sisa setelah membayar ${formatCount(balance - expectedPrice, lang)} ${t.coins}.`
-          : `\nYour balance is ${formatCount(balance, lang)} ${t.coins}; ${formatCount(balance - expectedPrice, lang)} ${t.coins} will remain after paying.`
-        : "";
-    const agreed = await confirm(
-      (lang === "id"
-        ? `${chapterName} akan dibuka dengan ${priceText}. Koin terpotong sekali dan bab ini tetap terbuka untuk akunmu.`
-        : `${chapterName} will unlock for ${priceText}. Coins are charged once and the chapter stays unlocked for your account.`) +
-        balanceText,
-      {
-        title: lang === "id" ? "Buka Bab Ini?" : "Unlock This Chapter?",
-        confirmLabel:
-          lang === "id" ? `Bayar ${priceText}` : `Pay ${priceText}`,
-      },
-    );
-    if (!agreed) return;
-    const forIdentity = identityRef.current;
-    setUnlocking(true);
-    setActionMsg(null);
-    try {
-      const result = await unlockChapter(chapterId, expectedPrice);
-      if (identityRef.current !== forIdentity) return;
-      setBalance(result.balance);
-      sessionsRef.current.delete(sessionKey(chapterNumber));
-      if (isInitial) {
-        await loadInitial();
-      } else {
-        setTail({ kind: "idle" });
-        await loadNext(chapterNumber);
-      }
-    } catch (err) {
-      if (identityRef.current !== forIdentity) return;
-      if (
-        err instanceof ApiError &&
-        err.status === 409 &&
-        err.code === "price_changed"
-      ) {
-        // Price moved after the reader saw it: no coins moved.
-        // Show the new price and let the reader confirm explicitly
-        // by tapping unlock again — never auto-retry at the new
-        // price.
-        const raw =
-          err.data.unlock_cost_coins ??
-          err.data.current_price ??
-          err.data.price ??
-          err.data.cost ??
-          err.data.expected_price;
-        const newPrice = Number(raw);
-        if (Number.isFinite(newPrice) && newPrice >= 0) {
-          if (isInitial) {
-            setInitial((prev) =>
-              prev.kind === "locked" ? { ...prev, cost: newPrice } : prev,
-            );
-          } else {
-            setTail((prev) =>
-              prev.kind === "locked" ? { ...prev, cost: newPrice } : prev,
-            );
-          }
-          setActionMsg(
-            lang === "id"
-              ? `Harga berubah jadi ${formatCount(newPrice, lang)} ${t.coins}. Belum ada koin terpotong — ketuk Buka Bab lagi kalau kamu setuju dengan harga baru.`
-              : `The price changed to ${formatCount(newPrice, lang)} ${t.coins}. No coins were charged — tap Unlock again if you agree to the new price.`,
-          );
-        } else {
-          setActionMsg(
-            lang === "id"
-              ? "Harga bab ini baru saja berubah dan belum ada koin terpotong. Muat ulang untuk melihat harga terbaru."
-              : "This chapter's price just changed and no coins were charged. Reload to see the current price.",
-          );
-        }
-        void refreshBalance();
-      } else if (err instanceof ApiError && err.status === 402) {
-        setActionMsg(`${t.insufficient} (${formatCount(Number(err.data.cost ?? 0), lang)} ${t.coins})`);
-        void refreshBalance();
-      } else {
-        setActionMsg(t.unlockError);
-      }
-    } finally {
-      if (identityRef.current === forIdentity) setUnlocking(false);
-    }
-  }
-
-  async function onCheckIn() {
-    if (checkingIn || checkedInToday) return;
-    const forIdentity = identityRef.current;
-    setCheckingIn(true);
-    setActionMsg(null);
-    try {
-      const result = await checkIn();
-      if (identityRef.current !== forIdentity) return;
-      // Same formatter as the header toast: a non-numeric granted
-      // value can never render as "+true coins" here either.
-      setActionMsg(
-        checkInToast(result.granted, {
-          done: t.checkInDone,
-          already: t.checkInAlready,
-          coins: t.coins,
-        }),
-      );
-    } catch {
-      if (identityRef.current === forIdentity) setActionMsg(t.checkInError);
-    } finally {
-      if (identityRef.current === forIdentity) setCheckingIn(false);
-    }
-  }
-
   // Reading requires an account (Maulana): guests and ended
   // sessions get this prompt in place — with a login button that
   // returns to the chapter — instead of a silent redirect or a
@@ -1953,8 +1702,8 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         </h2>
         <p className="mx-auto mt-2 max-w-sm text-[15px] leading-[1.7] text-ink/75 dark:text-white/75">
           {lang === "id"
-            ? "Akun admin/super admin khusus untuk konsol Novelovia, jadi bab — termasuk yang gratis — tertutup untuk akun ini. Untuk membaca, keluar lalu masuk dengan akun pembaca."
-            : "Admin/super admin accounts are for the Novelovia console only, so chapters — free ones included — are closed to this account. To read, sign out and sign in with a reader account."}
+            ? "Akun admin/super admin khusus untuk konsol Novelovia, jadi bab tertutup untuk akun ini. Untuk membaca, keluar lalu masuk dengan akun pembaca."
+            : "Admin/super admin accounts are for the Novelovia console only, so chapters are closed to this account. To read, sign out and sign in with a reader account."}
         </p>
         <div className="mt-6 flex flex-col justify-center gap-2.5 sm:flex-row sm:flex-wrap">
           <Link href="/admin" className="aks-btn-primary w-full sm:w-auto">
@@ -2030,143 +1779,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     );
   }
 
-  function lockedCard(
-    chapterNumber: number,
-    chapterId: string,
-    cost: number,
-    mock: boolean,
-    isInitial: boolean,
-  ) {
-    const summary = chapters.find((c) => c.number === chapterNumber);
-    const insufficientBalance = balance !== null && balance < cost;
-    return (
-      <div className="aks-card p-5 text-center text-ink dark:bg-graphite dark:text-white min-[375px]:p-6 sm:p-7">
-        {/* Paywall: one primary action (Buka Bab), Isi Koin and
-            Absen Harian as compact secondaries below it. */}
-        <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-ice/15 text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="h-6 w-6"
-          >
-            <rect x="4" y="11" width="16" height="10" rx="2" />
-            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-          </svg>
-        </span>
-        {summary && (
-          <p className="aks-meta mt-3 break-words">
-            {formatChapterTitle(summary.chapterLabel, summary.number, summary.title)}
-          </p>
-        )}
-        <h2 className="mt-1.5 font-reader text-[24px] font-bold leading-tight text-ink dark:text-white sm:text-[28px]">
-          {t.mascotLockedTitle}
-        </h2>
-        <p className="mx-auto mt-1.5 max-w-sm text-[15px] leading-6 text-ink/75 dark:text-white/75">
-          {insufficientBalance
-            ? lang === "id"
-              ? "Saldo belum cukup buat bab ini."
-              : "Your balance is not enough for this chapter."
-            : t.mascotLockedBody}
-        </p>
-        {/* Harga vs saldo berdampingan, biar jelas sekali lihat. */}
-        <div className="mx-auto mt-5 grid max-w-sm grid-cols-2 divide-x divide-ink/10 rounded-lg border border-ink/10 bg-ink/[0.02] dark:divide-white/10 dark:border-white/10 dark:bg-white/[0.03]">
-          <div className="px-3 py-3">
-            <p className="aks-meta">{lang === "id" ? "Harga buka" : "Unlock price"}</p>
-            <p className="aks-stat-num mt-0.5 text-ice-deep dark:text-ice-bright">
-              {cost > 0 ? `${formatCount(cost, lang)} ${t.coins}` : "—"}
-            </p>
-          </div>
-          <div className="px-3 py-3">
-            <p className="aks-meta">{t.yourBalance}</p>
-            <p className="aks-stat-num mt-0.5 tabular-nums">
-              {balance === null ? (
-                <span aria-hidden="true" className="aks-skeleton inline-block h-4 w-10 align-middle" />
-              ) : (
-                `${formatCount(balance, lang)} ${t.coins}`
-              )}
-            </p>
-          </div>
-        </div>
-        {insufficientBalance && balance !== null && (
-          <p role="status" className="mt-2.5 text-sm font-medium text-danger dark:text-danger-bright">
-            {lang === "id"
-              ? `Kurang ${formatCount(cost - balance, lang)} koin lagi.`
-              : `You need ${formatCount(cost - balance, lang)} more coins.`}
-          </p>
-        )}
-        {mock && (
-          <p role="status" className="mx-auto mt-4 max-w-md border-l-2 border-ice-deep/60 py-1 pl-3 text-left text-sm leading-6 text-ink/75 dark:border-ice-bright/60 dark:text-white/75">
-            {mockLabel}{" "}
-            {lang === "id"
-              ? "Bab contoh terkunci tidak bisa dibuka dan tidak memotong koin."
-              : "A locked sample chapter cannot be unlocked and charges no coins."}
-          </p>
-        )}
-        {actionMsg && (
-          <p role="alert" className="mx-auto mt-4 max-w-md rounded-lg border border-ink/10 px-4 py-2.5 text-sm font-medium text-ink/80 dark:border-white/15 dark:text-white/80">
-            {actionMsg}
-          </p>
-        )}
-        <button
-          type="button"
-          onClick={() => void onUnlock(chapterId, chapterNumber, isInitial, cost, mock)}
-          disabled={mock || unlocking || !chapterId || insufficientBalance}
-          aria-disabled={mock || unlocking || !chapterId || insufficientBalance}
-          title={
-            mock
-              ? lang === "id"
-                ? "Data contoh (offline): tidak bisa dibuka"
-                : "Sample data (offline): cannot be unlocked"
-              : insufficientBalance
-                ? t.insufficient
-                : undefined
-          }
-          className="aks-btn-primary mx-auto mt-5 min-h-[48px] w-full max-w-sm text-[15px] disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {mock
-            ? lang === "id"
-              ? "Tidak Bisa Dibuka (Offline)"
-              : "Cannot Unlock (Offline)"
-            : unlocking
-              ? t.unlocking
-              : cost > 0
-                ? `${t.unlock} · ${formatCount(cost, lang)} ${t.coins}`
-                : t.unlock}
-        </button>
-        <div className="mx-auto mt-2.5 grid max-w-sm grid-cols-2 gap-2.5">
-          {!mock && (
-            <Link href="/coins?section=buy" className="aks-btn-secondary w-full px-3">
-              {t.topUpCoins}
-            </Link>
-          )}
-          <button
-            type="button"
-            onClick={() => void onCheckIn()}
-            disabled={checkingIn || checkedInToday}
-            aria-disabled={checkingIn || checkedInToday}
-            title={
-              checkedInToday
-                ? lang === "id"
-                  ? "Absen hari ini sudah diambil"
-                  : "Today's check-in is already claimed"
-                : undefined
-            }
-            className={`aks-btn-secondary w-full px-3 disabled:opacity-60 ${mock ? "col-span-2" : ""}`}
-          >
-            {checkingIn ? t.submitting : checkedInToday ? t.checkInAlready : t.checkIn}
-          </button>
-        </div>
-        {!checkedInToday && (
-          <p className="aks-meta mx-auto mt-3 max-w-sm">{t.checkInHint}</p>
-        )}
-      </div>
-    );
-  }
   if (authLoading) {
     return (
       <div className="mx-auto max-w-md py-16">
@@ -2217,14 +1829,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         <button type="button" onClick={() => void loadInitial()} className="aks-btn-primary mt-5">
           {t.retry}
         </button>
-      </div>
-    );
-  }
-
-  if (initial.kind === "locked") {
-    return (
-      <div className="mx-auto w-full max-w-xl px-1 py-8 sm:py-14">
-        {lockedCard(number, initial.chapterId, initial.cost, initial.mock, true)}
       </div>
     );
   }
@@ -2434,18 +2038,12 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             {/* Chapter-end actions: even 2x2 grid on phones (4
                 across from sm) instead of ragged centered wraps. */}
             {!segment.mock && (
-            <div className="mx-auto mt-10 grid w-full max-w-md grid-cols-2 gap-2.5 sm:max-w-2xl sm:grid-cols-4">
+            <div className="mx-auto mt-10 grid w-full max-w-md grid-cols-3 gap-2.5 sm:max-w-2xl">
               <LikeButton
                 slug={content.novel.slug}
                 initialLikes={content.novel.likesCount}
                 initialLiked={content.novel.likedByMe}
                 className="w-full [&_button]:w-full [&_button]:justify-center"
-              />
-              <GiftButton
-                novelSlug={content.novel.slug}
-                authorId={content.novel.authorId}
-                authorName={content.novel.authorName}
-                className="aks-btn-secondary w-full whitespace-nowrap !px-2"
               />
               <ShareNovelButton
                 className="aks-btn-secondary w-full whitespace-nowrap !px-2"
@@ -2553,11 +2151,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       {/* Infinite-scroll sentinel + tail states. */}
       <div ref={sentinelRef} aria-hidden="true" className="h-2" />
       {tail.kind === "loading" && <LogoTransition label={t.loadingNextChapter} />}
-      {tail.kind === "locked" && (
-        <div className="mt-10">
-          {lockedCard(tail.number, tail.chapterId, tail.cost, tail.mock, false)}
-        </div>
-      )}
       {tail.kind === "adult" && <AdultHiddenCard loginNext={returnPath} />}
       {tail.kind === "login" && (
         <div className="mt-10">
@@ -2625,15 +2218,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             </div>
           )}
         </section>
-      )}
-
-      {rewardMsg && (
-        <div
-          role="status"
-          className="aks-toast-centered fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 z-[72] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 break-words rounded-lg bg-graphite px-4 py-2.5 text-center text-sm font-medium text-white dark:bg-graphite-raised"
-        >
-          {rewardMsg}
-        </div>
       )}
 
       {/* Floating reader bar varian C (Rizieq, 2026-12-20):
@@ -2731,14 +2315,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           >
             <CommentIcon className="h-[22px] w-[22px]" />
           </button>
-          <AudiobookSheetButton
-            slug={currentSegment?.content.novel.slug ?? slug}
-            chapterNumber={currentNumber}
-            novelChapterPriceCoins={
-              chapters.find((c) => c.number === currentNumber)
-                ?.unlockCostCoins ?? null
-            }
-          />
         </div>
         {chaptersLoaded && !chapters.some((c) => c.number > currentNumber) ? (
           <Link
@@ -2854,16 +2430,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                     <span className="min-w-0 truncate">
                       {formatChapterTitle(c.chapterLabel, c.number, c.title)}
                     </span>
-                    {c.isLocked ? (
-                      <span className="aks-badge shrink-0 bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                        <span className="hidden min-[480px]:inline">{`${t.locked} · `}</span>
-                        {`${formatCount(c.unlockCostCoins, lang)} ${t.coins}`}
-                      </span>
-                    ) : (
-                      <span className="aks-badge shrink-0 bg-ink/[0.05] text-ink/55 dark:bg-white/[0.07] dark:text-white/55">
-                        {t.free}
-                      </span>
-                    )}
                   </Link>
                   ))}
                 {chapters.length > 0 &&

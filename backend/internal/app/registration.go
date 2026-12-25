@@ -69,29 +69,11 @@ func validateFullName(raw string) (string, string) {
 // name itself, never the client's casing/spacing variant.
 func validateRegistrationPayment(accountType, fullName string,
 	payment *paymentBody) (method, accountName, destination, errCode string) {
-	if accountType == "reader" {
-		if payment != nil {
-			return "", "", "", "payment_not_allowed"
-		}
-		return "", "", "", ""
-	}
-	if payment == nil {
-		return "", "", "", "payment_required"
-	}
-	method = strings.TrimSpace(payment.Method)
-	destination = strings.TrimSpace(payment.Destination)
-	if method == "" || destination == "" {
-		return "", "", "", "invalid_destination"
-	}
-	if strings.TrimSpace(payment.AccountName) != "" &&
-		personNameKey(payment.AccountName) != personNameKey(fullName) {
-		return "", "", "", "payment_name_mismatch"
-	}
-	accountName = fullName
-	if !validPayoutDestination(method, accountName, destination) {
-		return "", "", "", "invalid_destination"
-	}
-	return method, accountName, destination, ""
+	// AKSPEN has no coins or payouts: registration never collects
+	// or stores a payout destination. A legacy client that still
+	// sends one is ignored, not rejected.
+	_, _, _ = accountType, fullName, payment
+	return "", "", "", ""
 }
 
 func roleForAccountType(accountType string) string {

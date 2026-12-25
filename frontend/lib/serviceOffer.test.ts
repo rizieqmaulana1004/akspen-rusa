@@ -20,10 +20,12 @@ test("offer sends structured chat message to the author", () => {
   assert.ok(src.includes("/chat?c="), "success links into the conversation");
 });
 
-test("detail menu: fanfic, offer, collection, report; own novel excluded", () => {
-  assert.ok(detail.includes("setFanficOpen(true)"), "Buat Fanfic in menu");
-  assert.ok(detail.includes("setOfferOpen(true)"), "Penawaran in menu");
+test("detail menu: collection + report only; fanfic/offer removed (AKSPEN)", () => {
+  assert.ok(!detail.includes("setFanficOpen(true)"), "no Buat Fanfic in menu");
+  assert.ok(!detail.includes("setOfferOpen(true)"), "no Penawaran in menu");
+  assert.ok(!detail.includes("ServiceOfferDialog"), "no service offer dialog");
+  assert.ok(detail.includes("Tambah ke Koleksi"), "Koleksi in menu");
+  assert.ok(detail.includes("setListModalOpen(true)"), "Koleksi picker opens");
   assert.ok(detail.includes("menuItem"), "Laporkan inside menu");
-  assert.ok(detail.includes("user?.id !== novel.author.id"), "author cannot offer/fanfic own novel");
-  assert.ok(detail.includes("/login?next="), "guests go to login");
+  assert.ok(detail.includes("/login?next="), "guests go to login for Koleksi");
 });

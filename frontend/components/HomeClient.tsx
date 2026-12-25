@@ -373,7 +373,11 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
   // Only slides that can render filled enter the hero: incomplete
   // admin/seed rows are skipped instead of rendering a black frame.
   const monetizationHref = (href?: string) =>
-    !!href && /^\/(marketplace|coins|contracts)(\/|\?|$)/.test(href);
+    !!href &&
+    /^\/(marketplace|coins|contracts|jobs|editor|translator|illustrator|voice)(\/|\?|$)/.test(
+      href,
+    ) ||
+    (!!href && /^\/studio\/(editor|translator|illustrator|voice)(\/|\?|$)/.test(href));
   const usablePromos = usableHeroPromoSlides(promoSlides).filter(
     (promo) =>
       promo.slideKind !== "marketplace" &&

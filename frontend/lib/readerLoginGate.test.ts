@@ -1,7 +1,8 @@
 // Reader access gate (final rule, Maulana 2026-12-16): reading
 // requires login — guests get the honest login gate with a
-// button back to the chapter, locked chapters get the paywall,
-// staff keep their console card. Throttle: deduped/debounced
+// button back to the chapter, locked chapters fail closed
+// (AKSPEN tanpa paywall koin), staff keep their console card.
+// Throttle: deduped/debounced
 // chapter requests, no aggressive 429 retry, honest wait
 // message with countdown.
 // Run: node --test lib/readerLoginGate.test.ts
@@ -35,15 +36,24 @@ test("login prompt button returns to the chapter after login", () => {
   assert.match(reader, /t\.loginRequiredBody/);
 });
 
-test("locked chapter is the paywall with price confirmation", () => {
-  assert.match(reader, /kind === "locked"/);
-  assert.match(reader, /Buka Bab Ini\?/);
-  assert.match(reader, /Bayar \$\{priceText\}/);
+test("locked chapter fails closed without a coin paywall (AKSPEN)", () => {
+  // Koin dicabut: bab terkunci tidak lagi menawarkan Buka Bab /
+  // Bayar sekian koin. Klasifikasi locked tetap dikenali, lalu
+  // gagal tertutup ke state error — konten tidak pernah dirender
+  // tanpa izin akses eksplisit dari server.
+  assert.match(reader, /if \(kind === "locked"\) return \{ kind: "error" \};/);
+  assert.match(reader, /mayRenderChapterContent\(content\.chapter\)/);
+  assert.doesNotMatch(reader, /Buka Bab Ini\?/);
+  assert.doesNotMatch(reader, /Bayar \$\{priceText\}/);
+  assert.doesNotMatch(reader, /unlockChapter|GiftButton/);
 });
 
-test("comments and heartbeat stay account-only", () => {
+test("comments and reading session stay account-only; no coin heartbeat", () => {
   assert.match(reader, /if \(segment\.mock \|\| !userId\) return;/);
-  assert.match(reader, /if \(!segment \|\| segment\.mock \|\| !userId\) return;/);
+  // Sesi/progres baca hanya untuk akun pada bab asli, bukan mock.
+  assert.match(reader, /if \(!current\.mock && userId\) \{/);
+  // Heartbeat koin Novelovia tidak lagi dikirim dari reader.
+  assert.doesNotMatch(reader, /sendHeartbeat/);
 });
 
 // Audit Melfisa #1: staff accounts are console-only, so the

@@ -4,7 +4,7 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import { AdminUserDetailPanel } from "@/components/AdminUserDetailPanel";
 
 // Admin: users & roles + dangerous actions (add/delete user,
-// partner, coin adjustment, suspension). Open to admin + super_admin
+// coin adjustment, suspension). No Partner role in AKSPEN. Open to admin + super_admin
 // (dynamic dashboard); changing roles stays super-admin only in the
 // UI and the API enforces the matrix regardless. Every dangerous
 // action is confirmed first; your own row and super-admin rows offer
@@ -27,7 +27,6 @@ import {
 import { ErrorBox, StatusBadge, SuccessBox, inputClass, labelClass, primaryButtonClass } from "@/components/MarketplaceUi";
 import {
   adminListUsers,
-  adminSetUserPartner,
   adminSetUserRole,
   type AdminUser,
   type Role,
@@ -83,13 +82,9 @@ const ICONS = {
   // ban
   ban: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z",
   banLine: "M5.6 5.6l12.8 12.8",
-  // check circle (unsuspend / partner granted)
+  // check circle (unsuspend)
   check: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z",
   checkMark: "m8.5 12.5 2.5 2.5 5-5",
-  // handshake-ish: two people (partner)
-  partner: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z",
-  partnerPlus: "M19 8v6M16 11h6",
-  partnerMinus: "M16 11h6",
   // trash
   trash: "M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6",
   trashLines: "M10 11v6M14 11v6",
@@ -181,29 +176,6 @@ function UsersAdmin() {
           .replace("{name}", updated.displayName)
           .replace("{role}", classificationLabel(t, updated.classification)),
       );
-    } catch (err) {
-      setActionError(adminErrorMessage(t, err));
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function togglePartner(target: AdminUser) {
-    const granted = !target.capabilities.includes("partner");
-    const confirmed = await confirm(
-      (granted ? t.admConfirmPartnerGrant : t.admConfirmPartnerRevoke).replace(
-        "{name}",
-        target.displayName,
-      ),
-    );
-    if (!confirmed) return;
-    setBusyId(target.id);
-    setActionError(null);
-    setNotice(null);
-    try {
-      const updated = await adminSetUserPartner(target.id, granted);
-      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
-      setNotice(t.adminPartnerUpdated.replace("{name}", updated.displayName));
     } catch (err) {
       setActionError(adminErrorMessage(t, err));
     } finally {
@@ -478,13 +450,6 @@ function UsersAdmin() {
       </button>
       <button
         type="button"
-        onClick={() => { setSheetError(null); setDangerOpen("adjust"); }}
-        className="aks-btn-secondary"
-      >
-        {t.admAdjustCoins}
-      </button>
-      <button
-        type="button"
         onClick={() => { setSheetError(null); setDangerOpen("suspend"); }}
         className="aks-btn-secondary"
       >
@@ -557,55 +522,21 @@ function UsersAdmin() {
                       </span>
                     </td>
                     <td data-label={t.adminCapabilities}>
-                      {target.capabilities.length > 0 ? (
+                      {target.capabilities.some((cap) => capabilityLabel(t, cap, lang)) ? (
                         <span className="flex flex-wrap gap-1">
-                          {target.capabilities.map((cap) => (
+                          {target.capabilities
+                            .filter((cap) => capabilityLabel(t, cap, lang))
+                            .map((cap) => (
                             <span
                               key={cap}
                               className="aks-badge bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                             >
                               {capabilityLabel(t, cap, lang)}
                             </span>
-                          ))}
+                            ))}
                         </span>
                       ) : (
                         <span className="aks-meta">{t.adminNoCapabilities}</span>
-                      )}
-                      {isSelf ? (
-                        <p className="aks-meta mt-1.5 max-w-[220px]">
-                          {t.admSelfActionNote}
-                        </p>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={busyId === target.id}
-                          onClick={() => void togglePartner(target)}
-                          title={
-                            target.capabilities.includes("partner")
-                              ? t.adminPartnerRevoke
-                              : t.adminPartnerGrant
-                          }
-                          aria-label={`${target.capabilities.includes("partner") ? t.adminPartnerRevoke : t.adminPartnerGrant}: ${target.displayName}`}
-                          className={`aks-btn-ghost aks-btn-sm mt-1 px-2 ${
-                            target.capabilities.includes("partner")
-                              ? "text-danger hover:bg-danger-soft hover:text-danger dark:text-danger-bright dark:hover:bg-danger/10 dark:hover:text-danger-bright"
-                              : "text-ice-deep hover:bg-ice-soft hover:text-ice-deep dark:text-ice-bright dark:hover:bg-ice/10 dark:hover:text-ice-bright"
-                          }`}
-                        >
-                          <ActionIcon
-                            d={ICONS.partner}
-                            extra={
-                              target.capabilities.includes("partner")
-                                ? ICONS.partnerMinus
-                                : ICONS.partnerPlus
-                            }
-                          />
-                          <span>
-                            {target.capabilities.includes("partner")
-                              ? t.adminPartnerRevoke
-                              : t.adminPartnerGrant}
-                          </span>
-                        </button>
                       )}
                     </td>
                     <td
@@ -658,15 +589,6 @@ function UsersAdmin() {
                         <>
                           <button
                             type="button"
-                            onClick={() => prefillDanger("adjust", target)}
-                            title={t.admAdjustCoins}
-                            aria-label={`${t.admAdjustCoins}: ${target.displayName}`}
-                            className="aks-btn-ghost aks-btn-sm px-2"
-                          >
-                            <ActionIcon d={ICONS.coins} />
-                          </button>
-                          <button
-                            type="button"
                             onClick={() => prefillDanger("suspend", target)}
                             title={target.suspended ? t.admUnsuspendSubmit : t.admSuspendSubmit}
                             aria-label={`${target.suspended ? t.admUnsuspendSubmit : t.admSuspendSubmit}: ${target.displayName}`}
@@ -704,67 +626,6 @@ function UsersAdmin() {
         </div>
       )}
 
-      <AdminSheet
-        open={dangerOpen === "adjust"}
-        title={t.admAdjustCoins}
-        subtitle={`${t.admDangerZone} — ${t.admAdjustHint}`}
-        onClose={() => setDangerOpen(null)}
-      >
-        <form onSubmit={onAdjustSubmit} className="grid gap-4">
-          {sheetError && <ErrorBox message={sheetError} />}
-          <div>
-            <label htmlFor="adjust-user-id" className="aks-label">
-              {t.admUserId}
-            </label>
-            <input
-              id="adjust-user-id"
-              value={adjustUserId}
-              onChange={(e) => setAdjustUserId(e.target.value)}
-              className="aks-input"
-              autoComplete="off"
-            />
-          </div>
-          <div>
-            <label htmlFor="adjust-amount" className="aks-label">
-              {t.admAmount}
-            </label>
-            <input
-              id="adjust-amount"
-              type="number"
-              step={1}
-              min={-10000}
-              max={10000}
-              value={adjustAmount}
-              onChange={(e) => setAdjustAmount(e.target.value)}
-              className="aks-input"
-            />
-          </div>
-          <div>
-            <label htmlFor="adjust-reason" className="aks-label">
-              {t.admReason}
-            </label>
-            <input
-              id="adjust-reason"
-              value={adjustReason}
-              onChange={(e) => setAdjustReason(e.target.value)}
-              className="aks-input"
-              maxLength={500}
-            />
-          </div>
-          <p className="aks-meta">
-            {t.admAdjustInvalidHint}
-          </p>
-          <div>
-            <button
-              type="submit"
-              disabled={!adjustValid || dangerBusy !== null}
-              className="aks-btn-danger"
-            >
-              {t.admAdjustSubmit}
-            </button>
-          </div>
-        </form>
-      </AdminSheet>
       <AdminSheet
         open={dangerOpen === "suspend"}
         title={t.admSuspend}

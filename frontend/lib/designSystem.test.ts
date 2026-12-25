@@ -165,11 +165,17 @@ test("istilah Indonesia konsisten di permukaan aman", () => {
   assert.doesNotMatch(gift, /Beri Gift/);
   const docs = read("components/DocsClient.tsx");
   assert.doesNotMatch(docs, /Di Marketplace|lewat Marketplace/);
-  assert.match(docs, /Pekerjaan/);
+  // AKSPEN has no Pekerjaan/marketplace creator surface.
+  assert.doesNotMatch(docs, /Pekerjaan/);
   const reader = read("components/ReaderGuideClient.tsx");
-  assert.match(reader, /Absen Harian/);
-  assert.match(reader, /Hari Beruntun/);
-  assert.match(reader, /Beri Hadiah/);
+  // AKSPEN tanpa koin/gift/check-in: panduan pembaca tidak lagi
+  // mengajarkan Absen Harian/Hari Beruntun/Beri Hadiah; isinya
+  // membaca, perpustakaan, komentar & laporan.
+  assert.doesNotMatch(reader, /Absen Harian/);
+  assert.doesNotMatch(reader, /Hari Beruntun/);
+  assert.doesNotMatch(reader, /Beri Hadiah/);
+  assert.match(reader, /Mulai membaca/);
+  assert.match(reader, /Komentar & laporan/);
   const dict = read("lib/dictionaries.ts");
   assert.doesNotMatch(dict, /memberi gift/);
   assert.doesNotMatch(dict, /Buka Ruang Editor/);

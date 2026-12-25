@@ -4,8 +4,6 @@ import { notFound } from "next/navigation";
 import { AdultContentGate } from "@/components/AdultContentGate";
 import { NovelDetailClient } from "@/components/NovelDetailClient";
 import { fetchNovelDetail } from "@/lib/api";
-import { localeAlternates, withLocale } from "@/lib/locale";
-import { serverLanguage } from "@/lib/pageTitle";
 
 export const dynamic = "force-dynamic";
 
@@ -48,15 +46,11 @@ export async function generateMetadata({
     height: 630,
     alt: novel.title,
   };
-  const lang = await serverLanguage();
-  const canonical = withLocale(`/novel/${novel.id}`, lang);
+  const canonical = `/novel/${novel.id}`;
   return {
     title: `${novel.title} — Novelovia`,
     description,
-    alternates: {
-      canonical,
-      languages: localeAlternates(`/novel/${novel.id}`),
-    },
+    alternates: { canonical },
     openGraph: {
       title: `${novel.title} — Novelovia`,
       description,

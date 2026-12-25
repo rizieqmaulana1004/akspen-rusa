@@ -25,7 +25,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
           "Buka Studio dari sidebar — langsung masuk editor novel/bab terakhir kamu. Belum punya novel? Buat novel pertama dari sana.",
           "Judul bab pakai kolom polos: [label] [nomor] - [judul]. Label bebas: Bab, Ch, Chapter, Episode, Part, Prolog… Nomor terisi otomatis, judul wajib untuk terbit.",
           "Tulisan tersimpan otomatis (autosave) — statusnya kelihatan di bar atas editor.",
-          "Sidebar editor (logo/Daftar bab) berisi daftar bab, draf, dokumen privat, tombol + Tambah, pengaturan novel, penghasilan, dan kontrak. Klik + Tambah: halaman kosong terbuka, lalu popup menanyakan halaman itu jadi apa — Bab, Outline, Struktur Konflik, Catatan, atau Tokoh. (Kata/istilah bukan jenis halaman — kelola terpisah di panel Tokoh & Kata.) Memilih Outline membuka panduan isi dulu (premis & tema → tokoh utama → struktur konflik → akhir cerita, semua bisa dilewati; atau langsung buat outline kosong) lalu outline terisi otomatis dari jawabanmu, sinopsis/genre novel, entri Tokoh, dan graph Struktur Konflik — bagian otomatis ditandai ✦ dan tombol Sinkronkan ulang hanya mengisi yang masih kosong, edit manual tidak ditimpa. Format outline: logline, premis, tema, janji genre, akhir cerita, tokoh utama keinginan/kebutuhan/luka/perubahan, struktur per volume, outline per bab tujuan/konflik/perubahan/hook, Struktur Konflik pohon node visual (node Konflik/Petunjuk/Peristiwa/Tokoh/Pengungkapan/Bab disambung garis menyebabkan/mengarah ke/mengungkap/berhubungan — seret node, hubungkan, rapikan otomatis), Catatan teks bebas. Semuanya dokumen privat penulis (tidak pernah diterbitkan ke pembaca) dan tersimpan otomatis.",
+          "Sidebar editor (logo/Daftar bab) berisi daftar bab, draf, dokumen privat, tombol + Tambah, pengaturan novel, dan penghasilan. Klik + Tambah: halaman kosong terbuka, lalu popup menanyakan halaman itu jadi apa — Bab, Outline, Struktur Konflik, Catatan, atau Tokoh. (Kata/istilah bukan jenis halaman — kelola terpisah di panel Tokoh & Kata.) Memilih Outline membuka panduan isi dulu (premis & tema → tokoh utama → struktur konflik → akhir cerita, semua bisa dilewati; atau langsung buat outline kosong) lalu outline terisi otomatis dari jawabanmu, sinopsis/genre novel, entri Tokoh, dan graph Struktur Konflik — bagian otomatis ditandai ✦ dan tombol Sinkronkan ulang hanya mengisi yang masih kosong, edit manual tidak ditimpa. Format outline: logline, premis, tema, janji genre, akhir cerita, tokoh utama keinginan/kebutuhan/luka/perubahan, struktur per volume, outline per bab tujuan/konflik/perubahan/hook, Struktur Konflik pohon node visual (node Konflik/Petunjuk/Peristiwa/Tokoh/Pengungkapan/Bab disambung garis menyebabkan/mengarah ke/mengungkap/berhubungan — seret node, hubungkan, rapikan otomatis), Catatan teks bebas. Semuanya dokumen privat penulis (tidak pernah diterbitkan ke pembaca) dan tersimpan otomatis.",
         ],
       },
       {
@@ -62,7 +62,6 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
           "Simpan cuma dua hal per novel: tokoh, dan kata/istilah yang sering kamu pakai (nama jurus, istilah khusus, ejaan khas). Tokoh bisa dibuat dari popup + Tambah, panel Tokoh & Kata (ikon rel editor), atau langsung ketik @NamaBaru. Kata/istilah dikelola terpisah di panel Tokoh & Kata (tombol Kata Baru) atau lewat @NamaBaru — bukan dari popup + Tambah.",
           "Ketik @ di editor, pilih entri, Enter — namanya tertulis dan terhubung; arahkan kursor ke nama untuk melihat ringkasannya.",
           "@NamaBaru menawarkan membuat Tokoh baru atau Kata baru langsung dari editor.",
-          "Editor dan penerjemah yang terkontrak bisa membaca Tokoh & Kata novelmu agar konsisten.",
         ],
       },
       {
@@ -111,10 +110,9 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         title: "Menerbitkan bab",
         bullets: [
           "Setiap bab terbit minimal 700 kata — untuk diterbitkan, dijadwalkan, dan setiap suntingan bab yang sudah terbit (prolog/epilog ikut aturan yang sama). Draf boleh lebih pendek — editor menunjukkan sisa kata yang kurang.",
-          "Klik Terbitkan: pilih Gratis atau Terkunci. Kalau terkunci, kamu yang mengatur harga buka babnya dalam koin (1–1.000).",
+          "Klik Terbitkan, lalu pilih terbit sekarang atau jadwalkan.",
           "Jadwal terbit bisa diatur saat menerbitkan bab — bab terjadwal tidak tampil ke pembaca sebelum waktunya, lalu terbit otomatis.",
           "Catatan penulis tampil di akhir bab. Pratinjau menunjukkan tampilan persis seperti yang dibaca pembaca.",
-          "Novel mencapai 20 bab terbit? Kamu ditawari membuka lisensi fanfic dan mengatur pembagian pendapatannya; pembuat fanfic dapat mengajukan tawaran balik bila keberatan dengan tarifnya.",
         ],
       },
       {
@@ -124,16 +122,6 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
           "Bar bawah: tombol Dialog, /, @, `, kotak teks, tebal, miring, undo, redo, Terbitkan — semua perintah bisa diketuk.",
           "Koma untuk dialog dan @ untuk tokoh ada di halaman pertama keyboard; tanpa membuka halaman simbol.",
           "Mode fokus menyembunyikan bar dan rel ikon; Esc atau ketuk lagi untuk keluar.",
-        ],
-      },
-      {
-        id: "koin-penghasilan",
-        title: "Koin, biaya platform & dana ditahan",
-        bullets: [
-          "Bab berbayar dibuka pembaca dengan koin. Dari setiap transaksi, biaya platform sebesar 30% dipotong untuk Novelovia; sisanya masuk ke kamu dan pihak lain yang berhak (editor, penerjemah, atau penulis asli pada fanfic berlisensi) sesuai kesepakatan.",
-          "Di Pekerjaan, pembayaran kontrak tidak langsung cair: koinnya ditahan dulu oleh Novelovia saat tawaran diterima. Dana baru dicairkan ke pekerja setelah bab/pekerjaan diterima, dan dikembalikan kalau kontrak dibatalkan sebelum pekerjaan diterima.",
-          "Skema pembayaran kontrak ada tiga: bayar langsung per 1.000 kata, bagi hasil dari pendapatan novel, atau lelang tawaran. Editor bisa memakai retainer bulanan plus bagi hasil karena editor bertanggung jawab selama buku berjalan.",
-          "Penghasilan per peran dan riwayat koinmu bisa dilihat di Studio dan halaman Kontrak.",
         ],
       },
       {
@@ -153,10 +141,9 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         id: "hubungi-kami",
         title: "Hubungi Kami",
         intro:
-          "Jalur resmi menghubungi tim Novelovia adalah laporan di dalam platform — laporanmu masuk antrean peninjauan tim dan terhubung langsung ke konten atau kontrak yang bermasalah.",
+          "Jalur resmi menghubungi tim Novelovia adalah laporan di dalam platform — laporanmu masuk antrean peninjauan tim dan terhubung langsung ke konten yang bermasalah.",
         bullets: [
           "Konten bermasalah (plagiarisme, pelecehan, spam): pakai tombol Laporkan di halaman novel atau pada komentar yang bersangkutan, lalu jelaskan masalahnya.",
-          "Masalah kontrak (penipuan, tidak ada kabar, pelanggaran kesepakatan): buka detail kontraknya, lalu pakai tombol Lapor di seksi Dokumen & Laporan. Untuk dana ditahan yang dipersengketakan, ajukan Sengketa dari halaman kontrak yang sama agar tim meninjau buktinya.",
           "Akun dan keamanan: bila kamu mencurigai akses tidak sah, segera ganti kata sandi dari Pengaturan Akun dan laporkan lewat jalur di atas.",
           "Pertanyaan umum soal cara memakai Novelovia: mulai dari panduan ini dan halaman Syarat & Ketentuan serta Kebijakan Privasi (tautannya ada di menu profil).",
         ],
@@ -167,10 +154,8 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         intro:
           "Tulis ceritamu dan temukan duniamu.",
         bullets: [
-          "Pembaca membaca dan membuka bab terkunci dengan koin; penulis menerbitkan karya berseri dan menerima bagian hasil dari setiap bab berbayar.",
-          "Penulis bekerja sama dengan penerjemah, editor, ilustrator, dan pengisi suara lewat Pekerjaan. Pembayaran koin ditahan (escrow) sampai pekerjaan diterima.",
-          "Kontrak, tenggat, tonggak pekerjaan, dan riwayat pembayaran tercatat di platform, dan dokumen kontrak resminya bisa diunduh dari halaman detail kontrak.",
-          "Karya, lisensi fanfic, dan adaptasi dikelola di dalam Novelovia agar hak kreator terlindungi dari plagiarisme dan scraping.",
+          "Member membaca semua bab terbit; penulis menerbitkan karya berseri dan belajar bersama komunitas.",
+          "Karya dikelola di dalam platform agar hak kreator terlindungi dari plagiarisme dan scraping.",
         ],
       },
     ],
@@ -187,7 +172,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
           "Open Studio from the sidebar — it goes straight to your last novel/chapter editor. No novel yet? Create your first one there.",
           "Chapter titles use plain columns: [label] [number] - [title]. The label is free: Bab, Ch, Chapter, Episode, Part, Prologue… The number fills itself in; a title is required to publish.",
           "Writing autosaves — the status shows in the editor top bar.",
-          "The editor sidebar (logo / chapter list) holds chapters, drafts, private documents, the + Add button, novel settings, earnings, and contracts. Click + Add: a blank page opens, then a popup asks what it becomes — Chapter, Outline, Conflict Structure, Notes, or Character. (Terms aren't a page type — manage them separately in the Characters & Terms panel.) Choosing Outline opens a guided setup first (premise & theme → main characters → conflict structure → ending, all skippable; or create a blank outline directly), then the outline auto-fills from your answers, the novel synopsis/genre, Character entries, and the Conflict Structure graph — auto-filled parts are marked ✦ and Re-sync only fills what's still empty, never overwriting manual edits. Outline format: logline, premise, theme, genre promise, ending, main characters want/need/wound/arc, per-volume structure, chapter beats goal/conflict/change/hook, Conflict Structure is a visual node tree (Conflict/Clue/Event/Character/Revelation/Chapter nodes joined by causes/leads to/reveals/related lines — drag nodes, connect them, auto-layout), Notes are free text. All are private author documents (never published to readers) with autosave.",
+          "The editor sidebar (logo / chapter list) holds chapters, drafts, private documents, the + Add button, novel settings,. Click + Add: a blank page opens, then a popup asks what it becomes — Chapter, Outline, Conflict Structure, Notes, or Character. (Terms aren't a page type — manage them separately in the Characters & Terms panel.) Choosing Outline opens a guided setup first (premise & theme → main characters → conflict structure → ending, all skippable; or create a blank outline directly), then the outline auto-fills from your answers, the novel synopsis/genre, Character entries, and the Conflict Structure graph — auto-filled parts are marked ✦ and Re-sync only fills what's still empty, never overwriting manual edits. Outline format: logline, premise, theme, genre promise, ending, main characters want/need/wound/arc, per-volume structure, chapter beats goal/conflict/change/hook, Conflict Structure is a visual node tree (Conflict/Clue/Event/Character/Revelation/Chapter nodes joined by causes/leads to/reveals/related lines — drag nodes, connect them, auto-layout), Notes are free text. All are private author documents (never published to readers) with autosave.",
         ],
       },
       {
@@ -224,7 +209,6 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
           "Keep just two things per novel: characters, and words/terms you use often (technique names, special vocabulary, signature spellings). Characters can be created from the + Add popup, the Characters & Terms panel (editor rail icon), or by typing @NewName. Terms are managed separately in the Characters & Terms panel (New Term button) or via @NewName — not from the + Add popup.",
           "Type @ in the editor, pick an entry, Enter — the name is inserted and linked; hover it to see its summary.",
           "@NewName offers to create a new character or a new term right from the editor.",
-          "Contracted editors and translators can read your novel's Characters & Terms to stay consistent.",
         ],
       },
       {
@@ -273,10 +257,9 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         title: "Publishing chapters",
         bullets: [
           "Every chapter needs at least 700 words to publish or schedule (prologue/epilogue included). Drafts may be shorter — the editor shows how many words are still missing.",
-          "Tap Publish: choose Free or Locked. If locked, you set the unlock price in coins (1–1,000).",
+          "Tap Publish, then choose publish now or schedule it.",
           "Set the schedule when publishing a chapter — a scheduled chapter stays hidden from readers until its time, then publishes automatically.",
           "Author notes show at the chapter's end. Preview shows exactly what readers see.",
-          "Reached 20 published chapters? You are offered fanfic licensing with your own revenue split; fanfic creators can counter-offer if they disagree with your rate.",
         ],
       },
       {
@@ -286,16 +269,6 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
           "Bottom bar: Dialogue button, /, @, `, text box, bold, italic, undo, redo, Publish — every command works by tap.",
           "Comma for dialogue and @ for characters sit on the keyboard's first page; without opening the symbol page.",
           "Focus mode hides the bars and rail; Esc or tap again to leave.",
-        ],
-      },
-      {
-        id: "koin-penghasilan",
-        title: "Coins, platform fee & held funds",
-        bullets: [
-          "Readers unlock paid chapters with coins. A 30% platform fee is taken from every transaction for Novelovia; the rest goes to you and anyone else entitled (editor, translator, or the original author of a licensed fanfic) as agreed.",
-          "On the Jobs page, contract payment is not released immediately: coins are held by Novelovia in escrow when a bid is accepted. Funds are released to the worker once the chapter/work is accepted, and returned if the contract is cancelled before acceptance.",
-          "Contracts pay three ways: direct payment per 1,000 words, revenue share on the novel's income, or bidding. Editors can use a monthly retainer plus revenue share, since an editor stays responsible while the book is ongoing.",
-          "Earnings per role and your coin history live in the Studio and on the Contracts page.",
         ],
       },
       {
@@ -315,10 +288,9 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         id: "hubungi-kami",
         title: "Contact Us",
         intro:
-          "The official way to reach the Novelovia team is a report inside the platform — your report enters the team's review queue, linked directly to the content or contract at issue.",
+          "The official way to reach the Novelovia team is a report inside the platform — your report enters the team's review queue, linked directly to the content at issue.",
         bullets: [
           "Problem content (plagiarism, harassment, spam): use the Report button on the novel page or on the comment itself, and explain the problem.",
-          "Contract problems (fraud, a party gone silent, broken agreements): open the contract detail and use the Report button in the Document & Report section. For escrow funds in dispute, open a Dispute from the same contract page so the team can review the evidence.",
           "Account and security: if you suspect unauthorized access, change your password right away in Account Settings and report it through the channels above.",
           "General questions about using Novelovia: start with this guide and the Terms & Conditions and Privacy Policy pages (linked from the profile menu).",
         ],
@@ -329,10 +301,8 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         intro:
           "Write your story and find your world.",
         bullets: [
-          "Readers read and unlock locked chapters with coins; writers publish serial work and earn a share of every paid chapter.",
-          "Writers work with translators, editors, illustrators, and voice actors through the Jobs page. Coin payment is held in escrow until the work is accepted.",
-          "Contracts, deadlines, milestones, and payment history are recorded on the platform, and the official contract document can be downloaded from the contract detail page.",
-          "Works, fanfic licenses, and adaptations are managed within Novelovia so creators' rights are protected from plagiarism and scraping.",
+          "Members read every published chapter; writers publish serial work and learn with the community.",
+          "Works are managed within the platform so creators' rights are protected from plagiarism and scraping.",
         ],
       },
     ],

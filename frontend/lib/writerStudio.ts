@@ -3,7 +3,7 @@
 // the writer only. Legacy ?section= links map onto the new tabs so
 // old bookmarks still land somewhere sensible.
 
-export type WriterTab = "home" | "works" | "stats" | "offers";
+export type WriterTab = "home" | "works" | "stats";
 
 export type WriterPart =
   | "readers"
@@ -14,18 +14,14 @@ export type WriterPart =
   | "schedule"
   | "work-analysis"
   | "performance"
-  // Tab Penawaran sections (2026-12-24): fanfic inbox + author
-  // cover/audio bid decisions live there, not under Karya.
-  | "fanfic"
-  | "cover"
-  | "audio";
+;
 
 export interface WriterLocation {
   tab: WriterTab;
   part: WriterPart | null;
 }
 
-const TABS: WriterTab[] = ["home", "works", "stats", "offers"];
+const TABS: WriterTab[] = ["home", "works", "stats"];
 
 /** Resolve tab/part from URL params, incl. legacy section/view. */
 export function resolveWriterLocation(
@@ -44,15 +40,8 @@ export function resolveWriterLocation(
   // on tab Karya, so old profile links land there.
   if (partParam === "profile" || partParam === "performance")
     return { tab: "works", part: "performance" };
-  // Fanfic/cover/audio decisions sit on tab Penawaran; legacy
-  // ?tab=works&part=fanfic links land there too instead of
-  // dropping the part on the Karya tab.
-  if (
-    partParam === "fanfic" ||
-    partParam === "cover" ||
-    partParam === "audio"
-  )
-    return { tab: "offers", part: partParam };
+  // AKSPEN has no fanfic/cover/audio offers: legacy
+  // ?tab=offers / part=fanfic links land on Beranda Studio.
   if (tabParam && (TABS as string[]).includes(tabParam)) {
     return {
       tab: tabParam as WriterTab,
@@ -84,10 +73,7 @@ function isWriterPart(value: string | null): value is WriterPart {
     value === "analysis" ||
     value === "schedule" ||
     value === "work-analysis" ||
-    value === "performance" ||
-    value === "fanfic" ||
-    value === "cover" ||
-    value === "audio"
+    value === "performance"
   );
 }
 

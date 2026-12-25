@@ -1,6 +1,10 @@
 // AKSPEN RUSA dynamic content client: materials (articles managed
 // by admins) and homepage configuration, both server-side.
 import { API_URL, authFetch } from "./api";
+import {
+  AKSPEN_HOME_DEFAULT_SECTIONS,
+  normalizeAkspenHomeConfig,
+} from "./akspenHome";
 
 export type AkspenMaterialStatus = "draft" | "published" | "hold";
 
@@ -30,6 +34,11 @@ export interface AkspenHomeSection {
 }
 
 export interface AkspenHomeConfig {
+  // Field mati peninggalan kartu sambutan + materi di Beranda
+  // (dihapus 2026-12-25; materi hanya di halaman Materi).
+  // Tetap ada di tipe karena kolom backend-nya masih ada, tapi
+  // selalu dikosongkan normalizeAkspenHomeConfig (lib/akspenHome)
+  // dan tidak pernah dirender/ditawarkan di UI.
   hero_title: string;
   hero_text: string;
   hero_novel_slug: string;
@@ -39,6 +48,7 @@ export interface AkspenHomeConfig {
   event_title: string;
   event_text: string;
   event_visible: boolean;
+  /** Mati, lihat catatan hero_* di atas. */
   featured_material_slugs: string[];
   featured_novel_slugs: string[];
   sections: AkspenHomeSection[];
@@ -46,11 +56,10 @@ export interface AkspenHomeConfig {
 }
 
 export const DEFAULT_AKSPEN_HOME: AkspenHomeConfig = {
-  hero_title: "Selamat datang di AKSPEN RUSA",
-  hero_text:
-    "Rumah komunitas kepenulisan dan bahasa. Belajar materi, menulis novel, dan ikut event bersama member lain.",
+  hero_title: "",
+  hero_text: "",
   hero_novel_slug: "",
-  hero_material_slug: "pov-ruangan",
+  hero_material_slug: "",
   announcement: "",
   announcement_visible: false,
   event_title: "",
@@ -58,12 +67,7 @@ export const DEFAULT_AKSPEN_HOME: AkspenHomeConfig = {
   event_visible: false,
   featured_material_slugs: [],
   featured_novel_slugs: [],
-  sections: [
-    { id: "pengumuman", title: "Pengumuman", visible: true, sort: 10 },
-    { id: "materi", title: "Materi Terbaru", visible: true, sort: 20 },
-    { id: "event", title: "Event Berjalan", visible: true, sort: 30 },
-    { id: "novel", title: "Novel Pilihan Member", visible: true, sort: 40 },
-  ],
+  sections: AKSPEN_HOME_DEFAULT_SECTIONS,
 };
 
 async function publicGet<T>(path: string): Promise<T> {
@@ -99,7 +103,7 @@ export async function fetchAkspenHome(): Promise<AkspenHomeConfig> {
   const data = await publicGet<{ config: AkspenHomeConfig }>(
     "/api/v1/akspen-home",
   );
-  return { ...DEFAULT_AKSPEN_HOME, ...data.config };
+  return normalizeAkspenHomeConfig({ ...DEFAULT_AKSPEN_HOME, ...data.config });
 }
 
 export async function adminListAkspenMaterials(): Promise<AkspenMaterial[]> {
@@ -144,18 +148,18 @@ export async function adminGetAkspenHome(): Promise<AkspenHomeConfig> {
   const data = await authFetch<{ config: AkspenHomeConfig }>(
     "/api/v1/admin/akspen-home",
   );
-  return { ...DEFAULT_AKSPEN_HOME, ...data.config };
+  return normalizeAkspenHomeConfig({ ...DEFAULT_AKSPEN_HOME, ...data.config });
 }
 
 export async function adminPutAkspenHome(
   config: AkspenHomeConfig,
 ): Promise<AkspenHomeConfig> {
-  const { updated_at: _ignored, ...body } = config;
+  const { updated_at: _ignored, ...body } = normalizeAkspenHomeConfig(config);
   const data = await authFetch<{ config: AkspenHomeConfig }>(
     "/api/v1/admin/akspen-home",
     { method: "PUT", body: JSON.stringify(body) },
   );
-  return { ...DEFAULT_AKSPEN_HOME, ...data.config };
+  return normalizeAkspenHomeConfig({ ...DEFAULT_AKSPEN_HOME, ...data.config });
 }
 
 export function akspenImageUrl(url: string): string {

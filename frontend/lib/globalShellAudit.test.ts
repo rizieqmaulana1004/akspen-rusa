@@ -32,10 +32,11 @@ test("gateway: explanation without a creator role, no triple nav", () => {
   assert.ok(hub.includes("showGatewayExplanation"));
   assert.ok(hub.includes("hubCreatorPathBody"));
   assert.ok(hub.includes("studioActivationHref(role.section)"));
-  // Sidebar no longer duplicates role doors / Pekerjaan / Tarik:
-  // Tarik appears once (earnings card), sidebar keeps Kontrak +
-  // Penghasilan, Studio is a non-action current marker when open.
-  assert.equal(hub.split("hubWithdraw").length - 1, 1);
+  // Sidebar no longer duplicates role doors / Pekerjaan. AKSPEN
+  // tanpa monetisasi: Tarik/penghasilan tidak ada sama sekali di
+  // gerbang; Studio is a non-action current marker when open.
+  assert.equal(hub.split("hubWithdraw").length - 1, 0);
+  assert.ok(!hub.includes("payout.available"), "no withdrawable on gate");
   const sidebar = hub.slice(
     hub.indexOf("Desktop sidebar accordion"),
     hub.indexOf("{/* A: greeting */}"),
@@ -44,24 +45,19 @@ test("gateway: explanation without a creator role, no triple nav", () => {
   assert.ok(!sidebar.includes("navMarketplace"), "no Pekerjaan in sidebar");
   assert.ok(sidebar.includes('aria-current="page"'));
   assert.ok(sidebar.includes("hubSidebarOpen ? ("), "open = marker, closed = expand");
-  // First-work card only for an actual writer.
+  // Buku yang terbit / performa hanya untuk Penulis aktif.
   assert.ok(hub.includes("activeSections.writer ? ("));
+  assert.ok(hub.includes("if (activeSections.writer) {"), "published books gated on writer");
 });
 
-test("Pengaturan: staff see no creator forms or avatar/banner", () => {
+test("Pengaturan: no creator-profile forms for anyone (AKSPEN)", () => {
   const settings = read("components/PengaturanClient.tsx");
   assert.ok(settings.includes("isAdminRole(user.role)"));
-  assert.ok(
-    settings.includes('{!isAdminRole(user.role) && (\n      <Section\n        id="profil-kreator"'),
-  );
-  const roles = read("components/RoleProfileSettings.tsx");
-  assert.ok(!roles.includes("EditorPortfolioSettings"), "localStorage duplicate gone");
-  assert.ok(!roles.includes("localStorage."), "one server source of truth");
-  assert.ok(roles.includes("studioRoleFromActivateParam"));
-  assert.ok(roles.includes("visible.includes(\"editor\")"), "only owned/activating forms");
-  const worker = read("components/WorkerProfileForm.tsx");
-  assert.ok(worker.includes("!existed && !hasContent"), "empty save does not activate");
-  assert.ok(!worker.includes("Profil Publik"), "no duplicate profile heading");
+  // Editor/Translator/Ilustrator/Voice Over profiles are gone:
+  // member is Pembaca + Penulis only.
+  assert.ok(!settings.includes('id="profil-kreator"'), "no Profil Kreator section");
+  assert.ok(!settings.includes("RoleProfileSettings"), "no creator profile forms");
+  assert.ok(!settings.includes("Profil Kreator"), "no creator profile label");
 });
 
 test("dead code gone, hero anchor real, pill leaves tab order", () => {

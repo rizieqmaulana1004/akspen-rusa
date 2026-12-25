@@ -17,10 +17,6 @@ import {
   type BrowseFilters,
 } from "@/components/FilterBar";
 import { NovelCard } from "@/components/NovelCard";
-import {
-  CatalogGrid,
-  CatalogKindFilter,
-} from "@/components/AdaptationUi";
 import { RankingPodium } from "@/components/RankingList";
 import { fetchBrowseNovels } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -133,26 +129,7 @@ export function BrowseClient({
           </p>
         );
       })()}
-      <div className="mt-6">
-        <CatalogKindFilter
-          value={filters.kind ?? "novel"}
-          onChange={(kind) =>
-            router.push(
-              localizedHref(
-                browseFiltersToHref({
-                  ...filters,
-                  kind: kind === "novel" ? undefined : kind,
-                }),
-              ),
-              { scroll: false },
-            )
-          }
-        />
-      </div>
-      {filters.kind && filters.kind !== "novel" ? (
-        <CatalogGrid kind={filters.kind} q={filters.q} />
-      ) : (
-        <>
+      <>
       <div className="mt-4">
         <FilterBar
           filters={filters}
@@ -217,8 +194,7 @@ export function BrowseClient({
           ))}
         </div>
       )}
-        </>
-      )}
+      </>
     </div>
   );
 }

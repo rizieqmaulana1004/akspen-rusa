@@ -51,32 +51,14 @@ export const PROMO_SLIDES: PromoSlide[] = [
       en: "The Novelovia Writing Contest",
     },
     body: {
-      id: "Kirim novel berserimu. Pemenang menerima koin dan berpeluang diterjemahkan. Bab pertama gratis untuk semua peserta.",
-      en: "Submit your serial novel. Winners receive coins and may be translated. The first chapter is free for every entrant.",
+      id: "Kirim novel berserimu dan temukan pembacamu di komunitas.",
+      en: "Submit your serial novel and find your readers in the community.",
     },
     ctaLabel: { id: "Ikut Lomba", en: "Enter the Contest" },
     ctaHref: "/register",
     secondaryLabel: { id: "Jelajahi Novel", en: "Explore Novels" },
     secondaryHref: "/jelajahi?sort=popular",
     glyph: "✎",
-  },
-  {
-    kind: "promo",
-    id: "marketplace-global",
-    kicker: { id: "Pekerjaan", en: "Jobs" },
-    title: {
-      id: "Terjemahkan Novelmu",
-      en: "Get Your Novel Translated",
-    },
-    body: {
-      id: "Rekrut penerjemah dan editor di Novelovia: bayar per 1.000 kata, bagi hasil, atau lelang. Dana ditahan (escrow) sampai pekerjaan diterima; biaya platform 30%.",
-      en: "Hire translators and editors on Novelovia: pay per 1,000 words, share revenue, or run an auction. Funds are held in escrow until the work is accepted; the platform fee is 30%.",
-    },
-    ctaLabel: { id: "Buka Pekerjaan", en: "Open Jobs" },
-    ctaHref: "/marketplace",
-    secondaryLabel: { id: "Pasang Lowongan", en: "Post a Job" },
-    secondaryHref: "/marketplace/new",
-    glyph: "◎",
   },
 ];
 

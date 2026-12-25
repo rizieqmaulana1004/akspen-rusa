@@ -215,7 +215,7 @@ export function AdminClusterPanel() {
               >
                 <span className="font-semibold">{`${p.displayName} `}</span>
                 <span className="aks-meta">
-                  {`${p.eventTitle} · ${p.rewardCoins} ${id ? "koin" : "coins"}`}
+                  {p.eventTitle}
                 </span>
                 <span className="ml-auto flex gap-2">
                   <button

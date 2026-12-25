@@ -51,7 +51,7 @@ test("notification bell: community/chat templates + chapters/community preferenc
   assert.ok(read("lib/api.ts").includes('| "community"'), "category type");
   const dict = read("lib/dictionaries.ts");
   for (const key of ["notifPostLike", "notifPostComment", "notifChatMessage"]) {
-    assert.equal(dict.split(`${key}:`).length - 1, 2, `${key} ID+EN`);
+    assert.equal(dict.split(`${key}:`).length - 1, 1, `${key} ID saja`);
   }
 });
 

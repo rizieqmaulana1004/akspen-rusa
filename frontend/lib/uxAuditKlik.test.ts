@@ -52,8 +52,11 @@ test("bible token keeps brackets in character names", () => {
   assert.doesNotMatch(read("lib/microHelpers.ts"), /replace\(\/\[\\|\\\]\]\/g/);
 });
 
-test("chart axis slices to chosen range; private novel has no public link", () => {
-  assert.match(read("components/StudioHubClient.tsx"), /visiblePoints/);
+test("no earnings chart axis on gate; private novel has no public link", () => {
+  // Grafik penghasilan dicabut (AKSPEN tanpa koin): tidak ada
+  // visiblePoints/range chart di gerbang Studio.
+  assert.doesNotMatch(read("components/StudioHubClient.tsx"), /visiblePoints/);
+  assert.doesNotMatch(read("components/StudioHubClient.tsx"), /hubEarningsRange/);
   assert.match(read("components/StudioNovelManagerClient.tsx"), /novel\.isPublic/);
 });
 
@@ -78,7 +81,6 @@ test("guest Event nav lands on gate explanation; all Studio redirects to login",
 test("chapter count label consistent and mention chips heal from bible entries", () => {
   const dict = read("lib/dictionaries.ts");
   assert.ok(dict.includes('wr2ColChapters: "Bab terbit (+draf)"'));
-  assert.ok(dict.includes('wr2ColChapters: "Published (+draft)"'));
   const studio = read("components/WriterStudio.tsx");
   assert.ok((studio.match(/chapterCountLabel\(/g) ?? []).length >= 5);
   assert.ok(!studio.includes("formatCount(novel.totalChapters"));

@@ -93,12 +93,16 @@ test("no 40px touch targets remain in components", () => {
   assert.ok(!read("app/globals.css").includes("min-h-[40px]"));
 });
 
-test("studio tab switch resets scroll; gate earnings card is flat", () => {
+test("studio tab switch resets scroll; gate has no earnings/coin card", () => {
   const nav = read("components/StudioFloatingNav.tsx");
   assert.ok(nav.includes('window.scrollTo({ top: 0, behavior: "auto" })'));
   const hub = read("components/StudioHubClient.tsx");
   assert.ok(!hub.includes("bg-[#1b425f]"), "no navy card");
   assert.ok(hub.includes("bg-ice-soft"), "flat ice light");
-  assert.ok(hub.includes("dark:bg-graphite-surface"), "flat graphite dark");
-  assert.ok(hub.includes("formatSignedCoins"), "signed today label");
+  // AKSPEN tanpa monetisasi: gerbang Studio tidak lagi membawa
+  // kartu penghasilan/Tarik/saldo koin (dulu formatSignedCoins).
+  assert.ok(!hub.includes("formatSignedCoins"), "no signed coin label");
+  assert.ok(!hub.includes("hubWithdraw"), "no Tarik on the gate");
+  assert.ok(!hub.includes("payout.available"), "no withdrawable balance");
+  assert.ok(!hub.includes("/coins?section=payout"), "no payout door");
 });

@@ -184,24 +184,19 @@ function DashboardSection() {
   const isOwner = user?.role === "super_admin";
   const [data, setData] = useState<AdminDashboard | null>(null);
   const [overview, setOverview] = useState<AdminOverview | null>(null);
-  const [payoutsPending, setPayoutsPending] = useState<number | null>(null);
   const [error, setError] = useState<unknown>(null);
 
   const load = useCallback(async () => {
     setError(null);
     // Overview counters merged in from the old /admin/overview
     // page; a failure there never blanks the inbox.
-    const [dashboardR, overviewR, payoutsR] = await Promise.allSettled([
+    const [dashboardR, overviewR] = await Promise.allSettled([
       fetchAdminDashboard(),
       adminOverview(),
-      adminListPayouts("pending"),
     ]);
     if (dashboardR.status === "fulfilled") setData(dashboardR.value);
     else setError(dashboardR.reason);
     if (overviewR.status === "fulfilled") setOverview(overviewR.value);
-    if (payoutsR.status === "fulfilled") {
-      setPayoutsPending(payoutsR.value.payouts.length);
-    }
   }, []);
 
   useEffect(() => {
@@ -226,20 +221,12 @@ function DashboardSection() {
       label: t["admx.navMonitoring"],
       count: data.totals.abuseFlagsOpen,
     },
-    ...(payoutsPending !== null
-      ? [{ href: "/admin/payouts", label: t["admx.navPayouts"], count: payoutsPending }]
-      : []),
   ].filter((row) => row.count > 0);
 
   const totals: [string, string][] = [
     [t["admx.totalsUsers"], formatCount(data.totals.users, lang)],
     [t["admx.totalsNovels"], formatCount(data.totals.novels, lang)],
     [t["admx.totalsChapters"], formatCount(data.totals.chapters, lang)],
-    [t["admx.totalsCoinsCirculation"], formatCount(data.totals.coinsInCirculation, lang)],
-    // Revenue/order numbers are super-admin only.
-    ...(isOwner
-      ? [[t["admx.totalsOrdersPaid"], formatCount(data.totals.ordersPaid, lang)] as [string, string]]
-      : []),
     [t["admx.totalsEventsActive"], formatCount(data.totals.eventsActive, lang)],
     // Merged overview counters (old Ringkasan page).
     ...overviewCounters(overview, t, lang),
@@ -247,7 +234,7 @@ function DashboardSection() {
   const series = data.series.slice(-14);
   const maxValue = Math.max(
     1,
-    ...series.flatMap((day) => [day.signups, day.orders]),
+    ...series.map((day) => day.signups),
   );
 
   return (
@@ -354,10 +341,6 @@ function DashboardSection() {
                 <span aria-hidden="true" className="h-2 w-2 rounded-[2px] bg-ice-calm" />
                 {`${t["admx.seriesSignups"]} `}
               </span>
-              <span className="inline-flex items-center gap-2">
-                <span aria-hidden="true" className="h-2 w-2 rounded-[2px] bg-coin" />
-                {t["admx.seriesOrders"]}
-              </span>
             </p>
             <ul className="mt-3 divide-y divide-ink/[0.07] border-y border-ink/10 dark:divide-white/[0.07] dark:border-white/10">
               {series.map((day) => (
@@ -377,16 +360,6 @@ function DashboardSection() {
                       />
                       <span className="shrink-0 text-[13px] font-semibold tabular-nums text-ink dark:text-white">
                         {formatCount(day.signups, lang)}
-                      </span>
-                    </span>
-                    <span className="flex items-center gap-2">
-                      <span
-                        aria-hidden="true"
-                        className="h-2 min-w-0 rounded-[2px] bg-coin"
-                        style={{ width: `${(day.orders / maxValue) * 100}%` }}
-                      />
-                      <span className="shrink-0 text-[13px] font-semibold tabular-nums text-ink dark:text-white">
-                        {formatCount(day.orders, lang)}
                       </span>
                     </span>
                   </span>
@@ -424,7 +397,7 @@ const emptyEventForm: CoinEventInput = {
   contest_novel_id: "",
   winner_count: 1,
   target: 1,
-  reward_coins: 1,
+  reward_coins: 0,
   starts_at: "",
   ends_at: "",
   active: true,
@@ -567,7 +540,7 @@ function CoinEventsSection() {
       contest_novel_id: event.contestNovelId,
       winner_count: event.winnerCount,
       target: event.target,
-      reward_coins: event.rewardCoins,
+      reward_coins: 0,
       starts_at: event.startsAt ? event.startsAt.slice(0, 16) : "",
       ends_at: event.endsAt ? event.endsAt.slice(0, 16) : "",
       active: event.active,
@@ -608,36 +581,6 @@ function CoinEventsSection() {
     startEdit(event);
     setEditingId(null);
     setForm((prev) => ({ ...prev, starts_at: "", ends_at: "", active: true }));
-  }
-
-  async function onPayWinners(event: AdminCoinEvent) {
-    const title = lang === "id" ? event.titleId : event.titleEn;
-    if (
-      !(await confirm(
-        t["admx.eventConfirmPayWinners"].replace("{title}", title),
-      ))
-    ) {
-      return;
-    }
-    setBusyId(event.id);
-    setNotice(null);
-    setActionError(null);
-    try {
-      const result = await adminPayContestWinners(event.id);
-      setNotice(
-        result.alreadyPaid && result.winners.length > 0
-          ? t["admx.eventWinnersAlreadyPaid"]
-          : t["admx.eventWinnersPaid"].replace(
-              "{count}",
-              formatCount(result.winners.length, lang),
-            ),
-      );
-      await load();
-    } catch (err) {
-      setActionError(adminErrorMessage(t, err));
-    } finally {
-      setBusyId(null);
-    }
   }
 
   async function onShowRanking(event: AdminCoinEvent) {
@@ -779,9 +722,6 @@ function CoinEventsSection() {
                   }
                 >
                   <option value="read_chapters">{t["admx.coinEventTypeRead"]}</option>
-                  <option value="checkin_days">{t["admx.coinEventTypeCheckin"]}</option>
-                  <option value="streak_days">{t["admx.coinEventTypeStreak"]}</option>
-                  <option value="invite_friends">{t["admx.coinEventTypeInvite"]}</option>
                   <option value="give_likes">{t["admx.coinEventTypeLike"]}</option>
                   <option value="write_comments">{t["admx.coinEventTypeComment"]}</option>
                   <option value="post_fanwork">{t["admx.coinEventTypeFanwork"]}</option>
@@ -999,25 +939,6 @@ function CoinEventsSection() {
                 />
               </div>
               <div>
-                <label className={labelClass} htmlFor="event-reward">
-                  {t["admx.eventReward"]}
-                </label>
-                <input
-                  id="event-reward"
-                  type="number"
-                  min={1}
-                  required
-                  className={inputClass}
-                  value={form.reward_coins}
-                  onChange={(e) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      reward_coins: Number(e.target.value) || 0,
-                    }))
-                  }
-                />
-              </div>
-              <div>
                 <label className={labelClass} htmlFor="event-starts">
                   {t["admx.eventStartsAt"]}
                 </label>
@@ -1136,7 +1057,7 @@ function CoinEventsSection() {
                         {lang === "id" ? event.titleId : event.titleEn}
                       </strong>
                     <span className="aks-meta mt-0.5 block">
-                      {`${humanizeKey(event.type, lang)} · ${t["cn.eventReward"].replace("{coins}", formatCount(event.rewardCoins, lang))}`}
+                      {humanizeKey(event.type, lang)}
                       {event.category &&
                         ` · ${t["ev.filterCategory"]}: ${humanizeKey(event.category, lang)}`}
                       {event.genre &&
@@ -1196,17 +1117,6 @@ function CoinEventsSection() {
                           >
                             {t["admx.eventRanking"]}
                           </button>
-                          <button
-                            type="button"
-                            disabled={
-                              busyId === event.id ||
-                              new Date(event.endsAt).getTime() > Date.now()
-                            }
-                            onClick={() => void onPayWinners(event)}
-                            className="aks-btn-secondary aks-btn-sm"
-                          >
-                            {t["admx.eventPayWinners"]}
-                          </button>
                         </>
                       )}
                     </span>
@@ -1252,7 +1162,7 @@ function CoinEventsSection() {
                       </span>
                       <span className="block truncate text-xs text-ink/60 dark:text-white/60">
                         {entry.novelTitle}
-                        {entry.winnerPaid ? ` · ${t["ev.winnerPaid"]}` : ""}
+                        {""}
                       </span>
                     </span>
                     <span className="shrink-0 text-sm font-bold tabular-nums text-ink dark:text-white">
@@ -2296,36 +2206,6 @@ const SECTIONS: Record<
     titleKey: "post.adminTitle",
     subtitleKey: "post.adminSubtitle",
   },
-  "coin-orders": {
-    section: "coin-orders",
-    titleKey: "admx.ordersTitle",
-    subtitleKey: "admx.ordersSubtitle",
-  },
-  ledger: {
-    section: "ledger",
-    titleKey: "admx.ledgerTitle",
-    subtitleKey: "admx.ledgerSubtitle",
-  },
-  packages: {
-    section: "packages",
-    titleKey: "admx.packagesTitle",
-    subtitleKey: "admx.packagesSubtitle",
-  },
-  rates: {
-    section: "rates",
-    titleKey: "admx.ratesTitle",
-    subtitleKey: "admx.ratesSubtitle",
-  },
-  payment: {
-    section: "payment",
-    titleKey: "admx.paymentTitle",
-    subtitleKey: "admx.paymentSubtitle",
-  },
-  finance: {
-    section: "finance",
-    titleKey: "admx.financeTitle",
-    subtitleKey: "admx.financeSubtitle",
-  },
   taxonomy: {
     section: "taxonomy",
     titleKey: "admx.taxonomyTitle",
@@ -2340,11 +2220,6 @@ const SECTIONS: Record<
     section: "admins",
     titleKey: "admx.adminsTitle",
     subtitleKey: "admx.adminsSubtitle",
-  },
-  payouts: {
-    section: "payouts",
-    titleKey: "admx.payoutsTitle",
-    subtitleKey: "admx.payoutsSubtitle",
   },
   "anti-abuse": {
     section: "anti-abuse",
@@ -2365,16 +2240,9 @@ function AdminConsoleInner({ section }: { section: AdminSection }) {
       {config.section === "coin-events" && <CoinEventsSection />}
       {config.section === "moderation" && <ModerationSection />}
       {config.section === "post-reports" && <AdminPostReportsSection />}
-      {config.section === "coin-orders" && <CoinOrdersSection />}
-      {config.section === "ledger" && <LedgerSection />}
-      {config.section === "packages" && <PackagesSection />}
-      {config.section === "rates" && (<><RatesSection /><AdminAchievementsSection /></>)}
-      {config.section === "payment" && <PaymentSection />}
-      {config.section === "finance" && <FinanceSection />}
-      {config.section === "taxonomy" && <TaxonomySection />}
+      {config.section === "taxonomy" && (<><TaxonomySection /><AdminAchievementsSection /></>)}
       {config.section === "integrations" && <IntegrationsSection />}
       {config.section === "admins" && <AdminsSection />}
-      {config.section === "payouts" && <PayoutsSection />}
       {config.section === "anti-abuse" && <AntiAbuseSection />}
     </AdminShell>
   );

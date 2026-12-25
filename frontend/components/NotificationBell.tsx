@@ -19,16 +19,14 @@ import { useStudioHost } from "@/components/useStudioHost";
 import { formatCount, relativeTime, useI18n } from "@/lib/i18n";
 import { notificationHref } from "@/lib/notificationHref";
 
+// AKSPEN surfaces only: novel chapters, comments, community,
+// suggestions, system. Legacy contract/marketplace/fanfic/cover/
+// audiobook categories are never offered as preferences.
 const CATEGORIES: NotificationCategory[] = [
   "chapters",
   "comments",
   "community",
-  "contracts",
-  "marketplace",
-  "fanfic",
   "suggestions",
-  "cover",
-  "audiobook",
   "system",
 ];
 

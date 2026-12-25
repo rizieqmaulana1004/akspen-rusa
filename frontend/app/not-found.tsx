@@ -1,6 +1,6 @@
 "use client";
 
-// Branded, bilingual 404 (Next's default is English-only and unstyled
+// Branded Indonesian 404 (Next's default is English-only and unstyled
 // inside the shell). Rendered within the root layout/app shell. The
 // status code itself is shown — a bare "not found" headline read
 // like an empty state, not an error page. One state language:

@@ -23,7 +23,6 @@ import {
 import { useConfirm } from "@/components/ConfirmDialog";
 import { ModalShell } from "@/components/ModalShell";
 import { NovelCover } from "@/components/NovelCover";
-import { CoinIcon, GiftButton } from "@/components/GiftButton";
 import { FramedAvatar, NameBadges } from "@/components/AchievementBadge";
 import { ApiError, blockChatUser, isAdminRole } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -749,38 +748,7 @@ export function PostCard({
               {formatCount(post.shareCount, lang)}
             </span>
           </button>
-          {post.kind !== "post" &&
-            (post.mine || isStaff ? (
-              <span
-                aria-label={t["post.giftCoins"].replace(
-                  "{count}",
-                  formatCount(post.giftCoins, lang),
-                )}
-                className="flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 px-1 text-sm font-semibold text-ink/65 dark:text-white/65"
-              >
-                <CoinIcon className="h-5 w-5 shrink-0" />
-                <span className="tabular-nums">
-                  {formatCount(post.giftCoins, lang)}
-                </span>
-              </span>
-            ) : (
-              <GiftButton
-                iconOnlyMobile
-                postId={post.id}
-                authorId={post.author.id}
-                authorName={post.author.displayName}
-                className="flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-lg px-1 text-sm font-semibold text-ink/65 transition-colors hover:bg-ink/[0.04] dark:text-white/65 dark:hover:bg-white/[0.06]"
-              />
-            ))}
         </div>
-        {post.kind !== "post" && post.giftCoins > 0 && !post.mine && !isStaff && (
-          <p className="px-2 pb-1 text-center text-[12px] font-medium text-ink/50 dark:text-white/50">
-            {t["post.giftCoins"].replace(
-              "{count}",
-              formatCount(post.giftCoins, lang),
-            )}
-          </p>
-        )}
 
         <div aria-live="polite">
           {notice && (

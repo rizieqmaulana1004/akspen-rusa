@@ -69,7 +69,8 @@ test("compact coin count stays short on phones", () => {
   assert.match(formatCompactCount(134999, "id"), /^134\s?rb$/);
   assert.match(formatCompactCount(1234567, "id"), /^1\s?jt$/);
   assert.match(formatCompactCount(999999, "id"), /^999\s?rb$/);
-  assert.equal(formatCompactCount(1136, "en"), "1K");
-  assert.equal(formatCompactCount(134999, "en"), "134K");
+  // Satu bahasa: argumen bahasa lama diabaikan, tetap format Indonesia.
+  assert.match(formatCompactCount(1136, "en"), /^1\s?rb$/);
+  assert.match(formatCompactCount(134999, "en"), /^134\s?rb$/);
   assert.equal(formatCompactCount(Number.NaN, "id"), "0");
 });

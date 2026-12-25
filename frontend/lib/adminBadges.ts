@@ -49,7 +49,6 @@ export function computeAdminBadges(
     put("anti-abuse", sources.dashboard.abuseFlagsOpen);
   }
   put("holds", sources.disputeHolds);
-  put("payouts", sources.payoutsPending);
   put("plagiarism", sources.plagiarismOpen);
   put("chat", sources.chatUnread ?? null);
   put("post-reports", sources.postReportsOpen ?? null);

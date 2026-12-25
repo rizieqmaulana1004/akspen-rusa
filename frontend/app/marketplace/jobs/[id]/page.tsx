@@ -1,14 +1,11 @@
-import { pageTitle } from "@/lib/pageTitle";
+import { notFound } from "next/navigation";
 
-export const generateMetadata = () => pageTitle("tabMarketplaceJob");
-
-import { JobDetailClient } from "@/components/JobDetailClient";
-
-interface JobPageProps {
-  params: Promise<{ id: string }>;
-}
-
-export default async function JobPage({ params }: JobPageProps) {
-  const { id } = await params;
-  return <JobDetailClient jobId={id} />;
+// AKSPEN RUSA has no Editor/Translator/Illustrator/Voice Over
+// creator roles and no marketplace/contracts surface (Rizieq,
+// 2026-12-25: "role creator lainnya juga gada"). The inherited
+// Novelovia route stays as a file (snapshot push cannot delete
+// remote files) but serves the branded 404; members write in
+// Studio Penulis (/studio/writer) only.
+export default function JobPage() {
+  notFound();
 }

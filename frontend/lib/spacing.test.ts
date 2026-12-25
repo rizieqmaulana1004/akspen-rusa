@@ -76,9 +76,10 @@ test("i18n copy never glues a word onto Novelovia", () => {
   const src = readFileSync(join(root, "lib/dictionaries.ts"), "utf8");
   const glued = src.match(/[a-z]Novelovia/g) ?? [];
   assert.deepEqual(glued, []);
-  // The exact strings behind "yourNovelovia" / "toNovelovia".
-  assert.ok(src.includes('"Create your Novelovia account"'));
-  assert.ok(src.includes('"Log in to Novelovia"'));
+  // The exact strings behind "akunNovelovia" / "keNovelovia"
+  // (satu bahasa: Indonesia saja, dictionary Inggris dihapus).
+  assert.ok(src.includes('registerTitle: "Buat Akun Novelovia"'));
+  assert.ok(src.includes('loginTitle: "Masuk ke Novelovia"'));
 });
 
 // Audit 2026-12-14 (worker C): "10koin" / "1.000koin" (reader
@@ -122,11 +123,10 @@ test("catalog/marketplace/detail/reader copy is joined in one template", () => {
   assert.deepEqual(hits, []);
 });
 
-test("writing-tools label is spelled Alat Tulis / Writing Tools", () => {
+test("writing-tools label is spelled Alat Tulis", () => {
   const dict = readFileSync(join(root, "lib/dictionaries.ts"), "utf8");
   assert.ok(!dict.includes("Tulls"));
   assert.ok(dict.includes('fixWritingTools: "Alat Tulis"'));
-  assert.ok(dict.includes('fixWritingTools: "Writing Tools"'));
   const editor = readFileSync(
     join(root, "components/WriteEditorClient.tsx"),
     "utf8",
@@ -378,7 +378,7 @@ test("copy templates never glue a word onto an interpolation", () => {
 
 test("ID dictionary carries no leaked English labels (audit #4)", () => {
   const dict = readFileSync(join(root, "lib/dictionaries.ts"), "utf8");
-  const idHalf = dict.slice(0, dict.indexOf("const en: Dict"));
+  const idHalf = dict; // satu bahasa: seluruh file dictionary Indonesia
   const values = [...idHalf.matchAll(/:\s*"((?:[^"\\]|\\.)*)",/g)].map(
     (m) => m[1],
   );
@@ -399,14 +399,6 @@ test("ID dictionary carries no leaked English labels (audit #4)", () => {
     '"srole.statAcceptanceRate": "Tingkat penerimaan (%)"',
   ]) {
     assert.ok(idHalf.includes(expected), expected);
-  }
-  // EN stays paired for the new stat keys.
-  const enHalf = dict.slice(dict.indexOf("const en: Dict"));
-  for (const expected of [
-    '"srole.statSuggestionsCreated": "Suggestions created"',
-    '"srole.statAcceptanceRate": "Acceptance rate (%)"',
-  ]) {
-    assert.ok(enHalf.includes(expected), expected);
   }
 });
 

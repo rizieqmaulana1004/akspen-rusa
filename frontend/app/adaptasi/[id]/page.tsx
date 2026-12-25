@@ -1,17 +1,7 @@
-import type { Metadata } from "next";
-import { AdaptationDetailClient } from "@/components/AdaptationUi";
+import { notFound } from "next/navigation";
 
-// Halaman adaptasi sendiri (komik/audiobook/fanfic/terjemahan).
-// Route internal tanpa prefix; middleware menambah /[bahasa]
-// (mis. /id/adaptasi/<id>) seperti route lain. Entitlement bab
-// diputuskan server, jadi data dimuat client-side dengan sesi.
-export const metadata: Metadata = { title: "Adaptasi — Novelovia" };
-
-export default async function AdaptasiPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = await params;
-  return <AdaptationDetailClient id={decodeURIComponent(id)} />;
+// AKSPEN RUSA tidak punya adaptasi komik/audiobook (2026-12-25).
+// File rute tetap ada, isinya 404.
+export default function AdaptasiPage() {
+  notFound();
 }

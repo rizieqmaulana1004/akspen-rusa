@@ -26,7 +26,6 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"novelovia/backend/internal/coins"
 	"novelovia/backend/internal/config"
 	"novelovia/backend/internal/dberr"
 )
@@ -77,20 +76,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 	// notifying library savers, env-configurable/off-able.
 	s.startScheduledReleaseNotifier()
 
-	coinHandler := coins.Handler{
-		DB: sqlDB,
-		Rates: func(ctx context.Context) (int64, int64, int64) {
-			r := s.loadCoinRates(ctx)
-			return int64(r.CheckinRewardCoins), int64(r.ReadingRewardCoins),
-				int64(r.ReadingDailyCapCoins)
-		},
-		// The user comes only from RequireAuth's verified JWT context.
-		Auth: func(r *http.Request) (string, bool) {
-			u, ok := userFromContext(r.Context())
-			return u.ID, ok
-		},
-	}
-	coinMux := coinHandler.Routes()
+	// AKSPEN: coin handler tidak dimount lagi; rute koin 410.
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -137,7 +123,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 	r.With(s.optionalAuth, s.rateLimit("comic-page-serve", 600, time.Minute, ipKey)).
 		Get("/uploads/comics/{name}", s.serveComicPage)
 	r.With(s.optionalAuth, s.rateLimit("adaptation-audio-serve", 600, time.Minute, ipKey)).
-		Get("/uploads/audio/{name}", s.serveAdaptationAudio)
+		Get("/uploads/audio/{name}", s.featureGone)
 
 	r.Route("/api/v1", func(r chi.Router) {
 		// Auth: credential endpoints rate limited per IP (stuffing /
@@ -206,7 +192,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 
 		r.With(s.requireAuth, s.rateLimit("me", 300, time.Minute, userKey)).Get("/me", s.me)
 		r.With(s.requireAuth, rejectStaff, s.rateLimit("achievements", 60, time.Minute, userKey)).Get("/me/achievements", s.myAchievements)
-		r.With(s.requireAuth, rejectStaff, s.rateLimit("ad-unlock", 30, time.Minute, userKey)).Post("/me/ad-unlock/chapters/{id}", s.adUnlockChapter)
+		r.With(s.requireAuth, rejectStaff, s.rateLimit("ad-unlock", 30, time.Minute, userKey)).Post("/me/ad-unlock/chapters/{id}", s.featureGone)
 		r.With(s.requireAuth, rejectStaff, s.rateLimit("reports", 30, time.Minute, userKey)).
 			Post("/reports", s.createReport)
 		// Original-author plagiarism claims (plagiarism.go): login
@@ -352,7 +338,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// penulis novel asal/pembuat, ledger server-side.
 		r.With(s.requireAuth, rejectStaff,
 			s.rateLimit("gift", 30, time.Hour, userKey)).
-			Post("/posts/{id}/gift", s.sendPostGift)
+			Post("/posts/{id}/gift", s.featureGone)
 		r.With(s.requireAuth,
 			s.rateLimit("posts-write", 60, time.Minute, userKey)).
 			Delete("/posts/{id}", s.deletePost)
@@ -412,7 +398,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/author/novels/{slug}/termbase", s.listTermbase)
 			r.Get("/author/novels/{slug}/manuscript-check", s.manuscriptCheck)
 			r.Get("/author/novels/{slug}/reader-series", s.authorReaderSeries)
-			r.Get("/author/novels/{slug}/earnings-series", s.authorEarningsSeries)
+			r.Get("/author/novels/{slug}/earnings-series", s.featureGone)
 			r.Put("/author/novels/{slug}/termbase", s.upsertTermbase)
 			r.Delete("/author/novels/{slug}/termbase/{entryId}", s.deleteTermbase)
 			r.Delete("/author/novels/{slug}/cover", s.removeNovelCover)
@@ -443,9 +429,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/marketplace/jobs/{id}/bids/{bidId}/withdraw", s.withdrawJobBid)
 			r.Post("/marketplace/jobs/{id}/cancel", s.cancelJob)
 			r.Get("/me/contracts", s.myContracts)
-			r.Get("/me/earnings", s.myEarnings)
+			r.Get("/me/earnings", s.featureGone)
 			r.With(s.rateLimit("export", 30, time.Hour, userKey)).
-				Get("/me/earnings/export.csv", s.exportEarningsCSV)
+				Get("/me/earnings/export.csv", s.featureGone)
 			r.Get("/marketplace/contracts/{id}", s.getContract)
 			r.Post("/marketplace/contracts/{id}/deliver", s.deliverChapter)
 			r.Post("/marketplace/contracts/{id}/editor-reviews", s.submitEditorReview)
@@ -531,8 +517,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(s.rateLimit("studio", 600, time.Minute, userKey))
 			r.Get("/me/capabilities", s.myCapabilities)
 			r.Post("/me/become-author", s.becomeAuthor)
-			r.Get("/me/earnings/breakdown", s.myEarningsBreakdown)
-			r.Get("/me/earnings/series", s.myEarningsSeries)
+			r.Get("/me/earnings/breakdown", s.featureGone)
+			r.Get("/me/earnings/series", s.featureGone)
 			r.Get("/me/studio-tools/{kind}", s.getStudioTool)
 			r.Put("/me/studio-tools/{kind}", s.putStudioTool)
 			// Role-studio extras (000043): editor queue/notes/stats,
@@ -627,10 +613,10 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Delete("/author/novels/{slug}/documents/{id}", s.deleteDocument)
 			// Fanfic licensing (Fase 3): license settings on the
 			// author's own novel + negotiation inbox for both sides.
-			r.Get("/author/novels/{slug}/fanfic-license", s.getFanficLicense)
-			r.Put("/author/novels/{slug}/fanfic-license", s.putFanficLicense)
-			r.Get("/me/fanfic-offers", s.myFanficOffers)
-			r.Post("/fanfic-offers/{id}/respond", s.respondFanficOffer)
+			r.Get("/author/novels/{slug}/fanfic-license", s.featureGone)
+			r.Put("/author/novels/{slug}/fanfic-license", s.featureGone)
+			r.Get("/me/fanfic-offers", s.featureGone)
+			r.Post("/fanfic-offers/{id}/respond", s.featureGone)
 			r.Get("/me/worker-profile/{capability}", s.myWorkerProfile)
 			r.Put("/me/worker-profile/{capability}", s.putWorkerProfile)
 			r.With(s.rateLimit("voice-sample-upload", 10, time.Hour, userKey)).
@@ -726,7 +712,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/audiobook/jobs", s.createAudiobookJob)
 			r.Post("/cover-jobs", s.createCoverJob)
 			// Creating a fanfic; license state checked in handler.
-			r.Post("/author/novels/{slug}/fanfic", s.createFanfic)
+			r.Post("/author/novels/{slug}/fanfic", s.featureGone)
 		})
 		// Adaptasi (000091 fondasi lisensi, adaptations.go +
 		// adaptations_audio.go + adaptations_catalog.go): penulis
@@ -741,33 +727,33 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(s.optionalAuth)
 			r.Use(rejectStaff)
 			r.Use(s.rateLimit("public", 600, time.Minute, ipKey))
-			r.Get("/catalog", s.catalogWorks)
-			r.Get("/novels/{slug}/adaptation-licenses", s.getPublicAdaptationLicenses)
-			r.Get("/novels/{slug}/adaptations", s.listNovelAdaptations)
-			r.Get("/adaptations/{id}", s.getAdaptation)
-			r.Get("/adaptations/{id}/chapters", s.listAdaptationChapters)
-			r.Get("/users/{username}/vo-subscription-plan", s.getVOSubscriptionPlan)
+			r.Get("/catalog", s.featureGone)
+			r.Get("/novels/{slug}/adaptation-licenses", s.featureGone)
+			r.Get("/novels/{slug}/adaptations", s.featureGone)
+			r.Get("/adaptations/{id}", s.featureGone)
+			r.Get("/adaptations/{id}/chapters", s.featureGone)
+			r.Get("/users/{username}/vo-subscription-plan", s.featureGone)
 		})
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
 			r.Use(rejectStaff)
 			r.Use(s.rateLimit("adaptations", 300, time.Minute, userKey))
-			r.Get("/author/novels/{slug}/adaptation-licenses", s.getMyAdaptationLicenses)
-			r.Put("/author/novels/{slug}/adaptation-licenses/{kind}", s.putAdaptationLicense)
-			r.Post("/author/novels/{slug}/adaptations/{id}/recommend", s.recommendAdaptation)
-			r.Post("/novels/{slug}/adaptations", s.createAdaptation)
-			r.Get("/me/adaptation-offers", s.myAdaptationOffers)
-			r.Post("/adaptation-offers/{id}/respond", s.respondAdaptationOffer)
-			r.Get("/me/adaptations", s.myAdaptations)
-			r.Patch("/adaptations/{id}", s.patchAdaptation)
-			r.Post("/adaptations/{id}/chapters", s.createAdaptationChapter)
-			r.Patch("/adaptations/{id}/chapters/{number}", s.patchAdaptationChapter)
+			r.Get("/author/novels/{slug}/adaptation-licenses", s.featureGone)
+			r.Put("/author/novels/{slug}/adaptation-licenses/{kind}", s.featureGone)
+			r.Post("/author/novels/{slug}/adaptations/{id}/recommend", s.featureGone)
+			r.Post("/novels/{slug}/adaptations", s.featureGone)
+			r.Get("/me/adaptation-offers", s.featureGone)
+			r.Post("/adaptation-offers/{id}/respond", s.featureGone)
+			r.Get("/me/adaptations", s.featureGone)
+			r.Patch("/adaptations/{id}", s.featureGone)
+			r.Post("/adaptations/{id}/chapters", s.featureGone)
+			r.Patch("/adaptations/{id}/chapters/{number}", s.featureGone)
 			// Jalur 2 audio: paket hemat + langganan VO.
-			r.Post("/adaptations/{id}/bundle-config", s.bundleConfig)
-			r.Get("/novels/{slug}/audiobook-options", s.audiobookOptions)
-			r.Put("/me/vo-subscription-plan", s.putVOSubscriptionPlan)
-			r.Post("/users/{username}/vo-subscribe", s.subscribeVO)
-			r.Get("/me/vo-subscriptions", s.myVOSubscriptions)
+			r.Post("/adaptations/{id}/bundle-config", s.featureGone)
+			r.Get("/novels/{slug}/audiobook-options", s.featureGone)
+			r.Put("/me/vo-subscription-plan", s.featureGone)
+			r.Post("/users/{username}/vo-subscribe", s.featureGone)
+			r.Get("/me/vo-subscriptions", s.featureGone)
 		})
 		// Unlock bab adaptasi + paket hemat memindahkan koin:
 		// bucket sendiri seperti chapter-unlock.
@@ -775,8 +761,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(s.requireAuth)
 			r.Use(rejectStaff)
 			r.Use(s.rateLimit("adaptation-unlock", 60, time.Minute, userKey))
-			r.Post("/adaptations/{id}/chapters/{number}/unlock", s.unlockAdaptationChapter)
-			r.Post("/adaptations/{id}/chapters/{number}/bundle-unlock", s.bundleUnlock)
+			r.Post("/adaptations/{id}/chapters/{number}/unlock", s.featureGone)
+			r.Post("/adaptations/{id}/chapters/{number}/bundle-unlock", s.featureGone)
 		})
 
 		// Retainer batch processing moves coins for many accounts at
@@ -784,7 +770,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.With(s.requireAuth, requireRole("super_admin"),
 			s.rateLimitAdmin(),
 			s.auditStaff("retainer.process", "retainers")).
-			Post("/marketplace/retainers/process", s.processRetainers)
+			Post("/marketplace/retainers/process", s.featureGone)
 
 		// Admin operations (employee admin + owner super_admin):
 		// hero slides, report/dispute/hold/flag queues, overview,
@@ -822,8 +808,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Patch("/admin/hero-slides/{id}", s.patchHeroSlide)
 			r.Delete("/admin/hero-slides/{id}", s.deleteHeroSlide)
 			r.Post("/admin/hero-slides/{id}/move", s.moveHeroSlide)
-			r.Get("/admin/coin-abuse-flags", s.listAbuseFlags)
-			r.Post("/admin/coin-abuse-flags/{id}/resolve", s.resolveAbuseFlag)
+			r.Get("/admin/coin-abuse-flags", s.featureGone)
+			r.Post("/admin/coin-abuse-flags/{id}/resolve", s.featureGone)
 			r.Post("/admin/contracts/{id}/dispute-holds/release", s.releaseDisputeHolds)
 			r.With(s.auditStaff("studio_dispute.resolve", "studio_dispute")).
 				Post("/admin/studio-disputes/{refType}/{id}/resolve", s.resolveStudioDispute)
@@ -850,18 +836,18 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(requireRole("super_admin"))
 			r.Use(s.rateLimitAdmin())
 			// Revenue IDR + order list: owner only (Batch B).
-			r.Get("/admin/coin-orders", s.listAdminCoinOrders)
-			r.Post("/admin/coin-orders/{id}/refund", s.refundAdminCoinOrder)
-			r.Get("/admin/coin-ledger", s.listAdminCoinLedger)
-			r.Get("/admin/finance", s.adminFinance)
+			r.Get("/admin/coin-orders", s.featureGone)
+			r.Post("/admin/coin-orders/{id}/refund", s.featureGone)
+			r.Get("/admin/coin-ledger", s.featureGone)
+			r.Get("/admin/finance", s.featureGone)
 			// Money policy: package pricing, fee rate, gateway.
-			r.Post("/admin/coin-packages", s.createAdminCoinPackage)
-			r.Patch("/admin/coin-packages/{id}", s.patchAdminCoinPackage)
-			r.Delete("/admin/coin-packages/{id}", s.deleteAdminCoinPackage)
+			r.Post("/admin/coin-packages", s.featureGone)
+			r.Patch("/admin/coin-packages/{id}", s.featureGone)
+			r.Delete("/admin/coin-packages/{id}", s.featureGone)
 			r.Patch("/admin/platform-settings", s.patchPlatformSettings)
 			r.Patch("/admin/rates", s.patchPlatformSettings)
-			r.Get("/admin/payment-config", s.getPaymentConfig)
-			r.Patch("/admin/payment-config", s.patchPaymentConfig)
+			r.Get("/admin/payment-config", s.featureGone)
+			r.Patch("/admin/payment-config", s.featureGone)
 			// Integrations (SMTP/WhatsApp) + admin management:
 			// owner only, secrets masked/encrypted (000047).
 			r.Get("/admin/integrations", s.getIntegrations)
@@ -884,9 +870,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// signature verification inside the handler is the auth —
 		// and rate limited per IP.
 		r.With(s.optionalAuth, rejectStaff, s.rateLimit("public", 600, time.Minute, ipKey)).
-			Get("/coins/packages", s.listCoinPackages)
+			Get("/coins/packages", s.featureGone)
 		r.With(s.rateLimit("payment-webhook", 300, time.Minute, ipKey)).
-			Post("/payments/webhook/{provider}", s.paymentWebhook)
+			Post("/payments/webhook/{provider}", s.featureGone)
 		r.With(s.requireAuth, s.rateLimit("coins", 120, time.Minute, userKey)).
 			Patch("/me/timezone", s.patchMyTimezone)
 		r.Group(func(r chi.Router) {
@@ -894,29 +880,29 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(rejectStaff)
 			r.Use(s.rateLimit("coins", 120, time.Minute, userKey))
 			r.With(s.rateLimit("coin-orders", 30, time.Minute, userKey)).
-				Post("/coins/orders", s.createCoinOrder)
+				Post("/coins/orders", s.featureGone)
 			r.With(s.rateLimit("coin-orders", 30, time.Minute, userKey)).
-				Post("/coins/orders/{id}/sandbox-pay", s.sandboxPayCoinOrder)
+				Post("/coins/orders/{id}/sandbox-pay", s.featureGone)
 			r.With(s.rateLimit("coin-orders", 30, time.Minute, userKey)).
-				Post("/coins/orders/{id}/sync-status", s.syncCoinOrderStatus)
-			r.Get("/me/coin-orders", s.myCoinOrders)
-			r.With(s.rateLimit("gift", 30, time.Hour, userKey)).Post("/coins/gift", s.sendGift)
+				Post("/coins/orders/{id}/sync-status", s.featureGone)
+			r.Get("/me/coin-orders", s.featureGone)
+			r.With(s.rateLimit("gift", 30, time.Hour, userKey)).Post("/coins/gift", s.featureGone)
 			r.Get("/coins/events", s.listCoinEvents)
 			r.With(s.rateLimit("event-claim", 30, time.Minute, userKey)).
-				Post("/coins/events/{id}/claim", s.claimCoinEvent)
+				Post("/coins/events/{id}/claim", s.featureGone)
 			r.With(s.rateLimit("event-join", 30, time.Minute, userKey)).
 				Post("/coins/events/{id}/join", s.joinCoinEvent)
 			r.Get("/coins/events/{id}/contest", s.getCoinEventContest)
 			r.Get("/me/referral", s.myReferral)
 			r.With(s.rateLimit("referral-redeem", 10, time.Hour, userKey)).
-				Post("/me/referral/redeem", s.redeemReferral)
-			r.Get("/me/streak", s.myStreak)
-			r.Post("/me/streak/check-in", s.streakCheckIn)
+				Post("/me/referral/redeem", s.featureGone)
+			r.Get("/me/streak", s.featureGone)
+			r.Post("/me/streak/check-in", s.featureGone)
 			r.With(s.rateLimit("payout-create", 20, time.Hour, userKey)).
-				Post("/me/payouts", s.createMyPayout)
-			r.Get("/me/payouts", s.myPayouts)
-			r.Post("/me/payouts/{id}/cancel", s.cancelMyPayout)
-			r.Put("/me/payout-destination", s.putMyPayoutDestination)
+				Post("/me/payouts", s.featureGone)
+			r.Get("/me/payouts", s.featureGone)
+			r.Post("/me/payouts/{id}/cancel", s.featureGone)
+			r.Put("/me/payout-destination", s.featureGone)
 		})
 
 		// Admin economy + dashboard (000042): employee admin +
@@ -933,8 +919,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Patch("/admin/coin-events/{id}", s.patchAdminCoinEvent)
 			r.Delete("/admin/coin-events/{id}", s.deleteAdminCoinEvent)
 			r.Get("/admin/coin-events/{id}/contest", s.getCoinEventContest)
-			r.Post("/admin/coin-events/{id}/pay-winners", s.payContestWinners)
-			r.Get("/admin/coin-packages", s.listAdminCoinPackages)
+			r.Post("/admin/coin-events/{id}/pay-winners", s.featureGone)
+			r.Get("/admin/coin-packages", s.featureGone)
 			r.Get("/admin/platform-settings", s.getPlatformSettings)
 			r.Get("/admin/achievements", s.adminAchievementConfig)
 			r.Patch("/admin/achievements", s.patchAchievementConfig)
@@ -962,14 +948,14 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Patch("/admin/users/{id}/full-name", s.patchUserFullName)
 			r.Post("/admin/users/{id}/suspend", s.suspendUser)
 			r.Post("/admin/users/{id}/unsuspend", s.unsuspendUser)
-			r.Post("/admin/coins/adjust", s.adjustCoins)
-			r.Get("/admin/payouts", s.listAdminPayouts)
-			r.Post("/admin/payouts/{id}/approve", s.approvePayout)
-			r.Post("/admin/payouts/{id}/reject", s.rejectPayout)
-			r.Post("/admin/payouts/{id}/mark-paid", s.markPayoutPaid)
-			r.Post("/admin/payouts/{id}/reveal-destination", s.revealPayoutDestination)
-			r.Get("/admin/payout-settings", s.getPayoutSettings)
-			r.Patch("/admin/payout-settings", s.patchPayoutSettings)
+			r.Post("/admin/coins/adjust", s.featureGone)
+			r.Get("/admin/payouts", s.featureGone)
+			r.Post("/admin/payouts/{id}/approve", s.featureGone)
+			r.Post("/admin/payouts/{id}/reject", s.featureGone)
+			r.Post("/admin/payouts/{id}/mark-paid", s.featureGone)
+			r.Post("/admin/payouts/{id}/reveal-destination", s.featureGone)
+			r.Get("/admin/payout-settings", s.featureGone)
+			r.Patch("/admin/payout-settings", s.featureGone)
 			r.Get("/admin/moderation/content", s.listModerationContent)
 			r.Get("/admin/moderation/novels/{slug}", s.moderationNovelDetail)
 			r.Get("/admin/moderation/chapters/{id}", s.moderationChapterDetail)
@@ -993,7 +979,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/admin/plagiarism/cases/{id}", s.getPlagiarismCase)
 			r.Post("/admin/plagiarism/cases/{id}/decide", s.decidePlagiarismCase)
 			r.Post("/admin/plagiarism/cases/{id}/takedown", s.takedownPlagiarismCase)
-			r.Post("/admin/plagiarism/cases/{id}/redirect-earnings", s.redirectPlagiarismCaseEarnings)
+			r.Post("/admin/plagiarism/cases/{id}/redirect-earnings", s.featureGone)
 			r.Post("/admin/plagiarism/scan", s.scanPlagiarismNow)
 			r.Get("/admin/plagiarism/stats", s.plagiarismStats)
 		})
@@ -1004,7 +990,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// progress/rewards need an account.
 		r.With(s.requireAuth, rejectStaff, s.fanficEarningGuard,
 			s.rateLimit("reading-heartbeat", 300, time.Minute, userKey)).
-			Post("/reading/heartbeat", coinMux.ServeHTTP)
+			Post("/reading/heartbeat", s.featureGone)
 
 		// Coin endpoints (internal/coins), authenticated + rate limited.
 		r.Group(func(r chi.Router) {
@@ -1016,16 +1002,16 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// (performCheckIn / meCoins, user-timezone day),
 			// not the coins package's WIB-day handler, so the
 			// two routes can never both pay one local day.
-			r.Post("/coins/check-in", s.legacyCheckIn)
-			r.Get("/me/coins", s.meCoins)
+			r.Post("/coins/check-in", s.featureGone)
+			r.Get("/me/coins", s.featureGone)
 			// Unapproved fanfic earns nothing: guard unlock +
 			// read-reward paths (incl. the original-author
 			// preview exemption in internal/coins).
 			r.With(s.fanficEarningGuard).
-				Post("/reading/complete", coinMux.ServeHTTP)
+				Post("/reading/complete", s.featureGone)
 			r.With(s.fanficEarningGuard,
 				s.rateLimit("chapter-unlock", 60, time.Minute, userKey)).
-				Post("/chapters/{id}/unlock", coinMux.ServeHTTP)
+				Post("/chapters/{id}/unlock", s.featureGone)
 		})
 	})
 	return r
@@ -1090,6 +1076,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 var errorMessagesID = map[string]string{
 	"not_found":                        "Data tidak ditemukan.",
 	"novel_not_found":                  "Novel tidak ditemukan.",
+	"material_not_found":               "Materi tidak ditemukan.",
 	"chapter_not_found":                "Bab tidak ditemukan.",
 	"document_not_found":               "Halaman tidak ditemukan.",
 	"entry_not_found":                  "Data tidak ditemukan.",
@@ -1388,6 +1375,18 @@ var errorMessagesID = map[string]string{
 
 // writeError sends the contract error shape:
 // {"error": "<code>", "message": "<Indonesian message>"}.
+// featureGone: AKSPEN RUSA has no coins, gifts, top-ups, paid
+// unlocks, payouts, or adaptations (Rizieq, 2026-12-25). The
+// ledger engine stays in the tree unused (migration risk), but
+// every door that could move coins or serve an adaptation
+// answers 410 Gone instead of running its old handler.
+func (s *server) featureGone(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusGone, map[string]any{
+		"error":   "feature_removed",
+		"message": "Fitur ini tidak tersedia di AKSPEN RUSA.",
+	})
+}
+
 func writeError(w http.ResponseWriter, status int, code string) {
 	writeErrorFields(w, status, code, nil)
 }

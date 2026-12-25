@@ -25,17 +25,12 @@ import { resolveCoverUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { humanizeKey } from "@/lib/apiShape";
 import {
-  claimCoinEvent,
   fetchCoinEvents,
   fetchEventContest,
-  fetchReferral,
-  fetchStreak,
   joinCoinEvent,
   type CoinEvent,
   type CoinEventFacets,
   type ContestEntry,
-  type ReferralInfo,
-  type StreakInfo,
 } from "@/lib/coinsApi";
 import { formatCount, useI18n, type Dict } from "@/lib/i18n";
 import { localizeHref } from "@/lib/locale";
@@ -123,14 +118,7 @@ export function EventsClient() {
   // that event's detail once the ongoing list lands.
   const deepEventId = useSearchParams().get("event");
   const deepEventHandledRef = useRef<string | null>(null);
-  const {
-    user,
-    loading: authLoading,
-    setBalance,
-    refreshBalance,
-    checkIn,
-    checkedInToday,
-  } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [tab, setTab] = useState<EventTab>("ongoing");
   const [tabStates, setTabStates] = useState<
     Record<EventTab, EventTabState>
@@ -148,16 +136,9 @@ export function EventsClient() {
   const [detail, setDetail] = useState<CoinEvent | null>(null);
   const [joiningId, setJoiningId] = useState<string | null>(null);
   const [joinError, setJoinError] = useState("");
-  const [claiming, setClaiming] = useState(false);
-  const [claimNotice, setClaimNotice] = useState("");
-  const [claimError, setClaimError] = useState("");
-  const [referral, setReferral] = useState<ReferralInfo | null>(null);
-  const [streak, setStreak] = useState<StreakInfo | null>(null);
-  const [shareNotice, setShareNotice] = useState("");
   const [contestEntries, setContestEntries] = useState<ContestEntry[] | null>(
     null,
   );
-  const [checkingIn, setCheckingIn] = useState(false);
   const seqRef = useRef(0);
   const tabStatesRef = useRef(tabStates);
   tabStatesRef.current = tabStates;
@@ -232,8 +213,6 @@ export function EventsClient() {
     if (authLoading || !user || initialLoadRef.current) return;
     initialLoadRef.current = true;
     void load(tab, tabStates[tab]);
-    void fetchReferral().then(setReferral).catch(() => undefined);
-    void fetchStreak().then(setStreak).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading, user]);
 
@@ -298,29 +277,6 @@ export function EventsClient() {
       setJoinError(t["ev.joinError"]);
     } finally {
       setJoiningId(null);
-    }
-  }
-
-  async function onClaim(event: CoinEvent) {
-    if (claiming || event.claimed) return;
-    setClaiming(true);
-    setClaimError("");
-    setClaimNotice("");
-    try {
-      const result = await claimCoinEvent(event.id);
-      patchEvent(event.id, { claimed: true });
-      if (result.balance > 0) setBalance(result.balance);
-      void refreshBalance();
-      setClaimNotice(
-        t["ev.claimSuccess"].replace(
-          "{coins}",
-          formatCount(result.rewardCoins || event.rewardCoins, lang),
-        ),
-      );
-    } catch {
-      setClaimError(t["ev.claimError"]);
-    } finally {
-      setClaiming(false);
     }
   }
 
@@ -389,14 +345,7 @@ export function EventsClient() {
   };
 
   // --- Campaign cards (Rizieq 2026-12-20, gaya disetujui) ---
-  const rewardBadge = (event: CoinEvent) => (
-    <span className="shrink-0 rounded-full bg-[#fff3d6] px-2.5 py-1 text-xs font-extrabold text-[#8a6100] dark:bg-[#f5b301]/15 dark:text-[#f5b301]">
-      {t["ev.rewardBadge"].replace(
-        "{coins}",
-        formatCount(event.rewardCoins, lang),
-      )}
-    </span>
-  );
+  const rewardBadge = (_event: CoinEvent) => null;
 
   const daysLabel = (event: CoinEvent): string => {
     const now = Date.now();
@@ -465,8 +414,6 @@ export function EventsClient() {
 
   const openDetail = (event: CoinEvent) => {
     setDetail(event);
-    setClaimNotice("");
-    setClaimError("");
     setContestEntries(null);
     if (event.type === "fansart_contest") {
       void fetchEventContest(event.id)
@@ -497,177 +444,7 @@ export function EventsClient() {
     </button>
   );
 
-  const claimButton = (event: CoinEvent) =>
-    event.type !== "fansart_contest" &&
-    tab === "ongoing" &&
-    !event.claimed &&
-    event.progress >= event.target ? (
-      <button
-        type="button"
-        disabled={claiming}
-        onClick={() => void onClaim(event)}
-        className="aks-btn-primary shrink-0"
-      >
-        {claiming ? t["ev.claiming"] : t["ev.claim"]}
-      </button>
-    ) : null;
-
-  async function onShareInvite() {
-    if (!referral) return;
-    const url = `${window.location.origin}${localizeHref(referral.linkPath, lang)}`;
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: t["ev.inviteTitle"], url });
-        return;
-      }
-      throw new Error("no-share");
-    } catch {
-      try {
-        await navigator.clipboard.writeText(url);
-        setShareNotice(t["ev.shareCopied"]);
-      } catch {
-        setShareNotice(url);
-      }
-    }
-  }
-
-  async function onClaimToday(event: CoinEvent) {
-    if (checkingIn) return;
-    if (event.progress >= event.target && !event.claimed) {
-      await onClaim(event);
-      return;
-    }
-    setCheckingIn(true);
-    try {
-      await checkIn();
-      setStreak(await fetchStreak().catch(() => streak));
-      void load(tab, tabStatesRef.current[tab], true);
-    } catch {
-      setJoinError(t["ev.joinError"]);
-    } finally {
-      setCheckingIn(false);
-    }
-  }
-
-  /** Undang Teman: kode putus-putus + Bagikan + teman bergabung. */
-  const inviteCard = (event: CoinEvent) => (
-    <li key={event.id} className="aks-card flex h-full min-w-0 flex-col overflow-hidden">
-      <div className="aks-card-pad flex min-h-0 flex-1 flex-col">
-        <div className="flex items-start justify-between gap-3">
-          <h2 className="min-w-0 break-words font-reader text-[20px] font-bold leading-snug text-ink dark:text-white">
-            {eventTitle(event, lang)}
-          </h2>
-          {rewardBadge(event)}
-        </div>
-        {eventDescription(event, lang) && (
-          <p className="mt-1 text-sm leading-relaxed text-ink/65 dark:text-white/65">
-            {eventDescription(event, lang)}
-          </p>
-        )}
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="min-w-0 flex-1 truncate rounded-xl border border-dashed border-ice/60 bg-ice-soft/50 px-3.5 py-2.5 text-center font-mono text-[15px] font-bold tracking-widest text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
-            {referral?.code || "—"}
-          </span>
-          <button
-            type="button"
-            disabled={!referral?.code}
-            onClick={() => void onShareInvite()}
-            className="aks-btn-primary shrink-0"
-          >
-            {t["ev.share"]}
-          </button>
-        </div>
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-3">
-          <span className="text-sm font-medium text-ink/65 dark:text-white/65">
-            {t["ev.inviteJoined"].replace(
-              "{count}",
-              formatCount(referral?.stats.invited ?? event.progress, lang),
-            )}
-            {recurrenceLabel(event) ? ` · ${recurrenceLabel(event)}` : ""}
-          </span>
-          <span className="flex shrink-0 items-center gap-2">
-            {detailButton(event)}
-            {claimButton(event) ?? joinButton(event)}
-          </span>
-        </div>
-        {shareNotice && (
-          <p role="status" className="mt-2 break-all text-sm font-medium text-ice-deep dark:text-ice-bright">
-            {shareNotice}
-          </p>
-        )}
-      </div>
-    </li>
-  );
-
-  /** Login Harian: grid 7 hari, selesai ice centang, hari ini
-   *  bingkai ice, hari 7 emas, tombol Klaim Hari Ini. */
-  const dailyLoginCard = (event: CoinEvent) => {
-    const done = Math.min(7, Math.max(0, event.progress));
-    const todayDone = checkedInToday || streak?.todayCheckedIn || event.claimed;
-    return (
-      <li key={event.id} className="aks-card flex h-full min-w-0 flex-col overflow-hidden">
-        <div className="aks-card-pad flex min-h-0 flex-1 flex-col">
-          <div className="flex items-start justify-between gap-3">
-            <h2 className="min-w-0 break-words font-reader text-[20px] font-bold leading-snug text-ink dark:text-white">
-              {eventTitle(event, lang)}
-            </h2>
-            {rewardBadge(event)}
-          </div>
-          <div className="mt-3 grid grid-cols-7 gap-1.5 sm:gap-2">
-            {[1, 2, 3, 4, 5, 6, 7].map((day) => {
-              const completed = day <= done;
-              const isToday = !todayDone && day === done + 1;
-              const gold = day === 7;
-              return (
-                <span
-                  key={day}
-                  aria-label={t["ev.dayN"].replace("{day}", String(day))}
-                  className={`flex aspect-square min-w-0 flex-col items-center justify-center rounded-xl text-xs font-bold tabular-nums ${
-                    completed
-                      ? gold
-                        ? "bg-[#f5b301] text-[#3a2a00]"
-                        : "bg-ice text-white"
-                      : gold
-                        ? "bg-[#fff3d6] text-[#8a6100] dark:bg-[#f5b301]/15 dark:text-[#f5b301]"
-                        : "bg-ink/[0.05] text-ink/55 dark:bg-white/[0.06] dark:text-white/55"
-                  } ${isToday ? "ring-2 ring-ice ring-offset-2 ring-offset-white dark:ring-offset-graphite" : ""}`}
-                >
-                  {completed ? (
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
-                      <path d="M20 6 9 17l-5-5" />
-                    </svg>
-                  ) : (
-                    day
-                  )}
-                </span>
-              );
-            })}
-          </div>
-          <div className="mt-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-3">
-            <span className="text-sm font-medium text-ink/65 dark:text-white/65">
-              {t["cn.eventProgress"]
-                .replace("{progress}", formatCount(event.progress, lang))
-                .replace("{target}", formatCount(event.target, lang))}
-              {recurrenceLabel(event) ? ` · ${recurrenceLabel(event)}` : ""}
-            </span>
-            <span className="flex shrink-0 items-center gap-2">
-              {detailButton(event)}
-              <button
-                type="button"
-                disabled={checkingIn || claiming || (todayDone && event.progress < event.target)}
-                onClick={() => void onClaimToday(event)}
-                className="aks-btn-primary shrink-0"
-              >
-                {todayDone && event.progress < event.target
-                  ? t["ev.checkedToday"]
-                  : t["ev.claimToday"]}
-              </button>
-            </span>
-          </div>
-        </div>
-      </li>
-    );
-  };
+  const claimButton = (_event: CoinEvent) => null;
 
   /** B banner blur: kontes fansart + event unggulan. */
   const bannerCard = (event: CoinEvent) => {
@@ -714,11 +491,7 @@ export function EventsClient() {
             </button>
             {joinButton(event)}
             <span className="text-xs font-semibold text-[#cfe9f7]">
-              {t["cn.eventReward"].replace(
-                "{coins}",
-                formatCount(event.rewardCoins, lang),
-              )}
-              {daysLabel(event) ? ` · ${daysLabel(event)}` : ""}
+              {daysLabel(event) ? `${daysLabel(event)}` : ""}
               {` · ${t["ev.participants"].replace("{count}", formatCount(event.participantsCount, lang))}`}
             </span>
           </div>
@@ -806,9 +579,6 @@ export function EventsClient() {
   );
 
   const eventCard = (event: CoinEvent) => {
-    if (event.type === "invite_friends") return inviteCard(event);
-    if (event.type === "checkin_days" || event.type === "streak_days")
-      return dailyLoginCard(event);
     if (event.type === "fansart_contest" || event.template === "banner")
       return bannerCard(event);
     if (event.template === "row" || event.type === "read_chapters")
@@ -1042,16 +812,6 @@ export function EventsClient() {
           )}
           <dl className="mt-4 space-y-2 border-t border-ink/[0.08] pt-4 text-sm dark:border-white/10">
             <div className="flex items-center justify-between gap-3">
-              <dt className="inline-flex items-center gap-1.5 font-medium text-ink/65 dark:text-white/65">
-                <Icon d={ICONS.gift} />
-                {t["cn.eventReward"].replace("{coins}", "").trim() ||
-                  t["ev.claim"]}
-              </dt>
-              <dd className="font-bold tabular-nums text-ice-deep dark:text-ice-bright">
-                {`${formatCount(detail.rewardCoins, lang)} ${t.coins}`}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-3">
               <dt className="font-medium text-ink/65 dark:text-white/65">
                 {t["ev.target"].replace("{target}", "")}
               </dt>
@@ -1150,7 +910,7 @@ export function EventsClient() {
                             </span>
                             <span className="block truncate text-xs text-ink/60 dark:text-white/60">
                               {entry.novelTitle}
-                              {entry.winnerPaid ? ` · ${t["ev.winnerPaid"]}` : ""}
+                              {""}
                             </span>
                           </span>
                           <span className="shrink-0 text-right text-sm font-bold tabular-nums text-ink dark:text-white">
@@ -1177,19 +937,6 @@ export function EventsClient() {
           </section>
 
           <div aria-live="polite">
-            {claimNotice && (
-              <p className="mt-3 text-sm font-medium text-ice-deep dark:text-ice-bright">
-                {claimNotice}
-              </p>
-            )}
-            {claimError && (
-              <p
-                role="alert"
-                className="mt-3 text-sm font-medium text-danger dark:text-danger-bright"
-              >
-                {claimError}
-              </p>
-            )}
             {joinError && (
               <p
                 role="alert"
@@ -1201,23 +948,6 @@ export function EventsClient() {
           </div>
 
           <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
-            {detail.claimed ? (
-              <button type="button" disabled className="aks-btn-secondary">
-                <Icon d={ICONS.check} />
-                {t["ev.claimed"]}
-              </button>
-            ) : detail.type !== "fansart_contest" &&
-              tab === "ongoing" &&
-              detail.progress >= detail.target ? (
-              <button
-                type="button"
-                disabled={claiming}
-                onClick={() => void onClaim(detail)}
-                className="aks-btn-secondary"
-              >
-                {claiming ? t["ev.claiming"] : t["ev.claim"]}
-              </button>
-            ) : null}
             {joinButton(detail)}
           </div>
         </ModalShell>

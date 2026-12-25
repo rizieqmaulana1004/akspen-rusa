@@ -58,7 +58,7 @@ export function AdminAchievementsSection() {
       const rewards: Record<string, number[]> = {};
       for (const d of data.definitions) {
         thresholds[d.code] = d.thresholds;
-        rewards[d.code] = d.rewards;
+        rewards[d.code] = d.rewards.map(() => 0);
       }
       setData(
         await authFetch<AdminAchievements>("/api/v1/admin/achievements", {
@@ -66,7 +66,7 @@ export function AdminAchievementsSection() {
           body: JSON.stringify({
             thresholds,
             rewards,
-            ad_unlock_enabled: data.ad_unlock_enabled,
+            ad_unlock_enabled: false,
             ad_unlock_quota_percent: data.ad_unlock_quota_percent,
             ad_unlock_provider: data.ad_unlock_provider,
           }),
@@ -105,8 +105,8 @@ export function AdminAchievementsSection() {
       </h3>
       <p className="mt-1 text-sm text-ink/60 dark:text-white/60">
         {lang === "en"
-          ? "Targets per tier (comma separated, ascending) and small coin rewards."
-          : "Target per tingkat (pisah koma, naik) dan reward koin kecil."}
+          ? "Targets per tier (comma separated, ascending)."
+          : "Target per tingkat (pisah koma, naik)."}
       </p>
       {notice && <p className="mt-3 text-sm font-semibold text-ice-deep dark:text-ice-bright">{notice}</p>}
       {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
@@ -131,64 +131,9 @@ export function AdminAchievementsSection() {
                 }
               />
             </label>
-            <label className="mt-2 block text-xs font-semibold text-ink/60 dark:text-white/60">
-              {lang === "en" ? "Coin rewards" : "Reward koin"}
-              <input
-                className={inputClass}
-                disabled={!isOwner}
-                value={d.rewards.join(", ")}
-                onChange={(e) =>
-                  setDef(d.code, {
-                    rewards: e.target.value
-                      .split(",")
-                      .map((v) => Number(v.trim()) || 0),
-                  })
-                }
-              />
-            </label>
           </fieldset>
         ))}
       </div>
-      <fieldset className="mt-4 rounded-2xl border border-ink/10 p-4 dark:border-white/10">
-        <legend className="px-1 text-sm font-bold text-ink dark:text-white">
-          Marathon Pro — {lang === "en" ? "ad unlock" : "buka via iklan"}
-        </legend>
-        <label className="flex min-h-[44px] items-center gap-2.5 text-sm font-semibold text-ink/85 dark:text-white/85">
-          <input
-            type="checkbox"
-            className="h-4 w-4 accent-ice-deep"
-            disabled={!isOwner}
-            checked={data.ad_unlock_enabled}
-            onChange={(e) => setData({ ...data, ad_unlock_enabled: e.target.checked })}
-          />
-          {lang === "en" ? "Enabled (needs a real ad provider)" : "Aktif (butuh provider iklan asli)"}
-        </label>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block text-xs font-semibold text-ink/60 dark:text-white/60">
-            {lang === "en" ? "Quota %" : "Kuota %"}
-            <input
-              type="number"
-              min={0}
-              max={100}
-              className={inputClass}
-              disabled={!isOwner}
-              value={data.ad_unlock_quota_percent}
-              onChange={(e) =>
-                setData({ ...data, ad_unlock_quota_percent: Number(e.target.value) || 0 })
-              }
-            />
-          </label>
-          <label className="block text-xs font-semibold text-ink/60 dark:text-white/60">
-            Provider
-            <input
-              className={inputClass}
-              disabled={!isOwner}
-              value={data.ad_unlock_provider}
-              onChange={(e) => setData({ ...data, ad_unlock_provider: e.target.value })}
-            />
-          </label>
-        </div>
-      </fieldset>
       {isOwner && (
         <button
           type="submit"

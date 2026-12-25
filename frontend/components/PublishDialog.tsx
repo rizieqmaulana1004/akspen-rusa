@@ -43,11 +43,9 @@ export function PublishDialog({
   const missing = missingChapterWords(wordCount);
   const fmt = (n: number) =>
     n.toLocaleString(lang === "id" ? "id-ID" : "en-US");
-  const [locked, setLocked] = useState(initialLocked);
-  const [price, setPrice] = useState(
-    initialPrice >= 1 && initialPrice <= 1000 ? initialPrice : 10,
-  );
-  const priceValid = Number.isInteger(price) && price >= 1 && price <= 1000;
+  // AKSPEN: bab tidak terkunci berbayar; prop warisan diabaikan.
+  void initialLocked;
+  void initialPrice;
 
   // "Now" is captured once per dialog open so the future check and
   // the default pick agree with each other.
@@ -131,7 +129,7 @@ export function PublishDialog({
       <div>
         <h2 className="font-reader text-[22px] font-bold leading-tight text-ink dark:text-white">{t.pubDialogTitle}</h2>
         <p className="mt-1.5 text-sm leading-6 text-ink/65 dark:text-white/65">
-          {t.pubDialogBody}
+          {lang === "id" ? "Tentukan waktu bab ini terbit." : "Choose when this chapter goes live."}
         </p>
         <p
           role={missing > 0 ? "alert" : undefined}
@@ -247,71 +245,15 @@ export function PublishDialog({
           </div>
         )}
 
-        <div className="mt-5 grid gap-2">
-          <button
-            type="button"
-            aria-pressed={!locked}
-            onClick={() => setLocked(false)}
-            className={optionClass(!locked)}
-          >
-            <span aria-hidden="true" className={radioClass(!locked)}>
-              {!locked && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
-            </span>
-            <span className="min-w-0">
-              <span className="block text-[15px] font-semibold text-ink dark:text-white">{t.pubFree}</span>
-              <span className="mt-0.5 block text-sm leading-6 text-ink/60 dark:text-white/60">
-                {t.pubFreeHint}
-              </span>
-            </span>
-          </button>
-          <button
-            type="button"
-            aria-pressed={locked}
-            onClick={() => setLocked(true)}
-            className={optionClass(locked)}
-          >
-            <span aria-hidden="true" className={radioClass(locked)}>
-              {locked && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
-            </span>
-            <span className="min-w-0">
-              <span className="flex items-center gap-1.5 text-[15px] font-semibold text-ink dark:text-white">
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px] shrink-0 text-ink/55 dark:text-white/55"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
-                {t.pubLocked}
-              </span>
-              <span className="mt-0.5 block text-sm leading-6 text-ink/60 dark:text-white/60">
-                {t.pubLockedHint}
-              </span>
-            </span>
-          </button>
-        </div>
-        {locked && (
-          <label className="aks-fade-in mt-4 block">
-            <span className="aks-label">{t.pubPrice}</span>
-            <input
-              type="number"
-              min={1}
-              max={1000}
-              step={1}
-              inputMode="numeric"
-              value={price}
-              onChange={(e) => setPrice(Number(e.target.value))}
-              className="aks-input mt-1.5 w-full"
-              aria-invalid={!priceValid}
-            />
-            <span className="mt-1.5 block text-[13px] leading-5 text-ink/60 dark:text-white/60">
-              {priceValid ? t.pubPriceHint : t.pubPriceError}
-            </span>
-          </label>
-        )}
         <div className="mt-6 flex items-center justify-end gap-2">
           <button type="button" onClick={onCancel} className="aks-btn-secondary">
             {t.pubCancel}
           </button>
           <button
             type="button"
-            disabled={missing > 0 || (locked && !priceValid) || !scheduleValid}
+            disabled={missing > 0 || !scheduleValid}
             onClick={() =>
-              onConfirm(locked, price, mode === "schedule" ? scheduleIso : null)
+              onConfirm(false, 0, mode === "schedule" ? scheduleIso : null)
             }
             className="aks-btn-primary"
           >

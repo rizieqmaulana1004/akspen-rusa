@@ -508,9 +508,13 @@ test("editor komentar cover/sinopsis/judul/struktur/outline/detail", () => {
     join(root, "components/StudioNovelManagerClient.tsx"),
     "utf8",
   );
-  assert.ok(manager.includes("Komentar Editor"), "author reply surface");
-  assert.ok(manager.includes('id="komentar-editor"'), "notification anchor");
-  assert.ok(manager.includes("NovelTargetComments"));
+  // AKSPEN has no Editor role: the manager carries no Komentar
+  // Editor reply surface anymore (guest room component remains
+  // in the tree unused; write route answers not-found for
+  // editor_guest access).
+  assert.ok(!manager.includes("Komentar Editor"), "no editor comments surface");
+  assert.ok(!manager.includes('id="komentar-editor"'), "no editor anchor");
+  assert.ok(!manager.includes("NovelTargetComments"));
   const api = readFileSync(join(root, "lib/api.ts"), "utf8");
   assert.ok(api.includes("/target-comments"), "target comments API");
   const backendComments = readFileSync(

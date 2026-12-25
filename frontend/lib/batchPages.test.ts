@@ -51,42 +51,31 @@ test("event page: two tabs (Berlangsung/Mendatang), banner card, detail + join, 
   assert.ok(events.includes("participantsCount"), "participant count");
   assert.ok(events.includes('t["ev.detail"]'));
   assert.ok(events.includes("joinCoinEvent"));
-  assert.ok(events.includes("claimCoinEvent"), "claim kept in detail modal");
+  // AKSPEN: Event tetap, tapi tanpa klaim hadiah koin — detail
+  // modal hanya progres + S&K + Bergabung (joinButton(detail)).
+  assert.ok(!events.includes("claimCoinEvent"), "no coin claim in detail modal");
+  assert.ok(events.includes("joinButton(detail)"), "join stays in detail modal");
+  assert.ok(events.includes('t["ev.termsTitle"]'), "terms stay in detail modal");
   for (const banned of ["cn.tabStreak", "cn.tabReferral", "cn.checkInTitle", "ev.subtitle", "cn.balance"]) {
     assert.ok(!events.toLowerCase().includes(banned.toLowerCase()), banned);
   }
   assert.ok(!events.includes("ev.tabEnded"), "no Berakhir tab (Maulana, 2026-12-17)");
 });
 
-test("pekerjaan: renamed, navbar icons per active tab, cards with detail modal actions", () => {
-  const dict = read("lib/dictionaries.ts");
-  assert.ok(dict.includes('navMarketplace: "Pekerjaan"'));
-  assert.ok(dict.includes('navMarketplace: "Jobs"'));
-  assert.ok(!dict.toLowerCase().includes("pasar kerja"), "no old name in dictionary");
-  assert.ok(!read("lib/legalContent.ts").toLowerCase().includes("pasar kerja"), "no old name in legal copy");
+test("pekerjaan/marketplace: closed in AKSPEN, no doors anywhere", () => {
+  // Member = Pembaca + Penulis only; no Editor/Translator/
+  // Ilustrator/Voice Over/Partner marketplace jobs.
   const shell = read("components/AppShell.tsx");
-  // Rizieq, 2026-12-20: Pekerjaan out of the profile menu too —
-  // it moves into Studio; /jobs route stays on the studio host.
-  assert.ok(!shell.includes('shortLabel: "Job"'), "Job out of bottom nav");
-  assert.ok(
-    !shell.includes('creatorHrefForHost("/marketplace")'),
-    "Pekerjaan out of profile menu",
-  );
-  assert.ok(shell.includes('href: "/jobs"'), "Pekerjaan route stays in Studio nav");
-  const market = read("components/MarketplaceClient.tsx");
-  assert.ok(!market.includes("t.mpTitle"), "headline gone");
-  assert.ok(!market.includes("t.mpSubtitle"), "description gone");
-  assert.ok(!market.includes("studioBackToStudio"), "back button gone");
-  assert.ok(market.includes('t["job.filter"]'));
-  assert.ok(market.includes('t["job.search"]'));
-  assert.ok(market.includes("JobCard"));
-  assert.ok(market.includes('t["job.apply"]'), "apply inside modal");
-  const talent = read("components/TalentSearch.tsx");
-  // Ikon filter/search talenta kini di navbar tab (MarketplaceClient).
-  assert.ok(!talent.includes('t["job.filter"]'), "talent icons moved to navbar");
-  assert.ok(talent.includes("filterOpen"), "talent panel controlled from navbar");
-  assert.ok(talent.includes('t["job.recruit"]'), "recruit inside modal");
-  assert.ok(!talent.includes("aks-section-title"), "talent headline gone");
+  assert.ok(!shell.includes('creatorHrefForHost("/marketplace")'), "no Pekerjaan door");
+  assert.ok(!shell.includes('href: "/jobs"'), "no Jobs nav");
+  assert.ok(!shell.includes('"/contracts"'), "no Kontrak nav");
+  for (const route of [
+    "app/marketplace/page.tsx",
+    "app/marketplace/new/page.tsx",
+    "app/contracts/page.tsx",
+  ]) {
+    assert.ok(read(route).includes("notFound()"), `${route} closed`);
+  }
 });
 
 test("navbar trailing icons: right end of tab bar, active tab only", () => {

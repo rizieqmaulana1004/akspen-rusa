@@ -4,14 +4,24 @@ import "testing"
 
 func TestComputeAchievementsTiersAndFrame(t *testing.T) {
 	items := computeAchievements(achievementMetrics{
-		"vip": 400000, "marathon": 12000, "penulis": 1,
+		"selebritas": 2500, "marathon": 12000, "penulis": 1,
 	}, achievementConfig{})
 	byCode := map[string]achievementItem{}
 	for _, it := range items {
 		byCode[it.Code] = it
 	}
-	if byCode["vip"].Tier != 3 || byCode["vip"].TitleID != "VIP 3" {
-		t.Fatalf("vip = %+v", byCode["vip"])
+	// AKSPEN has no coins: the VIP (top-up) title is gone, and
+	// no achievement pays coin rewards.
+	if _, ok := byCode["vip"]; ok {
+		t.Fatal("vip achievement still present")
+	}
+	if byCode["selebritas"].Tier != 3 {
+		t.Fatalf("selebritas = %+v", byCode["selebritas"])
+	}
+	for _, it := range items {
+		if it.RewardCoins != 0 {
+			t.Fatalf("%s rewardCoins = %d, want 0", it.Code, it.RewardCoins)
+		}
 	}
 	if byCode["marathon"].Tier != 5 || byCode["marathon"].TitleID != "Marathon Pro" {
 		t.Fatalf("marathon = %+v", byCode["marathon"])
@@ -29,11 +39,11 @@ func TestComputeAchievementsTiersAndFrame(t *testing.T) {
 }
 
 func TestAchievementConfigOverrides(t *testing.T) {
-	cfg := achievementConfig{Thresholds: map[string][]int64{"vip": {10, 20}}}
-	items := computeAchievements(achievementMetrics{"vip": 15}, cfg)
+	cfg := achievementConfig{Thresholds: map[string][]int64{"selebritas": {10, 20}}}
+	items := computeAchievements(achievementMetrics{"selebritas": 15}, cfg)
 	for _, it := range items {
-		if it.Code == "vip" && it.Tier != 1 {
-			t.Fatalf("vip tier = %d", it.Tier)
+		if it.Code == "selebritas" && it.Tier != 1 {
+			t.Fatalf("selebritas tier = %d", it.Tier)
 		}
 	}
 	if validThresholds([]int64{20, 10}) {

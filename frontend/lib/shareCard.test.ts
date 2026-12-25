@@ -186,6 +186,6 @@ test("URL intent WhatsApp/X/Facebook ter-encode benar", () => {
 test("novelShareUrl merapikan origin dan meng-encode slug", () => {
   assert.equal(
     novelShareUrl("https://novelovia.example/", "senja-di-pelabuhan"),
-    "https://novelovia.example/id/novel/senja-di-pelabuhan",
+    "https://novelovia.example/novel/senja-di-pelabuhan",
   );
 });

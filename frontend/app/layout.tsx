@@ -9,8 +9,7 @@ import { PwaRegister } from "@/components/PwaRegister";
 import { ScraperDeterrent } from "@/components/ScraperDeterrent";
 import { SCRAPER_NOTICE_HTML } from "@/lib/scraperDeterrent";
 import { AuthProvider } from "@/lib/auth";
-import { dictionaries, type UiLanguage } from "@/lib/dictionaries";
-import { serverLanguage } from "@/lib/pageTitle";
+import { dictionaries } from "@/lib/dictionaries";
 import { I18nProvider } from "@/lib/i18n";
 import { LibraryProvider } from "@/lib/library";
 import { SITE_URL } from "@/lib/site";
@@ -37,14 +36,12 @@ const reader = Newsreader({
   display: "swap",
 });
 
-// UI language: the URL locale prefix, else cookie/device
-// (lib/pageTitle serverLanguage) — first paint already matches,
-// no flip after mount. No canonical here: it would point every
-// page at home; pages with a canonical (novel, legal) declare
-// their own prefixed one + hreflang alternates.
+// Satu bahasa saja: Indonesia (Rizieq, 2026-12-25). No
+// canonical here: it would point every page at home; pages with
+// a canonical (novel, legal) declare their own bare one. No
+// hreflang alternates: there is no other language version.
 export async function generateMetadata(): Promise<Metadata> {
-  const lang = await serverLanguage();
-  const t = dictionaries[lang];
+  const t = dictionaries.id;
   return {
     // Resolves relative canonical/OG URLs against the real origin
     // (NEXT_PUBLIC_SITE_URL in production).
@@ -60,8 +57,7 @@ export async function generateMetadata(): Promise<Metadata> {
       description: t.homeTabDescription,
       siteName: "AKSPEN RUSA",
       type: "website",
-      locale: lang === "id" ? "id_ID" : "en_US",
-      alternateLocale: lang === "id" ? ["en_US"] : ["id_ID"],
+      locale: "id_ID",
     },
     twitter: { card: "summary_large_image" },
   };
@@ -93,17 +89,16 @@ export const viewport: Viewport = {
 // Cookie-first (domain-wide, shared root <-> studio), localStorage
 // fallback migrated into the cookie so the other subdomain picks
 // the manual choice up on first paint — no wrong-theme flash.
-const themeInitScript = `(function(){try{var ck=function(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null;};var dom=function(){var h=location.hostname.toLowerCase();if(h==="localhost"||h.slice(-10)===".localhost")return"; domain=localhost";if(/^[0-9.]+$/.test(h)||h.indexOf(":")>=0)return"";var p=h.replace(/^(studio|www)\\./,"");return p.indexOf(".")>=0?"; domain=."+p:"";};var wr=function(n,v){document.cookie=n+"="+v+"; path=/; max-age=31536000; SameSite=Lax"+(location.protocol==="https:"?"; Secure":"")+dom();};var t=ck("novelovia-theme")||localStorage.getItem("novelovia-theme")||localStorage.getItem("aksara-theme");if(t==="dark"||t==="light"){wr("novelovia-theme",t);}var mq=window.matchMedia("(prefers-color-scheme: dark)");if(t==="dark"||(!t&&mq.matches)){document.documentElement.classList.add("dark");}if(mq.addEventListener){mq.addEventListener("change",function(e){if(!ck("novelovia-theme")&&!localStorage.getItem("novelovia-theme")&&!localStorage.getItem("aksara-theme")){document.documentElement.classList.toggle("dark",e.matches);}});}var pm=location.pathname.match(/^\/(id|en)(\/|$)/);var l=pm?pm[1]:(ck("novelovia_ui_language")||localStorage.getItem("novelovia_ui_language")||localStorage.getItem("aksara_ui_language"));if(l==="en"||l==="id"){document.documentElement.lang=l;wr("novelovia_ui_language",l);}}catch(e){}})();`;
+const themeInitScript = `(function(){try{var ck=function(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null;};var dom=function(){var h=location.hostname.toLowerCase();if(h==="localhost"||h.slice(-10)===".localhost")return"; domain=localhost";if(/^[0-9.]+$/.test(h)||h.indexOf(":")>=0)return"";var p=h.replace(/^(studio|www)\\./,"");return p.indexOf(".")>=0?"; domain=."+p:"";};var wr=function(n,v){document.cookie=n+"="+v+"; path=/; max-age=31536000; SameSite=Lax"+(location.protocol==="https:"?"; Secure":"")+dom();};var t=ck("novelovia-theme")||localStorage.getItem("novelovia-theme")||localStorage.getItem("aksara-theme");if(t==="dark"||t==="light"){wr("novelovia-theme",t);}var mq=window.matchMedia("(prefers-color-scheme: dark)");if(t==="dark"||(!t&&mq.matches)){document.documentElement.classList.add("dark");}if(mq.addEventListener){mq.addEventListener("change",function(e){if(!ck("novelovia-theme")&&!localStorage.getItem("novelovia-theme")&&!localStorage.getItem("aksara-theme")){document.documentElement.classList.toggle("dark",e.matches);}});}}catch(e){}})();`;
 
 export default async function RootLayout({
   children,
 }: {
   children: ReactNode;
 }) {
-  const lang = await serverLanguage();
   return (
     <html
-      lang={lang}
+      lang="id"
       suppressHydrationWarning
       className={`${body.variable} ${reader.variable}`}
     >
@@ -123,7 +118,7 @@ export default async function RootLayout({
           dangerouslySetInnerHTML={{ __html: SCRAPER_NOTICE_HTML }}
         />
         <ScraperDeterrent />
-        <I18nProvider initialLang={lang}>
+        <I18nProvider>
           <AuthProvider>
             <LibraryProvider>
                 <ConfirmProvider>

@@ -2898,16 +2898,13 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	// row whose is_locked was lost. Only an explicit is_locked=false
 	// from the owner unlocks it; a text-only autosave (editor, or
 	// lock fields omitted) can never silently drop the paywall.
+	// AKSPEN: edit bab selalu menormalkan ke tidak terkunci,
+	// harga 0; is_locked/harga dari klien lama diabaikan.
 	curPaywalled := curLocked || curCost > 0
-	resultLocked := curPaywalled
-	if body.IsLocked != nil {
-		resultLocked = *body.IsLocked
-	}
-	explicitPrice := body.UnlockCostCoins != nil
-	resultCost := curCost
-	if explicitPrice {
-		resultCost = *body.UnlockCostCoins
-	}
+	_ = curPaywalled
+	resultLocked := false
+	explicitPrice := false
+	resultCost := 0
 	if !resultLocked {
 		// Invariant (000024): free => price 0. The editor retains
 		// the author's last price client-side and re-sends it on
@@ -2916,8 +2913,6 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		resultCost = 0
 	}
 	purchasedHarm := (curSched.liveVisible(now) && !resultSched.liveVisible(now)) ||
-		resultLocked != curPaywalled ||
-		(resultLocked && explicitPrice && resultCost != curCost) ||
 		(emptying && resultSched.published && !pendingMode)
 	if hasUnlocks && purchasedHarm {
 		writeError(w, http.StatusConflict, "chapter_has_unlocks")

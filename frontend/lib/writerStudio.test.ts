@@ -77,19 +77,19 @@ test("writer tabs: legacy section/view links map to Beranda/Karya/Statistik", ()
     writerLocationUrl({ tab: "works", part: "manage" }),
     "/studio/writer?tab=works&part=manage",
   );
-  // Fanfic/cover/audio decisions live on tab Penawaran; the
-  // legacy ?tab=works&part=fanfic link lands there too.
+  // AKSPEN has no fanfic/cover/audio offers tab: legacy links
+  // land on a real tab with the dead part dropped.
   assert.deepEqual(resolveWriterLocation("works", "fanfic", null, null), {
-    tab: "offers",
-    part: "fanfic",
+    tab: "works",
+    part: null,
   });
   assert.deepEqual(resolveWriterLocation("offers", "cover", null, null), {
-    tab: "offers",
-    part: "cover",
+    tab: "home",
+    part: null,
   });
   assert.deepEqual(resolveWriterLocation(null, "audio", null, null), {
-    tab: "offers",
-    part: "audio",
+    tab: "home",
+    part: null,
   });
 });
 
@@ -202,10 +202,6 @@ test("writer studio structure: headline kiri PC, tabs, sections, modal", () => {
     "wr2ReaderStats",
     "wr2ReaderAnalysis",
     "wr2ManageWorks",
-    "wr2IncomeStats",
-    "wr2IncomeAnalysis",
-    "wr2PaidChapters",
-    "wr2TotalUnlocks",
     "wr2TotalReaders",
     "wr2Continue",
     "wr2Create",
@@ -219,8 +215,8 @@ test("writer studio structure: headline kiri PC, tabs, sections, modal", () => {
   assert.ok(!writer.includes("UnderlineTabs"), "navtab atas hilang");
   assert.ok(!writer.includes('centerHref="/studio/novels/new"'), "+ tidak langsung Buat Novel");
   assert.ok(writer.includes("onCenter={() => setCreateOpen(true)}"), "+ buka modal pilihan");
-  assert.ok(writer.includes("CreateChoiceModal"), "modal Novel Baru/Fanfic Baru");
-  assert.ok(writer.includes('"Novel Baru"') && writer.includes('"Fanfic Baru"'), "pilihan modal");
+  assert.ok(writer.includes("CreateChoiceModal"), "modal Novel Baru");
+  assert.ok(writer.includes('"Novel Baru"') && !writer.includes('"Fanfic Baru"'), "pilihan modal novel saja");
   assert.ok(writer.includes("frosted"), "modal blur tema iPhone");
   assert.ok(writer.includes("aboveFloatingNav"), "modal HP di atas floating pill, bukan sheet bawah");
   const modalShell = read("components/ModalShell.tsx");
@@ -281,10 +277,7 @@ test("writer studio structure: headline kiri PC, tabs, sections, modal", () => {
   assert.ok(writer.includes("ICONS.pen"), "blue pen icon");
   assert.ok(writer.includes("snap-x"), "reader carousel slides");
   assert.ok(writer.includes("fetchReaderSeries"), "real reader series");
-  assert.ok(
-    writer.includes("fetchNovelEarningsSeries"),
-    "real per-work income series",
-  );
+  assert.ok(!writer.includes("fetchNovelEarningsSeries"), "AKSPEN tanpa seri pendapatan koin");
   assert.ok(writer.includes("fetchNovelAnalysis"), "per-work analysis");
   assert.ok(writer.includes("CryptoCarousel"), "statistik = crypto carousel");
   assert.ok(writer.includes("AnalysisList"), "analisis = per-work list");
@@ -296,8 +289,6 @@ test("writer studio structure: headline kiri PC, tabs, sections, modal", () => {
     'id="writer-part-manage"',
     'id="writer-part-reader-analysis"',
     'id="writer-part-readers"',
-    'id="writer-part-analysis"',
-    'id="writer-part-income"',
   ].map((id) => writer.indexOf(id));
   assert.ok(
     order.every((pos, i) => pos >= 0 && (i === 0 || pos > order[i - 1])),
@@ -319,13 +310,10 @@ test("writer studio structure: headline kiri PC, tabs, sections, modal", () => {
   );
   assert.equal(
     (home.match(/mt-10 min-w-0 scroll-mt-24 lg:mt-0/g) ?? []).length,
-    4,
-    "empat section HP mt-10, desktop grid",
+    2,
+    "dua section HP mt-10, desktop grid",
   );
-  assert.ok(
-    home.includes("lg:mt-0 lg:col-span-2"),
-    "statistik pendapatan baris berikutnya penuh",
-  );
+  assert.ok(!home.includes("writer-part-income"), "beranda tanpa section pendapatan koin");
   // Desktop Statistik: 1 baris 2 section seperti Beranda
   // (Statistik Pembaca | Analisis Pembaca, Statistik Pendapatan |
   // Analisis Pendapatan); HP satu kolom, divider semula.
@@ -336,14 +324,12 @@ test("writer studio structure: headline kiri PC, tabs, sections, modal", () => {
   );
   assert.equal(
     (stats.match(/lg:mt-0 lg:border-t-0 lg:pt-0/g) ?? []).length,
-    3,
-    "tiga section statistik divider HP saja",
+    1,
+    "section statistik divider HP saja",
   );
   const statsOrder = [
     'id="writer-part-readers"',
     'id="writer-part-reader-analysis"',
-    'id="writer-part-income"',
-    'id="writer-part-analysis"',
   ].map((id) => stats.indexOf(id));
   assert.ok(
     statsOrder.every((pos, i) => pos >= 0 && (i === 0 || pos > statsOrder[i - 1])),
@@ -387,7 +373,6 @@ test("writer studio structure: headline kiri PC, tabs, sections, modal", () => {
     "wr2ColRating",
     "wr2ColLikes",
     "wr2ColComments",
-    "wr2ColIncome",
   ]) {
     assert.ok(writer.includes(key), key);
   }
@@ -401,7 +386,7 @@ test("writer studio structure: headline kiri PC, tabs, sections, modal", () => {
   const chat = read("components/ChatClient.tsx");
   assert.ok(!chat.includes("FanshubPanel"), "fanshub tab removed from Pesan");
   assert.ok(!chat.includes("chat.tabFanshub"), "no fanshub tab label in Pesan");
-  assert.ok(writer.includes("CreateFanficButton"), "fanfic existing flow");
+  assert.ok(!writer.includes("CreateFanficButton"), "AKSPEN tanpa fanfic");
   assert.ok(writer.includes("downloadNovelExport"), "export existing formats");
   const hub = read("components/StudioHubClient.tsx");
   assert.ok(hub.includes("<WriterStudio"), "writer mode renders new studio");
@@ -409,7 +394,7 @@ test("writer studio structure: headline kiri PC, tabs, sections, modal", () => {
   assert.ok(!hub.includes("Kembali ke Studio"), "no back-to-studio header");
 });
 
-test("dictionaries: wr2 keys exist in ID and EN", () => {
+test("dictionaries: wr2 keys exist in ID (satu bahasa)", () => {
   const dict = read("lib/dictionaries.ts");
   for (const key of [
     "wr2TabHome",
@@ -420,8 +405,6 @@ test("dictionaries: wr2 keys exist in ID and EN", () => {
     "wr2Range3",
     "wr2Range7",
     "wr2Range30",
-    "wr2PaidChapters",
-    "wr2TotalUnlocks",
     "wr2TotalReaders",
     "wr2TotalIncome",
     "wr2CreateNovel",
@@ -431,14 +414,11 @@ test("dictionaries: wr2 keys exist in ID and EN", () => {
     "wr2Schedule",
     "wr2WorkAnalysis",
   ]) {
-    assert.equal(dict.split(`${key}:`).length - 1, 2, key);
+    assert.equal(dict.split(`${key}:`).length - 1, 1, key);
   }
   assert.ok(dict.includes('wr2TabHome: "Beranda"'));
-  assert.ok(dict.includes('wr2TabHome: "Home"'));
   assert.ok(dict.includes('wr2Range1: "1 hari"'));
   assert.ok(dict.includes('wr2Range30: "1 bulan"'));
-  assert.ok(dict.includes('wr2Range1: "1 day"'));
-  assert.ok(dict.includes('wr2Range30: "1 month"'));
 });
 
 test("beranda bawah tidak kopong: grafik kosong garis dasar rata", () => {

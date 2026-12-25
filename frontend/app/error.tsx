@@ -1,6 +1,6 @@
 "use client";
 
-// Branded, bilingual error boundary with retry (Next's default error
+// Branded Indonesian error boundary with retry (Next's default error
 // screen is English-only). One state language: StateBlock
 // (UiPrimitives).
 //
@@ -25,7 +25,7 @@ export default function ErrorPage({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const staleChunk = isChunkLoadError(error);
 
   useEffect(() => {
@@ -43,7 +43,7 @@ export default function ErrorPage({
         label: t.retry,
         onClick: () => window.location.reload(),
       }}
-      secondary={{ label: t.backHome, href: `/${lang}` }}
+      secondary={{ label: t.backHome, href: "/" }}
     />
   );
 }

@@ -43,9 +43,9 @@ function genreLabelOf(novel: Novel): string {
   // genreLabel() di lib/i18n.tsx adalah modul client; di server
   // baca dictionaries langsung (kunci yang sama).
   const key = GENRE_LABEL_KEY[novel.genre];
-  if (key) return dictionaries[novel.language][key];
+  if (key) return dictionaries.id[key];
   const tag = novel.tags.find((t) => t.facet === "genre");
-  const fromTag = novel.language === "en" ? tag?.labelEn : tag?.labelId;
+  const fromTag = tag?.labelId;
   if (fromTag) return fromTag;
   return novel.genre
     .split("-")
@@ -326,7 +326,7 @@ export default async function NovelOpengraphImage({
 
   const card = novel.shareCard;
   const palette = SHARE_CARD_PALETTES[card.theme];
-  const t = dictionaries[novel.language];
+  const t = dictionaries.id;
   const readMore = t["share.readMore"];
   const byline = `${t.by} ${novel.author.displayName}`;
   const kicker = genreLabelOf(novel).toUpperCase();

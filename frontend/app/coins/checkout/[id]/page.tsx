@@ -1,14 +1,6 @@
-import { pageTitle } from "@/lib/pageTitle";
+import { notFound } from "next/navigation";
 
-export const generateMetadata = () => pageTitle("tabCheckout");
-
-import { SandboxCheckoutClient } from "@/components/SandboxCheckoutClient";
-
-export default async function CoinCheckoutPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = await params;
-  return <SandboxCheckoutClient orderId={decodeURIComponent(id)} />;
+// Checkout koin ditutup bersama fitur koin AKSPEN (2026-12-25).
+export default function CoinCheckoutPage() {
+  notFound();
 }

@@ -452,9 +452,9 @@ function toChapter(api: ApiChapter): ChapterSummary {
     number: api.number,
     chapterLabel: api.chapter_label ?? undefined,
     title: api.title,
-    // Fail-closed: priced = locked, even if is_locked was lost.
-    isLocked: Boolean(api.is_locked) || (api.unlock_cost_coins ?? 0) > 0,
-    unlockCostCoins: api.unlock_cost_coins ?? 0,
+    // AKSPEN: bab tidak pernah terkunci berbayar.
+    isLocked: false,
+    unlockCostCoins: 0,
     isPublished: Boolean(api.is_published),
     publishedAt: api.published_at ?? null,
     wordCount: api.word_count ?? 0,
@@ -2019,10 +2019,8 @@ export async function fetchChapterContent(
       chapterLabel: data.chapter.chapter_label ?? undefined,
       title: data.chapter.title,
       authorNote: data.chapter.author_note ?? undefined,
-      isLocked:
-        Boolean(data.chapter.is_locked) ||
-        (data.chapter.unlock_cost_coins ?? 0) > 0,
-      unlockCostCoins: data.chapter.unlock_cost_coins ?? 0,
+      isLocked: false,
+      unlockCostCoins: 0,
       accessGranted: data.chapter.access_granted === true,
       watermark: data.chapter.watermark ?? undefined,
       wordCount: data.chapter.word_count ?? 0,
@@ -3624,8 +3622,8 @@ export async function fetchAuthorAnalytics(
     chapters: (data.chapters ?? []).map((c) => ({
       number: c.number,
       title: c.title,
-      isLocked: c.is_locked,
-      unlockCostCoins: c.unlock_cost_coins,
+      isLocked: false,
+      unlockCostCoins: 0,
       readersReached: c.readers_reached,
       readersFinished: c.readers_finished,
       unlocks: c.unlocks,
@@ -3689,8 +3687,8 @@ export async function fetchReleaseCalendar(): Promise<{
       chapterTitle: e.chapter_title,
       status: e.status,
       releaseAt: e.release_at,
-      isLocked: e.is_locked,
-      unlockCostCoins: e.unlock_cost_coins,
+      isLocked: false,
+      unlockCostCoins: 0,
       wordCount: e.word_count,
     })),
     stockpile: (data.stockpile ?? []).map((row) => ({
@@ -4635,7 +4633,7 @@ export async function fetchEditorDashboard(): Promise<EditorDashboard> {
         number: c.number,
         title: c.title,
         isPublished: Boolean(c.is_published),
-        isLocked: Boolean(c.is_locked),
+        isLocked: false,
         wordCount: c.word_count ?? 0,
         pendingSuggestions: c.pending_suggestions ?? 0,
         myPendingSuggestions: c.my_pending_suggestions ?? 0,

@@ -18,19 +18,11 @@ const CATEGORY_ID: Record<string, string> = {
   umum: "Umum",
   pembaca: "Pembaca",
   penulis: "Penulis",
-  editor: "Editor",
-  translator: "Translator",
-  ilustrator: "Ilustrator",
-  voice: "Voice Over",
 };
 const CATEGORY_EN: Record<string, string> = {
   umum: "General",
   pembaca: "Reader",
   penulis: "Author",
-  editor: "Editor",
-  translator: "Translator",
-  ilustrator: "Illustrator",
-  voice: "Voice Over",
 };
 
 export function AchievementsSection({
@@ -93,19 +85,8 @@ export function AchievementsSection({
 
       {isSelf && mine && (
         <>
-          {mine.adUnlock.marathonTier >= mine.adUnlock.requiredTier && (
-            <p className="mt-3 rounded-2xl bg-ice-soft px-4 py-3 text-sm text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
-              {mine.adUnlock.available
-                ? lang === "en"
-                  ? `Marathon Pro: ad-unlock quota ${mine.adUnlock.quotaPercent}% (${mine.adUnlock.used}/${mine.adUnlock.limit}). Authors are still paid by the platform.`
-                  : `Marathon Pro: kuota buka bab via iklan ${mine.adUnlock.quotaPercent}% (${mine.adUnlock.used}/${mine.adUnlock.limit}). Penulis tetap dibayar platform.`
-                : lang === "en"
-                  ? "Marathon Pro reached. Ad unlock is not live yet (no ad provider connected)."
-                  : "Marathon Pro tercapai. Buka bab via iklan belum aktif (provider iklan belum terhubung)."}
-            </p>
-          )}
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {mine.items.map((item) => (
+            {mine.items.filter((item) => ["umum", "pembaca", "penulis"].includes(item.category)).map((item) => (
               <article
                 key={item.code}
                 className={`rounded-2xl border p-4 ${
@@ -155,8 +136,6 @@ export function AchievementsSection({
                 </div>
                 <p className="mt-2 text-[13px] leading-5 text-ink/65 dark:text-white/65">
                   {lang === "en" ? item.rewardEn : item.rewardId}
-                  {item.rewardCoins > 0 &&
-                    ` · +${item.rewardCoins} ${lang === "en" ? "coins" : "koin"}`}
                 </p>
               </article>
             ))}

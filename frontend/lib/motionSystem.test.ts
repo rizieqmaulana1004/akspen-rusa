@@ -106,7 +106,10 @@ test("previously unanimated surfaces got their classes", () => {
   assert.ok(read("components/ChatClient.tsx").includes("aks-dropdown absolute right-0 top-full"));
   assert.ok(read("components/ReportButton.tsx").includes("aks-popover absolute"));
   assert.ok(read("components/AdminUi.tsx").includes("aks-sheet-in absolute inset-x-0 bottom-0"));
-  assert.ok(read("components/ReaderClient.tsx").includes("aks-toast-centered"));
+  // Toast tengah tetap hidup di editor konflik; reader AKSPEN
+  // tidak lagi punya toast aksi koin (unlock/gift dicabut).
+  assert.ok(read("components/ConflictGraphEditor.tsx").includes("aks-toast-centered"));
+  assert.ok(!read("components/ReaderClient.tsx").includes("aks-toast"));
   assert.ok(read("components/NovelCard.tsx").includes("aks-novel-card"));
   assert.ok(read("components/CommunityClient.tsx").includes("aks-stagger space-y-4"));
   assert.ok(read("components/LibraryClient.tsx").includes("aks-stagger grid"));

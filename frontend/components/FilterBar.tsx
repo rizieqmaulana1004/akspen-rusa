@@ -9,16 +9,12 @@
 
 import { useState } from "react";
 import type { NovelSort } from "@/lib/api";
-import type { CatalogKind } from "@/lib/adaptations";
 import { genreLabel, useI18n, type Dict } from "@/lib/i18n";
 import { LANGUAGES, type Genre, type Language } from "@/lib/mock";
 import { genreOptionsFromFacets, tagLabel, type TagFacet } from "@/lib/tags";
 import { ModalShell } from "./ModalShell";
 
 export interface BrowseFilters {
-  /** Klasifikasi katalog (?kind=): novel (default browse kaya
-   *  filter) atau katalog campur all/comic/audiobook/fanfic. */
-  kind?: CatalogKind;
   /** Free-text search from the search card (?q=...). */
   q?: string;
   genre?: Genre;

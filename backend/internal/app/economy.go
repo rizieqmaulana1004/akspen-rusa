@@ -1420,7 +1420,7 @@ func validCoinEventCap(ev coinEvent, rewardCap int) bool {
 		return false
 	}
 	if ev.Target < 1 || ev.Target > 100000 ||
-		ev.RewardCoins < 1 || ev.RewardCoins > rewardCap {
+		ev.RewardCoins < 0 || ev.RewardCoins > rewardCap {
 		return false
 	}
 	if ev.MaxClaims != nil && *ev.MaxClaims < 1 {
@@ -1672,9 +1672,8 @@ func applyCoinEventBody(ev *coinEvent, body coinEventBody) {
 	if body.Target != nil {
 		ev.Target = *body.Target
 	}
-	if body.RewardCoins != nil {
-		ev.RewardCoins = *body.RewardCoins
-	}
+	// AKSPEN: event tanpa reward koin, apa pun yang dikirim admin.
+	ev.RewardCoins = 0
 	if body.StartsAt != nil {
 		ev.StartsAt = *body.StartsAt
 	}

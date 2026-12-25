@@ -18,9 +18,7 @@ import {
 import {
   ApiError,
   AUTH_CHANGED_EVENT,
-  checkIn as apiCheckIn,
   fetchMe,
-  getCoins,
   getStoredUser,
   hasLegacySession,
   hasPendingLogout,
@@ -38,7 +36,6 @@ import {
 } from "./api";
 import type { Language } from "./mock";
 import { isStudioHostname } from "./studioHost";
-import { readCachedBalance, writeCachedBalance } from "./balanceCache";
 import type { CoinBalanceSplit } from "./coinBalance";
 
 interface AuthContextValue {
@@ -100,7 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Show THIS account's last-known balance meanwhile (never the
       // old account's, never a "–" dash); null = skeleton, only
       // when this browser has never seen the account's balance.
-      setBalanceState(next ? readCachedBalance(next.id) : null);
+      setBalanceState(null); // AKSPEN: tidak ada saldo koin.
       setBalanceSplit(null);
       setCheckedInToday(false);
       balanceQueued.current = false;
@@ -129,36 +126,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // while one is in flight is QUEUED, not dropped — dropping it left
   // the header stuck on the pre-action value after check-in / unlock /
   // rewards landed during the earlier fetch.
-  const refreshBalance = useCallback(async () => {
-    if (!getStoredUser() && !currentUserIdRef.current) return;
-    // Staff are console-only: /me/coins 403s for them by design.
-    if (isAdminRole(getStoredUser()?.role)) return;
-    if (balanceInFlight.current) {
-      balanceQueued.current = true;
-      return balanceInFlight.current;
-    }
-    const forUserId = getStoredUser()?.id ?? currentUserIdRef.current;
-    const run = (async () => {
-      try {
-        const coins = await getCoins();
-        if (forUserId && currentUserIdRef.current === forUserId) {
-          setBalanceState(coins.balance);
-          setBalanceSplit(coins.split);
-          writeCachedBalance(forUserId, coins.balance);
-        }
-      } catch {
-        // Best-effort: keep previous value on failure.
-      } finally {
-        balanceInFlight.current = null;
-        if (balanceQueued.current) {
-          balanceQueued.current = false;
-          void refreshBalance();
-        }
-      }
-    })();
-    balanceInFlight.current = run;
-    return run;
-  }, []);
+  // AKSPEN: tidak ada saldo koin; refreshBalance dipertahankan
+  // sebagai no-op untuk konsumen lama.
+  const refreshBalance = useCallback(async () => {}, []);
 
   // Restore today's check-in state for the signed-in user so the
   // button stays disabled across pages/reloads.
@@ -395,28 +365,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [setCurrentUser]);
 
-  const checkIn = useCallback(async () => {
-    const forUserId = currentUserIdRef.current ?? getStoredUser()?.id ?? null;
-    const result = await apiCheckIn();
-    if (forUserId) {
-      // Persist against the account that actually checked in, even
-      // if the UI has since switched to another account.
-      try {
-        window.localStorage.setItem(checkInKey(forUserId), todayKey());
-      } catch {
-        // Private mode etc.: in-memory state still disables the button.
-      }
-    }
-    if (currentUserIdRef.current === forUserId) {
-      setBalanceState(result.balance);
-      if (forUserId) writeCachedBalance(forUserId, result.balance);
-      // granted 0 = already checked in today; either way it is done.
-      setCheckedInToday(true);
-      // Reconcile with the server ledger (single source).
-      void refreshBalance();
-    }
-    return result;
-  }, [refreshBalance]);
+  const checkIn = useCallback(async (): Promise<{ balance: number; granted: number }> => {
+    throw new Error("feature_removed");
+  }, []);
 
   const markCheckedInToday = useCallback(() => {
     const forUserId = currentUserIdRef.current;
@@ -429,14 +380,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setCheckedInToday(true);
   }, []);
 
-  const setBalance = useCallback((next: number) => {
-    setBalanceState(next);
-    // The split no longer matches the new total; hide it until the
-    // next refreshBalance() re-reads it from the API.
-    setBalanceSplit(null);
-    const userId = currentUserIdRef.current;
-    if (userId) writeCachedBalance(userId, next);
-  }, []);
+  const setBalance = useCallback((_next: number) => {}, []);
 
   const updateUser = useCallback(
     (next: User) => {

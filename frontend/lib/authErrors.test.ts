@@ -37,7 +37,7 @@ test("unknown failures keep the generic fallback", () => {
   assert.equal(authErrorKey({ status: 400, code: "something_new" }), "authError");
 });
 
-test("every mapped key exists in ID and EN, localized", () => {
+test("every mapped key exists in ID", () => {
   const keys = [
     "authEmailTaken", "authInvalidCredentials", "authRateLimited",
     "authInvalidReferral", "authAccountSuspended", "authInvalidBody",
@@ -51,8 +51,6 @@ test("every mapped key exists in ID and EN, localized", () => {
   ] as const;
   for (const key of keys) {
     assert.ok(dictionaries.id[key].length > 0, `id.${key}`);
-    assert.ok(dictionaries.en[key].length > 0, `en.${key}`);
-    assert.notEqual(dictionaries.id[key], dictionaries.en[key], key);
   }
 });
 

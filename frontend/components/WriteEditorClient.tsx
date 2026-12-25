@@ -319,7 +319,7 @@ interface ChapterSettings {
 
 const DEFAULT_SETTINGS: ChapterSettings = {
   isLocked: false,
-  unlockCostCoins: 10,
+  unlockCostCoins: 0,
   isPublished: false,
   scheduledAt: null,
   authorNote: "",
@@ -3204,25 +3204,17 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     }
     const chaptersFailed = chaptersRes.status !== "fulfilled";
     const chapterList = chaptersRes.status === "fulfilled" ? chaptersRes.value : [];
-    // Guest editor (contracted): enter the writer's editor room
-    // as a guest. The live manuscript (never the writer's pending
-    // draft) opens read-only with stabilo/comment/suggestion
-    // tools; the editable surface + autosave never mount.
+    // AKSPEN has no Editor role and no contracted-editor guest
+    // room (2026-12-25): a chapter the API only exposes as
+    // editor_guest is not this member's manuscript, so the
+    // writing editor answers not-found instead of mounting the
+    // inherited guest room. Only the author opens this surface.
     if (
       chapterList.some((c) => c.access === "editor_guest") ||
       (chapterRes.status === "fulfilled" &&
         chapterRes.value?.access === "editor_guest")
     ) {
-      setGuestChapters(
-        chapterList.filter((c) => c.access === "editor_guest"),
-      );
-      setGuestChapter(
-        chapterRes.status === "fulfilled" &&
-          chapterRes.value?.access === "editor_guest"
-          ? chapterRes.value
-          : null,
-      );
-      settleLoad(key, "guest");
+      settleLoad(key, "notfound");
       return;
     }
     setChapters(chapterList);
@@ -3313,8 +3305,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       const stripped = stripChapterTitlePrefix(chapter.title);
       loadedTitle = PLACEHOLDER_TITLES.includes(stripped) ? "" : stripped;
       loadedSettings = {
-        isLocked: chapter.isLocked,
-        unlockCostCoins: chapter.unlockCostCoins,
+        isLocked: false,
+        unlockCostCoins: 0,
         isPublished: chapter.isPublished,
         scheduledAt: chapter.scheduledAt,
         authorNote: chapter.authorNote,
@@ -4036,9 +4028,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             chapterLabel: cleanLabel,
             title: titleToSave,
             body: bodyToSave,
-            isLocked: snap.settings.isLocked,
+            isLocked: false,
             isPublished: false,
-            unlockCostCoins: snap.settings.unlockCostCoins,
+            unlockCostCoins: 0,
           });
           if (userIdRef.current !== saveUserId) return true;
           chapterNumberRef.current = created.number;
@@ -4057,8 +4049,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             chapterLabel: cleanLabel,
             title: titleToSave,
             body: bodyToSave,
-            isLocked: snap.settings.isLocked,
-            unlockCostCoins: snap.settings.unlockCostCoins,
+            isLocked: false,
+            unlockCostCoins: 0,
             isPublished: wantPublish,
             authorNote: snap.settings.authorNote,
             wordTarget: snap.settings.wordTarget,
@@ -4071,8 +4063,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             chapterLabel: cleanLabel,
             title: titleToSave,
             body: bodyToSave,
-            isLocked: snap.settings.isLocked,
-            unlockCostCoins: snap.settings.unlockCostCoins,
+            isLocked: false,
+            unlockCostCoins: 0,
             isPublished: wantPublish,
             authorNote: snap.settings.authorNote,
             wordTarget: snap.settings.wordTarget,
@@ -4322,8 +4314,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       setNumberInput(String(chapter.number));
       setTitle(PLACEHOLDER_TITLES.includes(stripped) ? "" : stripped);
       setSettings({
-        isLocked: chapter.isLocked,
-        unlockCostCoins: chapter.unlockCostCoins,
+        isLocked: false,
+        unlockCostCoins: 0,
         isPublished: chapter.isPublished,
         scheduledAt: chapter.scheduledAt,
         authorNote: chapter.authorNote,
@@ -4525,42 +4517,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     setSuggestionMode({ chapterId, body: serializeBody() });
     setSidebarOpen(false);
   }, [saveNow, serializeBody]);
-
-  // Notification deep link (?panel=suggestions): open suggestion
-  // mode once the chapter is ready, exactly once per mount.
-  const suggestionDeepLinkRef = useRef(false);
-  useEffect(() => {
-    if (suggestionDeepLinkRef.current) return;
-    if (loadState !== "ready" || pageKind !== "chapter" || chapterNumber === null) return;
-    const panel = new URLSearchParams(window.location.search).get("panel");
-    if (panel !== "suggestions") return;
-    suggestionDeepLinkRef.current = true;
-    void openSuggestionMode();
-  }, [loadState, pageKind, chapterNumber, openSuggestionMode]);
-
-  // Pending-suggestion badge (best effort; 403 = no access, hide count).
-  useEffect(() => {
-    if (loadState !== "ready" || pageKind !== "chapter" || chapterNumber === null) {
-      setPendingSuggestions(null);
-      return;
-    }
-    const chapterId =
-      chapterIdRef.current ??
-      chapters.find((c) => c.number === chapterNumber)?.id ??
-      null;
-    if (!chapterId) return;
-    let cancelled = false;
-    fetchSuggestions(slug, chapterId)
-      .then(({ counts }) => {
-        if (!cancelled) setPendingSuggestions(counts.pending);
-      })
-      .catch(() => {
-        if (!cancelled) setPendingSuggestions(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [chapterNumber, chapters, loadState, pageKind, slug]);
 
   const openToolsPanel = useCallback(
     (panel: RightPanel) => {
@@ -4878,8 +4834,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           studioErrorMessage(t, err) ||
             s2(
               "bulkError",
-              "Aksi massal gagal (khusus penulis pemilik novel; bab terkunci butuh harga 1–1000 koin).",
-              "Bulk action failed (novel owner only; locked chapters need a 1–1000 coin price).",
+              "Aksi massal gagal (khusus penulis pemilik novel).",
+              "Bulk action failed (novel owner only).",
             ),
         );
       } finally {
@@ -5100,20 +5056,20 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   }, [clearBackup, confirm, pendingBusy, s2, slug]);
 
   const confirmPublish = useCallback(
-    (locked: boolean, price: number, scheduledAt: string | null) => {
+    (_locked: boolean, _price: number, scheduledAt: string | null) => {
       setShowPublish(false);
       setSettings((prev) => ({
         ...prev,
-        isLocked: locked,
-        unlockCostCoins: price,
+        isLocked: false,
+        unlockCostCoins: 0,
         scheduledAt,
       }));
       snapshotRef.current = {
         ...snapshotRef.current,
         settings: {
           ...snapshotRef.current.settings,
-          isLocked: locked,
-          unlockCostCoins: price,
+          isLocked: false,
+          unlockCostCoins: 0,
           scheduledAt,
         },
       };
@@ -7404,8 +7360,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           wordCount: countWords(body),
           isChapter: snap.pageKind === "chapter",
           isPublished: snap.settings.isPublished,
-          isLocked: snap.settings.isLocked,
-          unlockCostCoins: snap.settings.unlockCostCoins,
+          isLocked: false,
+          unlockCostCoins: 0,
           scheduledAt: snap.settings.scheduledAt,
           hasPendingEdit: hasPendingEditRef.current,
         }),
@@ -8596,21 +8552,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       </div>
     );
   }
-  if (loadState === "guest") {
-    // Ruang editor penulis, mode tamu: sidebar Detail/Outline/
-    // Struktur/Bab + review saran/komentar full layar. Teks tidak
-    // contentEditable, tidak ada autosave/toolbar edit/Terbitkan/
-    // harga/hapus di permukaan ini.
-    return (
-      <GuestEditorRoom
-        slug={slug}
-        fallbackTitle={novelTitle}
-        guestChapter={guestChapter}
-        guestChapters={guestChapters}
-        currentUserId={user.id}
-      />
-    );
-  }
   if (loadState === "error" || loadState === "notfound") {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center bg-white px-4 text-center dark:bg-graphite">
@@ -8978,11 +8919,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 title={s2("pendingBadge", "Ada perubahan belum diterbitkan", "Unpublished changes")}
               >
                 {s2("pendingShort", "Perubahan", "Edited")}
-              </span>
-            )}
-            {chapter.isLocked && (
-              <span className="shrink-0 text-ice-deep [&_svg]:h-4 [&_svg]:w-4 dark:text-ice-bright" title={t.locked}>
-                <RailIcon path={ICON.lock} />
               </span>
             )}
             <span
@@ -9514,21 +9450,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <span aria-hidden="true" className="w-6 shrink-0 text-center text-base">◉</span>
                 <span className="min-w-0 flex-1">{t.wrPreview}</span>
               </button>
-              )}
-              {pageKind === "chapter" && chapterNumber !== null && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  title={s2("suggestionModeHint", "Saran editor per kalimat (stabilo)", "Per-sentence editor suggestions (highlights)")}
-                  onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); void openSuggestionMode(); }}
-                  className="flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-                >
-                  <span aria-hidden="true" className="w-6 shrink-0 text-center"><span className="rounded-[3px] bg-[#fde047]/80 px-1 text-xs font-semibold text-navy-deeper">✎</span></span>
-                  <span className="min-w-0 flex-1">{s2("suggestionMode", "Mode Saran", "Suggestions")}</span>
-                  {pendingSuggestions !== null && pendingSuggestions > 0 && (
-                    <span className="shrink-0 rounded-full bg-[#fde047] px-2 py-0.5 text-xs font-semibold text-navy-deeper">{pendingSuggestions}</span>
-                  )}
-                </button>
               )}
               <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setRightPanel("comfort"); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
                 <span aria-hidden="true" className="w-6 shrink-0 text-center text-sm font-semibold">Aa</span>
@@ -11219,18 +11140,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     }}
                   />
                 )}
-                {pageKind === "chapter" && chapterNumber !== null && (
-                  <DrawerRow
-                    label={s2("suggestionMode", "Mode Saran", "Suggestions")}
-                    icon={<RailIcon path={ICON.dialogue} />}
-                    badge={pendingSuggestions ?? 0}
-                    badgeClassName="bg-warning-soft text-warning dark:bg-warning/15 dark:text-warning-bright"
-                    onClick={() => {
-                      setSidebarOpen(false);
-                      void openSuggestionMode();
-                    }}
-                  />
-                )}
                 <DrawerRow
                   label={s2("findReplaceTitle", "Cari & Ganti", "Find & Replace")}
                   icon={<RailIcon path={ICON.search} />}
@@ -11286,7 +11195,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <ul className="space-y-1">
                 {[
                   { href: `/studio/novels/${slug}`, label: t.studioNovelSettings },
-                  { href: "/studio/writer?tab=offers&part=fanfic", label: t.fanficOffersTitle },
                 ].map((item) => (
                   <li key={item.label}>
                     <Link

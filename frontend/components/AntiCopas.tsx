@@ -1,7 +1,7 @@
 "use client";
 
 // Anti-copas AKSPEN RUSA: perlindungan kasual di sisi klien untuk
-// seluruh halaman, KECUALI area admin (/admin dan /id|en/admin) agar
+// seluruh halaman, KECUALI area admin (/admin) agar
 // admin tetap bisa menyalin data untuk keperluan pengelolaan.
 //
 // Yang diblokir di luar admin: salin/potong (copy/cut), menu klik

@@ -38,7 +38,7 @@ test("chat backend codes map to friendly messages", () => {
   assert.equal(chatErrorKey(null), "chat.errGeneric");
 });
 
-test("every chat error key exists in ID and EN", () => {
+test("every chat error key exists in ID", () => {
   const keys = [
     "chat.errBlocked",
     "chat.errClosed",
@@ -51,8 +51,6 @@ test("every chat error key exists in ID and EN", () => {
   ] as const;
   for (const key of keys) {
     assert.ok(dictionaries.id[key].length > 0, `id ${key}`);
-    assert.ok(dictionaries.en[key].length > 0, `en ${key}`);
-    assert.notEqual(dictionaries.id[key], dictionaries.en[key], key);
   }
 });
 

@@ -1,17 +1,12 @@
 "use client";
 
-// Public profile (/users/[id]): one even layout for every role —
-// identity, roles/capabilities, bio, joined date, marketplace
-// rating + reviews, editor/translator worker profiles with
-// samples, the structured voice profile (sample player ONLY when a
-// sample really exists) and illustrator profile (portfolio grid),
-// and the author's public novels. Data: GET /users/{id}/profile
-// (public, no login required — the payload is public-only; the
-// hire CTA sends anonymous visitors to login first). The hire CTA
-// never shows on your own profile;
-// you get Edit profile / Studio instead. There is no follow
-// backend yet, so no follow button is faked here.
-
+// Public profile (/users/[id]): identity, AKSPEN role, bio,
+// joined date, achievements, the member's public novels, posts
+// and reading lists. AKSPEN RUSA has no Editor/Translator/
+// Ilustrator/Voice Over creator roles and no marketplace
+// (2026-12-25), so inherited worker profiles, hire CTA, rating
+// and reviews never render here even if the payload carries
+// them. Data: GET /users/{id}/profile (public).
 import Link from "@/components/LocaleLink";
 import { profileHref } from "@/lib/profileHref";
 import {
@@ -19,7 +14,6 @@ import {
 import { ApiError, startDirectChat } from "@/lib/api";
 import { chatErrorKey } from "@/lib/chatHelpers";
 import { useRouter } from "next/navigation";
-import { GiftButton } from "@/components/GiftButton";
 import { NovelCover } from "@/components/NovelCover";
 import { ReportButton } from "@/components/ReportButton";
 import { ModalShell } from "@/components/ModalShell";
@@ -32,7 +26,6 @@ import { useAuth } from "@/lib/auth";
 import { useStudioHost } from "@/components/useStudioHost";
 import {
   formatCount,
-  formatDecimal,
   genreLabel,
   useI18n,
   type Dict,
@@ -40,35 +33,24 @@ import {
 } from "@/lib/i18n";
 import {
   deleteMyAccount,
-  fetchPublicPortfolio,
   fetchPublicProfile,
-  redeemReferralCode,
   setFollowing,
-  voiceSampleUrl,
   type PublicProfile,
 } from "@/lib/platformApi";
-import { languageName } from "./MarketplaceUi";
-import { TalentPackageList } from "./TalentPackagesEditor";
-import type { TalentPackage } from "@/lib/roleWorkflows";
 
+// AKSPEN roles only. Inherited worker capabilities
+// (editor/translator/illustrator/voice_over/partner) label
+// nothing here and are filtered out wherever roles render.
 const CAPABILITY_LABEL_KEY: Record<string, keyof Dict> = {
-  translator: "capTranslator",
-  editor: "capEditor",
-  voice_over: "capVoiceOver",
-  illustrator: "capIllustrator",
-  partner: "profRolePartner",
   author: "roleAuthor",
-  creator: "admClassCreator",
   reader: "roleReader",
   admin: "roleAdmin",
   super_admin: "roleSuperAdmin",
 };
 
-const HIREABLE = ["editor", "translator", "voice_over", "illustrator"];
-
 function capabilityLabel(t: Dict, capability: string): string {
   const key = CAPABILITY_LABEL_KEY[capability];
-  return key ? String(t[key]) : capability.replace(/_/g, " ");
+  return key ? String(t[key]) : "";
 }
 
 function formatDate(iso: string | null, lang: UiLanguage): string {
@@ -80,51 +62,6 @@ function formatDate(iso: string | null, lang: UiLanguage): string {
     month: "long",
     year: "numeric",
   }).format(date);
-}
-
-/** One value + unit, e.g. "7 hari" / "1 day" — never doubled. */
-function turnaroundText(t: Dict, lang: UiLanguage, days: number): string {
-  const template = days === 1 ? t.profDaysOne : t.profDaysMany;
-  return template.replace("{days}", formatCount(days, lang));
-}
-
-function AcceptingBadge({ accepting }: { accepting: boolean }) {
-  const { t } = useI18n();
-  return (
-    <span
-      className={`aks-badge normal-case tracking-normal ${
-        accepting
-          ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-          : "bg-ink/[0.05] text-ink/55 dark:bg-white/[0.07] dark:text-white/55"
-      }`}
-    >
-      {accepting ? t.pubProfileAccepting : t.pubProfileNotAccepting}
-    </span>
-  );
-}
-
-function Chips({ items }: { items: string[] }) {
-  const clean = items.map((x) => x.trim()).filter(Boolean);
-  if (clean.length === 0) return null;
-  return (
-    <ul className="flex flex-wrap gap-1.5">
-      {clean.map((item) => (
-        <li key={item} className="rounded-full bg-ice-soft px-2.5 py-1 text-[13px] font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">{item}</li>
-      ))}
-    </ul>
-  );
-}
-
-function MetaPills({ items }: { items: string[] }) {
-  const clean = items.filter(Boolean);
-  if (clean.length === 0) return null;
-  return (
-    <ul className="mt-3 flex flex-wrap gap-1.5">
-      {clean.map((item) => (
-        <li key={item} className="rounded-full border border-ink/10 px-2.5 py-1 text-[13px] font-medium text-ink/70 dark:border-white/10 dark:text-white/70">{item}</li>
-      ))}
-    </ul>
-  );
 }
 
 function EmptyNote({ children }: { children: ReactNode }) {
@@ -149,12 +86,6 @@ export function PublicProfileClient({ userId }: { userId: string }) {
   const [state, setState] = useState<
     "loading" | "ready" | "notFound" | "error"
   >("loading");
-  const [voiceSampleFailed, setVoiceSampleFailed] = useState(false);
-  const [extraPortfolio, setExtraPortfolio] = useState<
-    { title: string; imageUrl: string; description: string }[]
-  >([]);
-  const [portfolioLoading, setPortfolioLoading] = useState(false);
-  const [portfolioError, setPortfolioError] = useState(false);
   const [followPending, setFollowPending] = useState(false);
   const [chatPending, setChatPending] = useState(false);
   const [expandedSynopsis, setExpandedSynopsis] = useState<Set<string>>(
@@ -165,11 +96,6 @@ export function PublicProfileClient({ userId }: { userId: string }) {
   const [bannerFailed, setBannerFailed] = useState(false);
   const [bannerMenuOpen, setBannerMenuOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const [inviteOpen, setInviteOpen] = useState(false);
-  const [inviteCode, setInviteCode] = useState("");
-  const [inviteState, setInviteState] = useState<
-    "idle" | "sending" | "done" | "invalid" | "used"
-  >("idle");
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
   const [deleteConfirm, setDeleteConfirm] = useState("");
@@ -205,13 +131,10 @@ export function PublicProfileClient({ userId }: { userId: string }) {
     // token only matters for the self view / suspended owner case.
     let cancelled = false;
     setState("loading");
-    setVoiceSampleFailed(false);
     setAvatarFailed(false);
     setBannerFailed(false);
     setBannerMenuOpen(false);
     setReportOpen(false);
-    setExtraPortfolio([]);
-    setPortfolioError(false);
     fetchPublicProfile(userId)
       .then((loaded) => {
         if (cancelled) return;
@@ -285,23 +208,6 @@ export function PublicProfileClient({ userId }: { userId: string }) {
   }
 
   const isSelf = user !== null && user.id === profile.id;
-  const hireable = profile.capabilities.some((c) =>
-    HIREABLE.includes(c.capability),
-  );
-  const voice = profile.voiceProfile;
-  const illustrator = profile.illustratorProfile;
-  const hasVoice =
-    voice !== null ||
-    profile.capabilities.some((c) => c.capability === "voice_over");
-  const hasIllustrator =
-    illustrator !== null ||
-    profile.capabilities.some((c) => c.capability === "illustrator");
-  // Capability bios already shown in the header; a structured
-  // profile bio only repeats there when it says something else.
-  const capabilityBio = (capability: string) =>
-    profile.capabilities
-      .find((c) => c.capability === capability)
-      ?.bio.trim() ?? "";
   const joined = formatDate(profile.joinedAt, lang);
 
   return (
@@ -330,7 +236,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
         </div>
         {/* Banner ⋯ (Rizieq, 2026-12-20): no banner text on the
             banner itself; banner editing lives inside Ubah profil
-            (Pengaturan). Own profile: invite code + delete
+            (Pengaturan). Own profile: delete
             account. Someone else's profile:
             "Laporkan profil" files a user report into the staff
             moderation queue (guests go to login first). Menu sits
@@ -359,18 +265,6 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               >
                 {isSelf ? (
                   <>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setBannerMenuOpen(false);
-                        setInviteState("idle");
-                        setInviteOpen(true);
-                      }}
-                      className="flex min-h-[44px] w-full items-center rounded-md px-3 text-left text-sm font-medium transition-colors hover:bg-ice-soft dark:hover:bg-white/10"
-                    >
-                      {t.enterInviteCode}
-                    </button>
                     <button
                       type="button"
                       role="menuitem"
@@ -456,7 +350,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
           {[
             profile.username ? `@${profile.username}` : "",
             profile.penName ? profile.displayName : "",
-            profile.roles.map((role) => capabilityLabel(t, role)).join(" · "),
+            profile.roles.map((role) => capabilityLabel(t, role)).filter(Boolean).join(" · "),
             joined ? t.profJoined.replace("{date}", joined) : "",
           ]
             .filter(Boolean)
@@ -483,11 +377,6 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             ))}
           </ul>
         )}
-        <p className="aks-meta mt-1.5 tabular-nums">
-          {profile.ratingCount > 0
-            ? `${t.mpRating} ★ ${formatDecimal(profile.ratingAverage, lang)} · ${formatCount(profile.ratingCount, lang)} ${t.mpReviews}`
-            : t.mpNoRating}
-        </p>
         {isSelf ? (
           <div className="mt-3.5 flex w-full flex-wrap gap-2 sm:max-w-[520px]">
             <Link href="/pengaturan" className="aks-btn-primary min-w-0 flex-1">
@@ -526,12 +415,6 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                 <span className="hidden sm:inline">{chatPending ? t.submitting : t["chat.message"]}</span>
               </button>
             )}
-            <GiftButton
-              authorId={profile.id}
-              authorName={profile.displayName}
-              iconOnlyMobile
-              className="aks-btn-secondary order-3 h-11 w-11 shrink-0 !px-0 sm:h-auto sm:w-auto sm:!px-4"
-            />
             {user ? (
               <button
                 type="button"
@@ -584,11 +467,6 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                 {lang === "id" ? "Ikuti" : "Follow"}
               </Link>
             )}
-            {hireable && (
-              <Link href={creatorHref("/marketplace")} className="aks-btn-secondary order-4 w-full whitespace-nowrap text-sm sm:w-auto sm:!px-4">
-                {`${t.pubProfileHire} →`}
-              </Link>
-            )}
           </div>
         )}
         {followError && (
@@ -601,7 +479,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             half and leaving the right half empty. */}
         <div
           className={`mt-4 grid gap-8 lg:gap-14 ${
-            profile.capabilities.some((c) => c.bio.trim() && !HIREABLE.includes(c.capability))
+            profile.capabilities.some((c) => c.bio.trim() && c.capability === "author")
               ? "lg:grid-cols-2"
               : ""
           }`}
@@ -619,10 +497,10 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             </div>
           ))}
         </dl>
-        {profile.capabilities.some((c) => c.bio.trim() && !HIREABLE.includes(c.capability)) && (
+        {profile.capabilities.some((c) => c.bio.trim() && c.capability === "author") && (
           <dl className="divide-y divide-ink/[0.07] border-t border-ink/10 dark:divide-white/[0.07] dark:border-white/10">
             {profile.capabilities
-              .filter((c) => c.bio.trim() && !HIREABLE.includes(c.capability))
+              .filter((c) => c.bio.trim() && c.capability === "author")
               .map((c) => (
                 <div key={c.capability} className="grid gap-1 py-3 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-5">
                   <dt className="aks-h3">
@@ -638,273 +516,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
         </div>
       </header>
 
-      {/* Main column + reviews rail: prose measures stay readable
-          without the right half of the page sitting empty. */}
-      <div className="grid gap-x-14 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="min-w-0">
-      {profile.workerProfiles.map((worker) => (
-        <section
-          key={worker.capability}
-          aria-label={capabilityLabel(t, worker.capability)}
-          className="aks-card aks-card-pad aks-page-in mt-8"
-        >
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h2 className="aks-section-title">
-              {capabilityLabel(t, worker.capability)}
-            </h2>
-            <AcceptingBadge accepting={worker.acceptingJobs} />
-            {profile.ratingCount > 0 && (
-              <span className="text-sm font-semibold tabular-nums text-ink/70 dark:text-white/70">{`★ ${formatDecimal(profile.ratingAverage, lang)} (${formatCount(profile.ratingCount, lang)})`}</span>
-            )}
-          </div>
-          {worker.headline && (
-            <p className="mt-1.5 max-w-2xl break-words text-[15px] leading-6 text-ink/75 dark:text-white/75">
-              {worker.headline}
-            </p>
-          )}
-          <div className="mt-3">
-            <Chips items={[
-              ...(worker.specialties ? worker.specialties.split(/[,;]/) : []),
-              ...(worker.languages ? worker.languages.split(",").map((code) => languageName(code.trim(), lang)) : []),
-            ]} />
-            <MetaPills items={[
-              worker.rateNote || "",
-              worker.turnaroundDays !== null ? `${t.profTurnaroundLabel} ${turnaroundText(t, lang, worker.turnaroundDays)}` : "",
-              worker.weeklyHours !== null ? (lang === "id" ? `${worker.weeklyHours} jam/minggu` : `${worker.weeklyHours} hrs/week`) : "",
-              worker.availableFrom ? `${lang === "id" ? "Tersedia" : "Available"} ${formatDate(worker.availableFrom, lang) || worker.availableFrom}` : "",
-            ]} />
-            {worker.packages.length > 0 && (
-              <div className="mt-4">
-                <p className="text-[13px] font-semibold text-ink/50 dark:text-white/50">{lang === "id" ? "Paket tarif" : "Rate packages"}</p>
-                <TalentPackageList packages={worker.packages} />
-              </div>
-            )}
-          </div>
-          <div className="mt-5 border-t border-ink/[0.07] pt-4 dark:border-white/[0.07]">
-            <h3 className="aks-h3">
-              {t.pubProfileSamples}
-            </h3>
-            {worker.samples.length === 0 ? (
-              <EmptyNote>{t.profNoSamples}</EmptyNote>
-            ) : (
-              <div className="mt-3 space-y-5">
-                {worker.samples.map((sample, i) => (
-                  <article
-                    key={`${sample.title}-${i}`}
-                    className="border-l border-ink/15 pl-4 dark:border-white/15"
-                  >
-                    {sample.title && (
-                      <p className="aks-h3">
-                        {sample.title}
-                      </p>
-                    )}
-                    {sample.before && (
-                      <p className="mt-1.5 text-sm leading-relaxed text-ink/65 dark:text-white/65">
-                        <span className="font-semibold">
-                          {`${t.pubProfileBefore}: `}
-                        </span>
-                        {sample.before}
-                      </p>
-                    )}
-                    {sample.after && (
-                      <p className="mt-1 text-sm leading-relaxed text-ink/85 dark:text-white/85">
-                        <span className="font-semibold">
-                          {`${t.pubProfileAfter}: `}
-                        </span>
-                        {sample.after}
-                      </p>
-                    )}
-                  </article>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-      ))}
-
-      {hasVoice && (
-        <section
-          aria-label={capabilityLabel(t, "voice_over")}
-          className="aks-card aks-card-pad aks-page-in mt-8"
-        >
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h2 className="aks-section-title">
-              {capabilityLabel(t, "voice_over")}
-            </h2>
-            {voice && <AcceptingBadge accepting={voice.acceptingJobs} />}
-          </div>
-          {voice?.bio.trim() && voice.bio.trim() !== capabilityBio("voice_over") && (
-            <p className="mt-2 max-w-2xl text-[15px] leading-[1.7] text-ink/80 dark:text-white/80">
-              {voice.bio}
-            </p>
-          )}
-          {voice && (
-            <div className="mt-3">
-              <Chips items={voice.languages.map((code) => languageName(code.trim(), lang))} />
-              <MetaPills items={[
-                voice.vocalRange || "",
-                voice.accent || "",
-                voice.equipment || "",
-                voice.rateNote || "",
-                voice.turnaroundDays !== null ? `${t.profTurnaroundLabel} ${turnaroundText(t, lang, voice.turnaroundDays)}` : "",
-                voice.weeklyHours !== null ? (lang === "id" ? `${voice.weeklyHours} jam/minggu` : `${voice.weeklyHours} hrs/week`) : "",
-                voice.availableFrom ? `${lang === "id" ? "Tersedia" : "Available"} ${formatDate(voice.availableFrom, lang) || voice.availableFrom}` : "",
-              ]} />
-              {voice.packages.length > 0 && (
-                <div className="mt-4">
-                  <p className="text-[13px] font-semibold text-ink/50 dark:text-white/50">{lang === "id" ? "Paket tarif" : "Rate packages"}</p>
-                  <TalentPackageList packages={voice.packages} />
-                </div>
-              )}
-            </div>
-          )}
-          <div className="mt-5 border-t border-ink/[0.07] pt-4 dark:border-white/[0.07]">
-            <h3 className="aks-h3">
-              {t.pubProfileVoiceSample}
-            </h3>
-            {voice?.hasSample && !voiceSampleFailed ? (
-              <>
-                <audio
-                  src={voiceSampleUrl(profile.id)}
-                  controls
-                  preload="none"
-                  onError={() => setVoiceSampleFailed(true)}
-                  className="mt-3 w-full"
-                  aria-label={t.pubProfileVoiceSample}
-                />
-                {voice.sampleNote && (
-                  <p className="mt-2 text-sm leading-relaxed text-ink/65 dark:text-white/65">
-                    <span className="font-semibold">{`${t.profSampleNote}: `}</span>
-                    {voice.sampleNote}
-                  </p>
-                )}
-              </>
-            ) : (
-              <EmptyNote>
-                {voice?.hasSample ? t.profVoiceSampleFailed : t.profVoiceNoSample}
-              </EmptyNote>
-            )}
-          </div>
-        </section>
-      )}
-
-      {hasIllustrator && (
-        <section
-          aria-label={capabilityLabel(t, "illustrator")}
-          className="aks-card aks-card-pad aks-page-in mt-8"
-        >
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h2 className="aks-section-title">
-              {capabilityLabel(t, "illustrator")}
-            </h2>
-            {illustrator && (
-              <AcceptingBadge accepting={illustrator.acceptingJobs} />
-            )}
-          </div>
-          {illustrator?.bio.trim() &&
-            illustrator.bio.trim() !== capabilityBio("illustrator") && (
-              <p className="mt-2 max-w-2xl text-[15px] leading-[1.7] text-ink/80 dark:text-white/80">
-                {illustrator.bio}
-              </p>
-            )}
-          {illustrator && (
-            <div className="mt-3">
-              <Chips items={illustrator.styles} />
-              <MetaPills items={[
-                illustrator.rateNote || "",
-                illustrator.turnaroundDays !== null ? `${t.profTurnaroundLabel} ${turnaroundText(t, lang, illustrator.turnaroundDays)}` : "",
-                illustrator.weeklyHours !== null ? (lang === "id" ? `${illustrator.weeklyHours} jam/minggu` : `${illustrator.weeklyHours} hrs/week`) : "",
-                illustrator.availableFrom ? `${lang === "id" ? "Tersedia" : "Available"} ${formatDate(illustrator.availableFrom, lang) || illustrator.availableFrom}` : "",
-              ]} />
-              {illustrator.packages.length > 0 && (
-                <div className="mt-4">
-                  <p className="text-[13px] font-semibold text-ink/50 dark:text-white/50">{lang === "id" ? "Paket tarif" : "Rate packages"}</p>
-                  <TalentPackageList packages={illustrator.packages} />
-                </div>
-              )}
-            </div>
-          )}
-          <div className="mt-5 border-t border-ink/[0.07] pt-4 dark:border-white/[0.07]">
-            <h3 className="aks-h3">
-              {t.profPortfolio}
-            </h3>
-            {((illustrator?.portfolio.length ?? 0) + extraPortfolio.length) > 0 && (
-              <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-                {[...(illustrator?.portfolio ?? []), ...extraPortfolio].map((piece, i) => (
-                  <li key={`${piece.imageUrl}-${i}`}>
-                    <a
-                      href={piece.imageUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="block overflow-hidden rounded-lg border border-ink/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:border-white/10"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={piece.imageUrl}
-                        alt={piece.title || t.profPortfolioItemAlt.replace("{name}", profile.displayName)}
-                        loading="lazy"
-                        className="aspect-[2/3] w-full object-cover"
-                      />
-                    </a>
-                    {piece.title && <p className="aks-h3 mt-2">{piece.title}</p>}
-                    {piece.description && (
-                      <p className="aks-meta mt-0.5 leading-relaxed">{piece.description}</p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {((illustrator?.portfolio.length ?? 0) + extraPortfolio.length) === 0 && (
-              <EmptyNote>{t.profPortfolioEmpty}</EmptyNote>
-            )}
-            {illustrator &&
-              illustrator.portfolio.length + extraPortfolio.length <
-                illustrator.portfolioTotal && (
-                <div className="mt-4">
-                  <p className="aks-meta tabular-nums" aria-live="polite">
-                    {lang === "id"
-                      ? `Menampilkan ${illustrator.portfolio.length + extraPortfolio.length} dari ${illustrator.portfolioTotal} karya publik.`
-                      : `Showing ${illustrator.portfolio.length + extraPortfolio.length} of ${illustrator.portfolioTotal} public works.`}
-                  </p>
-                  <button
-                    type="button"
-                    disabled={portfolioLoading}
-                    className="aks-btn-secondary mt-3"
-                    onClick={async () => {
-                      setPortfolioLoading(true);
-                      setPortfolioError(false);
-                      try {
-                        const page = await fetchPublicPortfolio(
-                          profile.id,
-                          illustrator.portfolio.length + extraPortfolio.length,
-                        );
-                        setExtraPortfolio((prev) => [...prev, ...page.pieces]);
-                      } catch {
-                        setPortfolioError(true);
-                      } finally {
-                        setPortfolioLoading(false);
-                      }
-                    }}
-                  >
-                    {portfolioLoading
-                      ? t.mpLoading
-                      : lang === "id"
-                        ? "Lihat Semua Karya"
-                        : "See All Works"}
-                  </button>
-                  {portfolioError && (
-                    <p role="alert" className="mt-2 text-sm font-semibold text-danger dark:text-danger-bright">
-                      {lang === "id"
-                        ? "Karya berikutnya gagal dimuat. Coba lagi."
-                        : "More works failed to load. Try again."}
-                    </p>
-                  )}
-                </div>
-              )}
-          </div>
-        </section>
-      )}
-
       <AchievementsSection isSelf={isSelf} summary={profile.achievements} />
 
       <section aria-label={t.profWorks} className="mt-12">
@@ -1011,139 +623,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
       <ProfilePosts authorId={profile.id} />
 
       <PublicReadingLists userId={profile.id} />
-
       </div>
-
-      <section
-        aria-label={t.profReviews}
-        className="mt-12 lg:sticky lg:top-24 lg:mt-12 lg:self-start"
-      >
-        <h2 className="aks-section-title">{t.profReviews}</h2>
-        {profile.reviews.length === 0 ? (
-          <EmptyNote>{t.profNoReviews}</EmptyNote>
-        ) : (
-          <ul className="mt-4 border-t border-ink/10 dark:border-white/10">
-            {profile.reviews.map((review, i) => (
-              <li
-                key={`${review.raterName}-${review.createdAt}-${i}`}
-                className="border-b border-ink/[0.07] py-4 dark:border-white/[0.07]"
-              >
-                <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <span className="font-semibold text-ink dark:text-white">
-                    {`${review.raterName} `}
-                  </span>
-                  <span
-                    role="img"
-                    aria-label={t.profReviewStars.replace(
-                      "{stars}",
-                      formatCount(review.stars, lang),
-                    )}
-                    className="font-semibold tabular-nums text-ice-deep dark:text-ice-bright"
-                  >
-                    {`★ ${formatCount(review.stars, lang)} `}
-                  </span>
-                  {review.createdAt && (
-                    <span className="aks-meta">
-                      {formatDate(review.createdAt, lang)}
-                    </span>
-                  )}
-                </p>
-                {review.comment && (
-                  <p className="mt-1.5 max-w-2xl break-words text-[15px] leading-[1.7] text-ink/80 dark:text-white/80">
-                    {review.comment}
-                  </p>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      </div>
-
-      {isSelf && inviteOpen && (
-        <ModalShell
-          label={t.enterInviteCode}
-          onClose={() => setInviteOpen(false)}
-          closeDisabled={inviteState === "sending"}
-        >
-          <h2 className="text-lg font-extrabold text-ink dark:text-white">
-            {t.enterInviteCode}
-          </h2>
-          {inviteState === "done" ? (
-            <>
-              <p role="status" className="mt-3 text-sm leading-6 text-ink/85 dark:text-white/85">
-                {t.inviteCodeDone}
-              </p>
-              <button
-                type="button"
-                onClick={() => setInviteOpen(false)}
-                className="aks-btn-primary mt-5 w-full"
-              >
-                OK
-              </button>
-            </>
-          ) : (
-            <form
-              className="mt-3"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                setInviteState("sending");
-                try {
-                  await redeemReferralCode(inviteCode.trim());
-                  setInviteState("done");
-                } catch (err) {
-                  setInviteState(
-                    err instanceof ApiError &&
-                      err.code === "referral_already_used"
-                      ? "used"
-                      : "invalid",
-                  );
-                }
-              }}
-            >
-              <p className="text-sm leading-6 text-ink/85 dark:text-white/85">
-                {t.inviteCodeHint}
-              </p>
-              <label htmlFor="invite-code" className="aks-label mt-4">
-                {t.inviteCodePlaceholder}
-              </label>
-              <input
-                id="invite-code"
-                value={inviteCode}
-                onChange={(e) => {
-                  setInviteCode(e.target.value.toUpperCase().slice(0, 32));
-                  if (inviteState !== "sending") setInviteState("idle");
-                }}
-                placeholder={t.inviteCodePlaceholder}
-                autoComplete="off"
-                autoFocus
-                className="aks-input uppercase"
-              />
-              {(inviteState === "invalid" || inviteState === "used") && (
-                <p role="alert" className="mt-2 text-sm font-semibold text-danger dark:text-danger-bright">
-                  {inviteState === "used" ? t.inviteCodeUsed : t.inviteCodeInvalid}
-                </p>
-              )}
-              <div className="mt-5 flex gap-2.5">
-                <button
-                  type="submit"
-                  disabled={inviteState === "sending" || inviteCode.trim().length < 4}
-                  className="aks-btn-primary flex-1"
-                >
-                  {inviteState === "sending" ? t.submitting : t.inviteCodeSubmit}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setInviteOpen(false)}
-                  className="aks-btn-secondary flex-1"
-                >
-                  {t.cancel}
-                </button>
-              </div>
-            </form>
-          )}
-        </ModalShell>
-      )}
 
       {isSelf && deleteOpen && (
         <ModalShell

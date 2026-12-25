@@ -96,7 +96,7 @@ export function LegalIndex() {
       />
       <div className="mt-2">
         {LEGAL_DOCS.map((doc, i) => {
-          const document_ = LEGAL_CONTENT[lang][doc];
+          const document_ = LEGAL_CONTENT.id[doc];
           const isOpen = open === doc;
           return (
             <section

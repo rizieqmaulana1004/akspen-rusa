@@ -113,7 +113,7 @@ import {
 function contractStatusLabel(
   t: Dict,
   status: string,
-  lang: UiLanguage = "en",
+  lang: UiLanguage = "id",
 ): string {
   switch (status) {
     case "active":

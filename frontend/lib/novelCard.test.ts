@@ -19,7 +19,7 @@ test("card is framed: hairline border, soft shadow, rounded, meta inside", () =>
   assert.ok(card.includes("line-clamp-2 min-h-"), "title max 2 lines");
 });
 
-test("status pill bottom-right: Tamat dark, Berlanjut ice, ID/EN", () => {
+test("status pill bottom-right: Tamat dark, Berlanjut ice", () => {
   const card = read("components/NovelCard.tsx");
   assert.ok(card.includes("bottom-2 right-2"));
   assert.ok(card.includes('novel.status === "ongoing"'));
@@ -27,8 +27,6 @@ test("status pill bottom-right: Tamat dark, Berlanjut ice, ID/EN", () => {
   const dict = read("lib/dictionaries.ts");
   assert.ok(dict.includes('completed: "Tamat"'));
   assert.ok(dict.includes('ongoing: "Berlanjut"'));
-  assert.ok(dict.includes('completed: "Completed"'));
-  assert.ok(dict.includes('ongoing: "Ongoing"'));
 });
 
 test("rank pill bottom-left medal colours, ranked sections only", () => {

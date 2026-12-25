@@ -68,7 +68,13 @@ test("admin controls ranking style, metric, badge, contest end-to-end", () => {
 test("home section titles: short rounded ice-blue accent line (variant C)", () => {
   const home = read("components/HomeClient.tsx");
   const lines = home.match(/h-0\.5 w-14 rounded-full bg-ice/g) ?? [];
-  // SectionHeading (every home section) + the CTA section title.
-  assert.equal(lines.length, 2);
+  // Satu definisi di SectionHeading untuk semua section Beranda.
+  // Section CTA marketplace dicabut di AKSPEN (return null),
+  // jadi tidak ada judul CTA kedua dengan garis aksen sendiri.
+  assert.equal(lines.length, 1);
   assert.ok(home.includes("function SectionHeading"));
+  assert.ok(home.includes('if (section.kind === "cta") return null;'));
+  // Beranda tanpa welcome/Materi Terbaru sebagai section bawaan:
+  // extras AKSPEN dirender terpisah, bukan section judul lama.
+  assert.ok(!home.includes("Materi Terbaru"));
 });

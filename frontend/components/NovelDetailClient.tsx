@@ -10,10 +10,7 @@ import { useLibrary } from "@/lib/library";
 import { ShareNovelButton } from "@/components/ShareNovel";
 import { AdultBadge } from "@/components/AdultBadge";
 import { NameBadges } from "@/components/AchievementBadge";
-import { CreateFanficButton, MENU_ITEM_CLASS } from "@/components/FanficUi";
-import { ServiceOfferDialog } from "@/components/ServiceOffer";
-import { AudiobookPlayer } from "@/components/AudiobookPlayer";
-import { NovelAdaptationsSection } from "@/components/AdaptationUi";
+import { MENU_ITEM_CLASS } from "@/components/FanficUi";
 import { NovelCover } from "@/components/NovelCover";
 import { ReportButton } from "@/components/ReportButton";
 import { AddToReadingListModal } from "@/components/ReadingLists";
@@ -79,23 +76,6 @@ function BookIcon({ className = "h-5 w-5" }: { className?: string }) {
 }
 
 
-function LockIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="h-3.5 w-3.5 shrink-0"
-    >
-      <rect x="4" y="11" width="16" height="10" rx="2" />
-      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-    </svg>
-  );
-}
 
 function countryName(code: string, lang: "id" | "en"): string {
   try {
@@ -122,8 +102,6 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
   // the orphaned NovelActionBar, so no reader could reach it.
   const [menuOpen, setMenuOpen] = useState(false);
   const [listModalOpen, setListModalOpen] = useState(false);
-  const [offerOpen, setOfferOpen] = useState(false);
-  const [fanficOpen, setFanficOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -155,33 +133,10 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
     setChapterPage(1);
   }, [detail.novel.slug]);
   const chapterPageSize = isDesktop ? 20 : 10;
+  const novel = detail.novel;
   const chapterPages = pageCount(chapters.length, chapterPageSize);
   const currentChapterPage = clampPage(chapterPage, chapters.length, chapterPageSize);
   const visibleChapters = pageSlice(chapters, currentChapterPage, chapterPageSize);
-  // SSR detail is anonymous, so fanfic-license deal metadata
-  // (share/terms) arrives redacted; a logged-in reader re-fetches
-  // with auth so the license section/dialog show the real terms.
-  const [novel, setNovel] = useState<Novel>(detail.novel);
-  useEffect(() => {
-    setNovel(detail.novel);
-  }, [detail.novel]);
-  useEffect(() => {
-    if (!user || detail.source !== "api" || !detail.novel.fanficLicenseEnabled) {
-      return;
-    }
-    let cancelled = false;
-    fetchNovelAuthed(detail.novel.slug)
-      .then((fresh) => {
-        if (!cancelled && fresh.slug === detail.novel.slug) setNovel(fresh);
-      })
-      .catch(() => {
-        // Keep the redacted SSR copy; the dialog still works and
-        // the backend enforces the real listed rate on submit.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [user, detail.source, detail.novel.slug, detail.novel.fanficLicenseEnabled]);
 
   // Anime header backdrop: the novel's own real cover art, blurred
   // + darkened. Typographic seed covers (baked-in title text),
@@ -367,8 +322,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           <div className="absolute inset-0 bg-graphite/65" />
         </div>
         <div className="relative px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-9">
-          {/* ⋯ pojok kanan atas header: Buat Fanfic, Penawaran,
-              Tambah ke Koleksi, Laporkan (Rizieq, 2026-12-20). */}
+          {/* ⋯ pojok kanan atas header: Tambah ke Koleksi, Laporkan. */}
           <div ref={menuRef} className="absolute right-3 top-3 z-40 sm:right-5 sm:top-5 lg:right-7 lg:top-7">
             <button
               type="button"
@@ -390,48 +344,6 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 aria-label={t.moreActions}
                 className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+4px)] z-50 w-56 max-w-[calc(100vw-32px)] rounded-lg border border-ink/10 bg-white p-1.5 text-ink shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface dark:text-white"
               >
-                {user?.id !== novel.author.id &&
-                  (user ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        setFanficOpen(true);
-                      }}
-                      className={MENU_ITEM_CLASS}
-                    >
-                      {t.fanficCreate}
-                    </button>
-                  ) : (
-                    <Link
-                      href={`/login?next=${encodeURIComponent(withLocale(`/novel/${novel.id}`, lang))}`}
-                      onClick={() => setMenuOpen(false)}
-                      className={MENU_ITEM_CLASS}
-                    >
-                      {t.fanficCreate}
-                    </Link>
-                  ))}
-                {user?.id !== novel.author.id &&
-                  (user ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        setOfferOpen(true);
-                      }}
-                      className={MENU_ITEM_CLASS}
-                    >
-                      {t.offerMenu}
-                    </button>
-                  ) : (
-                    <Link
-                      href={`/login?next=${encodeURIComponent(withLocale(`/novel/${novel.id}`, lang))}`}
-                      onClick={() => setMenuOpen(false)}
-                      className={MENU_ITEM_CLASS}
-                    >
-                      {t.offerMenu}
-                    </Link>
-                  ))}
                 {user ? (
                   <button
                     type="button"
@@ -522,17 +434,6 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 )}
                 <NameBadges summary={novel.author.achievements} />
               </p>
-              {novel.fanficOf && (
-                <p className="mt-1 break-words text-sm font-semibold text-ice-bright">
-                  {`${t.fanficOf} `}
-                  <Link href={`/novel/${novel.fanficOf.id}`} className="underline-offset-2 hover:underline">
-                    {novel.fanficOf.title}
-                  </Link>
-                  <span className="font-semibold opacity-80">
-                    {` ${t.fanficByOriginal.replace("{name}", novel.fanficOf.authorName)}`}
-                  </span>
-                </p>
-              )}
               {/* Rating badge beside the title block. */}
               <span
                 className="mt-3 inline-flex items-center gap-1 rounded-full bg-ice-calm px-2.5 py-1 text-[13px] font-bold leading-none tabular-nums text-white"
@@ -583,35 +484,6 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
       </section>
       )}
 
-      {/* Fanfic license (Fase 3) */}
-      {novel.fanficLicenseEnabled && (
-        <section
-          aria-label={t.fanficLicenseTitle}
-          className="mt-10 max-w-3xl border-l-2 border-ice-deep/50 py-1 pl-5 dark:border-ice-bright/50"
-        >
-          <h2 className="aks-h2">
-            {t.fanficLicenseOpen}
-          </h2>
-          {novel.fanficAuthorSharePercent !== null &&
-            novel.fanficAuthorSharePercent !== undefined && (
-              <p className="mt-2 text-[15px] leading-6 text-ink/75 dark:text-white/75">
-                {t.fanficListedRate.replace(
-                  "{percent}",
-                  String(novel.fanficAuthorSharePercent),
-                )}
-              </p>
-            )}
-          {novel.fanficLicenseTerms && (
-            <p className="aks-meta mt-2 italic">
-              {novel.fanficLicenseTerms}
-            </p>
-          )}
-          <div className="mt-4">
-            <CreateFanficButton novel={novel} />
-          </div>
-        </section>
-      )}
-
       {/* Classification as clickable tags (reference layout):
           every chip lands on Jelajahi with that filter active —
           genre/status/language/country use their browse params,
@@ -658,8 +530,6 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
         </div>
       </section>
 
-      <AudiobookPlayer slug={novel.slug} />
-      <NovelAdaptationsSection slug={novel.slug} />
         </div>
 
       {/* Chapter list: right column on desktop, below on phone. */}
@@ -708,7 +578,6 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                   >
                     <colgroup>
                       <col />
-                      <col className="w-[84px] min-[480px]:w-[132px]" />
                       <col className="w-7" />
                     </colgroup>
                     <tbody>
@@ -733,19 +602,6 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                             {(chapter.wordCount > 0 || chapter.publishedAt) && (
                               <span className="aks-meta mt-0.5 block truncate tabular-nums">
                                 {`${chapter.wordCount > 0 ? `${formatCount(chapter.wordCount, lang)} ${t.words}` : ""}${chapter.wordCount > 0 && chapter.publishedAt ? " · " : ""}${chapter.publishedAt ? relativeTime(chapter.publishedAt, lang) : ""}`}
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-1 py-3 text-right">
-                            {chapter.isLocked ? (
-                              <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap text-xs font-semibold text-ice-deep dark:text-ice-bright">
-                                <LockIcon />
-                                <span className="hidden min-[480px]:inline">{`${t.locked} · `}</span>
-                                {`${formatCount(chapter.unlockCostCoins, lang)} ${t.coins}`}
-                              </span>
-                            ) : (
-                              <span className="aks-badge bg-ink/[0.05] text-ink/55 dark:bg-white/[0.07] dark:text-white/55">
-                                {t.free}
                               </span>
                             )}
                           </td>
@@ -825,18 +681,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
       </section>
       </div>
 
-      <FansartSection novelId={novel.id} />
 
-      {user && user.id !== novel.author.id && (
-        <CreateFanficButton
-          novel={novel}
-          controlledOpen={fanficOpen}
-          onOpenChange={setFanficOpen}
-        />
-      )}
-      {offerOpen && (
-        <ServiceOfferDialog novel={novel} onClose={() => setOfferOpen(false)} />
-      )}
       {listModalOpen && (
         <AddToReadingListModal
           slug={novel.slug}
@@ -845,81 +690,6 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
         />
       )}
     </div>
-  );
-}
-
-/** Fansart & Cosplay section (Rizieq 2026-12-20): grid gambar
- *  post fansart/cosplay novel ini, klik ke post di Komunitas
- *  (gift + report di sana). 18+ terkunci tampil placeholder,
- *  18+ berhak tampil blur sampai diketuk di post-nya. */
-function FansartSection({ novelId }: { novelId: string }) {
-  const { t } = useI18n();
-  const [posts, setPosts] = useState<CommunityPost[] | null>(null);
-  useEffect(() => {
-    let alive = true;
-    fetchPosts({ novelId, kind: "fanwork", limit: 12, offset: 0 })
-      .then((page) => {
-        if (alive) setPosts(page.items);
-      })
-      .catch(() => {
-        if (alive) setPosts([]);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [novelId]);
-  if (posts === null || posts.length === 0) return null;
-  return (
-    <section aria-label={t["post.fansartSection"]} className="mt-12 min-w-0">
-      <h2 className="aks-section-title">{t["post.fansartSection"]}</h2>
-      <span
-        aria-hidden="true"
-        className="mt-2 block h-[2px] w-14 rounded-full bg-ice"
-      />
-      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {posts.map((post) => (
-          <Link
-            key={post.id}
-            href={`/komunitas?post=${encodeURIComponent(post.id)}`}
-            className="group min-w-0 overflow-hidden rounded-2xl border border-ink/10 bg-white shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:border-white/10 dark:bg-graphite-surface"
-          >
-            <span className="relative block aspect-[4/3] overflow-hidden bg-graphite">
-              {post.imageUrl ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src={post.imageUrl}
-                  alt=""
-                  loading="lazy"
-                  onError={(e) => { e.currentTarget.style.display = "none"; }}
-                  className={`h-full w-full object-cover ${
-                    post.isAdult ? "scale-110 blur-xl" : ""
-                  }`}
-                />
-              ) : (
-                <span className="flex h-full w-full items-center justify-center text-white">
-                  <span className="rounded-full bg-danger px-3 py-1 text-sm font-extrabold">
-                    {t["post.adultBadge"]}
-                  </span>
-                </span>
-              )}
-              <span className="absolute left-2 top-2 rounded-full bg-ice-deep px-2 py-0.5 text-[11px] font-bold text-white">
-                {post.kind === "fansart"
-                  ? t["post.kindFansart"]
-                  : t["post.kindCosplay"]}
-              </span>
-              {post.isAdult && (
-                <span className="absolute right-2 top-2 rounded-full bg-danger px-2 py-0.5 text-[11px] font-bold text-white">
-                  {t["post.adultBadge"]}
-                </span>
-              )}
-            </span>
-            <span className="block truncate px-3 py-2.5 text-sm font-semibold text-ink dark:text-white">
-              {post.author.displayName}
-            </span>
-          </Link>
-        ))}
-      </div>
-    </section>
   );
 }
 

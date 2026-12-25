@@ -1,7 +1,7 @@
-// Gerbang Studio A+B+C (Rizieq, 2026-12-20): greeting, month
-// earnings card + Tarik, continue writing, active role boxes
-// only + Peran lain + Pekerjaan (writer-only = 3 boxes), desktop
-// sidebar, phone 2-column cards.
+// Gerbang Studio AKSPEN (2026-12-25): greeting, the Studio
+// Penulis door, and Buku yang terbit only — no earnings/Tarik
+// (tanpa monetisasi), no other creator role boxes, no Peran
+// lain, no Pekerjaan. Desktop sidebar, phone cards.
 // Run: node --test lib/studioHubCards.test.ts
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -12,24 +12,35 @@ const root = new URL("..", import.meta.url).pathname;
 const hub = readFileSync(join(root, "components/StudioHubClient.tsx"), "utf8");
 const section = hub.slice(
   hub.indexOf("aria-label={t.studioRolesTitle}"),
-  hub.indexOf("{earningsBlock}"),
+  hub.indexOf("{gateSections.length > 0"),
 );
 
-test("gateway boxes: active roles only + Peran lain + Pekerjaan", () => {
-  assert.ok(section.includes("aspect-[16/10]"), "boxes are 16:10, not too tall");
+test("gateway box: Studio Penulis only, no other creator roles", () => {
+  assert.ok(section.includes("aspect-[16/10]"), "box is 16:10, not too tall");
   // Rizieq 2026-12-20: isi kotak peran rata tengah.
   assert.equal(
     (section.match(/flex-col items-center justify-center/g) ?? []).length,
-    3,
-    "all three gateway boxes center their content",
+    1,
+    "the one gateway box centers its content",
   );
   assert.ok(!section.includes("text-left"), "no left-aligned gateway box");
   assert.ok(section.includes("grid-cols-2"), "phones get two columns");
   assert.ok(section.includes("sm:grid-cols-3"), "wider gets three columns");
-  assert.ok(hub.includes("activeRoles.map"), "only active roles get boxes");
-  assert.ok(hub.includes("hubOtherRoles"), "Peran lain box");
-  assert.ok(hub.includes("inactiveRoles.map"), "inactive roles behind Peran lain");
-  assert.ok(section.includes('creatorHrefForHost("/jobs")'), "Pekerjaan box in Studio");
+  assert.ok(hub.includes("activeRoles.map"), "only the active Penulis door");
+  // AKSPEN: no Peran lain, no Pekerjaan, no worker studio doors.
+  for (const gone of [
+    "hubOtherRoles",
+    "inactiveRoles",
+    'creatorHrefForHost("/jobs")',
+    '"/studio/editor"',
+    '"/studio/translator"',
+    '"/studio/illustrator"',
+    '"/studio/voice"',
+    '"/contracts"',
+    "t.navMarketplace",
+  ]) {
+    assert.ok(!hub.includes(gone), `gate must not carry ${gone}`);
+  }
   assert.ok(!section.includes("sortedHubRoles"), "no all-roles door grid");
   for (const banned of ["role.description", "t.marketplaceCtaBody"]) {
     assert.ok(!section.includes(banned), `box must not render ${banned}`);
@@ -76,39 +87,47 @@ test("continue-writing lives in writer studio, not on the gate", () => {
   assert.ok(!hubReturn.includes("t.hubContinueWriting"), "no legacy continue");
 });
 
-test("hub is the creator gateway: greeting, doors, contracts/books, chart", () => {
+test("hub is the creator gateway: greeting, Penulis door, published books, no earnings", () => {
   const summary = hub.slice(
     hub.indexOf("const penName"),
     hub.indexOf("const importModal"),
   );
   assert.ok(summary.includes("aria-label={t.studioRolesTitle}"));
-  assert.ok(summary.includes("{earningsBlock}"));
-  // A: greeting + earnings card + Tarik.
+  // A: greeting pakai nama pena.
   assert.ok(summary.includes("hubGreeting"), "greeting");
   assert.ok(summary.includes("{ name: penName }"), "greeting uses pen name");
-  // Withdrawable beside Tarik; total labeled separately, never
-  // the total balance posing as withdrawable (audit 2026-12-24).
-  assert.ok(summary.includes('t["payout.available"]'), "withdrawable at a glance");
-  assert.ok(summary.includes("hubTotalBalance"), "total balance labeled apart");
-  assert.ok(!summary.includes("t.yourBalance"), "total not beside Tarik");
-  assert.ok(summary.includes("hubEarningsThisMonth"), "month earnings");
-  assert.ok(summary.includes("/coins?section=payout"), "Tarik to payout");
+  // AKSPEN tanpa monetisasi: tidak ada kartu penghasilan, Tarik,
+  // saldo bisa ditarik/total, atau grafik penghasilan di gerbang.
+  for (const gone of [
+    "{earningsBlock}",
+    "hubEarningsThisMonth",
+    "hubWithdraw",
+    "hubTotalBalance",
+    't["payout.available"]',
+    "/coins?section=payout",
+    "earningsChart",
+    "earningsRangeToggle",
+  ]) {
+    assert.ok(!summary.includes(gone), `gate must not render ${gone}`);
+    assert.ok(!hub.includes(gone), `hub must not carry ${gone}`);
+  }
   // C: desktop sidebar, hidden on phone.
   assert.ok(summary.includes("lg:grid-cols-[auto_minmax(0,1fr)]"), "desktop sidebar accordion grid");
   assert.ok(summary.includes("sticky top-24 mt-10 hidden shrink-0 lg:block"), "sidebar desktop only");
   assert.ok(summary.includes("hubSidebarOpen"), "gerbang accordion ikon only");
   assert.ok(summary.includes("{stat}"), "role stat line");
-  // Same gate contents every role (Rizieq, 2026-12-24):
-  // Kontrak aktif for worker roles, Buku yang terbit for
-  // Penulis, no role-specific extra blocks.
+  // AKSPEN gate: Buku yang terbit for Penulis; no Kontrak
+  // aktif worker block, no other creator role blocks.
   for (const block of [
     "gateSections",
-    "hasWorkerRole",
     "hubPublishedBooks",
     "publishedBooks",
     "xl:grid-cols-2",
   ]) {
     assert.ok(summary.includes(block), `gate ${block}`);
+  }
+  for (const gone of ["hasWorkerRole", "hubDashContractsTitle", "openContracts"]) {
+    assert.ok(!summary.includes(gone), `gate must not render ${gone}`);
   }
   for (const gone of [
     "hubIncomingApplications",
@@ -121,36 +140,30 @@ test("hub is the creator gateway: greeting, doors, contracts/books, chart", () =
   for (const banned of ["{todayBlock}", "{novelPerfBlock}", "PayoutLinkCard"]) {
     assert.ok(!summary.includes(banned), `hub must not render ${banned}`);
   }
-  // Hub earnings is chart-only; the old unreachable writer
-  // breakdown branch (payout/entries/CSV) was removed 2026-12-20.
-  const hubEarnings = hub.slice(
-    hub.indexOf("const earningsBlock = ("),
-    hub.indexOf("const totals ="),
-  );
-  assert.ok(hubEarnings.includes("{earningsChart}"));
-  assert.ok(hubEarnings.includes("{earningsRangeToggle}"));
-  for (const banned of ["PayoutLinkCard", "byRole", "earnings.entries", "export.csv"]) {
-    assert.ok(!hub.includes(banned), `hub must not carry dead ${banned}`);
-  }
   const hubReturn = hub.slice(hub.indexOf("// Hub: creator gateway"));
   assert.ok(!hubReturn.includes("{importModal}"), "hub has no import modal");
 });
 
-test("earnings chart: ranges 7/14/30/90/365/all, Total default, category filter", () => {
-  for (const label of [
+test("no earnings chart on the gate; writer stats stay reader metrics", () => {
+  // Grafik penghasilan (range 7/14/30/90/365/semua + filter
+  // kategori koin) dicabut bersama monetisasi. Yang tersisa di
+  // gerbang: statistik karya/pembaca pada kartu Penulis dan
+  // daftar Buku yang terbit.
+  for (const gone of [
     "t.hubEarningsRange7",
     "t.hubEarningsRange14",
     "t.hubEarningsRange30",
     "t.hubEarningsRange90",
     "t.hubEarningsRange365",
     "t.hubEarningsRangeAll",
+    "EarningsCategoryFilter",
+    "EARNINGS_CATEGORIES",
+    "earningsSegments",
+    "visiblePoints",
   ]) {
-    assert.ok(hub.includes(label), `range option ${label}`);
+    assert.ok(!hub.includes(gone), `hub must not carry ${gone}`);
   }
-  assert.ok(
-    hub.includes('useState<EarningsCategoryFilter>("total")'),
-    "category filter defaults to Total",
-  );
-  assert.ok(hub.includes("EARNINGS_CATEGORIES"), "category chips render");
-  assert.ok(hub.includes("earningsSegments"), "bars are stacked by category");
+  assert.ok(hub.includes("hubWorksCount"), "works count on Penulis door");
+  assert.ok(hub.includes("hubChaptersPublished"), "published chapters on door/books");
+  assert.ok(hub.includes("hubDashReaders"), "reader metric on published books");
 });

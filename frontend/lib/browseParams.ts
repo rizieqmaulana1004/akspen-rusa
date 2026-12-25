@@ -5,13 +5,10 @@
 // yields {} — that bug once stuck the homepage in filtering mode).
 
 import type { BrowseFilters } from "@/components/FilterBar";
-import { isCatalogKind } from "./adaptations.ts";
 import type { NovelSort } from "@/lib/api";
 import type { Language } from "@/lib/mock";
 
 export interface BrowseSearchParams {
-  /** Klasifikasi katalog: all|novel|comic|audiobook|fanfic. */
-  kind?: string;
   q?: string;
   genre?: string;
   language?: string;
@@ -36,9 +33,8 @@ const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 export function parseBrowseFilters(params: BrowseSearchParams): BrowseFilters {
   const filters: BrowseFilters = { tags: [], sort: "popular" };
-  if (isCatalogKind(params.kind) && params.kind !== "novel") {
-    filters.kind = params.kind;
-  }
+  // AKSPEN catalogue is member novels only: a legacy ?kind=
+  // (comic/audiobook/fanfic) param is ignored, never a filter.
   const q = params.q?.trim().slice(0, 80);
   if (q) filters.q = q;
   // Genres are admin-managed taxonomy; accept any well-formed slug.
@@ -114,7 +110,6 @@ export function parseBrowseFilters(params: BrowseSearchParams): BrowseFilters {
 /** Canonical /jelajahi URL for a filter set (default sort omitted). */
 export function browseFiltersToHref(f: BrowseFilters): string {
   const params = new URLSearchParams();
-  if (f.kind && f.kind !== "novel") params.set("kind", f.kind);
   if (f.q) params.set("q", f.q);
   if (f.genre) params.set("genre", f.genre);
   if (f.language) params.set("language", f.language);
@@ -134,7 +129,6 @@ export function browseFiltersToHref(f: BrowseFilters): string {
  * etc.) and should land on /jelajahi instead of the slim home. */
 export function hasBrowseParams(params: BrowseSearchParams): boolean {
   return Boolean(
-    params.kind ||
       params.q ||
       params.genre ||
       params.language ||

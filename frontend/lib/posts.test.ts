@@ -97,8 +97,8 @@ test("togglePostLike flips and floors the count at zero", () => {
 });
 
 test("share path + rate limit + image guard", () => {
-  assert.equal(postSharePath("a b"), "/id/komunitas?post=a%20b");
-  assert.equal(postSharePath("a b", "en"), "/en/komunitas?post=a%20b");
+  assert.equal(postSharePath("a b"), "/komunitas?post=a%20b");
+  assert.equal(postSharePath("a b", "en"), "/komunitas?post=a%20b");
   assert.ok(
     isPostRateLimited({ status: 429, data: { error: "post_rate_limited" } }),
   );

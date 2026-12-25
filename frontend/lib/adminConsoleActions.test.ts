@@ -28,7 +28,7 @@ const dashboard = read("components/AdminDashboardClient.tsx");
 const adminUi = read("components/AdminUi.tsx");
 const globals = read("app/globals.css");
 
-test("coin event payload uses backend field names", () => {
+test("event payload uses backend field names; no check-in/invite coin types", () => {
   assert.match(consoleApi, /payload\.event_type = input\.type/);
   assert.match(consoleApi, /payload\.is_active = input\.active/);
   assert.match(
@@ -50,10 +50,21 @@ test("coin event payload uses backend field names", () => {
   assert.match(dashboard, /id="event-genre"/);
   assert.match(dashboard, /category: event\.category/);
   assert.match(dashboard, /genre: event\.genre/);
-  // Form offers the backend enum, target/reward start at 1.
-  assert.match(dashboard, /value="read_chapters"/);
-  assert.match(dashboard, /value="checkin_days"/);
-  assert.match(dashboard, /value="invite_friends"/);
+  // Form offers the AKSPEN event enum (Event tetap, koin dicabut):
+  // baca/suka/komentar/fanwork/kontes fansart. Check-in harian dan
+  // undang teman adalah mesin koin Novelovia, tidak ditawarkan lagi.
+  for (const type of [
+    "read_chapters",
+    "give_likes",
+    "write_comments",
+    "post_fanwork",
+    "fansart_contest",
+  ]) {
+    assert.match(dashboard, new RegExp(`value="${type}"`), type);
+  }
+  assert.doesNotMatch(dashboard, /value="checkin_days"/);
+  assert.doesNotMatch(dashboard, /value="invite_friends"/);
+  assert.doesNotMatch(dashboard, /value="streak_days"/);
 });
 
 test("long admin operations use the long timeout", () => {

@@ -59,7 +59,7 @@ test("numericStats keeps only finite numbers", () => {
 });
 
 test("humanizeKey and formatIdr", () => {
-  assert.equal(humanizeKey("coins_earned"), "Coins earned");
+  assert.equal(humanizeKey("coins_earned"), "Koin diperoleh"); // default Indonesia
   assert.equal(humanizeKey("coins_earned", "id"), "Koin diperoleh");
   // Raw API stat keys must not leak English into the ID UI.
   assert.equal(humanizeKey("warmup_minutes", "id"), "Pemanasan menit");

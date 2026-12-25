@@ -134,3 +134,43 @@ test("beranda kreator = susunan penulis, tanpa kartu dobel", () => {
     assert.ok(!src.includes("StudioSubTabs"), "tanpa sub-tab Statistik/Analisis");
   }
 });
+
+test("AKSPEN: worker studios + marketplace/contracts routes are closed", () => {
+  // The inherited components stay in the tree unused (snapshot
+  // push cannot delete remote files); their routes answer the
+  // branded 404 and no AKSPEN surface renders them.
+  for (const file of [
+    "app/studio/editor/page.tsx",
+    "app/studio/translator/page.tsx",
+    "app/studio/illustrator/page.tsx",
+    "app/studio/voice/page.tsx",
+    "app/marketplace/page.tsx",
+    "app/marketplace/new/page.tsx",
+    "app/marketplace/jobs/[id]/page.tsx",
+    "app/contracts/page.tsx",
+    "app/contracts/[id]/page.tsx",
+  ]) {
+    const src = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+    assert.match(src, /notFound\(\)/, file);
+    assert.doesNotMatch(
+      src,
+      /EditorStudioClient|StudioIllustratorClient|StudioVoiceClient|MarketplaceClient|NewJobClient|JobDetailClient|ContractsClient|ContractDetailClient/,
+      file,
+    );
+  }
+  for (const file of [
+    "components/StudioHubClient.tsx",
+    "components/AppShell.tsx",
+    "components/PublicProfileClient.tsx",
+    "components/PengaturanClient.tsx",
+    "components/HeroCarousel.tsx",
+    "components/WriterStudio.tsx",
+  ]) {
+    const src = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+    assert.doesNotMatch(
+      src,
+      /"\/studio\/(editor|translator|illustrator|voice)|"\/marketplace|"\/contracts|creatorHrefForHost\("\/jobs"\)/,
+      file,
+    );
+  }
+});

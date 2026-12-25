@@ -78,43 +78,36 @@ test("author offers href stays in Studio Penulis", () => {
   );
 });
 
-test("gate + writer studio share semantics and author destinations", () => {
+test("writer studio has no offers tab; gate has no offers or payout", () => {
   const hub = read("components/StudioHubClient.tsx");
   const writer = read("components/WriterStudio.tsx");
-  const decisions = read("components/WriterOfferDecisions.tsx");
-  for (const src of [hub, writer]) {
-    assert.ok(src.includes("countWriterOffers"), "shared badge counter");
-    assert.ok(
-      !src.includes("tab=works&part=fanfic"),
-      "no legacy fanfic link",
-    );
+  // AKSPEN: Penawaran (fanfic/adaptasi/marketplace) dicabut.
+  // Studio Penulis hanya Beranda/Karya/Statistik; tidak ada
+  // badge penawaran, dan gerbang tidak membawa baris penawaran,
+  // kontrak worker, atau saldo/Tarik.
+  assert.ok(!writer.includes("countWriterOffers"), "no writer offer badge");
+  assert.ok(!writer.includes("tab=works&part=fanfic"), "no legacy fanfic link");
+  assert.ok(!writer.includes('key: "offers"'), "no Penawaran tab");
+  for (const tab of ['key: "home"', 'key: "works"', 'key: "stats"']) {
+    assert.ok(writer.includes(tab), `writer tab ${tab}`);
   }
-  // Pure author never routed into role studios for own bids/contracts.
-  assert.ok(!writer.includes("/studio/illustrator?section=jobs"), "cover row stays");
-  assert.ok(!writer.includes("/studio/voice?section=jobs"), "audio row stays");
-  // Gate isi sama semua role (Rizieq, 2026-12-24): author
-  // offer rows live in Studio Penulis Penawaran, not on the
-  // gate; gate Kontrak aktif is worker-side only.
+  assert.ok(!hub.includes("countWriterOffers"), "no offers on the gate");
   assert.ok(!hub.includes("writerOffersHref"), "no author offer rows on gate");
-  assert.ok(hub.includes("c.worker.id === user.id"), "gate contracts worker-side");
-  assert.ok(hub.includes("c.illustrator.id === user.id"), "gate cover worker-side");
-  assert.ok(hub.includes("c.voiceActor.id === user.id"), "gate audio worker-side");
-  // Decisions happen author-side with existing server endpoints.
-  for (const fn of [
-    "acceptCoverBid",
-    "acceptAudiobookApplication",
-    "acceptCoverContract",
-    "rejectCoverContract",
-    "VoiceDeliveries",
+  assert.ok(!hub.includes("c.worker.id === user.id"), "no gate worker contracts");
+  assert.ok(!hub.includes("gateOffersError"), "no gate offers fetch");
+  // No marketplace job bids from Editor/Translator/Ilustrator/VO.
+  for (const gone of [
+    "fetchJobs",
+    "fetchCoverJobs",
+    "fetchAudiobookJobs",
+    "/marketplace/jobs/",
+    "WriterOfferDecisions",
   ]) {
-    assert.ok(decisions.includes(fn), fn);
+    assert.ok(!writer.includes(gone), `writer studio must not carry ${gone}`);
   }
-  // Withdrawable beside Tarik, total labeled separately.
-  assert.ok(hub.includes("summary.availableCoins"), "withdrawable source");
-  assert.ok(hub.includes('t["payout.available"]'), "withdrawable label");
-  assert.ok(hub.includes('"Saldo total"'), "total labeled apart");
-  assert.ok(!hub.includes("{t.yourBalance}"), "total not beside Tarik unlabeled");
-  // Gate offer fetch failures are honest, not silent.
-  assert.ok(hub.includes("gateOffersError"), "gate offers error state");
-  assert.ok(hub.includes("hubOffersLoadError"), "gate offers error copy");
+  // Tanpa monetisasi: tidak ada saldo bisa ditarik/total di gerbang.
+  assert.ok(!hub.includes("summary.availableCoins"), "no withdrawable source");
+  assert.ok(!hub.includes('t["payout.available"]'), "no withdrawable label");
+  assert.ok(!hub.includes('"Saldo total"'), "no total balance label");
+  assert.ok(!hub.includes("{t.yourBalance}"), "no coin balance on gate");
 });
