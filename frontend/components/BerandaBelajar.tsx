@@ -63,13 +63,14 @@ function HeroBelajar() {
             : "Belajar menulis, selangkah demi selangkah."}
         </h1>
         <p className="mt-3 max-w-2xl text-[15px] leading-7 text-white/85 sm:text-base">
-          Materi kepenulisan dan bahasa dari admin, jalur badge buat
-          ngukur progres, Tanya AI buat pendamping, dan praktik buat
-          ngebuktiin. Mulai dari materi terbaru di bawah.
+          Materi, jalur badge, dan praktik buat belajar menulis.
         </p>
         <div className="mt-6 flex flex-wrap gap-2.5">
           <Link href="/materi" className="aks-btn-primary !bg-white !text-ice-deep hover:!bg-ice-soft">
             Mulai dari Materi
+          </Link>
+          <Link href="/studio/writer" className="aks-btn-primary shadow-lift">
+            Studio Nulis
           </Link>
           <Link
             href="/tools"
@@ -129,8 +130,7 @@ function MateriTerbaru() {
   } else if (materials.length === 0) {
     body = (
       <p className="mt-4 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">
-        Materi pertama sedang disiapkan admin. Nanti materi terbaru
-        muncul di sini begitu terbit.
+        Materi pertama sedang disiapkan admin.
       </p>
     );
   } else {
@@ -181,10 +181,7 @@ function JalurBadge() {
     body = (
       <div className="aks-card aks-card-pad mt-4 flex flex-wrap items-center justify-between gap-4">
         <p className="max-w-xl text-sm leading-6 text-ink/75 dark:text-white/75">
-          Jalur badge ngerangkai materi jadi urutan belajar: baca
-          materinya, lulus tesnya, kerjakan praktik akhirnya, badge
-          jadi milikmu dan tampil di profil. Masuk buat lihat
-          progresmu.
+          Baca materi, lulus tes, kerjakan praktik, dapat badge.
         </p>
         <Link href="/login?next=/misi" className="aks-btn-primary shrink-0">
           Masuk
@@ -206,8 +203,7 @@ function JalurBadge() {
   } else if (paths.length === 0) {
     body = (
       <p className="mt-4 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">
-        Jalur badge belum dibuka. Nanti jalur belajar per tipe materi
-        muncul di sini, lengkap dengan tes dan praktiknya.
+        Jalur badge belum dibuka.
       </p>
     );
   } else {
@@ -280,9 +276,7 @@ function TanyaAiDanPraktik() {
             Tanya AI
           </h3>
           <p className="mt-1.5 flex-1 text-sm leading-6 text-ink/70 dark:text-white/70">
-            Stuck di dialog tag, POV ruangan, atau kata baku? Tanya
-            pendamping AI, plus cek kata berulang dan hitung kata
-            draf latihanmu di Tools Belajar.
+            Tanya dialog, POV, dan kata baku ke pendamping AI.
           </p>
           <Link href="/tools#tanya-ai" className="aks-btn-primary mt-4 self-start">
             Tanya Sekarang
@@ -293,9 +287,7 @@ function TanyaAiDanPraktik() {
             Praktik
           </h3>
           <p className="mt-1.5 flex-1 text-sm leading-6 text-ink/70 dark:text-white/70">
-            Belajar tanpa praktik cuma numpuk teori. Ambil prompt
-            latihan acak buat pemanasan, lalu kerjakan praktik akhir
-            jalur badge dan kumpulkan di portofolio belajarmu.
+            Prompt latihan dan praktik akhir jalur badge.
           </p>
           <span className="mt-4 flex flex-wrap gap-2">
             <Link href="/tools" className="aks-btn-secondary">

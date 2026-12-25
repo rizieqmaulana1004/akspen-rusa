@@ -6,7 +6,8 @@
 // KbbiTools), plus tools ringan client-side — hitung kata/
 // kalimat, cek kata berulang, prompt latihan acak. Teks di
 // tools lokal tidak dikirim ke mana pun; hanya pesan Tanya AI
-// yang pergi ke server dan kata KBBI ke API kamus.
+// yang pergi ke server. Cek KBBI memakai dataset lokal di
+// server AKSPEN sendiri (tanpa API luar).
 
 import Link from "@/components/LocaleLink";
 import {
@@ -24,6 +25,7 @@ import {
 } from "@/lib/akspenAi";
 import { ApiError } from "@/lib/api";
 import { EjaanSection, KbbiSection } from "@/components/KbbiTools";
+import { GlossarySection } from "@/components/GlossaryTools";
 import { useAuth } from "@/lib/auth";
 import {
   adjacentRepeats,
@@ -271,7 +273,7 @@ function TanyaAi() {
 
   return (
     <section id="tanya-ai" aria-labelledby="tanya-ai-title" className="scroll-mt-24">
-      <SectionTitle id="tanya-ai-title" sub="Pendamping belajar buat nanya materi kepenulisan dan bahasa. Jawaban AI bisa keliru, cek lagi ke materi resminya ya.">
+      <SectionTitle id="tanya-ai-title" sub="Tanya materi kepenulisan dan bahasa.">
         Tanya AI
       </SectionTitle>
       <div className="aks-card aks-card-pad mt-4">{body}</div>
@@ -297,7 +299,7 @@ function TextTools() {
 
   return (
     <section aria-labelledby="cek-teks-title">
-      <SectionTitle id="cek-teks-title" sub="Tempel draf latihanmu. Hitungan dan cek kata berulang jalan di browser saja, teksmu tidak dikirim ke server.">
+      <SectionTitle id="cek-teks-title" sub="Hitung kata dan cek pengulangan di drafmu.">
         Hitung Kata &amp; Cek Kata Berulang
       </SectionTitle>
       <div className="aks-card aks-card-pad mt-4">
@@ -382,7 +384,7 @@ function PromptLatihan() {
   );
   return (
     <section aria-labelledby="prompt-latihan-title">
-      <SectionTitle id="prompt-latihan-title" sub="Satu prompt pendek buat pemanasan sebelum masuk materi atau praktik jalur badge.">
+      <SectionTitle id="prompt-latihan-title" sub="Prompt pendek buat pemanasan menulis.">
         Prompt Latihan Acak
       </SectionTitle>
       <div className="aks-card aks-card-pad mt-4">
@@ -424,14 +426,13 @@ export function ToolsBelajarClient() {
         </h1>
         <span aria-hidden="true" className="mt-2.5 block h-[2px] w-14 rounded-full bg-ice" />
         <p className="mt-3 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">
-          Tanya AI pendamping belajar, cek KBBI dan ejaan, cek draf
-          latihanmu, dan ambil prompt pemanasan. Semua buat nemenin
-          jalur belajarmu.
+          Alat bantu belajar dan latihan menulis.
         </p>
       </header>
       <div className="mt-10 space-y-12">
         <TanyaAi />
         <KbbiSection />
+        <GlossarySection />
         <EjaanSection />
         <TextTools />
         <PromptLatihan />

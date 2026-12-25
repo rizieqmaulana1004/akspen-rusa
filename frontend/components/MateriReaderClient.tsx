@@ -5,13 +5,15 @@
 // judul materi di tengah, kolom baca Newsreader ber-watermark,
 // subjudul + gambar sisipan tampil di isi, garis progres tipis
 // di tepi paling bawah, bar melayang pill ikon (Aa ukuran
-// huruf, ke Detail Materi) + tombol Selesai yang tenggelam saat
-// scroll turun dan muncul saat scroll naik. Anti-copas global
+// huruf, ke Detail Materi) + tombol utama yang tenggelam saat
+// scroll turun dan muncul saat scroll naik: "Tes Pemahaman"
+// (membuka popup modal tes) bila materi punya quiz, selain itu
+// "Selesai" ke /materi. Anti-copas global
 // dari AntiCopas (kecuali /admin); paragraf dirender dengan
 // FormattedParagraph obfuscate seperti bab novel.
 
 import Link from "@/components/LocaleLink";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { LogoMark } from "@/components/Logo";
 import { MateriUjian } from "@/components/MateriUjian";
 import { MateriWatermark } from "@/components/MateriWatermark";
@@ -23,12 +25,46 @@ import { FormattedParagraph } from "@/lib/formatChapter";
 
 const FONT_SCALES = [0.92, 1, 1.1, 1.22];
 
+const BAR_ACTION_CLASS =
+  "flex min-h-12 flex-1 items-center justify-center rounded-full bg-ice-calm px-3 text-[13px] font-bold text-white shadow-lift transition hover:brightness-110 min-[360px]:text-sm";
+
 export function MateriReaderClient({ slug }: { slug: string }) {
   const { materi, blocks, loading, error } = useAkspenMaterial(slug);
   const [fontStep, setFontStep] = useState(1);
   const [scrollPercent, setScrollPercent] = useState(0);
   const [barVisible, setBarVisible] = useState(true);
   const lastYRef = useRef(0);
+  // Komunikasi dengan MateriUjian: dia melapor ada-tidaknya quiz
+  // (onHasQuizChange), reader pegang buka/tutup popup tes dan
+  // kecepatan baca yang tampil di hasil.
+  const [hasQuiz, setHasQuiz] = useState(false);
+  const [quizOpen, setQuizOpen] = useState(false);
+  const [readingWordsPerMinute, setReadingWordsPerMinute] =
+    useState<number | null>(null);
+  const openedAtRef = useRef<{ slug: string; at: number } | null>(null);
+
+  const closeQuiz = useCallback(() => setQuizOpen(false), []);
+
+  // Materi berganti: mulai bersih (tombol, popup, timer baca).
+  useEffect(() => {
+    setHasQuiz(false);
+    setQuizOpen(false);
+    setReadingWordsPerMinute(null);
+    openedAtRef.current = null;
+  }, [slug]);
+
+  // Waktu buka artikel = saat artikelnya benar-benar tampil,
+  // bukan saat mulai memuat. Dicatat sekali per materi.
+  useEffect(() => {
+    if (
+      materi &&
+      materi.status === "published" &&
+      blocks.length > 0 &&
+      openedAtRef.current?.slug !== materi.slug
+    ) {
+      openedAtRef.current = { slug: materi.slug, at: Date.now() };
+    }
+  }, [materi, blocks.length]);
 
   useEffect(() => {
     if (materi) document.title = `${materi.title} — Materi AKSPEN RUSA`;
@@ -92,7 +128,25 @@ export function MateriReaderClient({ slug }: { slug: string }) {
   }
 
   const fontScale = FONT_SCALES[fontStep];
+  const totalWords = materiWordCount(blocks);
   let firstTextSeen = false;
+
+  // Kecepatan baca dihitung sekali, saat tombol Tes Pemahaman
+  // pertama diklik: total kata artikel dibagi menit sejak
+  // artikel dibuka. Klik berikutnya (ulang tes) memakai angka
+  // yang sama supaya waktu mengerjakan tes tidak ikut terhitung.
+  const bukaTes = () => {
+    if (readingWordsPerMinute === null && totalWords > 0) {
+      const openedAt =
+        openedAtRef.current?.slug === materi.slug
+          ? openedAtRef.current.at
+          : Date.now();
+      const elapsedMinutes =
+        Math.max(Date.now() - openedAt, 1000) / 60_000;
+      setReadingWordsPerMinute(Math.round(totalWords / elapsedMinutes));
+    }
+    setQuizOpen(true);
+  };
 
   return (
     <div className="mx-auto w-full max-w-2xl pb-28 pt-8 sm:pt-12">
@@ -106,7 +160,7 @@ export function MateriReaderClient({ slug }: { slug: string }) {
             {materi.title}
           </h1>
           <p className="aks-meta mt-3 text-center tabular-nums">
-            {`oleh ${MATERI_AUTHOR} · ${formatCompactCount(materiWordCount(blocks))} kata${materi.duration ? ` · ${materi.duration}` : ""}`}
+            {`oleh ${MATERI_AUTHOR} · ${formatCompactCount(totalWords)} kata${materi.duration ? ` · ${materi.duration}` : ""}`}
           </p>
 
           {materi.image_url && (
@@ -203,9 +257,19 @@ export function MateriReaderClient({ slug }: { slug: string }) {
         </div>
       </article>
 
-      {/* Tes Pemahaman + Praktik otomatis di akhir artikel bila
-          materinya punya ujian (MateriUjian). */}
-      <MateriUjian slug={materi.slug} />
+      {/* MateriUjian: popup Tes Pemahaman (dibuka tombol bar
+          bawah), popup Ujian Praktik dari hasil tes, dan kartu
+          pintu masuk praktik di akhir artikel setelah lulus.
+          key per slug supaya state ujian tidak nyangkut antar
+          materi. */}
+      <MateriUjian
+        key={materi.slug}
+        slug={materi.slug}
+        quizOpen={quizOpen}
+        readingWordsPerMinute={readingWordsPerMinute}
+        onHasQuizChange={setHasQuiz}
+        onCloseQuiz={closeQuiz}
+      />
 
       <div
         className="fixed inset-x-0 bottom-0 z-40 h-[3px] bg-ink/[0.08] dark:bg-white/10"
@@ -260,12 +324,19 @@ export function MateriReaderClient({ slug }: { slug: string }) {
             </svg>
           </Link>
         </div>
-        <Link
-          href="/materi"
-          className="flex min-h-12 flex-1 items-center justify-center rounded-full bg-ice-calm px-3 text-[13px] font-bold text-white shadow-lift transition hover:brightness-110 min-[360px]:text-sm"
-        >
-          Selesai
-        </Link>
+        {hasQuiz ? (
+          <button
+            type="button"
+            onClick={bukaTes}
+            className={BAR_ACTION_CLASS}
+          >
+            Tes Pemahaman
+          </button>
+        ) : (
+          <Link href="/materi" className={BAR_ACTION_CLASS}>
+            Selesai
+          </Link>
+        )}
       </nav>
     </div>
   );

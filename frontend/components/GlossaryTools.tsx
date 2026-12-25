@@ -1,0 +1,135 @@
+"use client";
+
+// Kamus Istilah Kepenulisan di Tools Belajar: cari istilah,
+// penjelasan singkat + contoh. Dinamis dari server
+// (lib/glossary.ts); admin mengelola dari panel admin.
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  fetchGlossaryTerms,
+  filterGlossaryTerms,
+  type GlossaryTerm,
+} from "@/lib/glossary";
+
+export function GlossarySection() {
+  const [terms, setTerms] = useState<GlossaryTerm[] | null>(null);
+  const [error, setError] = useState(false);
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchGlossaryTerms()
+      .then((data) => {
+        if (!cancelled) setTerms(data);
+      })
+      .catch(() => {
+        if (!cancelled) setError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const categories = useMemo(
+    () => [...new Set((terms ?? []).map((t) => t.category))].sort(),
+    [terms],
+  );
+  const visible = useMemo(
+    () => filterGlossaryTerms(terms ?? [], query, category),
+    [terms, query, category],
+  );
+
+  return (
+    <section id="kamus-istilah" aria-labelledby="kamus-istilah-title" className="scroll-mt-24">
+      <div>
+        <h2 id="kamus-istilah-title" className="aks-section-title">
+          Kamus Istilah Kepenulisan
+        </h2>
+        <span aria-hidden="true" className="mt-2 block h-[2px] w-14 rounded-full bg-ice" />
+        <p className="mt-2.5 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">
+          Istilah menulis, dijelaskan singkat pakai contoh.
+        </p>
+      </div>
+      <div className="aks-card aks-card-pad mt-4">
+        <label htmlFor="kamus-istilah-input" className="sr-only">
+          Cari istilah kepenulisan
+        </label>
+        <input
+          id="kamus-istilah-input"
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Coba: POV, dialog tag, klimaks…"
+          autoComplete="off"
+          className="aks-input"
+        />
+        {categories.length > 1 ? (
+          <ul aria-label="Kategori istilah" className="mt-3 flex flex-wrap gap-2">
+            {["", ...categories].map((cat) => (
+              <li key={cat || "semua"}>
+                <button
+                  type="button"
+                  onClick={() => setCategory(cat)}
+                  aria-pressed={category === cat}
+                  className={`inline-flex min-h-[40px] items-center rounded-full px-3.5 text-sm font-semibold transition ${
+                    category === cat
+                      ? "bg-ice-calm text-white"
+                      : "border border-ice/40 bg-ice-soft/70 text-ice-deep hover:border-ice dark:border-ice/30 dark:bg-ice/10 dark:text-ice-bright"
+                  }`}
+                >
+                  {cat || "Semua"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        {terms === null && !error ? (
+          <p role="status" className="py-8 text-center text-sm font-semibold text-ink/60 dark:text-white/60">
+            Memuat kamus istilah…
+          </p>
+        ) : error ? (
+          <p role="alert" className="py-8 text-center text-sm font-semibold text-danger">
+            Kamus istilah belum bisa dimuat. Coba muat ulang halaman.
+          </p>
+        ) : visible.length === 0 ? (
+          <p className="py-8 text-center text-sm leading-6 text-ink/65 dark:text-white/65">
+            {`Istilah “${query.trim()}” belum ada di kamus. Coba kata lain, atau tanyakan ke admin.`}
+          </p>
+        ) : (
+          <>
+            <p aria-live="polite" className="aks-meta mt-4">
+              {`${visible.length} istilah`}
+            </p>
+            <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+              {visible.map((term) => (
+                <li
+                  key={term.id || term.slug}
+                  className="rounded-2xl border border-ink/10 px-4 py-3.5 dark:border-white/10"
+                >
+                  <h3 className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                    <span className="font-reader text-[18px] font-bold text-ink dark:text-white">
+                      {term.term}
+                    </span>
+                    <span className="rounded-md bg-ice-soft px-1.5 py-0.5 text-[11px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                      {term.category}
+                    </span>
+                  </h3>
+                  <p className="mt-1.5 text-sm leading-6 text-ink/80 dark:text-white/80">
+                    {term.definition}
+                  </p>
+                  {term.example ? (
+                    <p className="mt-1.5 border-l-2 border-ice/50 pl-3 text-sm italic leading-6 text-ink/65 dark:text-white/65">
+                      {term.example}
+                    </p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}

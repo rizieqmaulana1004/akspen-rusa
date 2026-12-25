@@ -21,6 +21,7 @@ import { AdminCreateAccount } from "@/components/AdminCreateAccount";
 import { AdminAkspenHome, AdminAkspenMateri } from "@/components/AdminAkspen";
 import { AdminAntreanPraktik, AdminJalurBadge } from "@/components/AdminUjian";
 import { AdminEmail } from "@/components/AdminEmail";
+import { AdminGlossary } from "@/components/AdminGlossary";
 import { AdminSections } from "@/components/AdminNovelsSections";
 import {
   AdminMateriAccess,
@@ -243,6 +244,7 @@ type PanelId =
   | "materi"
   | "antrean-praktik"
   | "jalur-badge"
+  | "kamus-istilah"
   | "beranda"
   | "section-beranda"
   | "email"
@@ -258,6 +260,7 @@ const NAV: { id: PanelId; label: string; icon: string; contoh?: boolean }[] = [
   { id: "materi", label: "Materi", icon: "M5 4h11l3 3v13H5zM9 9h6M9 13h6" },
   { id: "antrean-praktik", label: "Antrean Praktik", icon: "M5 4h14v16H5zM9 9l2 2 4-4M9 15h6" },
   { id: "jalur-badge", label: "Jalur Badge", icon: "M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM8.5 14 6.5 21l5.5-3 5.5 3-2-7" },
+  { id: "kamus-istilah", label: "Kamus Istilah", icon: "M5 4h11l3 3v13H5zM9 9h6M9 13h4" },
   { id: "beranda", label: "Konfigurasi Beranda", icon: "M4 11l8-7 8 7M6 9v11h12V9" },
   { id: "section-beranda", label: "Section Beranda", icon: "M4 5h16M4 10h16M4 15h10M4 20h13" },
   { id: "email", label: "Email", icon: "M4 6h16v12H4zM4 7l8 6 8-6" },
@@ -413,7 +416,8 @@ export function AdminBankData() {
         (n) =>
           n.id !== "materi" &&
           n.id !== "antrean-praktik" &&
-          n.id !== "jalur-badge",
+          n.id !== "jalur-badge" &&
+          n.id !== "kamus-istilah",
       );
   const [panel, setPanel] = useState<PanelId>("ringkasan");
   const [query, setQuery] = useState("");
@@ -481,7 +485,8 @@ export function AdminBankData() {
       !bolehMateri &&
       (panel === "materi" ||
         panel === "antrean-praktik" ||
-        panel === "jalur-badge")
+        panel === "jalur-badge" ||
+        panel === "kamus-istilah")
     ) {
       setPanel("ringkasan");
     }
@@ -624,6 +629,7 @@ export function AdminBankData() {
               <AdminAntreanPraktik />
             ) : null}
             {panel === "jalur-badge" && bolehMateri ? <AdminJalurBadge /> : null}
+            {panel === "kamus-istilah" && bolehMateri ? <AdminGlossary /> : null}
             {panel === "beranda" ? <AdminAkspenHome /> : null}
             {panel === "section-beranda" ? <AdminSections /> : null}
             {panel === "email" ? <AdminEmail /> : null}

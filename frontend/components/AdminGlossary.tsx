@@ -1,0 +1,233 @@
+"use client";
+
+// Panel admin Kamus Istilah Kepenulisan: tambah/edit/hapus
+// istilah dinamis dari server (izin Studio Materi di server).
+
+import { useEffect, useState, type FormEvent } from "react";
+import { ApiError } from "@/lib/api";
+import {
+  createGlossaryTerm,
+  deleteGlossaryTerm,
+  fetchAdminGlossaryTerms,
+  patchGlossaryTerm,
+  type GlossaryTerm,
+} from "@/lib/glossary";
+
+const EMPTY = { term: "", category: "Umum", definition: "", example: "" };
+
+export function AdminGlossary() {
+  const [terms, setTerms] = useState<GlossaryTerm[] | null>(null);
+  const [form, setForm] = useState(EMPTY);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+
+  async function reload() {
+    try {
+      setTerms(await fetchAdminGlossaryTerms());
+    } catch {
+      setError("Daftar istilah belum bisa dimuat.");
+      setTerms([]);
+    }
+  }
+
+  useEffect(() => {
+    void reload();
+  }, []);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (editingId) await patchGlossaryTerm(editingId, form);
+      else await createGlossaryTerm(form);
+      setForm(EMPTY);
+      setEditingId(null);
+      await reload();
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.message
+          ? err.message
+          : "Istilah gagal disimpan. Coba lagi.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onDelete(term: GlossaryTerm) {
+    if (busy || !window.confirm(`Hapus istilah “${term.term}”?`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      await deleteGlossaryTerm(term.id);
+      if (editingId === term.id) {
+        setEditingId(null);
+        setForm(EMPTY);
+      }
+      await reload();
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.message
+          ? err.message
+          : "Istilah gagal dihapus. Coba lagi.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const visible = (terms ?? []).filter((t) =>
+    [t.term, t.category, t.definition]
+      .join(" ")
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
+
+  return (
+    <section className="aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6">
+      <p className="text-sm leading-6 text-ink/65 dark:text-white/65">
+        Istilah ini tampil di Tools Belajar. Tambah atau edit di sini,
+        langsung berubah tanpa ubah kode.
+      </p>
+      <form onSubmit={onSubmit} className="mt-4 grid gap-3 sm:grid-cols-2">
+        <div>
+          <label htmlFor="istilah-term" className="aks-label">Istilah</label>
+          <input
+            id="istilah-term"
+            value={form.term}
+            onChange={(e) => setForm({ ...form, term: e.target.value })}
+            placeholder="Contoh: Dialog Tag"
+            required
+            maxLength={80}
+            className="aks-input"
+          />
+        </div>
+        <div>
+          <label htmlFor="istilah-category" className="aks-label">Kategori</label>
+          <input
+            id="istilah-category"
+            value={form.category}
+            onChange={(e) => setForm({ ...form, category: e.target.value })}
+            placeholder="Dialog, Struktur, Teknik…"
+            maxLength={60}
+            className="aks-input"
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <label htmlFor="istilah-definition" className="aks-label">Penjelasan singkat</label>
+          <textarea
+            id="istilah-definition"
+            value={form.definition}
+            onChange={(e) => setForm({ ...form, definition: e.target.value })}
+            rows={3}
+            required
+            maxLength={1000}
+            className="aks-input resize-y leading-6"
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <label htmlFor="istilah-example" className="aks-label">Contoh</label>
+          <textarea
+            id="istilah-example"
+            value={form.example}
+            onChange={(e) => setForm({ ...form, example: e.target.value })}
+            rows={2}
+            maxLength={1000}
+            className="aks-input resize-y leading-6"
+          />
+        </div>
+        <div className="flex flex-wrap gap-2 sm:col-span-2">
+          <button type="submit" disabled={busy} className="aks-btn-primary">
+            {busy ? "Menyimpan…" : editingId ? "Simpan Perubahan" : "Tambah Istilah"}
+          </button>
+          {editingId ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setEditingId(null);
+                setForm(EMPTY);
+              }}
+              className="aks-btn-secondary"
+            >
+              Batal Edit
+            </button>
+          ) : null}
+        </div>
+      </form>
+      {error ? (
+        <p role="alert" className="mt-3 text-sm font-semibold text-danger">{error}</p>
+      ) : null}
+
+      <div className="mt-6 border-t border-ink/10 pt-4 dark:border-white/10">
+        <label htmlFor="istilah-cari" className="aks-label">Cari istilah</label>
+        <input
+          id="istilah-cari"
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Coba: POV, dialog…"
+          className="aks-input max-w-xl"
+        />
+        {terms === null ? (
+          <p role="status" className="py-6 text-sm font-semibold text-ink/60 dark:text-white/60">
+            Memuat istilah…
+          </p>
+        ) : (
+          <ul className="mt-3 divide-y divide-ink/10 dark:divide-white/10">
+            {visible.map((term) => (
+              <li key={term.id} className="flex flex-wrap items-start gap-3 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold text-ink dark:text-white">
+                    {term.term}
+                    <span className="ml-2 rounded-md bg-ice-soft px-1.5 py-0.5 text-[11px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                      {term.category}
+                    </span>
+                  </p>
+                  <p className="mt-0.5 text-sm leading-6 text-ink/70 dark:text-white/70">
+                    {term.definition}
+                  </p>
+                  {term.example ? (
+                    <p className="mt-0.5 text-sm italic leading-6 text-ink/55 dark:text-white/55">
+                      {term.example}
+                    </p>
+                  ) : null}
+                </div>
+                <span className="flex shrink-0 gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setEditingId(term.id);
+                      setForm({
+                        term: term.term,
+                        category: term.category,
+                        definition: term.definition,
+                        example: term.example,
+                      });
+                    }}
+                    className="aks-btn-secondary"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void onDelete(term)}
+                    className="aks-btn-ghost text-danger"
+                  >
+                    Hapus
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}

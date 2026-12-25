@@ -1,19 +1,17 @@
-// Cek KBBI + sinonim buat Tools Belajar.
+// Cek KBBI + sinonim buat Tools Belajar — dataset lokal di
+// server AKSPEN sendiri (backend/internal/app/kbbi.go, dataset
+// GitHub dyazincahya/KBBI-SQL-database dipadatkan + diindeks di
+// server). TANPA API luar sama sekali (koreksi Rizieq
+// 2026-12-25). Data kamus © Badan Pengembangan dan Pembinaan
+// Bahasa; atribusi ditampilkan di UI.
 //
-// Sumber utama: API JSON gratis kbbi.net
-//   GET https://www.kbbi.net/api/v1/entri/{lemma}.json
-//   GET https://www.kbbi.net/api/v1/cari?q=…&json
-//   GET https://www.kbbi.net/api/autocomplete?q=…
-// Cadangan bila kbbi.net mati/ditolak: raf555 kbbi-api
-//   GET https://kbbi.raf555.dev/api/v1/entry/{lemma}
-// Data KBBI © Badan Pengembangan dan Pembinaan Bahasa;
-// dipakai nonkomersial untuk komunitas belajar, atribusi
-// ditampilkan di UI. Respons kedua API dibaca defensif
-// (nama field bervariasi) dan hasil di-cache di client
-// (memori + localStorage 7 hari, maks 100 entri) supaya
-// kata yang sama tidak ditembak berulang — jangan scraping
-// agresif: autocomplete di-debounce UI, satu kata satu
-// permintaan, tidak ada crawling daftar kata.
+//   GET /api/v1/kbbi?q=dimana          entri / arahan baku
+//   GET /api/v1/kbbi/autocomplete?q=di saran awalan lokal
+// Kata tidak baku diarahkan server ke bentuk bakunya
+// (dimana -> di mana) sekalian entri bentuk baku itu.
+
+import { API_URL } from "./apiUrl.ts";
+import { bentukBaku } from "./kataBaku.ts";
 
 export interface KbbiMeaning {
   wordClass: string;
@@ -29,19 +27,17 @@ export interface KbbiEntry {
   synonyms: string[];
   antonyms: string[];
   etymology: string;
-  /** Sumber yang benar-benar menjawab, buat atribusi UI. */
-  source: "kbbi.net" | "raf555";
+  /** Dataset lokal server AKSPEN. */
+  source: "lokal";
   fromCache: boolean;
 }
 
 export type KbbiResult =
-  | { kind: "found"; entry: KbbiEntry }
-  | { kind: "not-found"; suggestions: string[] }
-  | { kind: "unavailable"; message: string };
+  | { kind: "found"; entry: KbbiEntry; baku: string | null }
+  | { kind: "not-found"; suggestions: string[]; baku: string | null }
+  | { kind: "unavailable"; message: string; suggestions: string[]; baku: string | null };
 
-const KBBI_NET = "https://www.kbbi.net";
-const RAF555 = "https://kbbi.raf555.dev";
-const CACHE_KEY = "akspen-kbbi-cache-v1";
+const CACHE_KEY = "akspen-kbbi-cache-v2";
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const CACHE_MAX = 100;
 const TIMEOUT_MS = 8000;
@@ -89,16 +85,18 @@ function cachePut(word: string, entry: CachedEntry): void {
   }
 }
 
-async function fetchJson(url: string): Promise<{ status: number; data: unknown }> {
+async function fetchJson(path: string): Promise<unknown> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const res = await fetch(url, {
+    const res = await fetch(`${API_URL}${path}`, {
       headers: { Accept: "application/json" },
+      credentials: "include",
+      cache: "no-store",
       signal: controller.signal,
     });
-    const data: unknown = await res.json().catch(() => null);
-    return { status: res.status, data };
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json()) as unknown;
   } finally {
     clearTimeout(timer);
   }
@@ -118,14 +116,13 @@ function str(v: unknown): string {
   return typeof v === "string" ? v.trim() : "";
 }
 
-/** Daftar kata dari bentuk apa pun: ["a"], [{lemma:"a"}], {sinonim:[…]}. */
 function wordList(v: unknown): string[] {
   const out: string[] = [];
   for (const item of asArray(v)) {
     if (typeof item === "string" && item.trim()) out.push(item.trim());
     else {
       const rec = asRecord(item);
-      const word = str(rec?.lemma ?? rec?.kata ?? rec?.word ?? rec?.label ?? rec?.nama);
+      const word = str(rec?.lemma ?? rec?.kata ?? rec?.word ?? rec?.label ?? rec?.nama ?? rec?.name);
       if (word) out.push(word);
     }
   }
@@ -144,50 +141,55 @@ function toMeaning(raw: unknown): KbbiMeaning | null {
   const rec = asRecord(raw);
   if (!rec) return null;
   const definition = stripHtml(
-    str(rec.definition ?? rec.definisi ?? rec.makna ?? rec.arti ?? rec.text ?? rec.deskripsi),
+    str(rec.definition ?? rec.definisi ?? rec.makna ?? rec.submakna ?? rec.arti ?? rec.text ?? rec.deskripsi),
   );
   if (!definition) return null;
-  const labels = wordList(rec.labels ?? rec.label ?? rec.kelas);
+  const labels = wordList(rec.labels ?? rec.label);
+  const contoh = rec.examples ?? rec.contoh;
   return {
     wordClass:
-      str(rec.word_class ?? rec.kelas_kata ?? rec.class ?? rec.pos) ||
+      str(rec.word_class ?? rec.kelas_kata ?? rec.kelas ?? rec.class ?? rec.pos) ||
       labels.join(", "),
     definition,
-    examples: wordList(rec.examples ?? rec.contoh).map(stripHtml),
+    examples: (typeof contoh === "string" && contoh.trim()
+      ? [stripHtml(contoh)]
+      : wordList(contoh).map(stripHtml)),
   };
 }
 
 /**
- * Normalisasi entri kbbi.net maupun raf555 ke satu bentuk.
- * Keduanya membungkus daftar entri (entries/entri/data) yang
- * tiap entrinya punya lemma + makna/definitions; tesaurus
- * bisa menempel di entri atau di akar respons.
+ * Normalisasi entri dataset lokal server (juga toleran bentuk
+ * lama: entri objek tunggal, meanings[].submakna/kelas).
  */
 export function normalizeKbbiEntry(
   data: unknown,
   fallbackLemma: string,
-  source: KbbiEntry["source"],
 ): CachedEntry | null {
   const root = asRecord(data);
   if (!root) return null;
-  const entries = asArray(root.entries ?? root.entri ?? root.data ?? root.results);
-  const first = asRecord(entries[0]) ?? root;
+  const entryRaw = asRecord(root.entry) ?? root;
+  const entriesRaw = entryRaw.entries ?? entryRaw.entri ?? entryRaw.data ?? entryRaw.results;
+  const entries = Array.isArray(entriesRaw)
+    ? entriesRaw
+    : asRecord(entriesRaw)
+      ? [entriesRaw]
+      : [];
+  const first = asRecord(entries[0]) ?? entryRaw;
   const lemma =
-    str(first.lemma ?? first.kata ?? first.word ?? first.nama ?? root.lemma) ||
+    str(first.lemma ?? first.kata ?? first.word ?? first.nama ?? entryRaw.lemma ?? root.lemma) ||
     fallbackLemma;
 
   const meanings: KbbiMeaning[] = [];
-  for (const entryRaw of entries.length > 0 ? entries : [first]) {
-    const entry = asRecord(entryRaw);
+  for (const item of entries.length > 0 ? entries : [first]) {
+    const entry = asRecord(item);
     if (!entry) continue;
     const defs = asArray(
-      entry.definitions ?? entry.makna ?? entry.meanings ?? entry.arti,
+      entry.meanings ?? entry.definitions ?? entry.makna ?? entry.arti,
     );
     for (const def of defs) {
       const meaning = toMeaning(def);
       if (meaning) meanings.push(meaning);
     }
-    // Bentuk datar: satu definisi langsung di entri.
     if (defs.length === 0) {
       const meaning = toMeaning(entry);
       if (meaning) meanings.push(meaning);
@@ -197,138 +199,100 @@ export function normalizeKbbiEntry(
 
   const thesaurus =
     asRecord(first.tesaurus ?? first.thesaurus) ??
-    asRecord(root.tesaurus ?? root.thesaurus);
+    asRecord(entryRaw.tesaurus ?? entryRaw.thesaurus);
   const synonyms = wordList(
-    thesaurus?.sinonim ?? thesaurus?.synonyms ?? first.sinonim ?? first.synonyms ?? root.sinonim,
+    thesaurus?.sinonim ?? thesaurus?.synonyms ?? first.synonyms ?? first.sinonim ?? entryRaw.synonyms,
   ).filter((w) => w.toLowerCase() !== lemma.toLowerCase());
   const antonyms = wordList(
-    thesaurus?.antonim ?? thesaurus?.antonyms ?? first.antonim ?? first.antonyms ?? root.antonim,
+    thesaurus?.antonim ?? thesaurus?.antonyms ?? first.antonyms ?? first.antonim ?? entryRaw.antonyms,
   );
-
-  const etymologyRaw = first.etimologi ?? first.etymology ?? root.etimologi;
-  const etymology =
-    typeof etymologyRaw === "string"
-      ? stripHtml(etymologyRaw)
-      : stripHtml(str(asRecord(etymologyRaw)?.text ?? asRecord(etymologyRaw)?.asal));
+  const etymologyRaw = first.etimologi ?? first.etymology ?? entryRaw.etymology;
 
   return {
     lemma,
-    syllables: str(
-      first.suku_kata ?? first.syllables ?? first.syllable ?? root.suku_kata,
-    ),
-    phonetic: str(first.fonetik ?? first.phonetic ?? first.pelafalan),
+    syllables: str(first.suku_kata ?? first.syllables ?? first.syllable ?? entryRaw.syllables),
+    phonetic: str(first.fonetik ?? first.phonetic ?? first.pelafalan ?? entryRaw.phonetic),
     meanings: meanings.slice(0, 12),
     synonyms: synonyms.slice(0, 24),
     antonyms: antonyms.slice(0, 24),
-    etymology,
-    source,
+    etymology: typeof etymologyRaw === "string" ? stripHtml(etymologyRaw) : "",
+    source: "lokal",
   };
 }
 
-/** Saran kata dari respons cari/autocomplete, bentuk apa pun. */
+/** Saran kata dari respons server, bentuk apa pun. */
 export function normalizeSuggestions(data: unknown): string[] {
   if (Array.isArray(data)) return wordList(data);
   const root = asRecord(data);
   if (!root) return [];
   const pools = [
     root.suggestions, root.saran, root.autocomplete, root.results,
-    root.hasil, root.persis, root.mirip, root.entries, root.entri, root.data,
+    root.hasil, root.entries, root.entri, root.data,
   ];
   const out: string[] = [];
   for (const pool of pools) out.push(...wordList(pool));
   return [...new Set(out)].slice(0, 10);
 }
 
-/**
- * Saran kilat buat kotak pencarian. Gagal = daftar kosong
- * (autocomplete tidak boleh mengganggu pengetikan), hasil
- * di-cache per awalan. UI wajib debounce sebelum memanggil.
- */
+/** Saran kilat dari indeks lokal server. UI wajib debounce. */
 export async function fetchKbbiAutocomplete(q: string): Promise<string[]> {
   const key = q.trim().toLowerCase();
   if (key.length < 2) return [];
   const cached = autocompleteCache.get(key);
   if (cached) return cached;
+  const baku = bentukBaku(key);
   try {
-    const { status, data } = await fetchJson(
-      `${KBBI_NET}/api/autocomplete?q=${encodeURIComponent(key)}`,
+    const data = await fetchJson(
+      `/api/v1/kbbi/autocomplete?q=${encodeURIComponent(key)}`,
     );
-    if (status < 200 || status >= 300) return [];
-    const suggestions = normalizeSuggestions(data).slice(0, 8);
+    const suggestions = [
+      ...new Set([...(baku ? [baku] : []), ...normalizeSuggestions(data)]),
+    ].slice(0, 8);
     if (autocompleteCache.size > 200) autocompleteCache.clear();
     autocompleteCache.set(key, suggestions);
     return suggestions;
   } catch {
-    return [];
-  }
-}
-
-async function searchSuggestions(word: string): Promise<string[]> {
-  try {
-    const { status, data } = await fetchJson(
-      `${KBBI_NET}/api/v1/cari?q=${encodeURIComponent(word)}&json`,
-    );
-    if (status < 200 || status >= 300) return [];
-    return normalizeSuggestions(data).filter(
-      (w) => w.toLowerCase() !== word.toLowerCase(),
-    );
-  } catch {
-    return [];
+    // Server tidak terjangkau: saran kata baku lokal tetap jalan.
+    return baku ? [baku] : [];
   }
 }
 
 /**
- * Satu kata, satu permintaan (plus satu pencarian saran bila
- * tidak ketemu). Urutan: cache client -> kbbi.net -> raf555.
- * 404 dari keduanya = kata memang tidak terdaftar; jaringan/
- * server mati = "unavailable" supaya UI bisa fallback jelas
- * (cek kata baku lokal tetap jalan).
+ * Satu kata ke dataset lokal server AKSPEN. Kata tidak baku
+ * (dimana) diarahkan ke bentuk bakunya (di mana) sekalian
+ * entrinya; server mati pun status kata baku lokal tetap
+ * tampil, tidak gagal total.
  */
 export async function lookupKbbi(rawWord: string): Promise<KbbiResult> {
-  const word = rawWord.trim().toLowerCase();
-  if (!word) return { kind: "not-found", suggestions: [] };
+  const word = rawWord.trim().toLowerCase().replace(/\s+/g, " ");
+  if (!word) return { kind: "not-found", suggestions: [], baku: null };
+  const localBaku = bentukBaku(word);
 
   const cached = cacheGet(word);
-  if (cached) return { kind: "found", entry: { ...cached, fromCache: true } };
+  if (cached) {
+    return { kind: "found", entry: { ...cached, fromCache: true }, baku: localBaku };
+  }
 
-  let sawNotFound = false;
-  const attempts: { url: string; source: KbbiEntry["source"] }[] = [
-    {
-      url: `${KBBI_NET}/api/v1/entri/${encodeURIComponent(word)}.json`,
-      source: "kbbi.net",
-    },
-    {
-      url: `${RAF555}/api/v1/entry/${encodeURIComponent(word)}`,
-      source: "raf555",
-    },
-  ];
-  for (const attempt of attempts) {
-    try {
-      const { status, data } = await fetchJson(attempt.url);
-      if (status === 404) {
-        sawNotFound = true;
-        continue;
-      }
-      if (status < 200 || status >= 300) continue;
-      const entry = normalizeKbbiEntry(data, word, attempt.source);
-      if (entry) {
-        cachePut(word, entry);
-        return { kind: "found", entry: { ...entry, fromCache: false } };
-      }
-      // 200 tapi bentuk tidak dikenal/kosong: anggap tidak
-      // ketemu di sumber ini, coba sumber berikutnya.
-      sawNotFound = true;
-    } catch {
-      // Jaringan/CORS/timeout: lanjut ke sumber cadangan.
+  try {
+    const data = await fetchJson(`/api/v1/kbbi?q=${encodeURIComponent(word)}`);
+    const root = asRecord(data);
+    const baku = str(root?.baku) || localBaku;
+    const suggestions = normalizeSuggestions(data).filter(
+      (w) => w.toLowerCase() !== word,
+    );
+    const entry = normalizeKbbiEntry(data, baku ?? word);
+    if (entry) {
+      cachePut(word, entry);
+      return { kind: "found", entry: { ...entry, fromCache: false }, baku };
     }
+    return { kind: "not-found", suggestions, baku };
+  } catch {
+    return {
+      kind: "unavailable",
+      message:
+        "Server AKSPEN sedang tidak bisa dihubungi. Cek kata baku lokal di bawah tetap jalan; coba lagi sebentar lagi buat makna dan sinonimnya.",
+      suggestions: localBaku ? [localBaku] : [],
+      baku: localBaku,
+    };
   }
-
-  if (sawNotFound) {
-    return { kind: "not-found", suggestions: await searchSuggestions(word) };
-  }
-  return {
-    kind: "unavailable",
-    message:
-      "API KBBI sedang tidak bisa dihubungi (kbbi.net dan cadangan raf555 sama-sama gagal). Cek kata baku lokal di bawah tetap jalan; coba lagi sebentar lagi buat makna dan sinonimnya.",
-  };
 }
