@@ -1,6 +1,6 @@
-// Beranda AKSPEN tanpa welcome + tanpa materi (Rizieq,
-// 2026-12-25: "materi di halaman materi aja, gausah pake
-// welcome nya juga"). Run: node --test lib/akspenHome.test.ts
+// Beranda AKSPEN pivot belajar (2026-12-25): novel dihapus
+// total dari UI publik; dari config admin hanya pengumuman +
+// event yang tampil. Run: node --test lib/akspenHome.test.ts
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -36,7 +36,7 @@ const legacyConfig: AkspenHomeConfig = {
   ],
 };
 
-test("config lama: welcome + materi dibuang, sisanya utuh", () => {
+test("config lama: welcome + materi + novel dibuang, sisanya utuh", () => {
   const config = normalizeAkspenHomeConfig(legacyConfig);
   assert.equal(config.hero_title, "");
   assert.equal(config.hero_text, "");
@@ -45,19 +45,19 @@ test("config lama: welcome + materi dibuang, sisanya utuh", () => {
   assert.deepEqual(config.featured_material_slugs, []);
   assert.deepEqual(
     config.sections.map((s) => s.id),
-    ["pengumuman", "event", "novel"],
+    ["pengumuman", "event"],
   );
+  assert.deepEqual(config.featured_novel_slugs, []);
   // Yang masih hidup tidak berubah: pengumuman, event yang
-  // ditonjolkan, novel pilihan, tampil/urutan section.
+  // ditonjolkan, tampil/urutan section.
   assert.equal(config.announcement, "Pendaftaran member dibuka.");
   assert.equal(config.announcement_visible, true);
   assert.equal(config.event_title, "Tantangan Dialog 7 Hari");
   assert.equal(config.event_visible, true);
-  assert.deepEqual(config.featured_novel_slugs, ["novel-member-satu"]);
   assert.equal(
-    config.sections.find((s) => s.id === "novel")?.visible,
-    false,
-    "section yang disembunyikan admin tetap sembunyi",
+    config.sections.find((s) => s.id === "event")?.visible,
+    true,
+    "section hidup tampil/urutan admin dipertahankan",
   );
 });
 
@@ -69,16 +69,16 @@ test("section hidup yang hilang dilengkapi, duplikat dibuang", () => {
   ]);
   assert.deepEqual(
     sections.map((s) => s.id),
-    ["event", "pengumuman", "novel"],
+    ["event", "pengumuman"],
   );
   assert.equal(sections[0].title, "Event Saya");
   assert.deepEqual(
     liveAkspenHomeSections(undefined).map((s) => s.id),
-    ["pengumuman", "event", "novel"],
+    ["pengumuman", "event"],
   );
 });
 
-test("Beranda publik tidak merender welcome/materi", () => {
+test("extras Beranda tidak merender welcome/materi/novel", () => {
   const extras = read("../components/AkspenHomeExtras.tsx");
   for (const dead of [
     "Selamat datang",
@@ -88,16 +88,16 @@ test("Beranda publik tidak merender welcome/materi", () => {
     "hero_novel_slug",
     "hero_material_slug",
     "featured_material_slugs",
+    "featured_novel_slugs",
     "fetchAkspenMaterials",
-    'href="/materi"',
+    'href="/novel/',
   ]) {
     assert.ok(!extras.includes(dead), `Beranda masih memuat ${dead}`);
   }
-  // Sisanya tetap: pengumuman, Event, novel pilihan member.
+  // Sisanya tetap: pengumuman + Event.
   assert.ok(extras.includes("config.announcement"));
   assert.ok(extras.includes('href="/acara"'), "Event tetap ada");
   assert.ok(extras.includes("Lihat Event"));
-  assert.ok(extras.includes("config.featured_novel_slugs"));
 });
 
 test("admin Beranda tidak menawarkan field mati", () => {
@@ -114,12 +114,13 @@ test("admin Beranda tidak menawarkan field mati", () => {
     "hero_novel_slug",
     "hero_material_slug",
     "featured_material_slugs",
+    "featured_novel_slugs",
+    "Novel pilihan member",
   ]) {
     assert.ok(!home.includes(dead), `admin masih menawarkan ${dead}`);
   }
   // Yang tetap bisa diatur.
   for (const live of [
-    "Novel pilihan member",
     "Pengumuman",
     "Tampilkan pengumuman",
     "Judul event berjalan",

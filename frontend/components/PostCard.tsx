@@ -2,7 +2,8 @@
 
 // Community post card (Komunitas feed + public profile posts):
 // author header, body, optional image (click to enlarge), optional
-// attached-novel card, Like / Comment / Share bar. Like is
+// Like / Comment / Share bar (lampiran novel dibuang, pivot
+// belajar 2026-12-25). Like is
 // optimistic with rollback; comments expand inline with pagination;
 // the ⋯ menu carries delete (own post) / report (others), both via
 // real dialogs — never window.confirm/prompt. Guests may read;
@@ -22,12 +23,10 @@ import {
 } from "react";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { ModalShell } from "@/components/ModalShell";
-import { NovelCover } from "@/components/NovelCover";
 import { FramedAvatar, NameBadges } from "@/components/AchievementBadge";
 import { ApiError, blockChatUser } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatCount, formatDecimal, genreLabel, relativeTime, useI18n } from "@/lib/i18n";
-import type { Genre } from "@/lib/mock";
+import { formatCount, relativeTime, useI18n } from "@/lib/i18n";
 import {
   isPostRateLimited,
   mergePostPage,
@@ -583,49 +582,6 @@ export function PostCard({
           </p>
         )}
 
-        {post.novel && (
-          <Link
-            href={`/novel/${encodeURIComponent(post.novel.id || post.novel.slug)}`}
-            className="mt-3 flex min-w-0 items-center gap-3 rounded-2xl border border-ink/10 bg-white p-3 shadow-card transition-colors hover:border-ice-deep/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:border-white/10 dark:bg-graphite dark:hover:border-ice/50"
-          >
-            <NovelCover
-              title={post.novel.title}
-              author={post.novel.authorName}
-              genre={post.novel.genre}
-              coverUrl={post.novel.coverUrl}
-              coverTone=""
-              compact
-              className="aspect-[2/3] w-[44px] shrink-0"
-            />
-            <span className="min-w-0 grow basis-0">
-              <span className="aks-kicker block uppercase tracking-[0.1em] text-ice-deep dark:text-ice-bright">
-                <span className="mr-1.5 inline-block align-[-2px] [&>svg]:h-3.5 [&>svg]:w-3.5">
-                  <Icon>{ICONS.book}</Icon>
-                </span>
-                {t["post.attachedNovel"]}
-              </span>
-              <span className="mt-0.5 block truncate font-reader text-lead font-semibold leading-snug text-ink dark:text-white">
-                {post.novel.title}
-              </span>
-              <span className="aks-meta block truncate">
-                {[
-                  post.novel.authorName,
-                  post.novel.genre
-                    ? genreLabel(t, post.novel.genre as Genre)
-                    : "",
-                  post.novel.likeRating !== null
-                    ? `★ ${formatDecimal(post.novel.likeRating, lang)}`
-                    : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-            </span>
-            <span aria-hidden="true" className="shrink-0 text-ink/40 dark:text-white/40">
-              <Icon>{ICONS.chevron}</Icon>
-            </span>
-          </Link>
-        )}
       </div>
 
       {post.hasImage && post.imageLocked && (

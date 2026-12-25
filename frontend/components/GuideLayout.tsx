@@ -1,12 +1,9 @@
 "use client";
 
-// Shared guide layout for /panduan (reader) and /panduan/studio
-// (writer): PageHeader + audience switcher + sticky TOC rail +
-// ruled sections. One archetype for both guides so switching
-// audience never feels like switching apps (audit 2026-12-16:
-// panduan was writer-only, reader help did not exist).
+// Layout panduan belajar (/panduan): PageHeader + sticky TOC
+// rail + ruled sections. Pivot belajar 2026-12-25: tab
+// panduan studio writer dibuang, tinggal satu panduan.
 
-import Link from "@/components/LocaleLink";
 import type { ReactNode } from "react";
 import { useI18n } from "@/lib/i18n";
 import { PageHeader } from "@/components/UiPrimitives";
@@ -29,48 +26,19 @@ export interface GuideContent {
 }
 
 export function GuideLayout({
-  audience,
   content,
   footer,
 }: {
-  audience: "reader" | "studio";
+  /** Warisan pemisah panduan pembaca/studio; tidak dipakai lagi. */
+  audience?: "reader" | "studio";
   content: GuideContent;
   footer?: ReactNode;
 }) {
   const { lang } = useI18n();
   const id = lang !== "en";
-  const tabs = [
-    {
-      key: "reader" as const,
-      href: "/panduan",
-      label: id ? "Untuk Pembaca" : "For Readers",
-    },
-    {
-      key: "studio" as const,
-      href: "/panduan/studio",
-      label: id ? "Untuk Studio" : "For the Studio",
-    },
-  ];
   return (
     <div className="w-full py-8 sm:py-12">
       <PageHeader title={content.title} sub={content.subtitle} />
-      <nav
-        aria-label={id ? "Pilih panduan" : "Choose a guide"}
-        className="mt-6 flex flex-wrap gap-2"
-      >
-        {tabs.map((tab) => (
-          <Link
-            key={tab.key}
-            href={tab.href}
-            aria-current={audience === tab.key ? "page" : undefined}
-            className={
-              audience === tab.key ? "aks-pill aks-pill-active" : "aks-pill"
-            }
-          >
-            {tab.label}
-          </Link>
-        ))}
-      </nav>
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-14">
         <nav

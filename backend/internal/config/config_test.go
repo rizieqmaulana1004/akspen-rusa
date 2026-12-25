@@ -132,3 +132,23 @@ func TestValidateSessionCookieDomain(t *testing.T) {
 		}
 	}
 }
+
+// Tanya AI AKSPEN: batas harian default 20, nilai env harus
+// bilangan bulat masuk akal; typo operator gagal keras di Load,
+// bukan diam-diam membuka batas.
+func TestParseAkspenAIDailyLimit(t *testing.T) {
+	if n, err := ParseAkspenAIDailyLimit(""); err != nil || n != 20 {
+		t.Errorf("kosong = %d, %v; mau default 20", n, err)
+	}
+	if n, err := ParseAkspenAIDailyLimit(" 5 "); err != nil || n != 5 {
+		t.Errorf(`" 5 " = %d, %v; mau 5`, n, err)
+	}
+	for _, bad := range []string{"0", "-1", "abc", "2.5", "10001"} {
+		if _, err := ParseAkspenAIDailyLimit(bad); err == nil {
+			t.Errorf("batas %q diterima", bad)
+		}
+	}
+	if DefaultGeminiModel != "gemini-2.0-flash" {
+		t.Errorf("DefaultGeminiModel = %q", DefaultGeminiModel)
+	}
+}

@@ -1,11 +1,13 @@
 "use client";
 
-// App shell — AKSPEN RUSA navigation: main menu is Beranda /
-//   Materi (/materi) / Novel Member (/jelajahi) / Event (/acara)
-//   / Admin (/admin), inline in the desktop top pill and as the
-//   phone bottom pill. No monetization doors in the shell (no
-//   monetization entries); Studio (writing)
-//   lives in the profile menu. Logo = home, always visible.
+// App shell — AKSPEN RUSA navigation (pivot belajar
+//   2026-12-25): main menu is Beranda / Materi (/materi) /
+//   Tools Belajar (/tools) / Event (/acara) / Admin (/admin,
+//   staff only), inline in the desktop top pill and as the
+//   phone bottom pill. Novel dihapus total dari UI publik:
+//   tidak ada Novel Member/jelajahi/library/studio writer di
+//   menu mana pun (route lamanya redirect ke Materi). Logo =
+//   home, always visible.
 //   (Shell mechanics inherited from the Novelovia clone.)
 //   Staff (admin/super_admin) use the same shell as members,
 //   plus the Admin entry; AdminShell owns /admin itself.
@@ -75,7 +77,9 @@ function NavIcon({ path, className = "h-5 w-5" }: { path: ReactNode; className?:
 const ICONS = {
   home: <path d="M3 10.5 12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-7h-6v7H4a1 1 0 0 1-1-1z" />,
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
-  library: <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z" />,
+  tools: (
+    <path d="M14.7 6.3a4.5 4.5 0 0 0-6 6L3 18l3 3 5.7-5.7a4.5 4.5 0 0 0 6-6L14 13l-3-3 3.7-3.7Z" />
+  ),
   materi: (
     <path d="M12 6c-2-1.5-4.5-2-8-2v14c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2V4c-3.5 0-6 .5-8 2Zm0 0v14" />
   ),
@@ -150,7 +154,7 @@ interface NavItem {
 }
 
 function useNavItems(): NavItem[] {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const { user } = useAuth();
   const pathname = stripLocalePrefix(usePathname() ?? "/");
   const { onStudioHost, rootHref } = useStudioHost();
@@ -169,13 +173,13 @@ function useNavItems(): NavItem[] {
       active: pathname.startsWith("/materi"),
     },
     {
-      href: hrefFor("/jelajahi"),
-      label: t.navNovelMember,
-      // Compact phone label: the full "Novel Member" plus four
-      // 44px icon targets overflows a 320px pill.
-      shortLabel: lang === "id" ? "Novel" : "Novels",
-      icon: ICONS.library,
-      active: pathname.startsWith("/jelajahi"),
+      href: hrefFor("/tools"),
+      label: t.navToolsBelajar,
+      // Compact phone label: "Tools Belajar" penuh plus empat
+      // target ikon 44px meluber dari pill 320px.
+      shortLabel: "Tools",
+      icon: ICONS.tools,
+      active: pathname.startsWith("/tools"),
     },
     {
       href: hrefFor("/acara"),
@@ -440,7 +444,7 @@ function SlimFooter() {
   // Reader: footer ramping satu baris (audit UI 2026-12-16) —
   // bukan sitemap setelah bab; padding bawah memberi ruang bar
   // kontrol sticky reader.
-  const isReader = /^\/novel\/[^/]+\/chapter\//.test(pathname);
+  const isReader = /^\/materi\/[^/]+\/baca\/?$/.test(pathname);
   // /admin keeps the slim footer (console surface); staff on
   // ordinary pages get the full member footer like everyone.
   const isAdminSurface =
@@ -480,7 +484,7 @@ function SlimFooter() {
       label: lang === "id" ? "Hubungi kami" : "Contact us",
     },
     { href: "/materi", label: t.navMateri },
-    { href: "/jelajahi", label: t.navNovelMember },
+    { href: "/tools", label: t.navToolsBelajar },
     { href: "/acara", label: t.navEvent },
     // Semua dokumen legal masuk satu halaman /legal; footer
     // cukup satu link "Legal" (Rizieq, 2026-12-20).
@@ -527,7 +531,7 @@ function SlimFooter() {
           tabIndex={-1}
           className="hidden"
         >
-          Full catalog export
+          Full export
         </a>
       </div>
     </footer>
@@ -697,16 +701,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
     const titles: Record<string, string> = {
       "/materi": t.navMateri,
-      "/jelajahi": t.navNovelMember,
+      "/tools": t.navToolsBelajar,
       "/acara": t.navEvent,
       "/komunitas": t.navCommunity,
-      "/library": t.libraryTitle,
       "/panduan": t.navGuide,
       "/pengaturan": t.tabSettings,
       "/verify-email": t.verifyEmailTitle,
-      "/studio": t.navStudio,
-      "/studio/novels": t.studioNovelsTitle,
-      "/studio/novels/new": t.tabNewNovel,
       "/admin": t.navAdmin,
     };
     const entry =
@@ -941,7 +941,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                         2026-12-20): dark ice-blurred ground like
                         detail/hero, framed avatar, white name.
                         Stats bar below is real: /me enriches
-                        user.stats (novels/likes/followers). */}
+                        user.stats (followers/following) + badge
+                        pencapaian. Tanpa karya/novel (pivot
+                        belajar). */}
                     <Link
                       href={rootHref(profileHref(user.username, user.id))}
                       onClick={() => setOpenMenu(null)}
@@ -991,9 +993,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                             ).filter((r) =>
                               ["author", "reader", "admin", "super_admin"].includes(r),
                             );
-                            return (shown.length > 0 ? shown : ["reader"])
-                              .map((r) => roleLabel(t, r as typeof user.role))
-                              .join(" · ");
+                            // Pivot belajar: author/reader lama
+                            // sama-sama tampil "Member", bukan
+                            // Penulis/Pembaca novel.
+                            const labels = (shown.length > 0 ? shown : ["reader"]).map(
+                              (r) =>
+                                r === "author" || r === "reader"
+                                  ? "Member"
+                                  : roleLabel(t, r as typeof user.role),
+                            );
+                            return [...new Set(labels)].join(" · ");
                           })()}
                         </span>
                       </span>
@@ -1001,9 +1010,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                       {user.stats && (
                         <dl className="relative mt-3.5 grid grid-cols-3 gap-2 border-t border-white/15 pt-3 text-center">
                           {([
-                            [user.stats.novels, lang === "id" ? "Karya" : "Works"],
-                            [user.stats.likes, lang === "id" ? "Suka" : "Likes"],
-                            [user.stats.followers, lang === "id" ? "Pengikut" : "Followers"],
+                            [user.stats.followers, "Pengikut"],
+                            [user.stats.following, "Mengikuti"],
+                            [user.achievements?.badges.length ?? 0, "Badge"],
                           ] as const).map(([value, label]) => (
                             <div key={label} className="min-w-0">
                               <dd className="text-[15px] font-bold leading-tight text-white">
@@ -1019,12 +1028,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                     {/* Account entries. AKSPEN RUSA has no
                         monetization doors here. */}
                     <div className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10">
-                      {/* Studio (ruang menulis) lives here, not in
-                          the main menu. Guests never see this menu;
-                          staff write like members. */}
-                      <Link href={creatorHrefForHost("/studio")} onClick={() => setOpenMenu(null)} className={menuItemClass}>
-                        <NavIcon path={ICONS.studio} />
-                        {t.navStudio}
+                      <Link href="/tools" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                        <NavIcon path={ICONS.tools} />
+                        {t.navToolsBelajar}
                       </Link>
                       <Link href="/misi" onClick={() => setOpenMenu(null)} className={menuItemClass}>
                         <NavIcon path={ICONS.misi} />

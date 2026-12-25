@@ -937,12 +937,11 @@ export function PengaturanClient() {
 
         </>
 
-        <dl className="mb-6 grid grid-cols-4 gap-2 border-y aks-divider py-4 text-center sm:gap-3">
+        <dl className="mb-6 grid grid-cols-3 gap-2 border-y aks-divider py-4 text-center sm:gap-3">
           {[
             [user.stats?.followers ?? 0, id ? "Pengikut" : "Followers"],
             [user.stats?.following ?? 0, id ? "Mengikuti" : "Following"],
-            [user.stats?.likes ?? 0, id ? "Suka" : "Likes"],
-            [user.stats?.novels ?? 0, id ? "Novel" : "Novels"],
+            [user.achievements?.badges.length ?? 0, "Badge"],
           ].map(([value, label]) => (
             <div key={String(label)} className="min-w-0">
               <dd className="aks-stat-num">{Number(value).toLocaleString(id ? "id-ID" : "en-US")}</dd>

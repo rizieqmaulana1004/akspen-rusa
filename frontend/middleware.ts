@@ -16,6 +16,14 @@ import {
   studioHostname,
 } from "./lib/studioHost";
 
+// Pivot belajar AKSPEN (2026-12-25): novel dihapus total dari
+// UI publik. Route novel/jelajahi/library/studio writer (dan
+// ejaan pendeknya di host studio: /writer, /novels, /write)
+// redirect ke /materi di domain root, satu hop, sebelum aturan
+// studio/locale lain. /studio/materi tetap hidup (ruang admin
+// menulis materi). next.config.mjs memasang redirect yang sama
+// sebagai jaring pengaman.
+//
 // Satu bahasa saja: Indonesia, URL tanpa prefix bahasa
 // (Rizieq, 2026-12-25 "gausah pake bahasa, cuma bahasa indo
 // aja", lib/locale.ts). URL lama /id/... dan /en/... (termasuk
@@ -40,78 +48,20 @@ import {
 // this host under their long spelling (/studio/writer); short
 // spellings canonicalize to that.
 //
-// Real 404s for novel/profile URLs, checked on the path after
-// any legacy prefix is stripped: inside the page, notFound()
-// lands after the loading shell has streamed and degrades to a
-// soft-404 (200), so existence is checked here, before any
-// shell flushes. The rewrite target (/404) renders the branded
-// Indonesian not-found UI in the shell.
-// - Invalid chapter numbers (/chapter/abc, /0, /-1): pure regex.
-// - Novel URLs carry the opaque ID (UUID) only (2026-12-19): a
-//   non-UUID segment — the old title slug included — is a real
-//   404, no redirect.
-// - Unknown ID/username: one API GET; ONLY a definitive API 404
-//   rewrites to a real 404. Network failure/timeout/5xx passes
-//   through, so a sick API still gets the skeleton + fallback
-//   instead of a false 404. Novel results cached briefly
-//   (positive 60s, negative 5s).
-// - Chapter URLs skip the existence check with the session hint
-//   cookie: middleware cannot tell the author/staff (who may
-//   read a private chapter) from a stranger, and an anonymous
-//   check would 404 their preview. The detail route is checked
-//   for everyone: its server fetch is anonymous too.
+// Real 404 for unknown public profiles, checked on the path
+// after any legacy prefix is stripped: inside the page,
+// notFound() lands after the loading shell has streamed and
+// degrades to a soft-404 (200), so existence is checked here,
+// before any shell flushes. The rewrite target (/404) renders
+// the branded Indonesian not-found UI in the shell. Only a
+// definitive API 404 rewrites; network failure/timeout/5xx
+// passes through instead of inventing a 404.
 
 const API_URL = (
   process.env.API_URL ??
   process.env.NEXT_PUBLIC_API_URL ??
   "http://localhost:8080"
 ).replace(/\/$/, "");
-
-const CHECK_TIMEOUT_MS = 2500;
-const POSITIVE_TTL_MS = 60_000;
-const NEGATIVE_TTL_MS = 5_000;
-
-const existenceCache = new Map<string, { exists: boolean; expires: number }>();
-
-const NOVEL_ID_RE =
-  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
-
-async function novelExists(slug: string): Promise<boolean> {
-  const cached = existenceCache.get(slug);
-  if (cached && cached.expires > Date.now()) return cached.exists;
-
-  let exists = true; // fail open: only a definitive 404 blocks
-  let definitive = false;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS);
-  try {
-    const res = await fetch(
-      `${API_URL}/api/v1/novels/${encodeURIComponent(slug)}`,
-      { signal: controller.signal, headers: { Accept: "application/json" } },
-    );
-    await res.body?.cancel().catch(() => undefined);
-    if (res.status === 404) {
-      exists = false;
-      definitive = true;
-    } else if (res.ok) {
-      definitive = true;
-    }
-  } catch {
-    // API unreachable / timed out: pass through (skeleton + mock
-    // fallback decide), never invent a 404.
-  } finally {
-    clearTimeout(timeout);
-  }
-
-  if (definitive) {
-    if (existenceCache.size > 500) existenceCache.clear();
-    existenceCache.set(slug, {
-      exists,
-      expires: Date.now() + (exists ? POSITIVE_TTL_MS : NEGATIVE_TTL_MS),
-    });
-  }
-  return exists;
-}
 
 function hostnameOf(request: NextRequest): string {
   const hostHeader = request.headers.get("host") ?? "";
@@ -253,8 +203,28 @@ export async function middleware(request: NextRequest) {
   const hasLegacyPrefix = prefixed !== null || verdict !== null;
   const rest = prefixed?.rest ?? verdict?.rest ?? pathname;
 
+  // Route novel lama -> Materi (pivot belajar, lihat header).
+  // Dicek sebelum exempt/studio supaya /novel/<id>/opengraph-image
+  // dan ejaan pendek host studio ikut mendarat di Materi, dan
+  // tidak ada lagi cek keberadaan novel ke API.
+  const deadNovelRoute =
+    /^\/(jelajahi|library|novel)(\/|$)/.test(rest) ||
+    rest === "/studio" ||
+    /^\/studio\/(writer|novels|write)(\/|$)/.test(rest) ||
+    rest === "/panduan/studio" ||
+    (isStudioHostname(hostname) &&
+      (/^\/(writer|novels|write)(\/|$)/.test(rest) || rest === "/"));
+  if (deadNovelRoute) {
+    const targetHost = isStudioHostname(hostname)
+      ? rootHostname(hostname)
+      : hostname;
+    const url = redirectUrl(request, targetHost, "/materi");
+    url.search = "";
+    return absoluteRedirect(url, 307);
+  }
+
   // Exempt paths serve as-is; a legacy-prefixed spelling of one
-  // (mis. /id/novel/<id>/opengraph-image) redirects to the bare
+  // (mis. /id/materi/<slug>/opengraph-image) redirects to the bare
   // canonical path, query preserved.
   if (isLocaleExemptPath(pathname)) {
     if (hasLegacyPrefix) {
@@ -300,47 +270,18 @@ export async function middleware(request: NextRequest) {
       await res.body?.cancel().catch(() => undefined);
       if (res.status === 404) return notFoundRewrite(request);
     } catch {
-      /* fail open like the novel check */
+      /* fail open: API sakit bukan 404 */
     }
     return serveRewrite(request, `/users/${encodeURIComponent(username)}`);
   }
 
-  const chapterMatch = rest.match(/^\/novel\/([^/]+)\/chapter\/([^/]+)\/?$/);
-  const detailMatch = chapterMatch
-    ? null
-    : rest.match(/^\/novel\/([^/]+)(?:\/opengraph-image)?\/?$/);
-  const match = chapterMatch ?? detailMatch;
-  if (match) {
-    if (chapterMatch && !/^[1-9]\d*$/.test(chapterMatch[2])) {
-      return notFoundRewrite(request);
-    }
-    let slug = match[1];
-    try {
-      slug = decodeURIComponent(slug);
-    } catch {
-      return notFoundRewrite(request);
-    }
-    // ID-only public URLs: slugs (and anything non-UUID) are 404.
-    if (!NOVEL_ID_RE.test(slug)) {
-      return notFoundRewrite(request);
-    }
-    if (
-      (request.method === "GET" || request.method === "HEAD") &&
-      // Author/staff private-chapter preview (see header comment).
-      !(chapterMatch && request.cookies.get("novelovia_has_session")) &&
-      !(await novelExists(slug))
-    ) {
-      return notFoundRewrite(request);
-    }
-  }
   return serveRewrite(request, resolution.internal);
 }
 
 export const config = {
-  // Everything except API/static/assets: legacy-prefix +
-  // studio-host rules need the gateway and short paths;
-  // novel/profile 404
-  // checks run inside. Sitemap/robots/manifest/icons carry a dot
+  // Everything except API/static/assets: legacy-prefix,
+  // studio-host, route-novel-lama, and profile 404 checks run
+  // inside. Sitemap/robots/manifest/icons carry a dot
   // and are excluded here as well as in isLocaleExemptPath.
   matcher: [
     "/((?!api/|_next/|uploads/|seed-covers/|pwa-icon/|favicon.ico|.*\\..*).*)",

@@ -1,32 +1,28 @@
-// Konfigurasi Beranda AKSPEN yang masih hidup (Rizieq,
-// 2026-12-25: "materi di halaman materi aja, gausah pake
-// welcome nya juga"). Kartu sambutan dan section Materi
-// Terbaru sudah dihapus dari Beranda; materi hanya tampil di
-// halaman Materi. Field lama di backend (hero_*, materi
-// pilihan, section "materi") boleh tertinggal di database,
-// tapi tidak boleh dirender di Beranda publik dan tidak boleh
-// ditawarkan lagi di UI admin — normalize di bawah membuangnya
-// setiap config dibaca maupun disimpan, jadi config lama yang
-// masih terisi pun tidak bisa memunculkannya lagi.
+// Konfigurasi Beranda AKSPEN yang masih hidup (pivot belajar
+// 2026-12-25: novel dihapus total dari UI publik). Beranda
+// belajar (hero, materi terbaru, jalur badge, Tanya AI,
+// praktik) dirender BerandaBelajar; dari config admin hanya
+// pengumuman + event yang masih tampil. Field lama di backend
+// (hero_*, materi/novel pilihan, section "materi"/"novel")
+// boleh tertinggal di database, tapi tidak boleh dirender di
+// Beranda publik dan tidak boleh ditawarkan lagi di UI admin —
+// normalize di bawah membuangnya setiap config dibaca maupun
+// disimpan, jadi config lama yang masih terisi pun tidak bisa
+// memunculkannya lagi.
 
 import type { AkspenHomeConfig, AkspenHomeSection } from "./akspen";
 
 /** Section Beranda yang masih relevan, urutan bawaan. */
-export const AKSPEN_HOME_SECTION_IDS = [
-  "pengumuman",
-  "event",
-  "novel",
-] as const;
+export const AKSPEN_HOME_SECTION_IDS = ["pengumuman", "event"] as const;
 
 export const AKSPEN_HOME_DEFAULT_SECTIONS: AkspenHomeSection[] = [
   { id: "pengumuman", title: "Pengumuman", visible: true, sort: 10 },
   { id: "event", title: "Event Berjalan", visible: true, sort: 20 },
-  { id: "novel", title: "Novel Pilihan Member", visible: true, sort: 30 },
 ];
 
 /**
- * Section yang boleh tampil/diatur: hanya pengumuman, event,
- * dan novel pilihan. Section mati (mis. "materi" dari config
+ * Section yang boleh tampil/diatur: hanya pengumuman dan
+ * event. Section mati (mis. "materi"/"novel" dari config
  * lama) dan duplikat dibuang; section hidup yang belum ada di
  * config dilengkapi dengan bawaan supaya admin tetap bisa
  * mengatur tampil/urutan ketiganya.
@@ -54,10 +50,10 @@ export function liveAkspenHomeSections(
 
 /**
  * Bersihkan config Beranda dari field mati (sambutan hero,
- * materi hero/pilihan, section materi) sebelum dirender,
- * ditampilkan di admin, atau disimpan kembali. Pengumuman,
- * event yang ditonjolkan, novel pilihan member, dan
- * tampil/urutan section hidup dipertahankan apa adanya.
+ * materi/novel hero/pilihan, section materi/novel) sebelum
+ * dirender, ditampilkan di admin, atau disimpan kembali.
+ * Pengumuman, event yang ditonjolkan, dan tampil/urutan
+ * section hidup dipertahankan apa adanya.
  */
 export function normalizeAkspenHomeConfig(
   config: AkspenHomeConfig,
@@ -69,6 +65,7 @@ export function normalizeAkspenHomeConfig(
     hero_novel_slug: "",
     hero_material_slug: "",
     featured_material_slugs: [],
+    featured_novel_slugs: [],
     sections: liveAkspenHomeSections(config.sections),
   };
 }

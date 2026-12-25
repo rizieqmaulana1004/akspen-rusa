@@ -371,7 +371,7 @@ const tinta: Novel = {
   updatedAt: minutesAgoIso(40),
 };
 
-export const mockNovels: Novel[] = [senja, nirmala, arsitek, menara, gema, peron, tinta];
+export const mockNovels: Novel[] = [];
 
 export interface MockNovelFilters {
   genre?: Genre;

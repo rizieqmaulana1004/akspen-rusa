@@ -1,14 +1,13 @@
 "use client";
 
 // Section Beranda AKSPEN dari konfigurasi admin (/admin):
-// pengumuman, event berjalan, dan novel pilihan member, sesuai
-// urutan + visibilitas yang disimpan server-side. Tanpa kartu
-// sambutan dan tanpa daftar materi (Rizieq, 2026-12-25:
-// "materi di halaman materi aja, gausah pake welcome nya
-// juga") — materi hanya tampil di halaman Materi. Config lama
-// yang masih mengisi field sambutan/materi dibersihkan
-// normalizeAkspenHomeConfig sebelum sampai ke sini, dan
-// section di luar pengumuman/event/novel tidak dirender.
+// pengumuman dan event berjalan, sesuai urutan + visibilitas
+// yang disimpan server-side. Pivot belajar 2026-12-25: section
+// novel pilihan member dihapus total; hero/materi terbaru/
+// jalur badge/Tanya AI/praktik dirender BerandaBelajar.
+// Config lama yang masih mengisi field sambutan/novel
+// dibersihkan normalizeAkspenHomeConfig sebelum sampai ke
+// sini, dan section di luar pengumuman/event tidak dirender.
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "@/components/LocaleLink";
@@ -73,24 +72,6 @@ export function AkspenHomeExtras() {
             <Link href="/acara" className="aks-btn-secondary mt-4">
               Lihat Event
             </Link>
-          </div>
-        </section>,
-      );
-    } else if (sec.id === "novel") {
-      if (config.featured_novel_slugs.length === 0) continue;
-      rendered.push(
-        <section key={sec.id}>
-          <Title>{sec.title}</Title>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {config.featured_novel_slugs.map((slug) => (
-              <Link
-                key={slug}
-                href={`/novel/${slug}`}
-                className="inline-flex min-h-[44px] items-center rounded-full border border-ink/10 bg-white/70 px-4 text-sm font-semibold text-ink/80 backdrop-blur transition hover:border-ink/30 dark:border-white/10 dark:bg-graphite-surface/70 dark:text-white/85"
-              >
-                {slug.replace(/-/g, " ")}
-              </Link>
-            ))}
           </div>
         </section>,
       );

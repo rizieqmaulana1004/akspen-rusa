@@ -1,30 +1,26 @@
 "use client";
 
-// Public profile (/users/[id]): identity, AKSPEN role, bio,
-// joined date, achievements, the member's public novels, posts
-// and reading lists. AKSPEN RUSA has no Editor/Translator/
-// Ilustrator/Voice Over creator roles and no marketplace
-// (2026-12-25), so inherited worker profiles, hire CTA, rating
-// and reviews never render here even if the payload carries
-// them. Data: GET /users/{id}/profile (public).
+// Public profile (/users/[id]), pivot belajar 2026-12-25:
+// identity, bio, joined date, dan portofolio belajar saja —
+// badge jalur materi + pencapaian. Novel/karya, daftar
+// bacaan, dan statistik novel/suka tidak dirender lagi walau
+// payload profil masih membawanya. Data:
+// GET /users/{id}/profile (public).
 import Link from "@/components/LocaleLink";
 import { profileHref } from "@/lib/profileHref";
 import {
   useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { NovelCover } from "@/components/NovelCover";
 import { ReportButton } from "@/components/ReportButton";
 import { ModalShell } from "@/components/ModalShell";
 import { AchievementsSection } from "@/components/AchievementsSection";
 import { FramedAvatar, NameBadges } from "@/components/AchievementBadge";
-import { PublicReadingLists } from "@/components/ReadingLists";
 import { Alert, StateBlock } from "@/components/UiPrimitives";
 import { useAuth } from "@/lib/auth";
 import { ApiError } from "@/lib/api";
 import { useStudioHost } from "@/components/useStudioHost";
 import {
   formatCount,
-  genreLabel,
   useI18n,
   type Dict,
   type UiLanguage,
@@ -40,13 +36,13 @@ import {
 // (editor/translator/illustrator/voice_over/partner) label
 // nothing here and are filtered out wherever roles render.
 const CAPABILITY_LABEL_KEY: Record<string, keyof Dict> = {
-  author: "roleAuthor",
-  reader: "roleReader",
   admin: "roleAdmin",
   super_admin: "roleSuperAdmin",
 };
 
 function capabilityLabel(t: Dict, capability: string): string {
+  // Pivot belajar: author/reader lama sama-sama "Member".
+  if (capability === "author" || capability === "reader") return "Member";
   const key = CAPABILITY_LABEL_KEY[capability];
   return key ? String(t[key]) : "";
 }
@@ -85,9 +81,6 @@ export function PublicProfileClient({ userId }: { userId: string }) {
     "loading" | "ready" | "notFound" | "error"
   >("loading");
   const [followPending, setFollowPending] = useState(false);
-  const [expandedSynopsis, setExpandedSynopsis] = useState<Set<string>>(
-    new Set(),
-  );
   const [followError, setFollowError] = useState("");
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [bannerFailed, setBannerFailed] = useState(false);
@@ -314,8 +307,8 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             other profiles: avatar overlaps the banner's bottom
             edge, then name / @username · role · joined / bio
             stacked full-width, action row, stats. Only the
-            actions differ (Ubah profil + Buka Studio for self,
-            Ikuti + Pesan + Hadiah for others). */}
+            actions differ (Ubah profil + Tools Belajar for
+            self, Ikuti for others). */}
         <FramedAvatar summary={profile.achievements} className="-mt-[34px] ml-1 sm:-mt-10">
         {profile.avatarUrl && !avatarFailed ? (
           /* eslint-disable-next-line @next/next/no-img-element */
@@ -347,7 +340,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
           {[
             profile.username ? `@${profile.username}` : "",
             profile.penName ? profile.displayName : "",
-            profile.roles.map((role) => capabilityLabel(t, role)).filter(Boolean).join(" · "),
+            [...new Set(profile.roles.map((role) => capabilityLabel(t, role)).filter(Boolean))].join(" · "),
             joined ? t.profJoined.replace("{date}", joined) : "",
           ]
             .filter(Boolean)
@@ -379,8 +372,8 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             <Link href="/pengaturan" className="aks-btn-primary min-w-0 flex-1">
               {t.profEditProfile}
             </Link>
-            <Link href={creatorHref("/studio")} className="aks-btn-secondary min-w-0 flex-1">
-              {t.profOpenStudio}
+            <Link href="/tools" className="aks-btn-secondary min-w-0 flex-1">
+              {t.navToolsBelajar}
             </Link>
           </div>
         ) : (
@@ -444,22 +437,15 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             {followError}
           </Alert>
         )}
-        {/* Stats and capability bios share the header's full width
-            side by side on desktop instead of stacking in the left
-            half and leaving the right half empty. */}
-        <div
-          className={`mt-4 grid gap-8 lg:gap-14 ${
-            profile.capabilities.some((c) => c.bio.trim() && c.capability === "author")
-              ? "lg:grid-cols-2"
-              : ""
-          }`}
-        >
-        <dl className="grid grid-cols-4 content-center gap-2 border-y border-ink/10 py-3.5 text-center dark:border-white/10 sm:gap-3">
+        {/* Statistik belajar + sosial saja: pengikut, mengikuti,
+            badge jalur materi, pencapaian. Tanpa novel/karya
+            dan tanpa suka (pivot belajar). */}
+        <dl className="mt-4 grid grid-cols-4 content-center gap-2 border-y border-ink/10 py-3.5 text-center dark:border-white/10 sm:gap-3">
           {[
-            [profile.stats.followers, lang === "id" ? "Pengikut" : "Followers"],
-            [profile.stats.following, lang === "id" ? "Mengikuti" : "Following"],
-            [profile.stats.likes, lang === "id" ? "Suka" : "Likes"],
-            [profile.stats.novels, lang === "id" ? "Novel" : "Novels"],
+            [profile.stats.followers, "Pengikut"],
+            [profile.stats.following, "Mengikuti"],
+            [profile.akspenBadges.length, "Badge Jalur"],
+            [profile.achievements?.badges.length ?? 0, "Pencapaian"],
           ].map(([value, label]) => (
             <div key={String(label)} className="min-w-0">
               <dd className="aks-stat-num">{formatCount(Number(value), lang)}</dd>
@@ -467,32 +453,22 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             </div>
           ))}
         </dl>
-        {profile.capabilities.some((c) => c.bio.trim() && c.capability === "author") && (
-          <dl className="divide-y divide-ink/[0.07] border-t border-ink/10 dark:divide-white/[0.07] dark:border-white/10">
-            {profile.capabilities
-              .filter((c) => c.bio.trim() && c.capability === "author")
-              .map((c) => (
-                <div key={c.capability} className="grid gap-1 py-3 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-5">
-                  <dt className="aks-h3">
-                    {capabilityLabel(t, c.capability)}
-                  </dt>
-                  <dd className="min-w-0 break-words text-[15px] leading-[1.7] text-ink/80 dark:text-white/80">
-                    {c.bio}
-                  </dd>
-                </div>
-              ))}
-          </dl>
-        )}
-        </div>
       </header>
 
       <div className="min-w-0">
-      <AchievementsSection isSelf={isSelf} summary={profile.achievements} />
+      <section aria-label="Portofolio Belajar" className="mt-10">
+        <h2 className="aks-section-title">Portofolio Belajar</h2>
+        <span aria-hidden="true" className="mt-2 block h-[2px] w-14 rounded-full bg-ice" />
+        <p className="mt-2.5 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">
+          Badge jalur materi dan pencapaian yang sudah didapat dari
+          belajar, tes, dan praktik di AKSPEN RUSA.
+        </p>
 
-      {profile.akspenBadges.length > 0 ? (
-        <section aria-label="Badge Jalur Materi" className="mt-10">
-          <h2 className="aks-section-title">Badge Jalur Materi</h2>
-          <ul className="aks-stagger mt-4 flex flex-wrap gap-2.5">
+        <h3 className="mt-6 text-sm font-bold text-ink dark:text-white">
+          Badge Jalur Materi
+        </h3>
+        {profile.akspenBadges.length > 0 ? (
+          <ul className="aks-stagger mt-3 flex flex-wrap gap-2.5">
             {profile.akspenBadges.map((badge) => (
               <li
                 key={badge.slug}
@@ -514,112 +490,21 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               </li>
             ))}
           </ul>
-        </section>
-      ) : null}
-
-      <section aria-label={t.profWorks} className="mt-12">
-        <h2 className="aks-section-title">{t.profWorks}</h2>
-        {profile.novels.length === 0 ? (
-          <EmptyNote>{t.profNoNovels}</EmptyNote>
         ) : (
-          <ul className="mt-4 border-t border-ink/10 dark:border-white/10">
-            {profile.novels.map((novel) => {
-              const meta = [
-                genreLabel(t, novel.genre),
-                (novel.chapterCount === 1
-                  ? t.profChapterCountOne
-                  : t.profChapterCountMany
-                ).replace(
-                  "{count}",
-                  formatCount(novel.chapterCount, lang),
-                ),
-                novel.status === "completed"
-                  ? t.completed
-                  : novel.status === "hiatus"
-                    ? t.statusHiatus
-                    : t.ongoing,
-              ]
-                .filter(Boolean)
-                .join(" · ");
-              return (
-                <li
-                  key={novel.id}
-                  className="border-b border-ink/[0.07] dark:border-white/[0.07]"
-                >
-                  <div className="flex items-start gap-4 px-2 py-3">
-                    <Link
-                      href={`/novel/${novel.id}`}
-                      aria-label={novel.title}
-                      className="group shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
-                    >
-                      <NovelCover
-                        title={novel.title}
-                        author={profile.displayName}
-                        genre={genreLabel(t, novel.genre)}
-                        coverUrl={novel.coverUrl || null}
-                        coverTone=""
-                        compact
-                        className="aspect-[3/4] w-[54px]"
-                      />
-                    </Link>
-                    <span className="min-w-0 flex-1">
-                      <Link
-                        href={`/novel/${novel.id}`}
-                        className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
-                      >
-                        <span className="block break-words font-reader text-lead font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
-                          {novel.title}
-                        </span>
-                        <span className="aks-meta mt-0.5 block tabular-nums">
-                          {meta}
-                        </span>
-                      </Link>
-                      {novel.synopsis && (
-                        <>
-                          <span
-                            className={`mt-1 block max-w-2xl break-words text-sm leading-6 text-ink/70 dark:text-white/70 ${
-                              expandedSynopsis.has(novel.id)
-                                ? "whitespace-pre-line"
-                                : "line-clamp-2"
-                            }`}
-                          >
-                            {novel.synopsis}
-                          </span>
-                          {novel.synopsis.length > 140 && (
-                            <button
-                              type="button"
-                              aria-expanded={expandedSynopsis.has(novel.id)}
-                              onClick={() =>
-                                setExpandedSynopsis((prev) => {
-                                  const next = new Set(prev);
-                                  if (next.has(novel.id)) {
-                                    next.delete(novel.id);
-                                  } else {
-                                    next.add(novel.id);
-                                  }
-                                  return next;
-                                })
-                              }
-                              className="mt-1 text-sm font-semibold text-ice-deep underline-offset-2 hover:underline dark:text-ice-bright"
-                            >
-                              {expandedSynopsis.has(novel.id)
-                                ? t.profShowLess
-                                : t.profReadMore}
-                            </button>
-                          )}
-                        </>
-                      )}
-                    </span>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+          <EmptyNote>
+            {isSelf
+              ? "Belum ada badge jalur. Selesaikan satu jalur badge buat dapat badge pertamamu."
+              : "Belum ada badge jalur materi."}
+          </EmptyNote>
         )}
+        {isSelf ? (
+          <Link href="/misi" className="aks-btn-secondary mt-4">
+            Lihat Jalur Badge
+          </Link>
+        ) : null}
       </section>
 
-
-      <PublicReadingLists userId={profile.id} />
+      <AchievementsSection isSelf={isSelf} summary={profile.achievements} />
       </div>
 
       {isSelf && deleteOpen && (

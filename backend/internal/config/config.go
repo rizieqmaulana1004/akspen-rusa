@@ -123,6 +123,44 @@ type Config struct {
 	// environment, empty = the real Google hosts.
 	GoogleAuthBaseURL  string
 	GoogleTokenBaseURL string
+	// Tanya AI AKSPEN (akspen_ai.go): proxy ke Gemini API.
+	// GeminiAPIKey (GEMINI_API_KEY) kosong = fitur mati, endpoint
+	// menjawab 503 ai_not_configured (fail closed, tidak pernah
+	// mengarang jawaban). GeminiModel (GEMINI_MODEL) default
+	// DefaultGeminiModel. AkspenAIDailyLimit
+	// (AKSPEN_AI_DAILY_LIMIT) = batas pesan member per hari
+	// (Asia/Jakarta), default DefaultAkspenAIDailyLimit.
+	GeminiAPIKey       string
+	GeminiModel        string
+	AkspenAIDailyLimit int
+	// GeminiBaseURL override endpoint Gemini. Test-only
+	// (httptest mock): never set from the environment, empty =
+	// host Gemini asli.
+	GeminiBaseURL string
+}
+
+// DefaultGeminiModel dipakai bila GEMINI_MODEL tidak diset.
+const DefaultGeminiModel = "gemini-2.0-flash"
+
+// DefaultAkspenAIDailyLimit dipakai bila AKSPEN_AI_DAILY_LIMIT
+// tidak diset: 20 pesan per member per hari.
+const DefaultAkspenAIDailyLimit = 20
+
+// ParseAkspenAIDailyLimit memvalidasi AKSPEN_AI_DAILY_LIMIT:
+// kosong = default, selain itu bilangan bulat 1..10000. Nilai
+// rusak adalah error Load (bukan diam-diam default) supaya typo
+// operator tidak membuka batas tanpa sadar.
+func ParseAkspenAIDailyLimit(raw string) (int, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return DefaultAkspenAIDailyLimit, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 || n > 10000 {
+		return 0, fmt.Errorf(
+			"AKSPEN_AI_DAILY_LIMIT must be an integer between 1 and 10000, got %q", raw)
+	}
+	return n, nil
 }
 
 // DefaultMinChapterWords is the publish/schedule word floor.
@@ -276,6 +314,17 @@ func Load() (Config, error) {
 			cfg.IsDev()); err != nil {
 			return cfg, err
 		}
+	}
+	// Tanya AI AKSPEN: key kosong sah (fitur mati, 503 di
+	// endpoint); model dan batas harian selalu terisi default.
+	cfg.GeminiAPIKey = strings.TrimSpace(os.Getenv("GEMINI_API_KEY"))
+	cfg.GeminiModel = strings.TrimSpace(os.Getenv("GEMINI_MODEL"))
+	if cfg.GeminiModel == "" {
+		cfg.GeminiModel = DefaultGeminiModel
+	}
+	if cfg.AkspenAIDailyLimit, err = ParseAkspenAIDailyLimit(
+		os.Getenv("AKSPEN_AI_DAILY_LIMIT")); err != nil {
+		return cfg, err
 	}
 	return cfg, nil
 }

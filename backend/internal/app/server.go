@@ -36,6 +36,9 @@ type server struct {
 	cfg             config.Config
 	limiter         *rateLimiter
 	chapterVelocity *chapterVelocityLimiter
+	// aiStoreOverride mengganti store Tanya AI (akspen_ai.go)
+	// untuk unit test; nil = Postgres.
+	aiStoreOverride akspenAIStore
 
 	// Transient DB failures arrive in bursts (one pooler hiccup
 	// fails every in-flight request). Log the first, then at most
@@ -315,6 +318,15 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			Get("/akspen-materials/{slug}/practice", s.getAkspenMaterialPractice)
 		r.With(s.requireAuth, s.rateLimit("akspen-practice-submit", 30, time.Hour, userKey)).
 			Post("/akspen-materials/{slug}/practice/submit", s.submitAkspenMaterialPractice)
+
+		// Tanya AI AKSPEN (000102, akspen_ai.go): chat member
+		// proxy Gemini + riwayatnya. Batas utama adalah kuota
+		// harian per member di handler; rate limit di sini hanya
+		// rem burst supaya satu member tidak menembak paralel.
+		r.With(s.requireAuth, s.rateLimit("akspen-ai-chat", 10, time.Minute, userKey)).
+			Post("/akspen-ai/chat", s.akspenAIChat)
+		r.With(s.requireAuth, s.rateLimit("akspen-ai-history", 120, time.Minute, userKey)).
+			Get("/akspen-ai/history", s.akspenAIHistory)
 
 		// Novel likes: idempotent like/unlike, rate limited per user
 		// like comments/coins.
@@ -1100,6 +1112,11 @@ func requestTimeoutForPath(method, path string) time.Duration {
 				strings.Contains(path, "/voice-samples/"))) {
 		return audioTransferWindow
 	}
+	if strings.HasSuffix(path, "/akspen-ai/chat") {
+		// Proxy Gemini: jawaban model bisa lewat 15 detik;
+		// klien Gemini sendiri dibatasi 45 detik.
+		return 60 * time.Second
+	}
 	if strings.HasSuffix(path, "/export") ||
 		strings.HasSuffix(path, "/posts/image") ||
 		strings.HasSuffix(path, "/portfolio/image") ||
@@ -1147,6 +1164,10 @@ var errorMessagesID = map[string]string{
 	"material_type_slug_taken":         "Slug tipe materi tersebut sudah digunakan.",
 	"material_type_in_use":             "Tipe materi masih dipakai materi. Pindahkan materinya ke tipe lain dulu sebelum menghapus.",
 	"quiz_not_found":                   "Materi ini belum punya quiz.",
+	"ai_not_configured":                "Tanya AI belum aktif. Admin perlu mengatur GEMINI_API_KEY di server dulu.",
+	"ai_daily_limit_reached":           "Kuota Tanya AI hari ini sudah habis. Coba lagi besok ya.",
+	"ai_upstream_error":                "Tanya AI sedang tidak bisa menjawab. Coba lagi beberapa saat lagi.",
+	"invalid_message":                  "Pesan tidak boleh kosong dan maksimal 4000 karakter.",
 	"invalid_pass_score":               "Nilai kelulusan quiz harus antara 1 dan 100.",
 	"invalid_question":                 "Ada soal quiz yang belum valid. Periksa kembali soalnya.",
 	"invalid_options":                  "Setiap soal harus punya 2 sampai 6 pilihan jawaban yang berbeda.",

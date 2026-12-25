@@ -1,10 +1,10 @@
 "use client";
 
-// Komunitas (/komunitas): public community feed — composer on top
-// (text, image with preview, attach a novel via catalogue search),
-// post cards, load-more pagination, ?post=<id> deep
-// link that opens and highlights that post. Guests read everything;
-// posting asks them to log in. Flat ice blue, no gradients.
+// Komunitas (/komunitas), pivot belajar 2026-12-25: feed
+// komunitas — composer teks/gambar, post cards, load-more,
+// ?post=<id> deep link. Tanpa lampiran novel, tanpa trending
+// novel, tanpa jenis fanwork. Guests read everything; posting
+// asks them to log in.
 
 import Link from "@/components/LocaleLink";
 import { useSearchParams } from "next/navigation";
@@ -16,19 +16,16 @@ import {
   type FormEvent,
 } from "react";
 import { PostAvatar, PostCard } from "@/components/PostCard";
-import { NovelCover } from "@/components/NovelCover";
-import { ApiError, fetchNovels, searchNovels } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { fetchEvents, type AkspenEvent } from "@/lib/eventsApi";
 import { useAuth } from "@/lib/auth";
-import { formatCount, formatDecimal, genreLabel, useI18n } from "@/lib/i18n";
+import { formatCount, useI18n } from "@/lib/i18n";
 import { withLocale } from "@/lib/locale";
-import { likeRatingOf, type Novel } from "@/lib/mock";
 import {
   isPostRateLimited,
   mergePostPage,
   postImageProblem,
   type CommunityPost,
-  type PostKind,
 } from "@/lib/posts";
 import { createPost, fetchPost, fetchPosts, uploadPostImage } from "@/lib/postsApi";
 import { newFeedSeed } from "@/lib/feedRank";
@@ -86,9 +83,7 @@ export function CommunityClient() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState(false);
   const [deepMissing, setDeepMissing] = useState(false);
-  // Desktop sidebar (lg+ only): trending novels + active events,
-  // real data, best-effort — failures just hide the block.
-  const [sidebarNovels, setSidebarNovels] = useState<Novel[]>([]);
+  // Desktop sidebar (lg+ only): event aktif, best-effort.
   const [sidebarEvents, setSidebarEvents] = useState<AkspenEvent[]>([]);
   // Feed rows fetched so far (excludes a pinned deep-link post and
   // freshly composed posts) — the pagination offset.
@@ -99,14 +94,7 @@ export function CommunityClient() {
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [uploadedImageUrl, setUploadedImageUrl] = useState<string | null>(null);
-  const [attachedNovel, setAttachedNovel] = useState<Novel | null>(null);
-  const [novelPanelOpen, setNovelPanelOpen] = useState(false);
-  const [novelQuery, setNovelQuery] = useState("");
-  const [novelResults, setNovelResults] = useState<Novel[] | null>(null);
-  const [novelSearching, setNovelSearching] = useState(false);
-  const [novelSearchError, setNovelSearchError] = useState(false);
   const [posting, setPosting] = useState(false);
-  const [postKind, setPostKind] = useState<PostKind>("post");
   const [isAdult, setIsAdult] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerError, setComposerError] = useState("");
@@ -116,7 +104,6 @@ export function CommunityClient() {
   // Seed variasi feed: baru tiap refresh/muat ulang, sama selama
   // pagination satu sesi supaya tidak duplikat/lompat.
   const feedSeedRef = useRef("");
-  const novelSearchRef = useRef(0);
 
   const loadFirst = useCallback(
     async (deepId: string | null) => {
@@ -166,18 +153,6 @@ export function CommunityClient() {
   }, [loadFirst, deepPostId]);
 
   useEffect(() => {
-    let alive = true;
-    fetchNovels({ sort: "popular", limit: 5 })
-      .then((novels) => {
-        if (alive) setSidebarNovels(novels.slice(0, 5));
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  useEffect(() => {
     if (!user) return;
     let alive = true;
     fetchEvents({
@@ -195,38 +170,6 @@ export function CommunityClient() {
       alive = false;
     };
   }, [user]);
-
-  // Debounced novel search for the attach panel. Sequence-guarded:
-  // a slow earlier query must never overwrite a newer one's results
-  // (or clear its searching state).
-  useEffect(() => {
-    if (!novelPanelOpen) return;
-    const q = novelQuery.trim();
-    if (!q) {
-      novelSearchRef.current += 1;
-      setNovelResults(null);
-      setNovelSearchError(false);
-      setNovelSearching(false);
-      return;
-    }
-    setNovelSearching(true);
-    const seq = ++novelSearchRef.current;
-    const timer = window.setTimeout(() => {
-      searchNovels(q)
-        .then((result) => {
-          if (novelSearchRef.current !== seq) return;
-          setNovelResults(result.novels);
-          setNovelSearchError(false);
-        })
-        .catch(() => {
-          if (novelSearchRef.current === seq) setNovelSearchError(true);
-        })
-        .finally(() => {
-          if (novelSearchRef.current === seq) setNovelSearching(false);
-        });
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [novelPanelOpen, novelQuery]);
 
   useEffect(
     () => () => {
@@ -276,20 +219,9 @@ export function CommunityClient() {
   async function submitPost(e: FormEvent) {
     e.preventDefault();
     if (posting) return;
-    if (!body.trim() && !imageFile && !attachedNovel) {
+    if (!body.trim() && !imageFile) {
       setComposerOpen(true);
       setComposerError(t["post.emptyBody"]);
-      return;
-    }
-    if (postKind !== "post" && !imageFile && !uploadedImageUrl) {
-      setComposerOpen(true);
-      setComposerError(t["post.fanworkImageRequired"]);
-      return;
-    }
-    if (postKind !== "post" && !attachedNovel) {
-      setComposerOpen(true);
-      setComposerError(t["post.fanworkNovelRequired"]);
-      setNovelPanelOpen(true);
       return;
     }
     setPosting(true);
@@ -313,18 +245,14 @@ export function CommunityClient() {
       const post = await createPost({
         body: body.trim(),
         imageUrl,
-        novelSlug: attachedNovel?.slug ?? null,
-        kind: postKind,
+        novelSlug: null,
+        kind: "post",
         isAdult: isAdult && imageUrl !== null,
       });
       setPosts((prev) => mergePostPage([post], prev ?? []));
       setBody("");
       removeImage();
-      setPostKind("post");
       setIsAdult(false);
-      setAttachedNovel(null);
-      setNovelPanelOpen(false);
-      setNovelQuery("");
       setComposerNotice(t["post.posted"]);
       setComposerOpen(false);
     } catch (err) {
@@ -340,12 +268,9 @@ export function CommunityClient() {
   // for long writing + attachments. Content forces it open.
   const composerExpanded =
     composerOpen ||
-    postKind !== "post" ||
     isAdult ||
     body.length > 0 ||
     imagePreview !== null ||
-    attachedNovel !== null ||
-    novelPanelOpen ||
     composerError !== "" ||
     composerNotice !== "";
   const attachButtons = (
@@ -361,19 +286,6 @@ export function CommunityClient() {
         className={`aks-icon-btn shrink-0 h-11 w-11`}
       >
         <ComposerIcon d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm4 4a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm-5 10 5-6 3 3.5L15 12l6 7" />
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          setComposerOpen(true);
-          setNovelPanelOpen((v) => !v);
-        }}
-        aria-expanded={novelPanelOpen}
-        aria-label={t["post.attachNovel"]}
-        title={t["post.attachNovel"]}
-        className={`aks-icon-btn shrink-0 h-11 w-11 ${novelPanelOpen ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright" : ""}`}
-      >
-        <ComposerIcon d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
       </button>
     </>
   );
@@ -395,7 +307,6 @@ export function CommunityClient() {
   };
   const sidebarEventTitle = (event: AkspenEvent): string =>
     (lang === "id" ? event.titleId : event.titleEn) || event.titleId;
-  const rankColor = ["text-[#d99a00]", "text-[#8b98a5]", "text-[#b06a35]"];
 
   const desktopSidebar = (
     <aside className="sticky top-24 hidden min-w-0 space-y-4 lg:block">
@@ -416,47 +327,6 @@ export function CommunityClient() {
           >
             {t["ev.viewRanking"]} ›
           </Link>
-        </div>
-      )}
-      {sidebarNovels.length > 0 && (
-        <div className="aks-card aks-card-pad">
-          <h2 className="font-reader text-[17px] font-bold leading-snug text-ink dark:text-white">
-            {t["post.trendingNovels"]}
-          </h2>
-          <div aria-hidden="true" className="mt-2 h-[2px] w-14 rounded-full bg-ice" />
-          <ol className="mt-3 space-y-1">
-            {sidebarNovels.map((novel, index) => (
-              <li key={novel.id}>
-                <Link
-                  href={`/novel/${novel.id}`}
-                  className="flex min-h-[52px] min-w-0 items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-ink/[0.04] dark:hover:bg-white/[0.06]"
-                >
-                  <span
-                    className={`w-5 shrink-0 text-center text-lg font-extrabold tabular-nums ${rankColor[index] ?? "text-ink/40 dark:text-white/40"}`}
-                  >
-                    {index + 1}
-                  </span>
-                  <NovelCover
-                    title={novel.title}
-                    author={novel.author.displayName}
-                    genre={genreLabel(t, novel.genre)}
-                    coverUrl={novel.coverUrl}
-                    coverTone=""
-                    compact
-                    className="aspect-[2/3] w-[32px] shrink-0"
-                  />
-                  <span className="min-w-0 grow basis-0">
-                    <span className="block truncate text-sm font-bold text-ink dark:text-white">
-                      {novel.title}
-                    </span>
-                    <span className="aks-meta block truncate">
-                      {`${novel.author.displayName} · ${formatCount(novel.readsCount, lang)} ${t.readersLabel.toLowerCase()}`}
-                    </span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ol>
         </div>
       )}
       {sidebarOtherEvents.length > 0 && (
@@ -514,9 +384,7 @@ export function CommunityClient() {
             if (
               !e.currentTarget.contains(e.relatedTarget as Node | null) &&
               !body &&
-              !imagePreview &&
-              !attachedNovel &&
-              !novelPanelOpen
+              !imagePreview
             ) {
               setComposerOpen(false);
               setComposerNotice("");
@@ -579,36 +447,6 @@ export function CommunityClient() {
 
           {composerExpanded && (
             <div className="mt-3">
-              <div
-                role="group"
-                aria-label={t["post.kindLabel"]}
-                className="flex flex-wrap gap-2"
-              >
-                {(
-                  [
-                    ["post", t["post.kindPost"]],
-                    ["fansart", t["post.kindFansart"]],
-                    ["cosplay", t["post.kindCosplay"]],
-                  ] as [PostKind, string][]
-                ).map(([kind, label]) => (
-                  <button
-                    key={kind}
-                    type="button"
-                    aria-pressed={postKind === kind}
-                    onClick={() => setPostKind(kind)}
-                    className={`min-h-[44px] rounded-full px-4 text-sm font-bold transition-colors ${
-                      postKind === kind
-                        ? "bg-ice-deep text-white dark:bg-ice dark:text-graphite"
-                        : "border border-ink/15 text-ink/70 hover:border-ice-deep/50 dark:border-white/15 dark:text-white/70"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              {postKind !== "post" && (
-                <p className="aks-meta mt-2">{t["post.fanworkHint"]}</p>
-              )}
               <label className="mt-3 flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border border-ink/10 px-3.5 py-3 dark:border-white/10">
                 <input
                   type="checkbox"
@@ -644,106 +482,6 @@ export function CommunityClient() {
               >
                 <ComposerIcon d="M6 6l12 12M18 6L6 18" />
               </button>
-            </div>
-          )}
-
-          {attachedNovel && (
-            <div className="mt-3 flex min-w-0 items-center gap-3 rounded-2xl border border-ink/10 bg-white p-3 shadow-card dark:border-white/10 dark:bg-graphite">
-              <NovelCover
-                title={attachedNovel.title}
-                author={attachedNovel.author.displayName}
-                genre={genreLabel(t, attachedNovel.genre)}
-                coverUrl={attachedNovel.coverUrl}
-                coverTone=""
-                compact
-                className="aspect-[2/3] w-[44px] shrink-0"
-              />
-              <span className="min-w-0 grow basis-0">
-                <span className="aks-kicker block uppercase tracking-[0.1em] text-ice-deep dark:text-ice-bright">
-                  {t["post.attachedNovel"]}
-                </span>
-                <span className="mt-0.5 block truncate text-sm font-bold text-ink dark:text-white">
-                  {attachedNovel.title}
-                </span>
-                <span className="aks-meta block truncate">
-                  {[
-                    attachedNovel.author.displayName,
-                    genreLabel(t, attachedNovel.genre),
-                    likeRatingOf(attachedNovel) !== null
-                      ? `★ ${formatDecimal(likeRatingOf(attachedNovel) as number, lang)}`
-                      : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setAttachedNovel(null)}
-                aria-label={t["post.removeNovel"]}
-                className="aks-icon-btn shrink-0"
-              >
-                <ComposerIcon d="M6 6l12 12M18 6L6 18" />
-              </button>
-            </div>
-          )}
-
-          {novelPanelOpen && !attachedNovel && (
-            <div className="mt-3 rounded-lg border border-ink/10 p-3 dark:border-white/10">
-              <input
-                type="search"
-                value={novelQuery}
-                onChange={(e) => setNovelQuery(e.target.value)}
-                placeholder={t["post.novelSearchPlaceholder"]}
-                aria-label={t["post.novelSearchLabel"]}
-                className="aks-input mt-0"
-              />
-              {novelSearching && (
-                <p className="aks-meta mt-2">{t["post.novelSearching"]}</p>
-              )}
-              {novelSearchError && (
-                <p role="alert" className="mt-2 text-sm font-medium text-danger dark:text-danger-bright">
-                  {t["post.novelSearchError"]}
-                </p>
-              )}
-              {novelResults !== null && !novelSearching && (
-                novelResults.length === 0 ? (
-                  <p className="aks-meta mt-2">{t["post.novelSearchEmpty"]}</p>
-                ) : (
-                  <ul className="mt-2 max-h-[320px] divide-y divide-ink/[0.07] overflow-y-auto dark:divide-white/[0.07]">
-                    {novelResults.map((novel) => (
-                      <li key={novel.slug}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAttachedNovel(novel);
-                            setNovelPanelOpen(false);
-                          }}
-                          className="flex min-h-[52px] w-full min-w-0 items-center gap-3 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-ink/[0.04] dark:hover:bg-white/[0.06]"
-                        >
-                          <NovelCover
-                            title={novel.title}
-                            author={novel.author.displayName}
-                            genre={genreLabel(t, novel.genre)}
-                            coverUrl={novel.coverUrl}
-                            coverTone=""
-                            compact
-                            className="aspect-[2/3] w-[32px] shrink-0"
-                          />
-                          <span className="min-w-0 grow basis-0">
-                            <span className="block truncate text-sm font-bold text-ink dark:text-white">
-                              {novel.title}
-                            </span>
-                            <span className="aks-meta block truncate">
-                              {novel.author.displayName}
-                            </span>
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )
-              )}
             </div>
           )}
 

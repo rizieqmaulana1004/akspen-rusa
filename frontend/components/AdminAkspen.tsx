@@ -3,10 +3,11 @@
 // Editor dinamis AKSPEN di /admin: materi layaknya artikel
 // (tambah/edit/hapus/draf/terbit/hold + upload infografis) dan
 // konfigurasi Beranda (pengumuman, event yang ditonjolkan,
-// novel pilihan member, tampil/urutan section). Tanpa sambutan
-// hero dan tanpa materi pilihan: Beranda tidak lagi menampilkan
-// welcome/materi, materi hanya di halaman Materi. Semua
-// tersimpan server-side lewat API.
+// tampil/urutan section). Pivot belajar 2026-12-25: novel
+// dihapus total dari UI, jadi novel pilihan member tidak lagi
+// ditawarkan; hero/materi terbaru/jalur badge/Tanya AI/
+// praktik Beranda dirender BerandaBelajar. Semua tersimpan
+// server-side lewat API.
 
 import { useEffect, useState } from "react";
 import {
@@ -36,7 +37,7 @@ export function AdminAkspenMateri() {
       <h2 id="bank-materi" className="font-reader text-[22px] font-bold text-ink dark:text-white">Studio Materi</h2>
       <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
       <p className="mt-2.5 text-sm leading-6 text-ink/65 dark:text-white/65">
-        Materi ditulis di Studio Materi khusus, seperti editor novel:
+        Materi ditulis di Studio Materi khusus:
         daftar bagian, sisip gambar, pratinjau, lalu terbitkan.
       </p>
       <a href="/studio/materi" className="aks-btn-primary aks-btn-sm mt-4 inline-flex shadow-lift">Buka Studio Materi</a>
@@ -93,7 +94,7 @@ export function AdminAkspenHome() {
       setConfig(await adminPutAkspenHome(config));
       setNotice("Konfigurasi Beranda tersimpan.");
     } catch {
-      setError("Konfigurasi gagal disimpan. Cek slug novel pilihannya.");
+      setError("Konfigurasi gagal disimpan. Coba lagi sebentar.");
     } finally {
       setBusy(false);
     }
@@ -109,9 +110,9 @@ export function AdminAkspenHome() {
       </h2>
       <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
       <p className="mt-2.5 text-sm leading-6 text-ink/65 dark:text-white/65">
-        Pengumuman, event yang ditonjolkan, novel pilihan member,
-        serta section yang tampil dan urutannya. Materi tampil di
-        halaman Materi, bukan di Beranda.
+        Pengumuman, event yang ditonjolkan, serta section yang
+        tampil dan urutannya. Hero, materi terbaru, jalur badge,
+        Tanya AI, dan praktik Beranda diatur otomatis.
       </p>
       {error ? <p role="alert" className="aks-alert mt-4 inline-flex rounded-full bg-danger-soft px-3.5 py-2 text-sm font-semibold text-danger ring-1 ring-inset ring-danger/25 dark:bg-danger/15 dark:text-danger-bright dark:ring-danger/30">{error}</p> : null}
       {notice ? <p role="status" className="aks-alert mt-4 inline-flex rounded-full bg-success-soft px-3.5 py-2 text-sm font-semibold text-success ring-1 ring-inset ring-success/25 dark:bg-success/15 dark:text-success-bright dark:ring-success/30">{notice}</p> : null}
@@ -123,13 +124,6 @@ export function AdminAkspenHome() {
           void save();
         }}
       >
-        <Field label="Novel pilihan member (slug, pisah koma)">
-          <input
-            className="aks-input"
-            value={config.featured_novel_slugs.join(", ")}
-            onChange={(e) => set({ featured_novel_slugs: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
-          />
-        </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Pengumuman">
             <textarea className="aks-input" rows={2} value={config.announcement} onChange={(e) => set({ announcement: e.target.value })} />

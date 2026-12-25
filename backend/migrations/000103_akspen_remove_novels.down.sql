@@ -1,0 +1,1 @@
+-- novel seed tidak dikembalikan

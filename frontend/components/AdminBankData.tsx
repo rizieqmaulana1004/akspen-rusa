@@ -21,7 +21,7 @@ import { AdminCreateAccount } from "@/components/AdminCreateAccount";
 import { AdminAkspenHome, AdminAkspenMateri } from "@/components/AdminAkspen";
 import { AdminAntreanPraktik, AdminJalurBadge } from "@/components/AdminUjian";
 import { AdminEmail } from "@/components/AdminEmail";
-import { AdminNovels, AdminSections } from "@/components/AdminNovelsSections";
+import { AdminSections } from "@/components/AdminNovelsSections";
 import {
   AdminMateriAccess,
   useMateriAccess,
@@ -244,7 +244,6 @@ type PanelId =
   | "antrean-praktik"
   | "jalur-badge"
   | "beranda"
-  | "novel"
   | "section-beranda"
   | "email"
   | "kode-akses"
@@ -261,7 +260,6 @@ const NAV: { id: PanelId; label: string; icon: string; contoh?: boolean }[] = [
   { id: "jalur-badge", label: "Jalur Badge", icon: "M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM8.5 14 6.5 21l5.5-3 5.5 3-2-7" },
   { id: "beranda", label: "Konfigurasi Beranda", icon: "M4 11l8-7 8 7M6 9v11h12V9" },
   { id: "section-beranda", label: "Section Beranda", icon: "M4 5h16M4 10h16M4 15h10M4 20h13" },
-  { id: "novel", label: "Novel", icon: "M6 3h13v18H6zM6 3v18M10 8h6M10 12h6" },
   { id: "email", label: "Email", icon: "M4 6h16v12H4zM4 7l8 6 8-6" },
   { id: "kode-akses", label: "Kode Akses", icon: "M14 10a4 4 0 1 0-4 4c.5 0 1-.1 1.4-.3L13 15h2v2h2v2h3v-3l-4.3-4.3c.2-.4.3-.9.3-1.4z" },
   { id: "member", label: "Member", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20c1.5-3.5 4-5 7-5s5.5 1.5 7 5", contoh: true },
@@ -585,7 +583,7 @@ export function AdminBankData() {
             {panel === "ringkasan" ? (
               <section className="aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6">
                 <p className="text-sm leading-6 text-ink/65 dark:text-white/65">
-                  Materi, antrean praktik, jalur badge, konfigurasi Beranda, section Beranda, novel, Email, dan Kode Akses sudah dinamis dari server.
+                  Materi, antrean praktik, jalur badge, konfigurasi Beranda, section Beranda, Email, dan Kode Akses sudah dinamis dari server.
                   Member, event, pengajuan, pengumuman, dan arsip masih contoh.
                 </p>
                 <ul className="aks-stagger mt-5 space-y-1.5">
@@ -628,7 +626,6 @@ export function AdminBankData() {
             {panel === "jalur-badge" && bolehMateri ? <AdminJalurBadge /> : null}
             {panel === "beranda" ? <AdminAkspenHome /> : null}
             {panel === "section-beranda" ? <AdminSections /> : null}
-            {panel === "novel" ? <AdminNovels /> : null}
             {panel === "email" ? <AdminEmail /> : null}
             {panel === "kode-akses" ? (
               <>
