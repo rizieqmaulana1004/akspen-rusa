@@ -20,11 +20,15 @@ package app
 // body to the account's own address — never in logs.
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net"
+	"net/http"
 	"net/mail"
 	"net/smtp"
 	"net/url"
@@ -108,7 +112,85 @@ func envelopeAddress(from string) string {
 // env-only path applies.
 var mailerServer *server
 
+// Cloudflare Email Sending (REST) is the preferred mailer when its
+// env is filled; SMTP below stays the fallback.
+//
+//	CLOUDFLARE_ACCOUNT_ID       Cloudflare account id
+//	CLOUDFLARE_EMAIL_API_TOKEN  API token, permission Email Sending: Edit
+//	EMAIL_FROM                  sender, e.g. rizz@admin.akspenrusa.my.id
+//	EMAIL_FROM_NAME             display name, e.g. AKSPEN RUSA
+type cloudflareMailerConfig struct {
+	accountID string
+	token     string
+	from      string
+	fromName  string
+	baseURL   string // test override; empty = api.cloudflare.com
+}
+
+func loadCloudflareMailerConfig() (cloudflareMailerConfig, bool) {
+	cfg := cloudflareMailerConfig{
+		accountID: strings.TrimSpace(os.Getenv("CLOUDFLARE_ACCOUNT_ID")),
+		token:     strings.TrimSpace(os.Getenv("CLOUDFLARE_EMAIL_API_TOKEN")),
+		from:      envelopeAddress(strings.TrimSpace(os.Getenv("EMAIL_FROM"))),
+		fromName:  mailHeaderValue(os.Getenv("EMAIL_FROM_NAME")),
+	}
+	return cfg, cfg.accountID != "" && cfg.token != "" && cfg.from != ""
+}
+
+func sendMailCloudflare(ctx context.Context, cfg cloudflareMailerConfig, to, subject, body string) error {
+	base := cfg.baseURL
+	if base == "" {
+		base = "https://api.cloudflare.com/client/v4"
+	}
+	payload := map[string]any{
+		"to":      mailHeaderValue(to),
+		"subject": mailHeaderValue(subject),
+		"text":    body,
+	}
+	if cfg.fromName != "" {
+		payload["from"] = map[string]string{"address": cfg.from, "name": cfg.fromName}
+	} else {
+		payload["from"] = cfg.from
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	url := base + "/accounts/" + cfg.accountID + "/email/sending/send"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(raw))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+cfg.token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
+	if err != nil {
+		return fmt.Errorf("cloudflare email: %w", err)
+	}
+	defer resp.Body.Close()
+	respRaw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	var out struct {
+		Success bool `json:"success"`
+		Errors  []struct {
+			Code    int    `json:"code"`
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	_ = json.Unmarshal(respRaw, &out)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 || !out.Success {
+		msg := ""
+		if len(out.Errors) > 0 {
+			msg = fmt.Sprintf(" %d %s", out.Errors[0].Code, out.Errors[0].Message)
+		}
+		return fmt.Errorf("cloudflare email: status %d%s", resp.StatusCode, msg)
+	}
+	return nil
+}
+
 func sendMail(ctx context.Context, to, subject, body string) error {
+	if cfCfg, ok := loadCloudflareMailerConfig(); ok {
+		return sendMailCloudflare(ctx, cfCfg, to, subject, body)
+	}
 	var cfg mailerConfig
 	var configured bool
 	if mailerServer != nil {
@@ -206,13 +288,13 @@ func sendVerificationEmail(email, rawToken, base string) {
 		base = appBaseURL()
 	}
 	link := base + "/verify-email?token=" + url.QueryEscape(rawToken)
-	sendMailAsync(email, "Verifikasi email akun Novelovia",
+	sendMailAsync(email, "Verifikasi email akun AKSPEN RUSA",
 		"Halo,\n\n"+
-			"Buka tautan berikut untuk memverifikasi email akun Novelovia:\n\n"+
+			"Buka tautan berikut untuk memverifikasi email akun AKSPEN RUSA:\n\n"+
 			link+"\n\n"+
 			"Tautan berlaku 24 jam dan hanya dapat digunakan satu kali.\n"+
 			"Jika tidak merasa mendaftar, abaikan email ini.\n\n"+
-			"— Novelovia\n")
+			"— AKSPEN RUSA\n")
 }
 
 // sendPasswordResetEmail mails the raw reset token as a frontend
@@ -223,12 +305,12 @@ func sendPasswordResetEmail(email, rawToken, base string) {
 		base = appBaseURL()
 	}
 	link := base + "/reset-password?token=" + url.QueryEscape(rawToken)
-	sendMailAsync(email, "Atur ulang kata sandi akun Novelovia",
+	sendMailAsync(email, "Atur ulang kata sandi akun AKSPEN RUSA",
 		"Halo,\n\n"+
-			"Ada permintaan mengatur ulang kata sandi akun Novelovia.\n"+
+			"Ada permintaan mengatur ulang kata sandi akun AKSPEN RUSA.\n"+
 			"Buka tautan berikut untuk membuat kata sandi baru:\n\n"+
 			link+"\n\n"+
 			"Tautan berlaku 1 jam dan hanya dapat digunakan satu kali.\n"+
 			"Jika tidak meminta ini, abaikan email ini. Kata sandi tidak berubah.\n\n"+
-			"— Novelovia\n")
+			"— AKSPEN RUSA\n")
 }

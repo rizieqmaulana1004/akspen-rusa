@@ -215,6 +215,48 @@ server).
 7. Belum ada keputusan domain/hosting produksi AKSPEN di repo ini;
    `docker-compose.yml` hanya untuk lokal.
 
+## Email (Cloudflare Email Service)
+
+Pengiriman email verifikasi + lupa password memakai Cloudflare
+Email Sending API bila env-nya terisi; SMTP lama (`SMTP_*`) tetap
+fallback bila env Cloudflare kosong.
+
+Langkah di Cloudflare (domain `akspenrusa.my.id`):
+
+1. Dashboard Cloudflare → Compute → Email Service → **Email
+   Sending** → **Onboard Domain** → pilih `akspenrusa.my.id`.
+   Cloudflare menambahkan record DNS pengiriman (SPF, DKIM, dan
+   DMARC bila diminta) — setujui/aktifkan, tunggu status domain
+   siap kirim.
+2. Alamat pengirim admin memakai subdomain, misalnya
+   `rizz@admin.akspenrusa.my.id`. Pastikan subdomain `admin`
+   ikut terkonfigurasi pengiriman di Email Sending (onboard
+   subdomain bila diminta dashboard).
+3. **Email Routing** buat alamat admin yang sama, teruskan ke
+   Gmail admin, supaya balasan ke `rizz@admin.akspenrusa.my.id`
+   masuk ke Gmail. Email Routing hanya menerima/meneruskan,
+   pengiriman tetap lewat Email Sending.
+4. Buat API token Cloudflare dengan permission **Email Sending:
+   Edit** (account token, batasi ke akun ini saja).
+5. Isi `backend/.env` di VPS (jangan commit token ke repo):
+
+   ```env
+   CLOUDFLARE_ACCOUNT_ID=<account id Cloudflare>
+   CLOUDFLARE_EMAIL_API_TOKEN=<api token email sending>
+   EMAIL_FROM=rizz@admin.akspenrusa.my.id
+   EMAIL_FROM_NAME=AKSPEN RUSA
+   APP_BASE_URL=https://akspenrusa.my.id
+   ```
+
+6. Restart backend, lalu uji daftar akun baru / lupa password dan
+   cek Activity log Email Sending di dashboard.
+
+Catatan: plan gratis Cloudflare bisa membatasi penerima hanya ke
+alamat tujuan terverifikasi; bila email ke member umum ditolak
+`recipient_plan_restricted`, naikkan plan atau pakai fallback
+SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`,
+`SMTP_PASSWORD`, `SMTP_FROM`).
+
 ## Aturan repo
 
 - Jangan commit `.env`/secret apa pun; hanya `*.env.example` berisi
