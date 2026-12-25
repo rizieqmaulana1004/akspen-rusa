@@ -313,11 +313,35 @@ func (s *server) listKbbi(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Strings(matched)
 	wordClassOf := func(k string) string {
+		raw := ""
 		if e, ok := custom[k]; ok && e.WordClass != "" {
-			return e.WordClass
+			raw = e.WordClass
+		} else if e, ok := ds.Entries[k]; ok {
+			raw = e.WordClass
 		}
-		if e, ok := ds.Entries[k]; ok {
-			return e.WordClass
+		// Dataset kelas kata berantakan; normalisasi ke label baku.
+		lower := strings.ToLower(raw)
+		switch {
+		case strings.Contains(lower, "nomina") || lower == "n":
+			return "Nomina"
+		case strings.Contains(lower, "verba") || lower == "v":
+			return "Verba"
+		case strings.Contains(lower, "adjektiva") || lower == "a":
+			return "Adjektiva"
+		case strings.Contains(lower, "adverbia") || lower == "adv":
+			return "Adverbia"
+		case strings.Contains(lower, "pronomina"):
+			return "Pronomina"
+		case strings.Contains(lower, "preposisi"):
+			return "Preposisi"
+		case strings.Contains(lower, "konjungsi"):
+			return "Konjungsi"
+		case strings.Contains(lower, "interjeksi"):
+			return "Interjeksi"
+		case strings.Contains(lower, "numeralia"):
+			return "Numeralia"
+		case strings.Contains(lower, "partikel"):
+			return "Partikel"
 		}
 		return ""
 	}
