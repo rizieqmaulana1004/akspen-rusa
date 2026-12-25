@@ -95,7 +95,7 @@ function pastSpellingID(name: string, rng: Rng): string {
     if (n.startsWith("J")) n = "Dj" + n.slice(1);
     else if (n.startsWith("C")) n = "Tj" + n.slice(1);
     else if (n.startsWith("Y")) n = "J" + n.slice(1);
-    if (rng() < 0.75) n = n.replace(/^([^aeiouAEIOU]*?)u/i, "$1oe");
+    if (rng() < 0.75) n = n.replace(/^([^aeiouAEIOU]*?)u/i, (_m, pre) => pre + (pre ? "oe" : "Oe"));
     return n;
   }).join(" ");
 }
@@ -199,12 +199,12 @@ function buildName(rng: Rng, origin: string, gender: NameGender, genre: NameGenr
   } else if (last && MIDDLE_NAME.has(origin)) {
     const r = rng();
     if (r < 0.35) {
-      let middle = pick(rng, givenPool(origin, gender));
-      if (middle === first || middle.slice(0,4) === first.slice(0,4)) middle = pick(rng, givenPool(origin, gender));
+      let middle = era === "past" && origin === "indonesian" ? pick(rng, gender === "female" ? PAST_ID.female : PAST_ID.male) : pick(rng, givenPool(origin, gender));
+      if (middle === first || middle.slice(0,4) === first.slice(0,4)) middle = pick(rng, givenPool(origin, gender === "neutral" ? "male" : gender));
       full = middle !== first ? `${first} ${middle} ${last}` : `${first} ${last}`;
     } else if (origin === "indonesian" && r < 0.5) {
-      let middle = pick(rng, givenPool(origin, gender));
-      if (middle === first || middle.slice(0,4) === first.slice(0,4)) middle = pick(rng, givenPool(origin, gender));
+      let middle = era === "past" && origin === "indonesian" ? pick(rng, gender === "female" ? PAST_ID.female : PAST_ID.male) : pick(rng, givenPool(origin, gender));
+      if (middle === first || middle.slice(0,4) === first.slice(0,4)) middle = pick(rng, givenPool(origin, gender === "neutral" ? "male" : gender));
       if (middle !== first) { full = `${first} ${middle}`; last = middle; }
       else full = `${first} ${last}`;
     } else full = `${first} ${last}`;
