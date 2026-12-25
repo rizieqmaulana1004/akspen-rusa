@@ -3,7 +3,7 @@
 // Panel Admin AKSPEN RUSA di /admin: layout sidebar kayak Studio
 // (Rizieq, 2026-12-25 "panel admin di bikin sidebar aja biar rapih").
 // PC sidebar melayang blur kiri, klik item tampil section itu saja;
-// HP pill chip geser di atas konten. Materi dan konfigurasi Beranda
+// HP sidebar drawer melayang dari kiri (bukan navbar chip). Materi dan konfigurasi Beranda
 // dinamis dari server; section lain masih contoh statis berlabel contoh.
 
 import { useEffect, useState } from "react";
@@ -240,9 +240,53 @@ function panelFromHash(): PanelId {
   return NAV.some((n) => n.id === raw) ? (raw as PanelId) : "ringkasan";
 }
 
+function SidebarIsi({
+  panel,
+  pilih,
+}: {
+  panel: PanelId;
+  pilih: (id: PanelId) => void;
+}) {
+  return (
+    <>
+      <div className="flex items-center gap-2.5 px-2 pb-3 pt-1">
+        <LogoMark className="h-11 w-11" />
+        <span>
+          <LogoWordmark className="block text-[16px]" />
+          <span className="block text-[12px] font-semibold text-ink/55 dark:text-white/55">Panel Admin</span>
+        </span>
+      </div>
+      <nav aria-label="Panel Admin" className="space-y-1 border-t border-ink/[0.07] pt-3 dark:border-white/[0.07]">
+        {NAV.map((n) => (
+          <button
+            key={n.id}
+            type="button"
+            onClick={() => pilih(n.id)}
+            aria-current={panel === n.id ? "page" : undefined}
+            className={`flex min-h-[42px] w-full items-center gap-2.5 rounded-full px-3.5 text-left text-[14px] font-semibold transition ${
+              panel === n.id
+                ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                : "text-ink/65 hover:bg-ink/[0.04] hover:text-ink dark:text-white/65 dark:hover:bg-white/[0.05] dark:hover:text-white"
+            }`}
+          >
+            <NavIcon d={n.icon} />
+            <span className="min-w-0 flex-1 truncate">{n.label}</span>
+            {n.contoh ? (
+              <span className="shrink-0 rounded-full bg-warning-soft px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-warning dark:bg-warning/15 dark:text-warning-bright">
+                Contoh
+              </span>
+            ) : null}
+          </button>
+        ))}
+      </nav>
+    </>
+  );
+}
+
 export function AdminBankData() {
   const [panel, setPanel] = useState<PanelId>("ringkasan");
   const [query, setQuery] = useState("");
+  const [sidebarBuka, setSidebarBuka] = useState(false);
 
   useEffect(() => {
     setPanel(panelFromHash());
@@ -251,8 +295,18 @@ export function AdminBankData() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
+  useEffect(() => {
+    if (!sidebarBuka) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSidebarBuka(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sidebarBuka]);
+
   const pilih = (id: PanelId) => {
     setPanel(id);
+    setSidebarBuka(false);
     window.history.replaceState(null, "", `#${id}`);
   };
 
@@ -260,60 +314,52 @@ export function AdminBankData() {
 
   return (
     <div className="w-full py-5 sm:py-8 lg:grid lg:grid-cols-[248px_minmax(0,1fr)] lg:items-start lg:gap-6">
-      {/* HP: pill chip geser, tidak makan tempat */}
-      <nav aria-label="Panel Admin" className="mb-4 flex items-center gap-2 overflow-x-auto rounded-full border border-ink/10 bg-white/75 p-1.5 shadow-sm backdrop-blur dark:border-white/10 dark:bg-graphite-surface/75 lg:hidden">
-        <LogoMark className="ml-1 h-8 w-8" />
-        {NAV.map((n) => (
+      {/* HP: tombol menu membuka sidebar drawer dari kiri */}
+      <div className="mb-4 lg:hidden">
+        <button
+          type="button"
+          onClick={() => setSidebarBuka(true)}
+          aria-expanded={sidebarBuka}
+          aria-controls="sidebar-admin-hp"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-ink/10 bg-white/75 px-4 text-[14px] font-semibold text-ink shadow-sm backdrop-blur transition hover:bg-white dark:border-white/10 dark:bg-graphite-surface/75 dark:text-white"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+          Menu Admin
+        </button>
+      </div>
+
+      {sidebarBuka ? (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Sidebar Panel Admin">
           <button
-            key={n.id}
             type="button"
-            onClick={() => pilih(n.id)}
-            aria-current={panel === n.id ? "page" : undefined}
-            className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition ${
-              panel === n.id
-                ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                : "text-ink/65 hover:text-ink dark:text-white/65 dark:hover:text-white"
-            }`}
+            aria-label="Tutup sidebar"
+            onClick={() => setSidebarBuka(false)}
+            className="absolute inset-0 h-full w-full cursor-default bg-ink/30 backdrop-blur-sm dark:bg-black/50"
+          />
+          <aside
+            id="sidebar-admin-hp"
+            className="absolute inset-y-3 left-3 w-[min(300px,86vw)] overflow-y-auto rounded-2xl border border-ink/10 bg-white/90 p-3 shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/90"
           >
-            <NavIcon d={n.icon} />
-            {panel === n.id ? n.label : null}
-            <span className={panel === n.id ? "sr-only" : "sr-only"}>{n.label}</span>
-          </button>
-        ))}
-      </nav>
+            <button
+              type="button"
+              onClick={() => setSidebarBuka(false)}
+              aria-label="Tutup sidebar"
+              className="absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full text-ink/60 transition hover:bg-ink/[0.05] hover:text-ink dark:text-white/60 dark:hover:bg-white/[0.06] dark:hover:text-white"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+            <SidebarIsi panel={panel} pilih={pilih} />
+          </aside>
+        </div>
+      ) : null}
 
       {/* PC: sidebar melayang blur kayak Studio */}
       <aside className="sticky top-24 hidden rounded-2xl border border-ink/10 bg-white/75 p-3 shadow-sm backdrop-blur dark:border-white/10 dark:bg-graphite-surface/75 lg:block">
-        <div className="flex items-center gap-2.5 px-2 pb-3 pt-1">
-          <LogoMark className="h-11 w-11" />
-          <span>
-            <LogoWordmark className="block text-[16px]" />
-            <span className="block text-[12px] font-semibold text-ink/55 dark:text-white/55">Panel Admin</span>
-          </span>
-        </div>
-        <nav aria-label="Panel Admin" className="space-y-1 border-t border-ink/[0.07] pt-3 dark:border-white/[0.07]">
-          {NAV.map((n) => (
-            <button
-              key={n.id}
-              type="button"
-              onClick={() => pilih(n.id)}
-              aria-current={panel === n.id ? "page" : undefined}
-              className={`flex min-h-[42px] w-full items-center gap-2.5 rounded-full px-3.5 text-left text-[14px] font-semibold transition ${
-                panel === n.id
-                  ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                  : "text-ink/65 hover:bg-ink/[0.04] hover:text-ink dark:text-white/65 dark:hover:bg-white/[0.05] dark:hover:text-white"
-              }`}
-            >
-              <NavIcon d={n.icon} />
-              <span className="min-w-0 flex-1 truncate">{n.label}</span>
-              {n.contoh ? (
-                <span className="shrink-0 rounded-full bg-warning-soft px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-warning dark:bg-warning/15 dark:text-warning-bright">
-                  Contoh
-                </span>
-              ) : null}
-            </button>
-          ))}
-        </nav>
+        <SidebarIsi panel={panel} pilih={pilih} />
       </aside>
 
       <div className="min-w-0">
