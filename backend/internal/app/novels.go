@@ -814,7 +814,7 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 			if dberr.IsTransient(err) {
 				s.logTransient(err)
 			} else {
-				log.Printf("novelovia: count read: %v", err)
+				log.Printf("akspen-rusa: count read: %v", err)
 			}
 		}
 	}

@@ -46,7 +46,7 @@
     /* Reserve the scrollbar gutter from first paint: without it the
        classic desktop scrollbar appears only once async content
        grows past the viewport, narrowing the layout and shifting
-       everything sideways (measured CLS on library/coins/admin). */
+       everything sideways (measured CLS on library/admin). */
     scrollbar-gutter: stable;
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
@@ -381,7 +381,7 @@
     @apply text-[11px] font-semibold uppercase tracking-[0.04em] text-ink/50 dark:text-white/50;
   }
   /* Section titles are set in Newsreader — the literary serif is
-     Novelovia's editorial voice; Plus Jakarta stays for UI chrome,
+     AKSPEN RUSA's editorial voice; Plus Jakarta stays for UI chrome,
      labels and buttons. Slightly larger than the old sans title
      because serif x-height reads smaller at the same size. */
   .aks-section-title {
@@ -410,7 +410,7 @@
   }
   .aks-skeleton {
     /* Block so h-/w- utilities size span skeletons too (auth pill,
-       coin balance) instead of collapsing to an empty inline box. */
+       auth pill) instead of collapsing to an empty inline box. */
     @apply block rounded-lg bg-ice-soft/70 dark:bg-white/[0.07];
   }
   /* One inline spinner for button/link pending states, always
@@ -1438,15 +1438,15 @@
     animation: aks-fade-in 0.22s ease-out backwards;
   }
 
-  /* Check-in coin feedback: balance + message pop once. */
-  @keyframes aks-coin-pop {
+  /* Pop feedback: scale once. */
+  @keyframes aks-pop {
     0% { transform: scale(1); }
     40% { transform: scale(1.14); }
     100% { transform: none; }
   }
-  .aks-coin-pop {
+  .aks-pop {
     display: inline-block;
-    animation: aks-coin-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: aks-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   /* Skeleton shimmer: one narrow, low-opacity flat band drifting
@@ -1741,8 +1741,8 @@
     }
   }
 
-  /* Sliding tab indicator (UnderlineTabs pill/underline + Koin
-     tabs): one pill/bar measured to the active tab and sprung
+  /* Sliding tab indicator (UnderlineTabs pill/underline):
+     one pill/bar measured to the active tab and sprung
      across. Width/height are set inline from measurement; the
      transition is what the eye sees. */
   .aks-slide-indicator {
@@ -1790,7 +1790,7 @@
     overflow: hidden;
     min-height: 0;
   }
-  /* Native <details> disclosures (Payout, Studio earnings):
+  /* Native <details> disclosures:
      content fades/rises in; the summary chevron is handled by
      group-open utilities at the call site. */
   details[open] > *:not(summary) {
@@ -1868,7 +1868,7 @@
     .aks-modal-panel,
     .aks-fade-in,
     .aks-shake,
-    .aks-coin-pop,
+    .aks-pop,
     .aks-skeleton::after,
     .aks-sheet-in,
     .aks-slide-left-in,
@@ -1913,7 +1913,7 @@
      semua chrome floating pill/blur, bukan kartu datar hitam.
      Scoped .aks-admin- dan .aks-auth-shell supaya permukaan lain
      tidak ikut berubah; token warna dan
-     kurva spring tetap token Novelovia di atas. Radius besar
+     kurva spring tetap token AKSPEN RUSA di atas. Radius besar
      ditulis eksplisit di JSX (rounded-[24px] dst) karena skala
      radius Tailwind proyek ini meng-alias xl-4xl ke 8px. ---- */
   .aks-admin-glass {

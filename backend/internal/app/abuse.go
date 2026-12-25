@@ -699,14 +699,12 @@ func (s *server) scanAbuseDetectors(ctx context.Context) (int, error) {
 	created += s.scanReciprocalReading(ctx)
 
 	// 10. Plagiarism similarity between chapters of different authors
-	// (opens review cases, plagiarism.go) + sweep confirmed-case
-	// earnings-redirect debt. Runs under the plagiarism scan lock:
+	// (opens review cases, plagiarism.go). Runs under the scan lock:
 	// if the plagiarism monitor/manual scan is already doing this
 	// pass, skip it here instead of racing its flag creation.
 	if release, locked, err := s.tryAdvisoryLock(ctx, "novelovia-plagiarism-scan"); err == nil && locked {
 		plagCases, plagFlags := s.scanPlagiarism(ctx)
 		created += plagCases + plagFlags
-		s.sweepConfirmedPlagiarismRedirects(ctx)
 		release()
 	}
 
@@ -2396,12 +2394,12 @@ func (s *server) startAbuseMonitor() {
 	}
 	settings := loadAbuseMonitorSettings()
 	if !settings.Enabled {
-		log.Printf("novelovia: abuse scheduled scan disabled " +
+		log.Printf("akspen-rusa: abuse scheduled scan disabled " +
 			"(ABUSE_SCAN_DISABLED / ABUSE_SCAN_INTERVAL=off); " +
 			"manual scan still active")
 		return
 	}
-	log.Printf("novelovia: abuse scheduled scan every %s "+
+	log.Printf("akspen-rusa: abuse scheduled scan every %s "+
 		"(first run in %s)", settings.Interval, abuseScanInitialDelay)
 	go func() {
 		timer := time.NewTimer(abuseScanInitialDelay)
@@ -2413,9 +2411,9 @@ func (s *server) startAbuseMonitor() {
 			created, skipped, err := s.runAbuseScan(ctx)
 			cancel()
 			if err != nil {
-				log.Printf("novelovia: abuse scheduled scan: %v", err)
+				log.Printf("akspen-rusa: abuse scheduled scan: %v", err)
 			} else if !skipped {
-				log.Printf("novelovia: abuse scheduled scan: "+
+				log.Printf("akspen-rusa: abuse scheduled scan: "+
 					"%d flags created", created)
 			}
 			timer.Reset(settings.Interval)

@@ -79,7 +79,7 @@ function countryName(code: string, lang: "id" | "en"): string {
   }
 }
 
-interface FilterOption {
+export interface FilterOption {
   key: string;
   label: string;
   checked: boolean;
@@ -92,7 +92,7 @@ interface FilterOption {
     get an in-facet search, and the option list scrolls inside a
     bounded height instead of exploding the dialog. Open state is
     owned by FilterBar so opening one section closes the others. */
-function Section({
+export function Section({
   title,
   type,
   name,
@@ -190,7 +190,7 @@ function Section({
 /** One aligned check row. Native input keeps keyboard/screen-reader
     semantics honest: radio = single choice (genre/status/language/
     country, one value each in the API), checkbox = multi (tags). */
-function CheckOption({
+export function CheckOption({
   type,
   name,
   checked,

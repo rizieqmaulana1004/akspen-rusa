@@ -13,7 +13,6 @@ export interface ChapterPreviewPayload {
   isChapter: boolean;
   isPublished: boolean;
   isLocked: boolean;
-  unlockCostCoins: number;
   /** Future schedule when the chapter is scheduled, else null/absent. */
   scheduledAt?: string | null;
   /** Live chapter previewing its unpublished pending draft (000082). */

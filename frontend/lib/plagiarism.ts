@@ -8,10 +8,8 @@
 //   POST /api/v1/admin/plagiarism/cases/{id}/decide
 //        {decision: confirmed|rejected|reviewing, reason,
 //         takedown_novel?, original_author_id?}
-//        -> {case, redirect?: {earnings_total_coins, moved_coins,
-//           redirect_debt_coins}}  (confirm always redirects)
+//        -> {case}
 //   POST /api/v1/admin/plagiarism/cases/{id}/takedown {reason}
-//   POST /api/v1/admin/plagiarism/cases/{id}/redirect-earnings {}
 //   POST /api/v1/admin/plagiarism/scan {}
 //   GET  /api/v1/admin/plagiarism/stats?days=30
 //   POST /api/v1/novels/{slug}/plagiarism-claims
@@ -23,8 +21,7 @@
 // source_novel_*, original_author_*, claimant_*, similarity,
 // shared_shingles, evidence (auto: overlap_excerpts string[] +
 // accused/source chapter numbers; claim: original_work_* +
-// description + evidence_excerpt), takedown_applied,
-// earnings_total_coins / redirected_coins / redirect_debt_coins.
+// description + evidence_excerpt), takedown_applied.
 // Older/nested spellings still degrade to honest empties instead
 // of throwing, the same discipline as lib/apiShape.ts. Pure module
 // so node --test covers it directly; HTTP lives in
@@ -86,7 +83,7 @@ export interface PlagiarismCase {
   claimantId: string;
   claimantName: string;
   claimantEmail: string;
-  /** Verified/presumptive redirect recipient (original_author_*). */
+  /** Original author attribution (original_author_*). */
   originalAuthorId: string;
   originalAuthorName: string;
   createdAt: string;
@@ -95,18 +92,6 @@ export interface PlagiarismCase {
   decisionReason: string;
   /** takedown_applied. */
   takedown: boolean | null;
-  /** True once any coins were redirected (redirected_coins > 0). */
-  redirectEarnings: boolean | null;
-  earningsTotalCoins: number;
-  redirectedCoins: number;
-  redirectDebtCoins: number;
-}
-
-/** Redirect sweep outcome from decide / redirect-earnings. */
-export interface PlagiarismRedirect {
-  earningsTotalCoins: number;
-  movedCoins: number;
-  redirectDebtCoins: number;
 }
 
 export interface PlagiarismClaim {
@@ -404,7 +389,6 @@ export function toPlagiarismCase(value: unknown): PlagiarismCase {
     original.authorId = pickString(row, "original_author_id");
   }
   const claimant = asRecord(row.claimant);
-  const redirectedCoins = pickNumber(row, "redirected_coins");
   return {
     id: pickString(row, "id", "case_id"),
     source: pickString(row, "source", "kind", "origin", "type").toLowerCase(),
@@ -439,43 +423,14 @@ export function toPlagiarismCase(value: unknown): PlagiarismCase {
       "taken_down",
       "novel_taken_down",
     ),
-    redirectEarnings:
-      nullableBool(row, "redirect_earnings", "earnings_redirected") ??
-      (redirectedCoins > 0
-        ? true
-        : pickString(row, "status").toLowerCase() === "confirmed"
-          ? false
-          : null),
-    earningsTotalCoins: pickNumber(row, "earnings_total_coins"),
-    redirectedCoins,
-    redirectDebtCoins: pickNumber(row, "redirect_debt_coins"),
   };
 }
 
-/** {case, redirect?} from decide / takedown / redirect-earnings. */
+/** {case} from decide / takedown. */
 export function toPlagiarismDecisionResult(value: unknown): {
   item: PlagiarismCase;
-  redirect: PlagiarismRedirect | null;
 } {
-  const record = asRecord(value);
-  const raw = record.redirect;
-  return {
-    item: toPlagiarismCase(value),
-    redirect:
-      raw && typeof raw === "object"
-        ? {
-            earningsTotalCoins: pickNumber(
-              asRecord(raw),
-              "earnings_total_coins",
-            ),
-            movedCoins: pickNumber(asRecord(raw), "moved_coins"),
-            redirectDebtCoins: pickNumber(
-              asRecord(raw),
-              "redirect_debt_coins",
-            ),
-          }
-        : null,
-  };
+  return { item: toPlagiarismCase(value) };
 }
 
 export interface PlagiarismCaseList {
@@ -551,9 +506,8 @@ export function toPlagiarismClaimList(value: unknown): PlagiarismClaim[] {
 //     auto_scan, claim}, daily_trend: [{date, opened, confirmed,
 //     rejected}], top_flagged_novels: [...], last_detection_at,
 //     last_claim_at, last_scan: {source, cases_created,
-//     flags_created, redirects_swept, started_at, finished_at} |
-//     null, avg_similarity, redirect: {earnings_total_coins,
-//     redirected_coins, debt_coins}, monitor: {enabled,
+//     flags_created, started_at, finished_at} | null,
+//     avg_similarity, monitor: {enabled,
 //     interval_seconds, ...}, thresholds: {...}}
 // There is no total / new_today / last-detection object: total is
 // the by_status sum, newToday is the last daily_trend opened
@@ -582,8 +536,6 @@ export interface PlagiarismStats {
   periodDays: number | null;
   lastScanAt: string;
   lastScanSource: string;
-  redirectedCoins: number | null;
-  redirectDebtCoins: number | null;
   monitorEnabled: boolean | null;
   monitorIntervalSeconds: number | null;
 }
@@ -632,7 +584,6 @@ export function toPlagiarismStats(value: unknown): PlagiarismStats {
   const rejected = count("rejected", "rejected", "rejected_count");
   const statusSum = [open, reviewing, confirmed, rejected];
   const lastScan = asRecord(row.last_scan);
-  const redirect = asRecord(row.redirect);
   const monitor = asRecord(row.monitor);
   return {
     open,
@@ -664,8 +615,6 @@ export function toPlagiarismStats(value: unknown): PlagiarismStats {
     periodDays: nullableCount(row, "period_days", "days"),
     lastScanAt: pickString(lastScan, "finished_at", "started_at"),
     lastScanSource: pickString(lastScan, "source"),
-    redirectedCoins: nullableCount(redirect, "redirected_coins"),
-    redirectDebtCoins: nullableCount(redirect, "debt_coins"),
     monitorEnabled:
       typeof monitor.enabled === "boolean" ? monitor.enabled : null,
     monitorIntervalSeconds: nullableCount(monitor, "interval_seconds"),
@@ -727,8 +676,6 @@ export function derivePlagiarismStats(
     periodDays: null,
     lastScanAt: "",
     lastScanSource: "",
-    redirectedCoins: null,
-    redirectDebtCoins: null,
     monitorEnabled: null,
     monitorIntervalSeconds: null,
   };
@@ -758,8 +705,6 @@ export function mergePlagiarismStats(
     periodDays: stats.periodDays ?? derived.periodDays,
     lastScanAt: stats.lastScanAt || derived.lastScanAt,
     lastScanSource: stats.lastScanSource || derived.lastScanSource,
-    redirectedCoins: stats.redirectedCoins ?? derived.redirectedCoins,
-    redirectDebtCoins: stats.redirectDebtCoins ?? derived.redirectDebtCoins,
     monitorEnabled: stats.monitorEnabled ?? derived.monitorEnabled,
     monitorIntervalSeconds:
       stats.monitorIntervalSeconds ?? derived.monitorIntervalSeconds,

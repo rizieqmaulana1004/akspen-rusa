@@ -608,9 +608,9 @@ func TestCommunityAntiSpam(t *testing.T) {
 		t.Fatalf("new account burst: %d %s, want 429", res.status, res.raw)
 	}
 
-	// Link menyamar domain Novelovia ditolak + sinyal anti-abuse.
+	// Link menyamar domain AKSPEN RUSA ditolak + sinyal anti-abuse.
 	res = do(t, "POST", "/api/v1/posts", burstToken,
-		map[string]any{"body": "koin gratis https://novelovia-login.com/otp"})
+		map[string]any{"body": "hadiah gratis https://akspenrusa-login.com/otp"})
 	if res.status != 400 || res.body["error"] != "suspicious_link" {
 		t.Fatalf("phishing link: %d %s, want 400 suspicious_link",
 			res.status, res.raw)

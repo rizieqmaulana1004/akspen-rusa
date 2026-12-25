@@ -35,8 +35,8 @@ const config: Config = {
           // keep a visible edge on graphite.
           calmDark: "#2563C4",
         },
-        // Muted gold, small coin marks only — never a surface fill.
-        coin: {
+        // Muted gold accent — never a surface fill.
+        gold: {
           DEFAULT: "#A97B24",
           soft: "#F6EBCB",
           bright: "#D9B36A",

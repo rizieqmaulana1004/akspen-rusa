@@ -62,7 +62,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// global limits and abuse signals lose the real IP.
 		// Not fatal (direct-exposure deploys are legitimate),
 		// but never silent.
-		log.Printf("novelovia: WARNING TRUSTED_PROXY is unset outside dev: " +
+		log.Printf("akspen-rusa: WARNING TRUSTED_PROXY is unset outside dev: " +
 			"if a reverse proxy/tunnel fronts this API, set TRUSTED_PROXY " +
 			"to its IP/CIDR or rate limits and abuse detection key on the proxy")
 	}
@@ -279,6 +279,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// config are public reads (drafts never leave the
 			// server); staff may read them too, unlike the
 			// reader catalogue, so /admin previews work.
+			r.With(s.optionalAuth).Get("/akspen-material-types", s.listAkspenMaterialTypes)
 			r.With(s.optionalAuth).Get("/akspen-materials", s.listAkspenMaterials)
 			r.With(s.optionalAuth).Get("/akspen-materials/{slug}", s.getAkspenMaterial)
 			r.With(s.optionalAuth).Get("/akspen-home", s.getAkspenHome)
@@ -816,6 +817,12 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/admin/akspen-materials", s.adminCreateAkspenMaterial)
 			r.Patch("/admin/akspen-materials/{id}", s.adminPatchAkspenMaterial)
 			r.Delete("/admin/akspen-materials/{id}", s.adminDeleteAkspenMaterial)
+			// Tipe materi dinamis (000099): izin yang sama
+			// dengan Studio Materi, dicek di handler.
+			r.Get("/admin/akspen-material-types", s.adminListAkspenMaterialTypes)
+			r.Post("/admin/akspen-material-types", s.adminCreateAkspenMaterialType)
+			r.Patch("/admin/akspen-material-types/{id}", s.adminPatchAkspenMaterialType)
+			r.Delete("/admin/akspen-material-types/{id}", s.adminDeleteAkspenMaterialType)
 			r.Patch("/admin/admins/{id}/materials-permission", s.patchAdminMaterialsPermission)
 			// Kode akses registrasi AKSPEN (000098): registrasi
 			// member wajib kode; kelola di sini (permission
@@ -906,13 +913,17 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 				Post("/coins/orders/{id}/sync-status", s.featureGone)
 			r.Get("/me/coin-orders", s.featureGone)
 			r.With(s.rateLimit("gift", 30, time.Hour, userKey)).Post("/coins/gift", s.featureGone)
+			r.Get("/events", s.listCoinEvents)
 			r.Get("/coins/events", s.listCoinEvents)
 			r.With(s.rateLimit("event-claim", 30, time.Minute, userKey)).
 				Post("/coins/events/{id}/claim", s.featureGone)
 			r.With(s.rateLimit("event-join", 30, time.Minute, userKey)).
+				Post("/events/{id}/join", s.joinCoinEvent)
+			r.With(s.rateLimit("event-join", 30, time.Minute, userKey)).
 				Post("/coins/events/{id}/join", s.joinCoinEvent)
+			r.Get("/events/{id}/contest", s.getCoinEventContest)
 			r.Get("/coins/events/{id}/contest", s.getCoinEventContest)
-			r.Get("/me/referral", s.myReferral)
+			r.Get("/me/referral", s.featureGone)
 			r.With(s.rateLimit("referral-redeem", 10, time.Hour, userKey)).
 				Post("/me/referral/redeem", s.featureGone)
 			r.Get("/me/streak", s.featureGone)
@@ -933,6 +944,11 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(requireRole("admin"))
 			r.Use(s.rateLimitAdmin())
 			r.Get("/admin/dashboard", s.adminDashboardConsole)
+			r.Get("/admin/events", s.listAdminCoinEvents)
+			r.Post("/admin/events", s.createAdminCoinEvent)
+			r.Patch("/admin/events/{id}", s.patchAdminCoinEvent)
+			r.Delete("/admin/events/{id}", s.deleteAdminCoinEvent)
+			r.Get("/admin/events/{id}/contest", s.getCoinEventContest)
 			r.Get("/admin/coin-events", s.listAdminCoinEvents)
 			r.Post("/admin/coin-events", s.createAdminCoinEvent)
 			r.Patch("/admin/coin-events/{id}", s.patchAdminCoinEvent)
@@ -1096,6 +1112,11 @@ var errorMessagesID = map[string]string{
 	"not_found":                        "Data tidak ditemukan.",
 	"novel_not_found":                  "Novel tidak ditemukan.",
 	"material_not_found":               "Materi tidak ditemukan.",
+	"material_type_not_found":          "Tipe materi tidak ditemukan.",
+	"invalid_material_type":            "Tipe materi tidak valid. Periksa nama, slug, dan urutannya.",
+	"material_type_name_taken":         "Nama tipe materi tersebut sudah digunakan.",
+	"material_type_slug_taken":         "Slug tipe materi tersebut sudah digunakan.",
+	"material_type_in_use":             "Tipe materi masih dipakai materi. Pindahkan materinya ke tipe lain dulu sebelum menghapus.",
 	"chapter_not_found":                "Bab tidak ditemukan.",
 	"document_not_found":               "Halaman tidak ditemukan.",
 	"entry_not_found":                  "Data tidak ditemukan.",
@@ -1222,7 +1243,7 @@ var errorMessagesID = map[string]string{
 	"share_quote_too_long":             "Kutipan kartu bagikan maksimal 200 karakter.",
 	"invalid_share_theme":              "Tema kartu bagikan tidak valid. Pilih tema yang tersedia.",
 	"invalid_share_layout":             "Tata letak kartu bagikan tidak valid. Pilih tata letak yang tersedia.",
-	"invalid_image_url":                "Gambar harus berasal dari unggahan Novelovia. Unggah kembali gambar tersebut.",
+	"invalid_image_url":                "Gambar harus berasal dari unggahan AKSPEN RUSA. Unggah kembali gambar tersebut.",
 	"cover_too_large":                  "Gambar terlalu besar. Ukuran maksimal 5 MB.",
 	"invalid_cover_type":               "Format gambar tidak didukung. Gunakan JPG, PNG, atau WebP.",
 	"cover_not_delivered":              "Cover belum dikirim ilustrator.",
@@ -1478,7 +1499,7 @@ func (s *server) serverError(w http.ResponseWriter, err error) {
 		return
 	}
 	// Log the detail server-side; the client only ever sees "internal".
-	log.Printf("novelovia: internal error: %v", err)
+	log.Printf("akspen-rusa: internal error: %v", err)
 	writeError(w, http.StatusInternalServerError, "internal")
 }
 
@@ -1492,10 +1513,10 @@ func (s *server) logTransient(err error) {
 		return
 	}
 	if s.transientLogSuppressed > 0 {
-		log.Printf("novelovia: transient database error: %v (+%d suppressed in last %s)",
+		log.Printf("akspen-rusa: transient database error: %v (+%d suppressed in last %s)",
 			err, s.transientLogSuppressed, interval)
 	} else {
-		log.Printf("novelovia: transient database error: %v", err)
+		log.Printf("akspen-rusa: transient database error: %v", err)
 	}
 	s.transientLogLast = now
 	s.transientLogSuppressed = 0

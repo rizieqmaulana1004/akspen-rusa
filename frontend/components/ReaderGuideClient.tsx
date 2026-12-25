@@ -1,7 +1,7 @@
 "use client";
 
-// Reader guide (/panduan): how reading, coins, check-in streaks,
-// library, gifts and reporting work. The writer manual lives at
+// Reader guide (/panduan): how reading, library and
+// reporting work. The writer manual lives at
 // /panduan/studio (DocsClient). Bilingual via the UI language.
 
 import Link from "@/components/LocaleLink";
@@ -37,7 +37,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         title: "Komentar & laporan",
         bullets: [
           "Komentar dan balasan tampil di akhir bab. Balasan atas komentarmu memunculkan notifikasi untukmu.",
-          "Menemukan plagiarisme, pelecehan, atau spam? Pakai tombol Laporkan pada novel atau komentar yang bersangkutan — laporan masuk antrean peninjauan tim Novelovia.",
+          "Menemukan plagiarisme, pelecehan, atau spam? Pakai tombol Laporkan pada novel atau komentar yang bersangkutan — laporan masuk antrean peninjauan tim AKSPEN RUSA.",
         ],
       },
       {
@@ -52,7 +52,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         id: "hubungi-kami",
         title: "Hubungi Kami",
         intro:
-          "Jalur resmi menghubungi tim Novelovia adalah laporan di dalam platform — laporanmu masuk antrean peninjauan tim dan terhubung langsung ke konten yang bermasalah.",
+          "Jalur resmi menghubungi tim AKSPEN RUSA adalah laporan di dalam platform — laporanmu masuk antrean peninjauan tim dan terhubung langsung ke konten yang bermasalah.",
         bullets: [
           "Konten bermasalah (plagiarisme, pelecehan, spam): pakai tombol Laporkan di halaman novel atau pada komentar yang bersangkutan.",
           "Akun dan keamanan: bila kamu mencurigai akses tidak sah, segera ganti kata sandi dari Pengaturan Akun dan laporkan lewat jalur di atas.",
@@ -61,7 +61,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
       },
       {
         id: "tentang",
-        title: "Tentang Novelovia",
+        title: "Tentang AKSPEN RUSA",
         intro:
           "Tulis ceritamu dan temukan duniamu.",
         bullets: [
@@ -99,7 +99,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         title: "Comments & reports",
         bullets: [
           "Comments and replies show at the end of a chapter. A reply to your comment notifies you.",
-          "Found plagiarism, harassment, or spam? Use the Report button on the novel or the comment — reports enter the Novelovia team's review queue.",
+          "Found plagiarism, harassment, or spam? Use the Report button on the novel or the comment — reports enter the AKSPEN RUSA team's review queue.",
         ],
       },
       {
@@ -114,7 +114,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         id: "hubungi-kami",
         title: "Contact Us",
         intro:
-          "The official way to reach the Novelovia team is a report inside the platform — your report enters the team's review queue, linked directly to the content at issue.",
+          "The official way to reach the AKSPEN RUSA team is a report inside the platform — your report enters the team's review queue, linked directly to the content at issue.",
         bullets: [
           "Problem content (plagiarism, harassment, spam): use the Report button on the novel page or on the comment itself.",
           "Account and security: if you suspect unauthorized access, change your password right away in Account Settings and report it through the channels above.",
@@ -123,7 +123,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
       },
       {
         id: "tentang",
-        title: "About Novelovia",
+        title: "About AKSPEN RUSA",
         intro:
           "Write your story and find your world.",
         bullets: [

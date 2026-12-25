@@ -25,7 +25,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
           "Buka Studio dari sidebar — langsung masuk editor novel/bab terakhir kamu. Belum punya novel? Buat novel pertama dari sana.",
           "Judul bab pakai kolom polos: [label] [nomor] - [judul]. Label bebas: Bab, Ch, Chapter, Episode, Part, Prolog… Nomor terisi otomatis, judul wajib untuk terbit.",
           "Tulisan tersimpan otomatis (autosave) — statusnya kelihatan di bar atas editor.",
-          "Sidebar editor (logo/Daftar bab) berisi daftar bab, draf, dokumen privat, tombol + Tambah, pengaturan novel, dan penghasilan. Klik + Tambah: halaman kosong terbuka, lalu popup menanyakan halaman itu jadi apa — Bab, Outline, Struktur Konflik, Catatan, atau Tokoh. (Kata/istilah bukan jenis halaman — kelola terpisah di panel Tokoh & Kata.) Memilih Outline membuka panduan isi dulu (premis & tema → tokoh utama → struktur konflik → akhir cerita, semua bisa dilewati; atau langsung buat outline kosong) lalu outline terisi otomatis dari jawabanmu, sinopsis/genre novel, entri Tokoh, dan graph Struktur Konflik — bagian otomatis ditandai ✦ dan tombol Sinkronkan ulang hanya mengisi yang masih kosong, edit manual tidak ditimpa. Format outline: logline, premis, tema, janji genre, akhir cerita, tokoh utama keinginan/kebutuhan/luka/perubahan, struktur per volume, outline per bab tujuan/konflik/perubahan/hook, Struktur Konflik pohon node visual (node Konflik/Petunjuk/Peristiwa/Tokoh/Pengungkapan/Bab disambung garis menyebabkan/mengarah ke/mengungkap/berhubungan — seret node, hubungkan, rapikan otomatis), Catatan teks bebas. Semuanya dokumen privat penulis (tidak pernah diterbitkan ke pembaca) dan tersimpan otomatis.",
+          "Sidebar editor (logo/Daftar bab) berisi daftar bab, draf, dokumen privat, tombol + Tambah, dan pengaturan novel. Klik + Tambah: halaman kosong terbuka, lalu popup menanyakan halaman itu jadi apa — Bab, Outline, Struktur Konflik, Catatan, atau Tokoh. (Kata/istilah bukan jenis halaman — kelola terpisah di panel Tokoh & Kata.) Memilih Outline membuka panduan isi dulu (premis & tema → tokoh utama → struktur konflik → akhir cerita, semua bisa dilewati; atau langsung buat outline kosong) lalu outline terisi otomatis dari jawabanmu, sinopsis/genre novel, entri Tokoh, dan graph Struktur Konflik — bagian otomatis ditandai ✦ dan tombol Sinkronkan ulang hanya mengisi yang masih kosong, edit manual tidak ditimpa. Format outline: logline, premis, tema, janji genre, akhir cerita, tokoh utama keinginan/kebutuhan/luka/perubahan, struktur per volume, outline per bab tujuan/konflik/perubahan/hook, Struktur Konflik pohon node visual (node Konflik/Petunjuk/Peristiwa/Tokoh/Pengungkapan/Bab disambung garis menyebabkan/mengarah ke/mengungkap/berhubungan — seret node, hubungkan, rapikan otomatis), Catatan teks bebas. Semuanya dokumen privat penulis (tidak pernah diterbitkan ke pembaca) dan tersimpan otomatis.",
         ],
       },
       {
@@ -141,16 +141,16 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         id: "hubungi-kami",
         title: "Hubungi Kami",
         intro:
-          "Jalur resmi menghubungi tim Novelovia adalah laporan di dalam platform — laporanmu masuk antrean peninjauan tim dan terhubung langsung ke konten yang bermasalah.",
+          "Jalur resmi menghubungi tim AKSPEN RUSA adalah laporan di dalam platform — laporanmu masuk antrean peninjauan tim dan terhubung langsung ke konten yang bermasalah.",
         bullets: [
           "Konten bermasalah (plagiarisme, pelecehan, spam): pakai tombol Laporkan di halaman novel atau pada komentar yang bersangkutan, lalu jelaskan masalahnya.",
           "Akun dan keamanan: bila kamu mencurigai akses tidak sah, segera ganti kata sandi dari Pengaturan Akun dan laporkan lewat jalur di atas.",
-          "Pertanyaan umum soal cara memakai Novelovia: mulai dari panduan ini dan halaman Syarat & Ketentuan serta Kebijakan Privasi (tautannya ada di menu profil).",
+          "Pertanyaan umum soal cara memakai AKSPEN RUSA: mulai dari panduan ini dan halaman Syarat & Ketentuan serta Kebijakan Privasi (tautannya ada di menu profil).",
         ],
       },
       {
         id: "tentang",
-        title: "Tentang Novelovia",
+        title: "Tentang AKSPEN RUSA",
         intro:
           "Tulis ceritamu dan temukan duniamu.",
         bullets: [
@@ -288,16 +288,16 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         id: "hubungi-kami",
         title: "Contact Us",
         intro:
-          "The official way to reach the Novelovia team is a report inside the platform — your report enters the team's review queue, linked directly to the content at issue.",
+          "The official way to reach the AKSPEN RUSA team is a report inside the platform — your report enters the team's review queue, linked directly to the content at issue.",
         bullets: [
           "Problem content (plagiarism, harassment, spam): use the Report button on the novel page or on the comment itself, and explain the problem.",
           "Account and security: if you suspect unauthorized access, change your password right away in Account Settings and report it through the channels above.",
-          "General questions about using Novelovia: start with this guide and the Terms & Conditions and Privacy Policy pages (linked from the profile menu).",
+          "General questions about using AKSPEN RUSA: start with this guide and the Terms & Conditions and Privacy Policy pages (linked from the profile menu).",
         ],
       },
       {
         id: "tentang",
-        title: "About Novelovia",
+        title: "About AKSPEN RUSA",
         intro:
           "Write your story and find your world.",
         bullets: [

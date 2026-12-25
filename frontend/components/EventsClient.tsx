@@ -1,11 +1,8 @@
 "use client";
 
-// Event (/acara) — Maulana, 2026-12-17: no headline, no balance,
-// no check-in/streak/referral tabs here. Just the admin-posted
-// events under Sedang Berlangsung | Mendatang | Berakhir, as
-// full-width cards: banner, name, participants + period meta,
-// Detail + Bergabung actions. Reward claiming lives in the
-// detail modal so the existing claim flow is never lost.
+// Event (/acara): admin-posted events under Sedang
+// Berlangsung | Mendatang, as full-width cards: banner, name,
+// participants + period meta, Detail + Bergabung actions.
 // Filter/search icons sit at the right end of the tab navbar
 // (same as Pekerjaan) and act on the open tab only: query +
 // category/genre state is kept per tab.
@@ -25,13 +22,13 @@ import { resolveCoverUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { humanizeKey } from "@/lib/apiShape";
 import {
-  fetchCoinEvents,
+  fetchEvents,
   fetchEventContest,
-  joinCoinEvent,
-  type CoinEvent,
-  type CoinEventFacets,
+  joinEvent,
+  type AkspenEvent,
+  type EventFacets,
   type ContestEntry,
-} from "@/lib/coinsApi";
+} from "@/lib/eventsApi";
 import { formatCount, useI18n, type Dict } from "@/lib/i18n";
 import { localizeHref } from "@/lib/locale";
 
@@ -81,7 +78,7 @@ const ICONS = {
   gift: "M4 11h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM3 7h18v4H3zM12 7v14M12 7a3 3 0 1 1 3-3c0 2-3 3-3 3zm0 0a3 3 0 1 0-3-3c0 2 3 3 3 3z",
 };
 
-function formatPeriod(event: CoinEvent, lang: "id" | "en", t: Dict): string {
+function formatPeriod(event: AkspenEvent, lang: "id" | "en", t: Dict): string {
   const fmt = new Intl.DateTimeFormat(lang === "id" ? "id-ID" : "en-US", {
     day: "numeric",
     month: "short",
@@ -97,18 +94,18 @@ function formatPeriod(event: CoinEvent, lang: "id" | "en", t: Dict): string {
     .replace("{end}", fmt.format(end));
 }
 
-function eventTitle(event: CoinEvent, lang: "id" | "en"): string {
+function eventTitle(event: AkspenEvent, lang: "id" | "en"): string {
   return (lang === "id" ? event.titleId : event.titleEn) || event.titleId;
 }
 
-function eventDescription(event: CoinEvent, lang: "id" | "en"): string {
+function eventDescription(event: AkspenEvent, lang: "id" | "en"): string {
   return (
     (lang === "id" ? event.descriptionId : event.descriptionEn) ||
     event.descriptionId
   );
 }
 
-function eventTerms(event: CoinEvent, lang: "id" | "en"): string {
+function eventTerms(event: AkspenEvent, lang: "id" | "en"): string {
   return (lang === "id" ? event.termsId : event.termsEn) || event.termsId;
 }
 
@@ -126,14 +123,14 @@ export function EventsClient() {
     ongoing: { ...EMPTY_TAB_STATE },
     upcoming: { ...EMPTY_TAB_STATE },
   });
-  const [events, setEvents] = useState<CoinEvent[] | null>(null);
-  const [facets, setFacets] = useState<CoinEventFacets>({
+  const [events, setEvents] = useState<AkspenEvent[] | null>(null);
+  const [facets, setFacets] = useState<EventFacets>({
     categories: [],
     genres: [],
   });
   const [loadError, setLoadError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [detail, setDetail] = useState<CoinEvent | null>(null);
+  const [detail, setDetail] = useState<AkspenEvent | null>(null);
   const [joiningId, setJoiningId] = useState<string | null>(null);
   const [joinError, setJoinError] = useState("");
   const [contestEntries, setContestEntries] = useState<ContestEntry[] | null>(
@@ -160,7 +157,7 @@ export function EventsClient() {
       else setRefreshing(true);
       setLoadError(false);
       try {
-        const page = await fetchCoinEvents({
+        const page = await fetchEvents({
           status,
           q: state.q.trim() || undefined,
           category: state.category || undefined,
@@ -176,8 +173,8 @@ export function EventsClient() {
         // options never vanish mid-filter.
         setFacets((prev) => {
           const merge = (
-            oldRows: CoinEventFacets["categories"],
-            newRows: CoinEventFacets["categories"],
+            oldRows: EventFacets["categories"],
+            newRows: EventFacets["categories"],
           ) => {
             const byValue = new Map(oldRows.map((row) => [row.value, row]));
             for (const row of newRows) {
@@ -254,7 +251,7 @@ export function EventsClient() {
 
   const clearFilters = () => onFilterChange({ category: "", genre: "" });
 
-  const patchEvent = useCallback((id: string, patch: Partial<CoinEvent>) => {
+  const patchEvent = useCallback((id: string, patch: Partial<AkspenEvent>) => {
     setEvents((prev) =>
       (prev ?? []).map((ev) => (ev.id === id ? { ...ev, ...patch } : ev)),
     );
@@ -263,12 +260,12 @@ export function EventsClient() {
     );
   }, []);
 
-  async function onJoin(event: CoinEvent) {
+  async function onJoin(event: AkspenEvent) {
     if (event.joined || joiningId) return;
     setJoiningId(event.id);
     setJoinError("");
     try {
-      const result = await joinCoinEvent(event.id);
+      const result = await joinEvent(event.id);
       patchEvent(event.id, {
         joined: true,
         participantsCount: result.participantsCount,
@@ -280,7 +277,7 @@ export function EventsClient() {
     }
   }
 
-  const joinButton = (event: CoinEvent) => {
+  const joinButton = (event: AkspenEvent) => {
     const ended = new Date(event.endsAt).getTime() < Date.now();
     const full =
       event.maxParticipants !== null &&
@@ -314,7 +311,7 @@ export function EventsClient() {
     );
   };
 
-  const metaRow = (event: CoinEvent) => (
+  const metaRow = (event: AkspenEvent) => (
     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium text-ink/65 dark:text-white/65">
       <span className="inline-flex items-center gap-1.5">
         <Icon d={ICONS.users} />
@@ -330,7 +327,7 @@ export function EventsClient() {
     </div>
   );
 
-  const banner = (event: CoinEvent, tall = false) => {
+  const banner = (event: AkspenEvent, tall = false) => {
     const src = event.bannerUrl ? resolveCoverUrl(event.bannerUrl) : null;
     if (!src) return null;
     return (
@@ -345,9 +342,7 @@ export function EventsClient() {
   };
 
   // --- Campaign cards (Rizieq 2026-12-20, gaya disetujui) ---
-  const rewardBadge = (_event: CoinEvent) => null;
-
-  const daysLabel = (event: CoinEvent): string => {
+  const daysLabel = (event: AkspenEvent): string => {
     const now = Date.now();
     const start = new Date(event.startsAt).getTime();
     const end = new Date(event.endsAt).getTime();
@@ -361,7 +356,7 @@ export function EventsClient() {
     return t["ev.daysLeft"].replace("{days}", formatCount(days, lang));
   };
 
-  const recurrenceLabel = (event: CoinEvent): string =>
+  const recurrenceLabel = (event: AkspenEvent): string =>
     event.recurrence === "daily"
       ? t["ev.recurringDaily"]
       : event.recurrence === "weekly"
@@ -379,7 +374,7 @@ export function EventsClient() {
           ? t["ev.metricShares"]
           : t["ev.metricGifts"];
 
-  const progressBar = (event: CoinEvent) => {
+  const progressBar = (event: AkspenEvent) => {
     const pct =
       event.target > 0
         ? Math.min(100, Math.round((event.progress / event.target) * 100))
@@ -412,7 +407,7 @@ export function EventsClient() {
     );
   };
 
-  const openDetail = (event: CoinEvent) => {
+  const openDetail = (event: AkspenEvent) => {
     setDetail(event);
     setContestEntries(null);
     if (event.type === "fansart_contest") {
@@ -434,7 +429,7 @@ export function EventsClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deepEventId, events]);
 
-  const detailButton = (event: CoinEvent, label?: string) => (
+  const detailButton = (event: AkspenEvent, label?: string) => (
     <button
       type="button"
       onClick={() => openDetail(event)}
@@ -444,10 +439,8 @@ export function EventsClient() {
     </button>
   );
 
-  const claimButton = (_event: CoinEvent) => null;
-
   /** B banner blur: kontes fansart + event unggulan. */
-  const bannerCard = (event: CoinEvent) => {
+  const bannerCard = (event: AkspenEvent) => {
     const src = event.bannerUrl ? resolveCoverUrl(event.bannerUrl) : null;
     const contest = event.type === "fansart_contest";
     return (
@@ -501,7 +494,7 @@ export function EventsClient() {
   };
 
   /** C baris ringkas + progres (Tantangan Baca). */
-  const rowCard = (event: CoinEvent) => (
+  const rowCard = (event: AkspenEvent) => (
     <li key={event.id} className="aks-card flex h-full min-w-0 flex-col overflow-hidden">
       <div className="aks-card-pad flex min-h-0 flex-1 flex-col">
         <div className="flex items-center gap-3">
@@ -521,7 +514,6 @@ export function EventsClient() {
             </p>
           </div>
           <span className="shrink-0 text-right">
-            {rewardBadge(event)}
             {daysLabel(event) && (
               <span className="mt-1 block text-xs font-bold text-ice-deep dark:text-ice-bright">
                 {daysLabel(event)}
@@ -532,14 +524,14 @@ export function EventsClient() {
         <div className="mt-3">{progressBar(event)}</div>
         <div className="mt-auto flex flex-wrap items-center justify-end gap-2 pt-3">
           {detailButton(event)}
-          {claimButton(event) ?? joinButton(event)}
+          {joinButton(event)}
         </div>
       </div>
     </li>
   );
 
-  /** A card progres + badge hadiah (default). */
-  const progressCard = (event: CoinEvent) => (
+  /** A card progres (default). */
+  const progressCard = (event: AkspenEvent) => (
     <li key={event.id} className="aks-card flex h-full min-w-0 flex-col overflow-hidden">
       {banner(event)}
       <div className="aks-card-pad flex min-h-0 flex-1 flex-col">
@@ -547,8 +539,7 @@ export function EventsClient() {
           <h2 className="min-w-0 break-words font-reader text-[20px] font-bold leading-snug text-ink dark:text-white">
             {eventTitle(event, lang)}
           </h2>
-          {rewardBadge(event)}
-        </div>
+          </div>
         {eventDescription(event, lang) && (
           <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-ink/65 dark:text-white/65">
             {eventDescription(event, lang)}
@@ -571,14 +562,14 @@ export function EventsClient() {
           </span>
           <span className="flex shrink-0 items-center gap-2">
             {detailButton(event)}
-            {claimButton(event) ?? joinButton(event)}
+            {joinButton(event)}
           </span>
         </div>
       </div>
     </li>
   );
 
-  const eventCard = (event: CoinEvent) => {
+  const eventCard = (event: AkspenEvent) => {
     if (event.type === "fansart_contest" || event.template === "banner")
       return bannerCard(event);
     if (event.template === "row" || event.type === "read_chapters")

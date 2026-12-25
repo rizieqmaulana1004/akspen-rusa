@@ -151,7 +151,7 @@ function preventChapterCopy(event: { preventDefault: () => void }) {
 // Copy trap (2026-12-18): copy stays blocked as before, but if a
 // selection somehow reaches the clipboard (selection forced via
 // devtools, some mobile browsers), the clipboard payload gets a
-// Novelovia attribution + the invisible per-reader watermark
+// AKSPEN RUSA attribution + the invisible per-reader watermark
 // appended, so pasted text names its source. Repeated attempts
 // are counted and, past a threshold, recorded as an anti-abuse
 // behavior signal (evidence only, admin decides, no auto-ban).
@@ -377,7 +377,7 @@ function CommentComposer({
   );
 }
 
-/** Novelovia logo for chapter transitions (theme-aware). */
+/** AKSPEN RUSA logo for chapter transitions (theme-aware). */
 function LogoTransition({ label, small = false }: { label: string; small?: boolean }) {
   return (
     <div role="status" aria-label={label} className="flex flex-col items-center py-8 text-center">
@@ -688,7 +688,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     const label = seg.content.chapter.chapterLabel ?? (lang === "id" ? "Bab" : "Chapter");
     // seg.number, not currentNumber: the fallback segment must not
     // wear another chapter's number in the tab title.
-    document.title = `${seg.content.novel.title} — ${label} ${seg.number} — Novelovia`;
+    document.title = `${seg.content.novel.title} — ${label} ${seg.number} — AKSPEN RUSA`;
   }, [segments, currentNumber, lang]);
 
   const recomputeParaPlacement = useCallback(() => {
@@ -824,7 +824,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                   chapterLabel: summary.chapterLabel,
                   title: summary.title,
                   isLocked: false,
-                  unlockCostCoins: 0,
                   wordCount: summary.wordCount,
                   commentsCount: 0,
                   publishedAt: summary.publishedAt,
@@ -1341,7 +1340,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       const label =
         current.content.chapter.chapterLabel ??
         (lang === "id" ? "Bab" : "Chapter");
-      const title = `${current.content.novel.title} — ${label} ${current.number} — Novelovia`;
+      const title = `${current.content.novel.title} — ${label} ${current.number} — AKSPEN RUSA`;
       if (document.title !== title) document.title = title;
     };
     const runPass = () => {
@@ -2014,7 +2013,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                   slug: content.novel.slug,
                   id: content.novel.id || slug,
                   title: content.novel.title,
-                  authorName: content.novel.authorName ?? "Novelovia",
+                  authorName: content.novel.authorName ?? "AKSPEN RUSA",
                   coverUrl: null,
                 }}
               />

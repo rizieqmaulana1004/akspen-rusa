@@ -107,8 +107,8 @@ func TestPublicHeroSlidesWindow(t *testing.T) {
 	// Public: the two seeded promos, event before marketplace, and none
 	// of the inactive / future / expired slides.
 	public := slidesOf(t, do(t, "GET", "/api/v1/hero-slides", "", nil))
-	eventIdx := slideIndex(public, "The Novelovia Writing Contest")
-	marketIdx := slideIndex(public, "Take Your Novel Global")
+	eventIdx := slideIndex(public, "Publish Your Serial Novel on AKSPEN RUSA")
+	marketIdx := slideIndex(public, "Find Translators and Editors")
 	if eventIdx < 0 || marketIdx < 0 || eventIdx > marketIdx {
 		t.Fatalf("seeded slides missing/out of order: %v", public)
 	}

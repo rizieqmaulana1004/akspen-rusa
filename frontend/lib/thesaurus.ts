@@ -1,5 +1,5 @@
 // frontend/lib/thesaurus.ts — small built-in synonym thesaurus for
-// the Novelovia writing editor: common novel words in Indonesian
+// the AKSPEN RUSA writing editor: common novel words in Indonesian
 // and English (berkata/melihat/berjalan/…, say/look/walk/…) so an
 // author can swap an overused word without leaving the editor.
 // Deliberately small and hand-curated — no network, no scraping.

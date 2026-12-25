@@ -1,12 +1,11 @@
 "use client";
 
-// Publish dialog (Maulana, 2026-12-13; schedule choice Rizieq,
-// 2026-12-18): clicking Publish asks when the chapter goes live —
-// Publish Now or Schedule Publish with a date/month/year/hour/
-// minute picker (Asia/Jakarta) — plus free vs locked and the
-// author-set unlock price (1-1,000 coins, default 10). Cancelling
-// changes nothing; the backend re-enforces the 700-word floor and
-// keeps scheduled chapters hidden until their time.
+// Publish dialog: clicking Publish asks when the chapter goes
+// live — Publish Now or Schedule Publish with a date/month/year/
+// hour/minute picker (Asia/Jakarta). Chapters are free; there is
+// no locked/paid option. Cancelling changes nothing; the backend
+// re-enforces the 700-word floor and keeps scheduled chapters
+// hidden until their time.
 
 import { useMemo, useState } from "react";
 import { useI18n } from "@/lib/i18n";
@@ -22,31 +21,23 @@ import {
 import { ModalShell } from "./ModalShell";
 
 export function PublishDialog({
-  initialLocked,
-  initialPrice,
   initialScheduledAt,
   wordCount,
   onConfirm,
   onCancel,
 }: {
-  initialLocked: boolean;
-  initialPrice: number;
   /** Existing future schedule (rescheduling); null/undefined = draft. */
   initialScheduledAt?: string | null;
   /** Current chapter words; publishing needs at least 700. */
   wordCount: number;
   /** scheduledAt null = publish now; ISO string = scheduled (WIB pick). */
-  onConfirm: (locked: boolean, price: number, scheduledAt: string | null) => void;
+  onConfirm: (scheduledAt: string | null) => void;
   onCancel: () => void;
 }) {
   const { t, lang } = useI18n();
   const missing = missingChapterWords(wordCount);
   const fmt = (n: number) =>
     n.toLocaleString(lang === "id" ? "id-ID" : "en-US");
-  // AKSPEN: bab tidak terkunci berbayar; prop warisan diabaikan.
-  void initialLocked;
-  void initialPrice;
-
   // "Now" is captured once per dialog open so the future check and
   // the default pick agree with each other.
   const [openedAt] = useState(() => new Date());
@@ -253,7 +244,7 @@ export function PublishDialog({
             type="button"
             disabled={missing > 0 || !scheduleValid}
             onClick={() =>
-              onConfirm(false, 0, mode === "schedule" ? scheduleIso : null)
+              onConfirm(mode === "schedule" ? scheduleIso : null)
             }
             className="aks-btn-primary"
           >

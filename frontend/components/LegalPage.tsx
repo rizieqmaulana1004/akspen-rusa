@@ -90,8 +90,8 @@ export function LegalIndex() {
         title="Legal"
         sub={
           id
-            ? "Syarat Layanan, Kebijakan Privasi, DMCA & Hak Cipta, dan Pedoman Komunitas Novelovia — versi yang tampil di halaman ini adalah yang sedang berlaku."
-            : "Novelovia's Terms of Service, Privacy Policy, DMCA & Copyright, and Community Guidelines — the version shown here is the one currently in force."
+            ? "Syarat Layanan, Kebijakan Privasi, DMCA & Hak Cipta, dan Pedoman Komunitas AKSPEN RUSA — versi yang tampil di halaman ini adalah yang sedang berlaku."
+            : "AKSPEN RUSA's Terms of Service, Privacy Policy, DMCA & Copyright, and Community Guidelines — the version shown here is the one currently in force."
         }
       />
       <div className="mt-2">

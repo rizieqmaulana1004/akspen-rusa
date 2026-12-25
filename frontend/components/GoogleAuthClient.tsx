@@ -33,7 +33,7 @@ function GoogleAuthInner() {
   const startedRef = useRef(false);
 
   useEffect(() => {
-    document.title = `${t.tabLogin} — Novelovia`;
+    document.title = `${t.tabLogin} — AKSPEN RUSA`;
   }, [t]);
 
   useEffect(() => {

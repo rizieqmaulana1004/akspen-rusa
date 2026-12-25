@@ -365,9 +365,9 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
 
   // Hero carousel = promo space: top novels interleaved with promo
   // slides (event, custom), admin-managed via the API. Marketplace/
-  // coin/contract promos are monetization surface and filtered out;
+  // monetization promos are filtered out;
   // there is no built-in promo fallback (the inherited defaults
-  // advertised Novelovia coins/marketplace).
+  // advertised Novelovia monetization).
   // Admin-recommended novels already occupy a hero slot; don't repeat
   // the same title as a feed-driven novel slide.
   // Only slides that can render filled enter the hero: incomplete

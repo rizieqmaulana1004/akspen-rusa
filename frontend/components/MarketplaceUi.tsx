@@ -1,6 +1,6 @@
 "use client";
 
-// Shared marketplace UI pieces: labels, badges, terms line, error mapping.
+// Shared UI pieces: tabs, badges, language names, error mapping.
 // Style: white + ice blue in light mode, graphite gray + ice blue in dark.
 
 import { Alert, StateBlock } from "@/components/UiPrimitives";
@@ -10,17 +10,7 @@ import { useRouter } from "next/navigation";
 import { useStudioHost } from "@/components/useStudioHost";
 import { ApiError } from "@/lib/api";
 import { chapterTooShortDetail } from "@/lib/chapterPublish";
-import { formatCount, formatDecimal, useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
-import type {
-  BidStatus,
-  ContractStatus,
-  JobStatus,
-  JobType,
-  MilestoneStatus,
-  Rating,
-  Scheme,
-  Terms,
-} from "@/lib/marketplace";
+import { useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
 
 export const inputClass = "aks-input";
 /** Filter selects share the one input style (40px, hairline);
@@ -331,8 +321,7 @@ export function languageName(
   code: string | null | undefined,
   lang: UiLanguage,
 ): string {
-  // A job payload without a language must degrade to an em dash,
-  // never crash the whole marketplace list (audit 2026-12-16).
+  // Missing language degrades to an em dash, never a crash.
   if (!code) return "—";
   try {
     return (
@@ -342,71 +331,6 @@ export function languageName(
     );
   } catch {
     return code.toUpperCase();
-  }
-}
-
-export function typeLabel(t: Dict, type: JobType): string {
-  return type === "editor" ? t.mpTypeEditor : t.mpTypeTranslation;
-}
-
-export function schemeLabel(t: Dict, scheme: Scheme): string {
-  switch (scheme) {
-    case "direct":
-      return t.mpSchemeDirect;
-    case "revenue_share":
-      return t.mpSchemeRevenueShare;
-    case "bidding":
-      return t.mpSchemeBidding;
-  }
-}
-
-export function jobStatusLabel(t: Dict, status: JobStatus): string {
-  switch (status) {
-    case "open":
-      return t.mpStatusOpen;
-    case "filled":
-      return t.mpStatusFilled;
-    case "cancelled":
-      return t.mpStatusCancelled;
-  }
-}
-
-export function bidStatusLabel(t: Dict, status: BidStatus): string {
-  switch (status) {
-    case "pending":
-      return t.mpBidStatusPending;
-    case "accepted":
-      return t.mpBidStatusAccepted;
-    case "rejected":
-      return t.mpBidStatusRejected;
-    case "withdrawn":
-      return t.mpBidStatusWithdrawn;
-  }
-}
-
-export function contractStatusLabel(t: Dict, status: ContractStatus): string {
-  switch (status) {
-    case "active":
-      return t.ctStatusActive;
-    case "completed":
-      return t.ctStatusCompleted;
-    case "cancelled":
-      return t.ctStatusCancelled;
-    case "disputed":
-      return t.ctStatusDisputed;
-    case "payment_failed":
-      return t.ctStatusPaymentFailed;
-  }
-}
-
-export function milestoneStatusLabel(t: Dict, status: MilestoneStatus): string {
-  switch (status) {
-    case "delivered":
-      return t.ctMilestoneDelivered;
-    case "accepted":
-      return t.ctMilestoneAccepted;
-    case "rejected":
-      return t.ctMilestoneRejected;
   }
 }
 
@@ -430,91 +354,6 @@ export function StatusBadge({ label, tone }: { label: string; tone: Tone }) {
   );
 }
 
-export function jobStatusTone(status: JobStatus): Tone {
-  return status === "open" ? "green" : status === "filled" ? "navy" : "muted";
-}
-
-export function contractStatusTone(status: ContractStatus): Tone {
-  switch (status) {
-    case "active":
-      return "green";
-    case "completed":
-      return "navy";
-    case "disputed":
-    case "payment_failed":
-      return "red";
-    case "cancelled":
-      return "muted";
-  }
-}
-
-export function bidStatusTone(status: BidStatus): Tone {
-  switch (status) {
-    case "pending":
-      return "ice";
-    case "accepted":
-      return "green";
-    case "rejected":
-      return "red";
-    case "withdrawn":
-      return "muted";
-  }
-}
-
-export function milestoneStatusTone(status: MilestoneStatus): Tone {
-  switch (status) {
-    case "delivered":
-      return "ice";
-    case "accepted":
-      return "green";
-    case "rejected":
-      return "red";
-  }
-}
-
-/** "50 koin / 1.000 kata · 20% bagi hasil · 5 koin / bulan retainer" */
-export function termsText(t: Dict, terms: Terms, lang: UiLanguage = "id"): string {
-  const parts: string[] = [];
-  if (terms.pricePer1000Words !== null) {
-    parts.push(`${formatCount(terms.pricePer1000Words, lang)} ${t.mpPer1000}`);
-  }
-  if (terms.revenueSharePercent !== null) {
-    parts.push(`${terms.revenueSharePercent}% ${t.mpRevenueShare}`);
-  }
-  if (terms.retainerCoinsPerMonth !== null && terms.retainerCoinsPerMonth > 0) {
-    parts.push(`${formatCount(terms.retainerCoinsPerMonth, lang)} ${t.mpRetainerPerMonth}`);
-  }
-  return parts.join(" · ");
-}
-
-/** Milestone reject category -> localized label (never raw "accuracy"). */
-export function rejectCategoryLabel(t: Dict, category: string): string {
-  switch (category) {
-    case "accuracy":
-      return t.ctRejectCatAccuracy;
-    case "terminology":
-      return t.ctRejectCatTerminology;
-    case "fluency":
-      return t.ctRejectCatFluency;
-    case "format":
-      return t.ctRejectCatFormat;
-    case "other":
-      return t.ctRejectCatOther;
-    default:
-      return category;
-  }
-}
-
-export function RatingText({ rating }: { rating: Rating }) {
-  const { t, lang } = useI18n();
-  if (rating.count === 0) return <span>{t.mpNoRating}</span>;
-  return (
-    <span>
-      {`★ ${formatDecimal(rating.average, lang)} (${formatCount(rating.count, lang)} ${t.mpReviews})`}
-    </span>
-  );
-}
-
 /** Server error code from an ApiError, or null for network/other failures. */
 export function errorCode(err: unknown): string | null {
   if (err instanceof ApiError && typeof err.data.error === "string") {
@@ -523,8 +362,8 @@ export function errorCode(err: unknown): string | null {
   return null;
 }
 
-/** Human-readable, localized message for a marketplace API failure. */
-export function marketplaceErrorMessage(t: Dict, err: unknown): string {
+/** Human-readable, localized message for an API failure. */
+export function apiErrorMessage(t: Dict, err: unknown): string {
   const code = errorCode(err);
   if (code === null) {
     // Network failure / timeout / abort — API unreachable.
@@ -533,49 +372,26 @@ export function marketplaceErrorMessage(t: Dict, err: unknown): string {
   switch (code) {
     case "capability_required":
       return t.errCapabilityRequired;
-    case "insufficient_balance":
-      return t.errInsufficientBalance;
-    case "already_rated":
-      return t.errAlreadyRated;
     case "not_found":
-    case "job_not_found":
-    case "contract_not_found":
-    case "bid_not_found":
       return t.errNotFound;
     case "novel_not_found":
       return t.errNovelNotFound;
     case "forbidden":
     case "not_your_novel":
-    case "not_a_party":
       return t.errForbidden;
     case "unauthorized":
     case "no_refresh_token":
     case "invalid_token":
     case "session_expired":
       return t.errUnauthorized;
-    case "job_not_open":
-    case "job_closed":
-      return t.errJobNotOpen;
-    case "already_bid":
-    case "duplicate_bid":
-      return t.errAlreadyBid;
-    case "contract_not_active":
-      return t.errContractNotActive;
     case "invalid_state":
-      // 409 state conflict (e.g. accepting a milestone that is no
-      // longer "delivered") — NOT a form-validation problem, so it
+      // 409 state conflict — NOT a form-validation problem, so it
       // must not fall into the invalid* -> errValidation bucket.
       return t.errInvalidState;
-    case "revisions_exhausted":
-      return t.errRevisionsExhausted;
-    case "sketch_not_approved":
-      return t.errSketchNotApproved;
-    case "extension_pending":
-      return t.errExtensionPending;
     case "already_accepted":
       return t.errAlreadyAccepted;
     case "chapter_too_short": {
-      // Publish floor (700 words) hit on milestone acceptance:
+      // Publish floor (700 words) hit:
       // name the actual counts the server sent, never a bare code.
       const detail = chapterTooShortDetail(err);
       return detail ? `${t.errChapterTooShort} ${detail}` : t.errChapterTooShort;
@@ -600,7 +416,7 @@ export function LoginPrompt({
   /** Why login is needed, shown instead of an unexplained redirect. */
   title?: string;
   description?: string;
-  /** Account-only surfaces (Event/Studio/Kontrak/post job): guests
+  /** Account-only surfaces (Event/Studio): guests
    *  go straight to login like the nav does, instead of landing on
    *  an empty shell/prompt when opening the URL directly. The
    *  prompt below stays as the no-JS/slow fallback. */

@@ -14,11 +14,11 @@ import { isAdultNovel } from "@/lib/tags";
 
 // Dynamic share card (Kartu Bagikan) 1200×630: cover, genre,
 // judul, penulis, sinopsis ringkas, headline/quote custom penulis,
-// footer Novelovia. Tema + layout dari share_card novel (diatur
+// footer AKSPEN RUSA. Tema + layout dari share_card novel (diatur
 // penulis di Studio); palet flat yang sama dengan preview React
 // (lib/shareCard.ts) — tanpa gradasi.
 // Novel tak ditemukan / 18+ tersembunyi / draf privat -> kartu
-// generik Novelovia, tidak pernah membocorkan judul/cover 18+.
+// generik AKSPEN RUSA, tidak pernah membocorkan judul/cover 18+.
 
 export const alt = "AKSPEN RUSA";
 export const size = { width: 1200, height: 630 };
@@ -250,7 +250,7 @@ function Cover({
           color: palette.muted,
         }}
       >
-        NOVELOVIA
+        AKSPEN RUSA
       </div>
     </div>
   );

@@ -33,7 +33,7 @@ export async function generateMetadata({
   if ("adultHidden" in detail) {
     // 18+ story hidden from anonymous SSR: no title/cover/synopsis
     // in metadata either — the client gate retries with auth.
-    return { title: "Novelovia", robots: { index: false } };
+    return { title: "AKSPEN RUSA", robots: { index: false } };
   }
   const { novel } = detail;
   const description = novel.synopsis.trim().slice(0, 200) || undefined;
@@ -48,11 +48,11 @@ export async function generateMetadata({
   };
   const canonical = `/novel/${novel.id}`;
   return {
-    title: `${novel.title} — Novelovia`,
+    title: `${novel.title} — AKSPEN RUSA`,
     description,
     alternates: { canonical },
     openGraph: {
-      title: `${novel.title} — Novelovia`,
+      title: `${novel.title} — AKSPEN RUSA`,
       description,
       type: "book",
       url: canonical,
@@ -60,7 +60,7 @@ export async function generateMetadata({
     },
     twitter: {
       card: "summary_large_image",
-      title: `${novel.title} — Novelovia`,
+      title: `${novel.title} — AKSPEN RUSA`,
       description,
       images: [shareImage],
     },

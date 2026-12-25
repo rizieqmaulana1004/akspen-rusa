@@ -153,18 +153,15 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
       // Staff-action kinds (abuse.go / plagiarism.go): the reason
       // staff recorded travels in payload.message / payload.reason.
       abuse_warning: t.notifAbuseWarning,
-      coins_clawed_back: t.notifCoinsClawedBack,
       content_takedown: t.notifContentTakedown,
       account_suspended: t.notifAccountSuspended,
       plagiarism_confirmed: t.notifPlagiarismConfirmed,
-      plagiarism_redirect: t.notifPlagiarismRedirect,
       plagiarism_takedown: t.notifPlagiarismTakedown,
       plagiarism_claim_rejected: t.notifPlagiarismClaimRejected,
     };
     const template = templates[n.kind] ?? t.notifGeneric;
     const message = n.payload.message ?? n.payload.reason ?? "";
-    const amount =
-      n.payload.amount ?? n.payload.redirected_coins ?? undefined;
+    const amount = n.payload.amount ?? undefined;
     const until = n.payload.suspended_until
       ? new Intl.DateTimeFormat(lang === "id" ? "id-ID" : "en-US", {
           dateStyle: "medium",

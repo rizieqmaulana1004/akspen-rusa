@@ -53,9 +53,9 @@ func TestCanWriteMaterialsMatrix(t *testing.T) {
 	member := user{Role: "author"}
 
 	for name, tc := range map[string]struct {
-		u       user
-		write   bool
-		manage  bool
+		u      user
+		write  bool
+		manage bool
 	}{
 		"super user":          {superUser, true, true},
 		"admin utama":         {adminUtama, true, true},
@@ -92,5 +92,31 @@ func TestValidateAkspenHome(t *testing.T) {
 	c.FeaturedNovelSlugs = []string{"Bad Slug"}
 	if code := validateAkspenHome(&c); code != "invalid_slug" {
 		t.Fatalf("bad slug: %s", code)
+	}
+}
+
+func TestValidateAkspenMaterialType(t *testing.T) {
+	typ := akspenMaterialType{Name: "  Kepenulisan Kreatif "}
+	if code := validateAkspenMaterialType(&typ); code != "" {
+		t.Fatalf("valid type rejected: %s", code)
+	}
+	if typ.Name != "Kepenulisan Kreatif" || typ.Slug != "kepenulisan-kreatif" {
+		t.Fatalf("normalized type: %+v", typ)
+	}
+	for name, bad := range map[string]akspenMaterialType{
+		"empty name":  {Name: "  "},
+		"long name":   {Name: string(make([]rune, 61))},
+		"bad slug":    {Name: "Bahasa", Slug: "Bahasa Daerah!"},
+		"symbol name": {Name: "!!!"},
+		"sort range":  {Name: "Bahasa", SortOrder: 100001},
+	} {
+		if code := validateAkspenMaterialType(&bad); code != "invalid_material_type" {
+			t.Errorf("%s: code = %q, want invalid_material_type", name, code)
+		}
+	}
+	// Slug eksplisit dinormalkan huruf kecil, bukan ditolak.
+	typ = akspenMaterialType{Name: "Bahasa", Slug: "BAHASA"}
+	if code := validateAkspenMaterialType(&typ); code != "" || typ.Slug != "bahasa" {
+		t.Fatalf("explicit slug: code %q slug %q", code, typ.Slug)
 	}
 }

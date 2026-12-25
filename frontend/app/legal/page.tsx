@@ -3,9 +3,9 @@ import { LegalIndex } from "@/components/LegalPage";
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
-    title: "Legal — Novelovia",
+    title: "Legal — AKSPEN RUSA",
     description:
-      "Syarat Layanan, Kebijakan Privasi, DMCA, dan Pedoman Komunitas Novelovia.",
+      "Syarat Layanan, Kebijakan Privasi, DMCA, dan Pedoman Komunitas AKSPEN RUSA.",
     alternates: { canonical: "/legal" },
   };
 }

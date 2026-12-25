@@ -7,6 +7,7 @@ package app
 // expose drafts; writes require staff actions.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -20,10 +21,17 @@ import (
 )
 
 type akspenMaterial struct {
-	ID          string     `json:"id"`
-	Slug        string     `json:"slug"`
-	Title       string     `json:"title"`
+	ID    string `json:"id"`
+	Slug  string `json:"slug"`
+	Title string `json:"title"`
+	// Theme = sub-tema teks bebas lama (Sudut Pandang, Dialog,
+	// ...). TypeID/TypeName/TypeSlug = tipe dinamis 000099
+	// (Kepenulisan, Bahasa, ...); ketiganya null bila materi
+	// belum bertipe.
 	Theme       string     `json:"theme"`
+	TypeID      *string    `json:"type_id"`
+	TypeName    *string    `json:"type_name"`
+	TypeSlug    *string    `json:"type_slug"`
 	Summary     string     `json:"summary"`
 	Body        string     `json:"body,omitempty"`
 	ImageURL    string     `json:"image_url"`
@@ -37,13 +45,22 @@ type akspenMaterial struct {
 	PublishedAt *time.Time `json:"published_at,omitempty"`
 }
 
-const akspenMaterialCols = `id::text, slug, title, theme, summary, body,
-	image_url, level, duration, keywords, status, sort_order,
-	created_at, updated_at, published_at`
+// akspenMaterialCols mengandaikan alias m = akspen_materials dan
+// t = akspen_material_types (LEFT JOIN, lihat
+// akspenMaterialFrom). INSERT/UPDATE membungkus RETURNING * dalam
+// CTE bernama m supaya kolom yang sama bisa dipakai.
+const akspenMaterialCols = `m.id::text, m.slug, m.title, m.theme,
+	m.type_id::text, t.name, t.slug, m.summary, m.body,
+	m.image_url, m.level, m.duration, m.keywords, m.status,
+	m.sort_order, m.created_at, m.updated_at, m.published_at`
+
+const akspenMaterialFrom = `akspen_materials m
+	LEFT JOIN akspen_material_types t ON t.id = m.type_id`
 
 func scanAkspenMaterial(row pgx.Row) (akspenMaterial, error) {
 	var m akspenMaterial
-	err := row.Scan(&m.ID, &m.Slug, &m.Title, &m.Theme, &m.Summary, &m.Body,
+	err := row.Scan(&m.ID, &m.Slug, &m.Title, &m.Theme,
+		&m.TypeID, &m.TypeName, &m.TypeSlug, &m.Summary, &m.Body,
 		&m.ImageURL, &m.Level, &m.Duration, &m.Keywords, &m.Status,
 		&m.SortOrder, &m.CreatedAt, &m.UpdatedAt, &m.PublishedAt)
 	if m.Keywords == nil {
@@ -64,24 +81,41 @@ func collectAkspenMaterials(rows pgx.Rows) ([]akspenMaterial, error) {
 	return out, rows.Err()
 }
 
-// GET /akspen-materials?q=&tema= — published + hold (Segera), no
-// drafts, body omitted from the list.
+// GET /akspen-materials?q=&tema=&type= — published + hold
+// (Segera), no drafts, body omitted from the list. type menerima
+// slug tipe (utama, mis. ?type=kepenulisan), id tipe, atau nama
+// tipe; type_id adalah aliasnya. Respons ikut membawa daftar
+// tipe lengkap (sama seperti GET /akspen-material-types) supaya
+// tab filter tidak perlu panggilan kedua dan tidak menyusut
+// saat sedang memfilter.
 func (s *server) listAkspenMaterials(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	tema := strings.TrimSpace(r.URL.Query().Get("tema"))
+	typ := strings.TrimSpace(r.URL.Query().Get("type"))
+	if typ == "" {
+		typ = strings.TrimSpace(r.URL.Query().Get("type_id"))
+	}
 	rows, err := s.pool.Query(r.Context(),
-		`SELECT `+akspenMaterialCols+` FROM akspen_materials
-		  WHERE status IN ('published','hold')
-		    AND ($1 = '' OR theme = $1)
-		    AND ($2 = '' OR title ILIKE '%'||$2||'%' OR theme ILIKE '%'||$2||'%'
-		         OR summary ILIKE '%'||$2||'%' OR $2 = ANY(keywords))
-		  ORDER BY sort_order, created_at, id LIMIT 200`, tema, q)
+		`SELECT `+akspenMaterialCols+` FROM `+akspenMaterialFrom+`
+		  WHERE m.status IN ('published','hold')
+		    AND ($1 = '' OR m.theme = $1)
+		    AND ($3 = '' OR t.slug = $3 OR t.id::text = $3
+		         OR lower(t.name) = lower($3))
+		    AND ($2 = '' OR m.title ILIKE '%'||$2||'%' OR m.theme ILIKE '%'||$2||'%'
+		         OR m.summary ILIKE '%'||$2||'%' OR $2 = ANY(m.keywords)
+		         OR t.name ILIKE '%'||$2||'%')
+		  ORDER BY m.sort_order, m.created_at, m.id LIMIT 200`, tema, q, typ)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
 	defer rows.Close()
 	materials, err := collectAkspenMaterials(rows)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	types, err := queryAkspenMaterialTypes(r.Context(), s.pool, true)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -96,7 +130,7 @@ func (s *server) listAkspenMaterials(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"materials": materials, "themes": themes})
+		"materials": materials, "themes": themes, "types": types})
 }
 
 // GET /akspen-materials/{slug} — published body; hold returns
@@ -104,8 +138,8 @@ func (s *server) listAkspenMaterials(w http.ResponseWriter, r *http.Request) {
 func (s *server) getAkspenMaterial(w http.ResponseWriter, r *http.Request) {
 	slug := chi.URLParam(r, "slug")
 	m, err := scanAkspenMaterial(s.pool.QueryRow(r.Context(),
-		`SELECT `+akspenMaterialCols+` FROM akspen_materials
-		  WHERE slug = $1 AND status IN ('published','hold')`, slug))
+		`SELECT `+akspenMaterialCols+` FROM `+akspenMaterialFrom+`
+		  WHERE m.slug = $1 AND m.status IN ('published','hold')`, slug))
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "material_not_found")
 		return
@@ -121,9 +155,17 @@ func (s *server) getAkspenMaterial(w http.ResponseWriter, r *http.Request) {
 }
 
 type akspenMaterialBody struct {
-	Slug      optional[string]   `json:"slug"`
-	Title     optional[string]   `json:"title"`
-	Theme     optional[string]   `json:"theme"`
+	Slug  optional[string] `json:"slug"`
+	Title optional[string] `json:"title"`
+	Theme optional[string] `json:"theme"`
+	// TypeID/Type memilih tipe dinamis 000099: kirim salah satu
+	// (type_id = uuid dari daftar tipe, type = slug-nya), null
+	// atau "" untuk tanpa tipe. Tidak dikirim = tidak berubah
+	// (PATCH) / tipe bawaan Kepenulisan (POST, lihat
+	// resolveAkspenMaterialTypeID). Diselesaikan terpisah dari
+	// applyTo karena butuh lookup DB.
+	TypeID    optional[string]   `json:"type_id"`
+	Type      optional[string]   `json:"type"`
 	Summary   optional[string]   `json:"summary"`
 	Body      optional[string]   `json:"body"`
 	ImageURL  optional[string]   `json:"image_url"`
@@ -168,6 +210,86 @@ func (b *akspenMaterialBody) applyTo(m *akspenMaterial) bool {
 		m.SortOrder = *b.SortOrder.Value
 	}
 	return ok
+}
+
+// resolveAkspenMaterialTypeID menentukan type_id akhir dari
+// body POST/PATCH materi. current = type_id tersimpan (PATCH) /
+// nil (POST). Aturan:
+//   - type_id dan type sama-sama tidak dikirim: POST memakai
+//     tipe bawaan (slug kepenulisan, atau tipe pertama menurut
+//     urutan tampilan bila itu sudah dihapus admin; tanpa tipe
+//     bila belum ada tipe sama sekali), PATCH mempertahankan
+//     current.
+//   - dikirim null/"" (dan field satunya tidak berisi): tanpa
+//     tipe (nil).
+//   - type_id uuid / type slug: harus ada, kalau tidak
+//     invalid_material_type. Keduanya berisi harus menunjuk
+//     tipe yang sama.
+func resolveAkspenMaterialTypeID(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, body *akspenMaterialBody, current *string, isCreate bool) (*string, string, error) {
+	if !body.TypeID.Set && !body.Type.Set {
+		if !isCreate {
+			return current, "", nil
+		}
+		var id string
+		err := q.QueryRow(ctx,
+			`SELECT id::text FROM akspen_material_types
+			  ORDER BY (slug = 'kepenulisan') DESC, sort_order,
+			           lower(name), id LIMIT 1`).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, "", nil
+		}
+		if err != nil {
+			return nil, "", err
+		}
+		return &id, "", nil
+	}
+	var resolved *string
+	lookup := func(where, arg string) (string, error) {
+		var id string
+		err := q.QueryRow(ctx,
+			`SELECT id::text FROM akspen_material_types WHERE `+where,
+			arg).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", nil
+		}
+		return id, err
+	}
+	for _, field := range []struct {
+		opt   optional[string]
+		where string
+		uuid  bool
+	}{
+		{body.TypeID, "id::text = $1", true},
+		{body.Type, "slug = $1", false},
+	} {
+		if !field.opt.Set {
+			continue
+		}
+		if field.opt.Value == nil || strings.TrimSpace(*field.opt.Value) == "" {
+			continue // eksplisit tanpa tipe
+		}
+		value := strings.TrimSpace(*field.opt.Value)
+		if field.uuid && !uuidRe.MatchString(value) {
+			return nil, "invalid_material_type", nil
+		}
+		id, err := lookup(field.where, value)
+		if err != nil {
+			return nil, "", err
+		}
+		if id == "" {
+			return nil, "invalid_material_type", nil
+		}
+		if resolved != nil && *resolved != id {
+			return nil, "invalid_material_type", nil
+		}
+		resolved = &id
+	}
+	// Satu field eksplisit kosong + field lain berisi: yang
+	// berisi menang hanya bila tidak bertabrakan di atas; kosong
+	// sendiri berarti tanpa tipe.
+	return resolved, "", nil
 }
 
 var akspenSlugClean = regexp.MustCompile(`[^a-z0-9]+`)
@@ -243,9 +365,15 @@ func (s *server) adminListAkspenMaterials(w http.ResponseWriter, r *http.Request
 	if !requireStaffAction(w, u, actionMaterialsWrite) {
 		return
 	}
+	typ := strings.TrimSpace(r.URL.Query().Get("type"))
+	if typ == "" {
+		typ = strings.TrimSpace(r.URL.Query().Get("type_id"))
+	}
 	rows, err := s.pool.Query(r.Context(),
-		`SELECT `+akspenMaterialCols+` FROM akspen_materials
-		  ORDER BY sort_order, created_at, id LIMIT 500`)
+		`SELECT `+akspenMaterialCols+` FROM `+akspenMaterialFrom+`
+		  WHERE ($1 = '' OR t.slug = $1 OR t.id::text = $1
+		         OR lower(t.name) = lower($1))
+		  ORDER BY m.sort_order, m.created_at, m.id LIMIT 500`, typ)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -278,18 +406,37 @@ func (s *server) adminCreateAkspenMaterial(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, code)
 		return
 	}
+	typeID, code, err := resolveAkspenMaterialTypeID(
+		r.Context(), s.pool, &body, nil, true)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if code != "" {
+		writeError(w, http.StatusBadRequest, code)
+		return
+	}
 	created, err := scanAkspenMaterial(s.pool.QueryRow(r.Context(),
-		`INSERT INTO akspen_materials
-		   (slug,title,theme,summary,body,image_url,level,duration,
-		    keywords,status,sort_order,created_by,updated_by,published_at)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$12,
-		         CASE WHEN $10='published' THEN now() END)
-		 RETURNING `+akspenMaterialCols,
-		m.Slug, m.Title, m.Theme, m.Summary, m.Body, m.ImageURL, m.Level,
-		m.Duration, m.Keywords, m.Status, m.SortOrder, u.ID))
+		`WITH ins AS (
+		   INSERT INTO akspen_materials
+		     (slug,title,theme,type_id,summary,body,image_url,level,
+		      duration,keywords,status,sort_order,created_by,
+		      updated_by,published_at)
+		   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,
+		           CASE WHEN $11='published' THEN now() END)
+		   RETURNING *)
+		 SELECT `+akspenMaterialCols+` FROM ins m
+		   LEFT JOIN akspen_material_types t ON t.id = m.type_id`,
+		m.Slug, m.Title, m.Theme, typeID, m.Summary, m.Body, m.ImageURL,
+		m.Level, m.Duration, m.Keywords, m.Status, m.SortOrder, u.ID))
 	if err != nil {
 		if isUniqueViolation(err) {
 			writeError(w, http.StatusConflict, "slug_taken")
+			return
+		}
+		if isForeignKeyViolation(err) {
+			// Tipe keburu dihapus admin lain setelah lookup.
+			writeError(w, http.StatusBadRequest, "invalid_material_type")
 			return
 		}
 		s.serverError(w, err)
@@ -320,8 +467,8 @@ func (s *server) adminPatchAkspenMaterial(w http.ResponseWriter, r *http.Request
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	m, err := scanAkspenMaterial(tx.QueryRow(ctx,
-		`SELECT `+akspenMaterialCols+` FROM akspen_materials
-		  WHERE id = $1 FOR UPDATE`, id))
+		`SELECT `+akspenMaterialCols+` FROM `+akspenMaterialFrom+`
+		  WHERE m.id = $1 FOR UPDATE OF m`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "material_not_found")
 		return
@@ -339,19 +486,38 @@ func (s *server) adminPatchAkspenMaterial(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, code)
 		return
 	}
+	typeID, code, err := resolveAkspenMaterialTypeID(
+		ctx, tx, &body, m.TypeID, false)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if code != "" {
+		writeError(w, http.StatusBadRequest, code)
+		return
+	}
 	updated, err := scanAkspenMaterial(tx.QueryRow(ctx,
-		`UPDATE akspen_materials SET slug=$2,title=$3,theme=$4,summary=$5,
-		   body=$6,image_url=$7,level=$8,duration=$9,keywords=$10,
-		   status=$11,sort_order=$12,updated_by=$13,updated_at=now(),
-		   published_at=CASE WHEN $11='published' AND NOT $14 THEN now()
-		                     ELSE published_at END
-		  WHERE id=$1 RETURNING `+akspenMaterialCols,
-		id, m.Slug, m.Title, m.Theme, m.Summary, m.Body, m.ImageURL,
-		m.Level, m.Duration, m.Keywords, m.Status, m.SortOrder, u.ID,
-		wasPublished))
+		`WITH upd AS (
+		   UPDATE akspen_materials SET slug=$2,title=$3,theme=$4,
+		     type_id=$5,summary=$6,body=$7,image_url=$8,level=$9,
+		     duration=$10,keywords=$11,status=$12,sort_order=$13,
+		     updated_by=$14,updated_at=now(),
+		     published_at=CASE WHEN $12='published' AND NOT $15
+		                       THEN now() ELSE published_at END
+		    WHERE id=$1 RETURNING *)
+		 SELECT `+akspenMaterialCols+` FROM upd m
+		   LEFT JOIN akspen_material_types t ON t.id = m.type_id`,
+		id, m.Slug, m.Title, m.Theme, typeID, m.Summary, m.Body,
+		m.ImageURL, m.Level, m.Duration, m.Keywords, m.Status,
+		m.SortOrder, u.ID, wasPublished))
 	if err != nil {
 		if isUniqueViolation(err) {
 			writeError(w, http.StatusConflict, "slug_taken")
+			return
+		}
+		if isForeignKeyViolation(err) {
+			// Tipe keburu dihapus admin lain setelah lookup.
+			writeError(w, http.StatusBadRequest, "invalid_material_type")
 			return
 		}
 		s.serverError(w, err)

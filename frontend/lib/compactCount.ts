@@ -1,4 +1,4 @@
-// Compact count for tight surfaces (phone top-bar coin pill):
+// Compact count for tight surfaces (tight phone surfaces):
 // 1136 -> "1 rb", so a large balance can
 // never push the profile icon off a phone screen. Small counts
 // stay exact. Full numbers remain in aria-label/title and on

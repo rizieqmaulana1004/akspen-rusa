@@ -1,6 +1,6 @@
 "use client";
 
-// Reusable Studio empty state: Novelovia logo (theme-aware) +
+// Reusable Studio empty state: AKSPEN RUSA logo (theme-aware) +
 // title + optional hint + CTA. Also hosts the studio2 i18n fallback
 // helper shared by the newer Studio components.
 //
@@ -87,7 +87,7 @@ export function StudioEmptyState({
   children,
 }: StudioEmptyStateProps) {
   // One empty-state language site-wide (StateBlock); Studio only
-  // adds the Novelovia logo as the leading node.
+  // adds the AKSPEN RUSA logo as the leading node.
   return (
     <StateBlock
       kind="empty"

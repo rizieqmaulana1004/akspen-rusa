@@ -152,8 +152,6 @@ export function adminErrorMessage(t: Dict, err: unknown): string {
   switch (code) {
     case "cannot_change_own_role":
       return t.errCannotChangeOwnRole;
-    case "cannot_adjust_own_coins":
-      return t.admErrAdjustSelf;
     case "cannot_suspend_self":
       return t.admErrSuspendSelf;
     case "cannot_change_own_partner":
@@ -209,8 +207,6 @@ export function adminErrorMessage(t: Dict, err: unknown): string {
       return t["admx.errEventNotFound"];
     case "report_not_found":
       return t["admx.errReportNotFound"];
-    case "payout_not_found":
-      return t["admx.errPayoutNotFound"];
     case "user_not_found":
       return t["admx.errUserNotFound"];
     case "invalid_role":
@@ -349,7 +345,7 @@ export function AdminSectionError({
     return (
       <p
         role="alert"
-        className="mt-6 border-l-2 border-coin bg-coin-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-coin-bright dark:bg-coin/10 dark:text-coin-bright"
+        className="mt-6 border-l-2 border-gold bg-gold-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-gold-bright dark:bg-gold/10 dark:text-gold-bright"
       >
         {t["admx.forbiddenSection"]}
       </p>
@@ -359,7 +355,7 @@ export function AdminSectionError({
     return (
       <p
         role="alert"
-        className="mt-6 border-l-2 border-coin bg-coin-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-coin-bright dark:bg-coin/10 dark:text-coin-bright"
+        className="mt-6 border-l-2 border-gold bg-gold-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-gold-bright dark:bg-gold/10 dark:text-gold-bright"
       >
         {t["admx.apiUnavailable"].replace("{code}", `404 ${error.code}`)}
       </p>
@@ -487,7 +483,7 @@ export function SuperOnlyNote() {
   return (
     <p
       role="note"
-      className="mt-2 border-l-2 border-coin bg-coin-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-coin-bright dark:bg-coin/10 dark:text-coin-bright"
+      className="mt-2 border-l-2 border-gold bg-gold-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-gold-bright dark:bg-gold/10 dark:text-gold-bright"
     >
       {t["admx.superOnlyNote"]}
     </p>
@@ -650,15 +646,15 @@ export function adminNavGroups(t: Dict, isOwner: boolean): AdminNavGroup[] {
         item("taxonomy", t["admx.navTaxonomy"]),
         item("hero", t.adminHeroCardTitle),
         item("home", t["home.adminTitle"]),
-        item("coin-events", t["admx.navEvents"]),
+        item("events", t["admx.navEvents"]),
       ],
     },
     {
       key: "system",
       label: t["admx.groupSystem"],
       items: [
-        // Payment gateway config is owner-only server-side
-        // (payment_config_manage): employees never see the entry.
+        // Integrations/admins are owner-only server-side:
+        // employees never see the entries.
         ...(isOwner
           ? [
               item("integrations", t["admx.navIntegrations"]),
@@ -744,7 +740,7 @@ const ADMIN_ICONS: Record<AdminSection, ReactNode> = {
   home: (
     <path d="M3 11.5 12 4l9 7.5M5.5 10v10h13V10M9.5 20v-6h5v6" />
   ),
-  "coin-events": (
+  events: (
     <>
       <rect x="3" y="5" width="18" height="16" rx="2" />
       <path d="M3 10h18M8 3v4M16 3v4" />
@@ -811,7 +807,6 @@ function useAdminBadges(enabled: boolean): AdminBadges {
         dashboard:
           dashboard.status === "fulfilled" ? dashboard.value.totals : null,
         disputeHolds: typeof holds?.holds === "number" ? holds.holds : null,
-        payoutsPending: null,
         plagiarismOpen:
           plagiarism.status === "fulfilled" ? plagiarism.value : null,
         chatUnread: null,

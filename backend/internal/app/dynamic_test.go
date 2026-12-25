@@ -157,7 +157,7 @@ func TestDynamicRatesAndIntegrations(t *testing.T) {
 	}
 	res = do(t, "PATCH", "/api/v1/admin/integrations", superAccess, map[string]any{
 		"smtp_host": "smtp.example.com", "smtp_port": 587,
-		"smtp_username": "mailer", "smtp_from": "Novelovia <no-reply@example.com>",
+		"smtp_username": "mailer", "smtp_from": "AKSPEN RUSA <no-reply@example.com>",
 		"smtp_password":            "smtp-secret-9876",
 		"whatsapp_phone_number_id": "1234567890",
 		"whatsapp_access_token":    "wa-token-secret-5432",

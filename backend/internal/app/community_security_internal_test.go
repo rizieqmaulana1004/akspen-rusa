@@ -4,23 +4,22 @@ import "testing"
 
 func TestSuspiciousCommunityLinks(t *testing.T) {
 	blocked := []string{
-		"https://novelovia-login.com/masuk",
-		"https://novelovia.com.evil.example/otp",
-		"https://dunianaskah.xyz/koin-gratis",
-		"https://novelovia.com@evil.example/",
+		"https://akspenrusa-login.com/masuk",
+		"https://akspenrusa.my.id.evil.example/otp",
+		"https://akspenrusa.my.id@evil.example/",
 		"http://192.168.1.10/login",
-		"www.n0velovia.com",
+		"www.akspenrussa.com",
 	}
-	// n0velovia tidak mengandung "novelovia" persis; leetspeak
+	// akspenrussa (typo) tidak mengandung "akspenrusa" persis; varian
 	// ditangani peringatan domain di frontend, bukan blokir.
-	for _, raw := range blocked[:5] {
+	for _, raw := range blocked[:4] {
 		if reason := suspiciousCommunityLink(raw); reason == "" {
 			t.Errorf("%s harus diblokir", raw)
 		}
 	}
 	allowed := []string{
-		"https://novelovia.com/novel/abc",
-		"https://studio.dunianaskah.my.id/writer",
+		"https://akspenrusa.my.id/novel/abc",
+		"https://admin.akspenrusa.my.id/writer",
 		"https://example.com/artikel",
 		"www.wikipedia.org/wiki/Novel",
 	}
@@ -30,8 +29,8 @@ func TestSuspiciousCommunityLinks(t *testing.T) {
 		}
 	}
 	host, reason := validateCommunityLinks(
-		"cek https://example.com/a dan https://novelovia-otp.com")
-	if reason == "" || host != "novelovia-otp.com" {
+		"cek https://example.com/a dan https://akspenrusa-otp.com")
+	if reason == "" || host != "akspenrusa-otp.com" {
 		t.Errorf("validate = %q %q", host, reason)
 	}
 }

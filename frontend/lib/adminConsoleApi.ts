@@ -1,18 +1,15 @@
-// frontend/lib/adminConsoleApi.ts — admin dashboard, coin events,
-// content moderation, coin orders/refund, and the coin ledger.
-// Kept beside lib/api.ts (same authFetch discipline) like
-// lib/platformApi.ts; the API enforces the admin vs super_admin
-// matrix server-side, the UI only mirrors it honestly (403s are
-// surfaced, refund/ledger are hidden from plain admins).
+// frontend/lib/adminConsoleApi.ts — admin dashboard, events,
+// content moderation, taxonomy, integrations, admins, and
+// anti-abuse. Kept beside lib/api.ts (same authFetch discipline)
+// like lib/platformApi.ts; the API enforces the admin vs
+// super_admin matrix server-side.
 //
-// Contract (backend, parallel batch — all under /api/v1):
+// Contract (all under /api/v1):
 //   GET   /admin/dashboard
-//   GET/POST /admin/coin-events, PATCH /admin/coin-events/{id}
+//   GET/POST /admin/events, PATCH/DELETE /admin/events/{id}
 //   GET   /admin/novels?q=
 //   POST  /admin/novels/{slug}/takedown | /restore
 //   GET   /admin/comments, DELETE /admin/comments/{id}
-//   GET   /admin/coin-orders, POST /admin/coin-orders/{id}/refund
-//   GET   /admin/coin-ledger?kind=
 
 import { authFetch, resolveCoverUrl } from "./api";
 import { LONG_OPERATION_TIMEOUT_MS } from "./apiRetry";
@@ -25,12 +22,7 @@ import {
   pickString,
   type ApiRecord,
 } from "./apiShape";
-import {
-  toCoinEvent,
-  toContestEntry,
-  type CoinEvent,
-  type ContestEntry,
-} from "./coinsApi";
+import { toAkspenEvent, type AkspenEvent } from "./eventsApi";
 import { toDeviceDetail, type DeviceDetail } from "./abuseFlagExplain.ts";
 
 export interface AdminDashboard {
@@ -38,14 +30,12 @@ export interface AdminDashboard {
     users: number;
     novels: number;
     chapters: number;
-    coinsInCirculation: number;
-    ordersPaid: number;
     eventsActive: number;
     reportsOpen: number;
     disputesOpen: number;
     abuseFlagsOpen: number;
   };
-  series: { date: string; signups: number; orders: number }[];
+  series: { date: string; signups: number }[];
   queues: { reports: ApiRecord[]; disputes: ApiRecord[] };
 }
 
@@ -58,8 +48,6 @@ export async function fetchAdminDashboard(): Promise<AdminDashboard> {
       users: pickNumber(totals, "users"),
       novels: pickNumber(totals, "novels"),
       chapters: pickNumber(totals, "chapters"),
-      coinsInCirculation: pickNumber(totals, "coins_in_circulation"),
-      ordersPaid: pickNumber(totals, "orders_paid"),
       eventsActive: pickNumber(totals, "events_active"),
       reportsOpen: pickNumber(totals, "reports_open"),
       disputesOpen: pickNumber(totals, "disputes_open"),
@@ -68,7 +56,6 @@ export async function fetchAdminDashboard(): Promise<AdminDashboard> {
     series: pickRows(data, "series", "daily").map((row) => ({
       date: pickString(row, "date"),
       signups: pickNumber(row, "signups"),
-      orders: pickNumber(row, "orders"),
     })),
     queues: {
       reports: pickRows(queues, "reports"),
@@ -77,14 +64,14 @@ export async function fetchAdminDashboard(): Promise<AdminDashboard> {
   };
 }
 
-export interface AdminCoinEvent extends CoinEvent {
+export interface AdminEvent extends AkspenEvent {
   active: boolean;
 }
 
-export async function adminListCoinEvents(): Promise<AdminCoinEvent[]> {
-  const data = await authFetch<unknown>("/api/v1/admin/coin-events");
+export async function adminListEvents(): Promise<AdminEvent[]> {
+  const data = await authFetch<unknown>("/api/v1/admin/events");
   return pickRows(data, "events", "items").map((row) => ({
-    ...toCoinEvent(row),
+    ...toAkspenEvent(row),
     // Backend field is is_active; "active" was the old wrong guess
     // that made every event look active.
     active:
@@ -94,7 +81,7 @@ export async function adminListCoinEvents(): Promise<AdminCoinEvent[]> {
   }));
 }
 
-export interface CoinEventInput {
+export interface EventInput {
   title_id: string;
   title_en: string;
   description_id: string;
@@ -110,12 +97,10 @@ export interface CoinEventInput {
   template: string;
   recurrence: string;
   max_participants: number;
-  max_claims: number;
   contest_metric: string;
   contest_novel_id: string;
   winner_count: number;
   target: number;
-  reward_coins: number;
   starts_at: string;
   ends_at: string;
   active: boolean;
@@ -123,13 +108,13 @@ export interface CoinEventInput {
 
 /**
  * Translate the console form shape to the backend contract
- * (economy.go coinEventBody, strict decoder): event_type /
+ * (backend event body, strict decoder): event_type /
  * is_active, and ends_at omitted when empty — the old payload
  * sent type/active/ends_at:"" and every create/edit/toggle
  * failed with 400 invalid_body. Exported for tests.
  */
-export function toCoinEventPayload(
-  input: Partial<CoinEventInput>,
+export function toEventPayload(
+  input: Partial<EventInput>,
 ): Record<string, unknown> {
   const payload: Record<string, unknown> = {};
   if (input.title_id !== undefined) payload.title_id = input.title_id;
@@ -155,8 +140,6 @@ export function toCoinEventPayload(
     payload.banner_url = at > 0 ? raw.slice(at) : raw;
   }
   if (input.target !== undefined) payload.target = input.target;
-  if (input.reward_coins !== undefined)
-    payload.reward_coins = input.reward_coins;
   if (input.starts_at !== undefined && input.starts_at.trim() !== "")
     payload.starts_at = input.starts_at;
   if (input.ends_at !== undefined && input.ends_at.trim() !== "")
@@ -167,7 +150,6 @@ export function toCoinEventPayload(
   if (input.recurrence !== undefined) payload.recurrence = input.recurrence;
   if (input.max_participants !== undefined)
     payload.max_participants = input.max_participants;
-  if (input.max_claims !== undefined) payload.max_claims = input.max_claims;
   if (input.contest_metric !== undefined)
     payload.contest_metric = input.contest_metric;
   if (input.contest_novel_id !== undefined)
@@ -177,54 +159,38 @@ export function toCoinEventPayload(
   return payload;
 }
 
-export async function adminCreateCoinEvent(
-  input: CoinEventInput,
+export async function adminCreateEvent(
+  input: EventInput,
 ): Promise<void> {
-  await authFetch("/api/v1/admin/coin-events", {
+  await authFetch("/api/v1/admin/events", {
     method: "POST",
-    body: JSON.stringify(toCoinEventPayload(input)),
+    body: JSON.stringify(toEventPayload(input)),
   });
 }
 
-export async function adminUpdateCoinEvent(
+export async function adminUpdateEvent(
   id: string,
-  input: Partial<CoinEventInput>,
+  input: Partial<EventInput>,
 ): Promise<void> {
-  await authFetch(`/api/v1/admin/coin-events/${encodeURIComponent(id)}`, {
+  await authFetch(`/api/v1/admin/events/${encodeURIComponent(id)}`, {
     method: "PATCH",
-    body: JSON.stringify(toCoinEventPayload(input)),
+    body: JSON.stringify(toEventPayload(input)),
   });
 }
 
-/** Hapus event: permanen bila belum ada klaim/pemenang. */
-export async function adminDeleteCoinEvent(
+/** Hapus event; server menonaktifkan bila sudah ada peserta. */
+export async function adminDeleteEvent(
   id: string,
 ): Promise<{ deleted: boolean; deactivated: boolean }> {
   const data = asRecord(
     await authFetch<unknown>(
-      `/api/v1/admin/coin-events/${encodeURIComponent(id)}`,
+      `/api/v1/admin/events/${encodeURIComponent(id)}`,
       { method: "DELETE" },
     ),
   );
   return {
     deleted: pickBool(data, "deleted"),
     deactivated: pickBool(data, "deactivated"),
-  };
-}
-
-/** Bayar pemenang kontes sekali klik (idempoten server). */
-export async function adminPayContestWinners(
-  id: string,
-): Promise<{ winners: ContestEntry[]; alreadyPaid: boolean }> {
-  const data = asRecord(
-    await authFetch<unknown>(
-      `/api/v1/admin/coin-events/${encodeURIComponent(id)}/pay-winners`,
-      { method: "POST", body: JSON.stringify({}) },
-    ),
-  );
-  return {
-    winners: pickRows(data, "winners").map(toContestEntry),
-    alreadyPaid: pickBool(data, "already_paid"),
   };
 }
 
@@ -300,277 +266,6 @@ export async function adminDeleteComment(id: string): Promise<void> {
     method: "DELETE",
   });
 }
-
-export interface AdminCoinOrder {
-  id: string;
-  userName: string;
-  coins: number;
-  priceIdr: number;
-  status: string;
-  provider: string;
-  createdAt: string;
-}
-
-export async function adminListCoinOrders(
-  status = "",
-): Promise<AdminCoinOrder[]> {
-  const query = status ? `?status=${encodeURIComponent(status)}` : "";
-  const data = await authFetch<unknown>(`/api/v1/admin/coin-orders${query}`);
-  return pickRows(data, "orders", "items").map((row) => {
-    const user = asRecord(row.user);
-    return {
-      id: pickString(row, "id", "order_id"),
-      userName:
-        pickString(row, "user_name", "display_name", "email") ||
-        pickString(user, "display_name", "email"),
-      coins: pickNumber(row, "coins"),
-      priceIdr: pickNumber(row, "price_idr"),
-      status: pickString(row, "status"),
-      provider: pickString(row, "provider"),
-      createdAt: pickString(row, "created_at"),
-    };
-  });
-}
-
-/** Super-admin only on the server; the UI hides it from plain admins. */
-export async function adminRefundCoinOrder(id: string): Promise<void> {
-  await authFetch(
-    `/api/v1/admin/coin-orders/${encodeURIComponent(id)}/refund`,
-    { method: "POST", body: JSON.stringify({}) },
-  );
-}
-
-export interface CoinLedgerEntry {
-  id: string;
-  kind: string;
-  amount: number;
-  userName: string;
-  reason: string;
-  createdAt: string;
-}
-
-/** Super-admin only on the server; a plain admin gets a 403. */
-export async function adminCoinLedger(
-  kind: string,
-): Promise<CoinLedgerEntry[]> {
-  const query = kind ? `?kind=${encodeURIComponent(kind)}` : "";
-  const data = await authFetch<unknown>(`/api/v1/admin/coin-ledger${query}`);
-  return pickRows(data, "entries", "ledger", "items").map((row) => {
-    const user = asRecord(row.user);
-    return {
-      id: pickString(row, "id"),
-      kind: pickString(row, "kind", "type"),
-      amount: pickNumber(row, "amount", "delta"),
-      userName:
-        pickString(row, "user_name", "display_name", "email", "user_id") ||
-        pickString(user, "display_name", "email"),
-      reason: pickString(row, "reason", "note", "description"),
-      createdAt: pickString(row, "created_at"),
-    };
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Staff console: package pricing, rates/fees, payment config, finance
-// (Batch D). These endpoints may not exist on the backend yet — the
-// UI calls the reasonable /api/v1/admin/... routes below and shows
-// the API error honestly (404 = endpoint belum tersedia) instead of
-// pretending the values saved.
-//   GET/POST /admin/coin-packages, PATCH /admin/coin-packages/{id}
-//   GET/PATCH /admin/rates
-//   GET/PATCH /admin/payment-config
-//   GET /admin/finance            (super_admin only)
-// ---------------------------------------------------------------------------
-
-export interface AdminCoinPackage {
-  id: string;
-  coins: number;
-  bonusCoins: number;
-  priceIdr: number;
-  active: boolean;
-}
-
-export async function adminListCoinPackages(): Promise<AdminCoinPackage[]> {
-  const data = await authFetch<unknown>("/api/v1/admin/coin-packages");
-  return pickRows(data, "packages", "items").map((row) => ({
-    id: pickString(row, "id"),
-    coins: pickNumber(row, "coins"),
-    bonusCoins: pickNumber(row, "bonus_coins"),
-    priceIdr: pickNumber(row, "price_idr"),
-    active: row.active === undefined ? true : pickBool(row, "active"),
-  }));
-}
-
-export interface CoinPackageInput {
-  coins: number;
-  bonus_coins: number;
-  price_idr: number;
-  active: boolean;
-}
-
-export async function adminCreateCoinPackage(
-  input: CoinPackageInput,
-): Promise<void> {
-  await authFetch("/api/v1/admin/coin-packages", {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
-}
-
-export async function adminUpdateCoinPackage(
-  id: string,
-  input: Partial<CoinPackageInput>,
-): Promise<void> {
-  await authFetch(`/api/v1/admin/coin-packages/${encodeURIComponent(id)}`, {
-    method: "PATCH",
-    body: JSON.stringify(input),
-  });
-}
-
-/**
- * Rate fields from the dynamic-dashboard contract; only fields the
- * API returns are rendered (and only those are PATCHed back).
- */
-export const RATE_FIELDS = [
-  "platform_fee_percent",
-  "checkin_reward_coins",
-  "reading_reward_coins",
-  "reading_daily_cap_coins",
-  "referral_inviter_coins",
-  "referral_invitee_coins",
-  "streak_day7_bonus_coins",
-  "streak_day30_bonus_coins",
-  "unlock_default_cost_coins",
-  "event_reward_max_coins",
-  "fansart_author_share_percent",
-] as const;
-
-export type RateField = (typeof RATE_FIELDS)[number];
-export const RATE_TOGGLE_FIELDS = [
-  "checkin_enabled",
-  "referral_enabled",
-  "streak_enabled",
-] as const;
-export type RateToggleField = (typeof RATE_TOGGLE_FIELDS)[number];
-export type AdminRates = Partial<Record<RateField, number>> &
-  Partial<Record<RateToggleField, boolean>>;
-
-export async function adminGetRates(): Promise<AdminRates> {
-  const data = asRecord(await authFetch<unknown>("/api/v1/admin/rates"));
-  const source = asRecord(data.rates ?? data);
-  const rates: AdminRates = {};
-  for (const field of RATE_FIELDS) {
-    const value = source[field];
-    if (typeof value === "number" && Number.isFinite(value)) {
-      rates[field] = value;
-    }
-  }
-  for (const field of RATE_TOGGLE_FIELDS) {
-    const value = source[field];
-    if (typeof value === "boolean") rates[field] = value;
-  }
-  return rates;
-}
-
-export async function adminUpdateRates(rates: AdminRates): Promise<void> {
-  await authFetch("/api/v1/admin/rates", {
-    method: "PATCH",
-    body: JSON.stringify(rates),
-  });
-}
-
-export interface AdminPaymentConfig {
-  provider: string;
-  /** "sandbox" | "live" ("" when the API does not say). */
-  mode: string;
-  clientKey: string;
-  /** True when a server key is configured; the value never returns. */
-  serverKeyConfigured: boolean;
-}
-
-export async function adminGetPaymentConfig(): Promise<AdminPaymentConfig> {
-  const data = asRecord(
-    await authFetch<unknown>("/api/v1/admin/payment-config"),
-  );
-  const source = asRecord(data.config ?? data);
-  return {
-    provider: pickString(source, "provider"),
-    mode: pickString(source, "mode"),
-    clientKey: pickString(source, "client_key"),
-    serverKeyConfigured:
-      pickBool(source, "server_key_configured", "has_server_key") ||
-      pickString(source, "server_key_masked") !== "",
-  };
-}
-
-export interface PaymentConfigInput {
-  provider: string;
-  mode: string;
-  client_key: string;
-  /** Only sent when the admin typed a replacement. */
-  server_key?: string;
-}
-
-export async function adminUpdatePaymentConfig(
-  input: PaymentConfigInput,
-): Promise<void> {
-  await authFetch("/api/v1/admin/payment-config", {
-    method: "PATCH",
-    body: JSON.stringify(input),
-  });
-}
-
-export interface AdminFinance {
-  revenueIdr: number | null;
-  ordersPaid: number | null;
-  refunds: number | null;
-  coinsSold: number | null;
-}
-
-function pickNullableNumber(
-  record: ApiRecord,
-  ...keys: string[]
-): number | null {
-  for (const key of keys) {
-    const value = record[key];
-    if (typeof value === "number" && Number.isFinite(value)) return value;
-  }
-  return null;
-}
-
-/** Super-admin only on the server; a plain admin gets a 403. */
-export async function adminGetFinance(): Promise<AdminFinance> {
-  const data = asRecord(await authFetch<unknown>("/api/v1/admin/finance"));
-  const source = asRecord(data.finance ?? data.totals ?? data);
-  return {
-    revenueIdr: pickNullableNumber(
-      source,
-      "revenue_idr",
-      "gross_revenue_idr",
-      "revenue",
-    ),
-    ordersPaid: pickNullableNumber(source, "orders_paid", "paid_orders"),
-    refunds: pickNullableNumber(source, "refunds", "orders_refunded"),
-    coinsSold: pickNullableNumber(source, "coins_sold"),
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Dynamic dashboard (Maulana, 2026-12-15): everything configurable from
-// the console — taxonomy, integrations, admins/permissions, users,
-// payouts, expanded moderation. Contract (all under /api/v1, Bearer):
-//   GET/POST/PATCH/DELETE /admin/taxonomy[/facets[/{slug}]|/tags[/{id}]]
-//   GET/PATCH /admin/integrations, POST .../smtp/test, .../whatsapp/test
-//   GET/POST /admin/admins, PATCH /admin/admins/{id}/permissions,
-//     DELETE /admin/admins/{id}          (super_admin only)
-//   POST /admin/users, DELETE /admin/users/{id}   (admin + super_admin)
-//   GET /admin/payouts?status=, POST /admin/payouts/{id}/approve|
-//     reject|mark-paid
-//   GET /admin/moderation/content?type=&q=,
-//     POST /admin/moderation/{type}/{id}/takedown|restore|delete
-// Secrets are write-only: the API returns configured flags + masked
-// values, never the secret itself.
-// ---------------------------------------------------------------------------
 
 export interface AdminTaxonomyTag {
   id: string;
@@ -884,138 +579,7 @@ export async function adminDeleteUser(id: string): Promise<void> {
   });
 }
 
-// --- Payouts -------------------------------------------------------------------
-// Earned-coin withdrawal queue (000054). Decisions are super_admin
-// only server-side; destinations arrive masked, the plaintext is
-// available only via the audit-logged reveal endpoint.
-
-export interface AdminPayout {
-  id: string;
-  userId: string;
-  displayName: string;
-  email: string;
-  coins: number;
-  amountIdr: number;
-  rateIdrPerCoin: number;
-  method: string;
-  accountName: string;
-  destination: string; // masked
-  status: string;
-  note: string;
-  transferReference: string;
-  plagiarismDebtCoins: number;
-  reviewedBy: string;
-  reviewedAt: string;
-  createdAt: string;
-}
-
-export interface AdminPayoutSettings {
-  enabled: boolean;
-  rateIdrPerCoin: number;
-  minCoins: number;
-  holdDays: number;
-}
-
-function parsePayoutSettings(row: ApiRecord): AdminPayoutSettings {
-  return {
-    enabled: pickBool(row, "enabled"),
-    rateIdrPerCoin: pickNumber(row, "rate_idr_per_coin"),
-    minCoins: pickNumber(row, "min_coins"),
-    holdDays: pickNumber(row, "hold_days"),
-  };
-}
-
-export async function adminListPayouts(status: string): Promise<{
-  payouts: AdminPayout[];
-  payoutEngineLive: boolean;
-  settings: AdminPayoutSettings;
-  canDecide: boolean;
-}> {
-  const query = status ? `?status=${encodeURIComponent(status)}` : "";
-  const data = asRecord(
-    await authFetch<unknown>(`/api/v1/admin/payouts${query}`),
-  );
-  return {
-    payouts: pickRows(data, "payouts", "items").map((row) => ({
-      id: pickString(row, "id"),
-      userId: pickString(row, "user_id"),
-      displayName: pickString(row, "display_name", "user_name"),
-      email: pickString(row, "email"),
-      coins: pickNumber(row, "coins"),
-      amountIdr: pickNumber(row, "amount_idr"),
-      rateIdrPerCoin: pickNumber(row, "rate_idr_per_coin"),
-      method: pickString(row, "method"),
-      accountName: pickString(row, "account_name"),
-      destination: pickString(row, "destination"),
-      status: pickString(row, "status"),
-      note: pickString(row, "note"),
-      transferReference: pickString(row, "transfer_reference"),
-      plagiarismDebtCoins: pickNumber(row, "plagiarism_debt_coins"),
-      reviewedBy: pickString(row, "reviewed_by"),
-      reviewedAt: pickString(row, "reviewed_at"),
-      createdAt: pickString(row, "created_at"),
-    })),
-    payoutEngineLive: pickBool(data, "payout_engine_live"),
-    settings: parsePayoutSettings(pickObject(data, "settings")),
-    canDecide: pickBool(data, "can_decide"),
-  };
-}
-
-export type PayoutAction = "approve" | "reject" | "mark-paid";
-
-export async function adminPayoutAction(
-  id: string,
-  action: PayoutAction,
-  note: string,
-  transferReference = "",
-): Promise<void> {
-  const body: Record<string, string> = {};
-  if (note.trim()) body.note = note.trim();
-  if (transferReference.trim()) {
-    body.transfer_reference = transferReference.trim();
-  }
-  await authFetch(
-    `/api/v1/admin/payouts/${encodeURIComponent(id)}/${action}`,
-    { method: "POST", body: JSON.stringify(body) },
-  );
-}
-
-export async function adminRevealPayoutDestination(id: string): Promise<{
-  method: string;
-  accountName: string;
-  destination: string;
-}> {
-  const data = asRecord(
-    await authFetch<unknown>(
-      `/api/v1/admin/payouts/${encodeURIComponent(id)}/reveal-destination`,
-      { method: "POST", body: JSON.stringify({}) },
-    ),
-  );
-  return {
-    method: pickString(data, "method"),
-    accountName: pickString(data, "account_name"),
-    destination: pickString(data, "destination"),
-  };
-}
-
-export async function adminUpdatePayoutSettings(
-  settings: AdminPayoutSettings,
-): Promise<AdminPayoutSettings> {
-  const data = asRecord(
-    await authFetch<unknown>("/api/v1/admin/payout-settings", {
-      method: "PATCH",
-      body: JSON.stringify({
-        enabled: settings.enabled,
-        rate_idr_per_coin: settings.rateIdrPerCoin,
-        min_coins: settings.minCoins,
-        hold_days: settings.holdDays,
-      }),
-    }),
-  );
-  return parsePayoutSettings(pickObject(data, "settings"));
-}
-
-// --- Expanded moderation ---------------------------------------------------------
+// --- Moderation ----------------------------------------------------------------
 
 export const MODERATION_TYPES = [
   "novel",
@@ -1121,8 +685,7 @@ export interface ModerationNovelDetail {
     title: string;
     isPublished: boolean;
     isLocked: boolean;
-    unlockCost: number;
-    wordCount: number;
+      wordCount: number;
     status: string;
   }>;
 }
@@ -1163,7 +726,6 @@ export async function adminModerationNovel(
       title: pickString(row, "title"),
       isPublished: row.is_published === true,
       isLocked: row.is_locked === true,
-      unlockCost: pickNumber(row, "unlock_cost_coins"),
       wordCount: pickNumber(row, "word_count"),
       status: pickString(row, "status"),
     })),
@@ -1177,7 +739,6 @@ export interface ModerationChapterDetail {
   body: string;
   isPublished: boolean;
   isLocked: boolean;
-  unlockCost: number;
   wordCount: number;
   status: string;
   novelSlug: string;
@@ -1201,7 +762,6 @@ export async function adminModerationChapter(
     body: pickString(chapter, "body"),
     isPublished: chapter.is_published === true,
     isLocked: chapter.is_locked === true,
-    unlockCost: pickNumber(chapter, "unlock_cost_coins"),
     wordCount: pickNumber(chapter, "word_count"),
     status: pickString(chapter, "status"),
     novelSlug: pickString(chapter, "novel_slug"),
@@ -1236,10 +796,9 @@ export async function adminModerationWarn(
 //        top_detectors, active_throttles, chapter_hits_24h,
 //        bot_ua_hits_24h, shared_devices_30d, monitor, limits}
 //   POST /admin/abuse/flags/{id}/action {action, reason,
-//        duration_hours?, amount?, target_type?, target_id?}
+//        duration_hours?, target_type?, target_id?}
 //        action: dismiss | warn | confirm_hold | release_hold |
 //        throttle | suspend_temporary | ban_permanent |
-//        takedown_content | clawback_coins
 //   POST /admin/abuse/scan {} -> {ok, flags_created,
 //        skipped_locked}
 // Signals come from the client headers (X-Device-Fingerprint hash,
@@ -1339,14 +898,11 @@ export type AbuseAction =
   | "throttle"
   | "suspend_temporary"
   | "ban_permanent"
-  | "takedown_content"
-  | "clawback_coins";
+  | "takedown_content";
 
 export interface AbuseActionOptions {
   /** throttle (default 24, max 720); suspend_temporary (required, 1..2160). */
   durationHours?: number;
-  /** clawback_coins only: coins to revoke (1..10000). */
-  amount?: number;
   /** takedown_content only: "novel" + slug, or "comment" + UUID. */
   targetType?: "novel" | "comment";
   targetId?: string;
@@ -1375,9 +931,6 @@ export async function adminAbuseFlagAction(
           reason: reason.trim(),
           ...(options.durationHours !== undefined
             ? { duration_hours: options.durationHours }
-            : {}),
-          ...(options.amount !== undefined
-            ? { amount: options.amount }
             : {}),
           ...(options.targetType !== undefined
             ? { target_type: options.targetType }
@@ -1513,7 +1066,6 @@ export interface PendingClaim {
   id: string;
   eventTitle: string;
   displayName: string;
-  rewardCoins: number;
   claimedAt: string;
 }
 export interface SuspensionAppeal {
@@ -1550,7 +1102,6 @@ export async function adminAbuseClusters(): Promise<{
       id: pickString(row, "id"),
       eventTitle: pickString(row, "event_title"),
       displayName: pickString(row, "display_name"),
-      rewardCoins: pickNumber(row, "reward_coins"),
       claimedAt: pickString(row, "claimed_at"),
     })),
     appeals: pickRows(data, "appeals").map((row) => ({

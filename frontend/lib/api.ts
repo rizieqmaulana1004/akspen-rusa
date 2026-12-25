@@ -1,4 +1,4 @@
-// frontend/lib/api.ts — Novelovia API client (contract: snake_case JSON).
+// frontend/lib/api.ts — AKSPEN RUSA API client (contract: snake_case JSON).
 //
 // Base URL: NEXT_PUBLIC_API_URL, default http://localhost:8080.
 // Public reads (novels) run on the server with mock fallback so the UI
@@ -29,10 +29,6 @@ import {
   type Language,
   type Novel,
 } from "./mock";
-import {
-  parseCoinBalanceSplit,
-  type CoinBalanceSplit,
-} from "./coinBalance";
 import { seedCoverUrl } from "./seedCovers";
 import { chapterTooShortDetail } from "./chapterPublish";
 import {
@@ -55,7 +51,6 @@ import {
   shouldRetryRead,
   sleep,
 } from "./apiRetry";
-import { normalizeCheckInGranted } from "./checkInToast";
 import { getDeviceSignalHeaders } from "./deviceSignals";
 import {
   toAchievementSummary,
@@ -155,7 +150,7 @@ export interface User {
   id: string;
   displayName: string;
   /** Legal full name from registration; locked for the user
-   *  (admin-only change) because it is the Creator payout holder
+   *  (admin-only change)
    *  name. Undefined on sessions stored before it existed. */
   fullName?: string;
   /** Chosen at registration; null/absent on older accounts. */
@@ -257,18 +252,6 @@ interface ApiNovel {
   latest_chapter_title?: string | null;
   latest_chapter_label?: string | null;
   latest_chapter_published_at?: string | null;
-  fanfic_license_enabled?: boolean;
-  fanfic_author_share_percent?: number | null;
-  fanfic_license_terms?: string;
-  fanfic_eligible?: boolean;
-  fanfic_of?: {
-    id: string;
-    slug: string;
-    title: string;
-    author_name: string;
-  } | null;
-  fanfic_status?: string;
-  fanfic_agreed_author_share_percent?: number | null;
   /** Author-customized share card; absent on older backends. */
   share_card?: {
     headline?: string | null;
@@ -287,7 +270,6 @@ interface ApiChapter {
   chapter_label?: string | null;
   title: string;
   is_locked: boolean;
-  unlock_cost_coins: number;
   is_published: boolean;
   published_at?: string | null;
   word_count?: number;
@@ -381,7 +363,7 @@ function toNovel(api: ApiNovel): Novel {
     title: api.title,
     author: {
       id: api.author?.id ?? "",
-      displayName: api.author?.display_name ?? "Novelovia",
+      displayName: api.author?.display_name ?? "AKSPEN RUSA",
       achievements: toAchievementSummary(api.author?.achievements),
     },
     genre,
@@ -425,20 +407,6 @@ function toNovel(api: ApiNovel): Novel {
     latestChapterTitle: api.latest_chapter_title ?? null,
     latestChapterLabel: api.latest_chapter_label ?? null,
     latestChapterPublishedAt: api.latest_chapter_published_at ?? null,
-    fanficLicenseEnabled: Boolean(api.fanfic_license_enabled),
-    fanficAuthorSharePercent: api.fanfic_author_share_percent ?? null,
-    fanficLicenseTerms: api.fanfic_license_terms ?? "",
-    fanficEligible: Boolean(api.fanfic_eligible),
-    fanficOf: api.fanfic_of
-      ? {
-          id: api.fanfic_of.id,
-          slug: api.fanfic_of.slug,
-          title: api.fanfic_of.title,
-          authorName: api.fanfic_of.author_name,
-        }
-      : null,
-    fanficStatus: api.fanfic_status ?? "none",
-    fanficAgreedSharePercent: api.fanfic_agreed_author_share_percent ?? null,
     shareCard: normalizeShareCard(api.share_card),
     createdAt: api.created_at ?? now,
     updatedAt: api.updated_at ?? api.latest_chapter_published_at ?? now,
@@ -454,7 +422,6 @@ function toChapter(api: ApiChapter): ChapterSummary {
     title: api.title,
     // AKSPEN: bab tidak pernah terkunci berbayar.
     isLocked: false,
-    unlockCostCoins: 0,
     isPublished: Boolean(api.is_published),
     publishedAt: api.published_at ?? null,
     wordCount: api.word_count ?? 0,
@@ -800,7 +767,7 @@ export async function fetchMe(): Promise<User> {
 // Auth endpoints
 // ---------------------------------------------------------------------------
 
-/** Creator payout destination collected at registration. The
+/** Creator payment destination collected at registration. The
  *  account holder name must equal the full name (server:
  *  payment_name_mismatch) and stays locked afterwards. */
 export interface RegisterPayment {
@@ -1374,8 +1341,6 @@ export interface NovelFilters {
   minChapters?: number;
   /** A chapter went live within N days (backend `updated_within_days`). */
   updatedWithinDays?: number;
-  /** Only novels whose author enabled fanfic licensing (backend `fanfic=licensed`). */
-  fanficLicensed?: boolean;
 }
 
 /** True for the backend's 403 when an 18+ story is hidden from this
@@ -1427,7 +1392,6 @@ export async function fetchNovels(
   if (filters.minChapters) params.set("min_chapters", String(filters.minChapters));
   if (filters.updatedWithinDays)
     params.set("updated_within_days", String(filters.updatedWithinDays));
-  if (filters.fanficLicensed) params.set("fanfic", "licensed");
   if (filters.sort) params.set("sort", filters.sort);
   if (filters.limit) params.set("limit", String(filters.limit));
   const qs = params.toString();
@@ -1570,7 +1534,7 @@ export async function fetchHomeFeed(filters: NovelFilters = {}): Promise<HomeFee
     };
   } catch (err) {
     if (err instanceof ApiError && err.status < 500) throw err;
-    console.warn("[novelovia] fetchHomeFeed fallback to mock (API unreachable)");
+    console.warn("[akspen-rusa] fetchHomeFeed fallback to mock (API unreachable)");
     return mockHomeFeed(filters);
   }
 }
@@ -1629,7 +1593,7 @@ export async function fetchBrowseNovels(
     return { novels, source: "api" };
   } catch (err) {
     if (err instanceof ApiError && err.status < 500) throw err;
-    console.warn("[novelovia] fetchBrowseNovels fallback to mock (API unreachable)");
+    console.warn("[akspen-rusa] fetchBrowseNovels fallback to mock (API unreachable)");
     return { novels: mockFilterNovels(filters), source: "mock" };
   }
 }
@@ -1854,7 +1818,7 @@ export async function fetchNovelDetail(
     if (isAdultHiddenError(err)) return { adultHidden: true };
     if (err instanceof ApiError && err.status === 404) return null;
     if (err instanceof ApiError && err.status < 500) throw err;
-    console.warn("[novelovia] fetchNovelDetail fallback to mock (API unreachable)");
+    console.warn("[akspen-rusa] fetchNovelDetail fallback to mock (API unreachable)");
     const novel = mockNovelBySlug(slug);
     if (!novel) return null;
     return { novel, chapters: mockChapters(slug), source: "mock", chaptersError: false };
@@ -1884,37 +1848,8 @@ export async function fetchChapterList(
 }
 
 // ---------------------------------------------------------------------------
-// Coins / reading / unlock (authenticated, browser)
+// Reading (authenticated, browser)
 // ---------------------------------------------------------------------------
-
-export interface CoinBalance {
-  balance: number;
-  /** Purchased vs free split, only when the API reports both. */
-  split: CoinBalanceSplit | null;
-  ledger: unknown[];
-}
-
-export async function getCoins(): Promise<CoinBalance> {
-  const data = await authFetch<{ balance: number; ledger?: unknown[] }>(
-    "/api/v1/me/coins",
-  );
-  return {
-    balance: data.balance,
-    split: parseCoinBalanceSplit(data),
-    ledger: data.ledger ?? [],
-  };
-}
-
-export async function checkIn(): Promise<{ balance: number; granted: number }> {
-  // Backend: granted is a boolean, amount is the coin count. Normalize
-  // defensively so the toast can never render "+true coins" again.
-  const data = await authFetch<{
-    balance: number;
-    granted: boolean | number;
-    amount?: number;
-  }>("/api/v1/coins/check-in", { method: "POST", body: JSON.stringify({}) });
-  return { balance: data.balance, granted: normalizeCheckInGranted(data) };
-}
 
 export interface ChapterContent {
   novel: {
@@ -1936,7 +1871,6 @@ export interface ChapterContent {
     title: string;
     authorNote?: string;
     isLocked: boolean;
-    unlockCostCoins: number;
     /** Backend's explicit grant (entitled/author/staff, or free).
      *  Paywalled content without it must never render. */
     accessGranted?: boolean;
@@ -1951,9 +1885,8 @@ export interface ChapterContent {
   chunkCount: number;
 }
 
-/** Reading requires an account (final rule, Maulana 2026-12-16):
- * chapter content is an authed read. Throws ApiError 403
- * {error:"chapter_locked", chapter_id, unlock_cost_coins} when locked. */
+/** Reading requires an account: chapter content is an authed
+ * read. Chapters are free; a legacy locked row throws 403. */
 export async function fetchChapterContent(
   slug: string,
   number: number,
@@ -1978,7 +1911,6 @@ export async function fetchChapterContent(
       title: string;
       author_note?: string | null;
       is_locked: boolean;
-      unlock_cost_coins: number;
       access_granted?: boolean;
       watermark?: string | null;
       word_count?: number;
@@ -2010,7 +1942,6 @@ export async function fetchChapterContent(
       title: data.chapter.title,
       authorNote: data.chapter.author_note ?? undefined,
       isLocked: false,
-      unlockCostCoins: 0,
       accessGranted: data.chapter.access_granted === true,
       watermark: data.chapter.watermark ?? undefined,
       wordCount: data.chapter.word_count ?? 0,
@@ -2081,40 +2012,6 @@ export async function completeReading(sessionId: string): Promise<CompleteResult
     method: "POST",
     body: JSON.stringify({ session_id: sessionId }),
   });
-}
-
-export interface UnlockResult {
-  balance: number;
-  unlocked: boolean;
-  alreadyUnlocked: boolean;
-}
-
-/**
- * Throws ApiError 402 {error:"insufficient_balance", cost} when the
- * balance is short, and 409 {error:"price_changed", ...current price}
- * when the author changed the price after the reader saw
- * `expectedPrice` — the reader must confirm the new price before any
- * coins move, never silently pay a different amount.
- */
-export async function unlockChapter(
-  chapterId: string,
-  expectedPrice?: number,
-): Promise<UnlockResult> {
-  const data = await authFetch<{
-    balance: number;
-    unlocked: boolean;
-    already_unlocked: boolean;
-  }>(`/api/v1/chapters/${encodeURIComponent(chapterId)}/unlock`, {
-    method: "POST",
-    body: JSON.stringify(
-      expectedPrice !== undefined ? { expected_price: expectedPrice } : {},
-    ),
-  });
-  return {
-    balance: data.balance,
-    unlocked: Boolean(data.unlocked),
-    alreadyUnlocked: Boolean(data.already_unlocked),
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -2432,9 +2329,9 @@ function toAdminHeroSlide(api: ApiHeroSlide): AdminHeroSlide {
 const KICKER_FALLBACK: Record<HeroSlideKind, { id: string; en: string }> = {
   event: { id: "Event", en: "Event" },
   marketplace: { id: "Pekerjaan", en: "Jobs" },
-  custom: { id: "Novelovia", en: "Novelovia" },
+  custom: { id: "AKSPEN RUSA", en: "AKSPEN RUSA" },
   novel: { id: "Pilihan Editor", en: "Editor's Pick" },
-  banner: { id: "Novelovia", en: "Novelovia" },
+  banner: { id: "AKSPEN RUSA", en: "AKSPEN RUSA" },
 };
 
 /** Bilingual pair with cross-language fallback when one side is blank. */
@@ -2526,7 +2423,7 @@ export async function fetchHeroSlidesWithSource(): Promise<{
       ? { slides, source: "api" }
       : { slides: PROMO_SLIDES, source: "fallback" };
   } catch {
-    console.warn("[novelovia] fetchHeroSlides fallback to PROMO_SLIDES (API unreachable)");
+    console.warn("[akspen-rusa] fetchHeroSlides fallback to PROMO_SLIDES (API unreachable)");
     return { slides: PROMO_SLIDES, source: "fallback" };
   }
 }
@@ -2628,7 +2525,7 @@ export type AdminClassification = "reader" | "creator" | "admin" | "super_admin"
 export interface AdminUser {
   id: string;
   displayName: string;
-  /** Locked legal name (Creator payout holder); admin-editable. */
+  /** Locked legal name; admin-editable. */
   fullName?: string;
   email: string;
   /** Activity-derived primary role (creator/editor/...), like /me. */
@@ -2715,7 +2612,7 @@ export async function adminSetUserRole(
 }
 
 /** Staff only: change a user's locked full name (the Creator
- *  payout holder name users cannot edit themselves). */
+ *  legal name users cannot edit themselves). */
 export async function adminSetUserFullName(
   id: string,
   fullName: string,
@@ -2789,9 +2686,6 @@ export interface AdminUserDetail extends AdminUser {
   suspendReason: string;
   emailVerified: boolean;
   deletedAt: string | null;
-  coinBalance: number;
-  paidBalance: number;
-  freeBalance: number;
   novelsCount: number;
   chaptersCount: number;
   publishedChaptersCount: number;
@@ -2815,9 +2709,6 @@ export async function adminGetUserDetail(id: string): Promise<AdminUserDetail> {
     suspendReason: u.suspend_reason ?? "",
     emailVerified: Boolean(u.email_verified),
     deletedAt: u.deleted_at ?? null,
-    coinBalance: u.coin_balance ?? 0,
-    paidBalance: u.paid_balance ?? 0,
-    freeBalance: u.free_balance ?? 0,
     novelsCount: u.novels_count ?? 0,
     chaptersCount: u.chapters_count ?? 0,
     publishedChaptersCount: u.published_chapters_count ?? 0,
@@ -3245,14 +3136,14 @@ export async function downloadNovelExport(
 }
 
 /** Own-data export (Pengaturan → Unduh data saya): one JSON file
- *  with profile, library, lists, progress, likes, comments, coin
+ *  with profile, library, lists, progress, likes, comments,
  *  ledger, and own-novel metadata. Secrets never leave the server. */
 export async function downloadMyDataExport(): Promise<{
   blob: Blob;
   filename: string;
 }> {
   const { blob, filename } = await authFetchBlob("/api/v1/me/export");
-  return { blob, filename: filename ?? "novelovia-data.json" };
+  return { blob, filename: filename ?? "akspen-rusa-data.json" };
 }
 
 // --- Find & replace across a novel -------------------------------------------
@@ -3402,7 +3293,6 @@ export interface AuthorStats {
   currentStreak: number;
   longestStreak: number;
   totalReads: number;
-  earningsCoins: number;
   /** Per-day words for streak/chart helpers (lib/studioStats). */
   daily: { date: string; words: number }[];
 }
@@ -3436,7 +3326,6 @@ export async function fetchAuthorStats(): Promise<AuthorStats> {
     currentStreak: num("current_streak", "streak_days", "streak"),
     longestStreak: num("longest_streak"),
     totalReads: num("total_reads", "reads"),
-    earningsCoins: num("earnings_coins", "earnings"),
     daily: (Array.isArray(rawDaily) ? rawDaily : [])
       .map((d) => ({
         date: d.date ?? d.day ?? "",
@@ -3452,7 +3341,6 @@ export interface AuthorAnalyticsDay {
   date: string;
   newReaders: number;
   unlocks: number;
-  earningsCoins: number;
   comments: number;
   likes: number;
   saves: number;
@@ -3467,7 +3355,6 @@ export interface AuthorAnalyticsNovel {
   title: string;
   readers: number;
   unlocks: number;
-  earningsCoins: number;
   comments: number;
   likes: number;
   saves: number;
@@ -3479,11 +3366,9 @@ export interface AuthorAnalyticsChapter {
   number: number;
   title: string;
   isLocked: boolean;
-  unlockCostCoins: number;
   readersReached: number;
   readersFinished: number;
   unlocks: number;
-  earningsCoins: number;
   comments: number;
 }
 
@@ -3492,7 +3377,6 @@ export interface AuthorAnalytics {
   window: {
     newReaders: number;
     unlocks: number;
-    earningsCoins: number;
     comments: number;
     likes: number;
     saves: number;
@@ -3502,8 +3386,6 @@ export interface AuthorAnalytics {
   allTime: {
     readers: number;
     unlocks: number;
-    earningsCoins: number;
-    heldCoins: number;
   };
   daily: AuthorAnalyticsDay[];
   novels: AuthorAnalyticsNovel[];
@@ -3521,7 +3403,6 @@ export async function fetchAuthorAnalytics(
     window: {
       new_readers: number;
       unlocks: number;
-      earnings_coins: number;
       comments: number;
       likes: number;
       saves: number;
@@ -3531,14 +3412,11 @@ export async function fetchAuthorAnalytics(
     all_time: {
       readers: number;
       unlocks: number;
-      earnings_coins: number;
-      held_coins: number;
     };
     daily: {
       date: string;
       new_readers: number;
       unlocks: number;
-      earnings_coins: number;
       comments: number;
       likes: number;
       saves: number;
@@ -3550,7 +3428,6 @@ export async function fetchAuthorAnalytics(
       title: string;
       readers: number;
       unlocks: number;
-      earnings_coins: number;
       comments: number;
       likes: number;
       saves: number;
@@ -3561,11 +3438,9 @@ export async function fetchAuthorAnalytics(
       number: number;
       title: string;
       is_locked: boolean;
-      unlock_cost_coins: number;
       readers_reached: number;
       readers_finished: number;
       unlocks: number;
-      earnings_coins: number;
       comments: number;
     }[];
   }>(`/api/v1/author/analytics?${params.toString()}`);
@@ -3574,7 +3449,6 @@ export async function fetchAuthorAnalytics(
     window: {
       newReaders: data.window.new_readers,
       unlocks: data.window.unlocks,
-      earningsCoins: data.window.earnings_coins,
       comments: data.window.comments,
       likes: data.window.likes,
       saves: data.window.saves,
@@ -3584,14 +3458,11 @@ export async function fetchAuthorAnalytics(
     allTime: {
       readers: data.all_time.readers,
       unlocks: data.all_time.unlocks,
-      earningsCoins: data.all_time.earnings_coins,
-      heldCoins: data.all_time.held_coins,
     },
     daily: (data.daily ?? []).map((d) => ({
       date: d.date,
       newReaders: d.new_readers,
       unlocks: d.unlocks,
-      earningsCoins: d.earnings_coins,
       comments: d.comments,
       likes: d.likes,
       saves: d.saves,
@@ -3603,7 +3474,6 @@ export async function fetchAuthorAnalytics(
       title: n.title,
       readers: n.readers,
       unlocks: n.unlocks,
-      earningsCoins: n.earnings_coins,
       comments: n.comments,
       likes: n.likes,
       saves: n.saves,
@@ -3614,11 +3484,9 @@ export async function fetchAuthorAnalytics(
       number: c.number,
       title: c.title,
       isLocked: false,
-      unlockCostCoins: 0,
       readersReached: c.readers_reached,
       readersFinished: c.readers_finished,
       unlocks: c.unlocks,
-      earningsCoins: c.earnings_coins,
       comments: c.comments,
     })),
   };
@@ -3634,7 +3502,6 @@ export interface ReleaseCalendarEntry {
   status: "scheduled" | "published";
   releaseAt: string;
   isLocked: boolean;
-  unlockCostCoins: number;
   wordCount: number;
 }
 
@@ -3659,7 +3526,6 @@ export async function fetchReleaseCalendar(): Promise<{
       status: "scheduled" | "published";
       release_at: string;
       is_locked: boolean;
-      unlock_cost_coins: number;
       word_count: number;
     }[];
     stockpile: {
@@ -3679,7 +3545,6 @@ export async function fetchReleaseCalendar(): Promise<{
       status: e.status,
       releaseAt: e.release_at,
       isLocked: false,
-      unlockCostCoins: 0,
       wordCount: e.word_count,
     })),
     stockpile: (data.stockpile ?? []).map((row) => ({
@@ -3725,8 +3590,6 @@ export interface AppNotification {
     target_type?: string;
     target_id?: string;
     flag_reason?: string;
-    redirected_coins?: number;
-    redirect_debt_coins?: number;
     takedown?: boolean;
   };
   read: boolean;
@@ -3867,29 +3730,6 @@ export async function fetchAuthorComments(
     comments,
     unreadCount: data.unread_count ?? comments.filter((c) => !c.isRead).length,
   };
-}
-
-/** Reader -> author coin gift (server ledger). */
-export async function sendGift(input: {
-  novelSlug?: string;
-  authorId?: string;
-  amount: number;
-  message?: string;
-  idempotencyKey: string;
-}): Promise<{ balance: number; granted: boolean; authorName: string }> {
-  const data = await authFetch<{ balance: number; granted: boolean; author_name: string }>(
-    "/api/v1/coins/gift",
-    {
-      method: "POST",
-      body: JSON.stringify({
-        ...(input.novelSlug ? { novel_slug: input.novelSlug } : { author_id: input.authorId }),
-        amount: input.amount,
-        message: input.message ?? "",
-        idempotency_key: input.idempotencyKey,
-      }),
-    },
-  );
-  return { balance: data.balance, granted: data.granted, authorName: data.author_name };
 }
 
 /** Reply as the author; returns the created reply comment. */
@@ -4453,7 +4293,6 @@ export interface EditorDashboardTerms {
   scheme: string;
   pricePer1000Words: number | null;
   revenueSharePercent: number | null;
-  retainerCoinsPerMonth: number;
   chaptersCount: number;
   sourceLanguage: string;
   targetLanguage: string | null;
@@ -4476,16 +4315,11 @@ export interface EditorDashboardBook {
   chapters: EditorDashboardChapter[];
   pendingSuggestions: number;
   stats: EditorDashboardStats;
-  earningsCoins: number;
 }
 
 export interface EditorDashboard {
   books: EditorDashboardBook[];
   stats: EditorDashboardStats;
-  earnings: {
-    totalEarned: number;
-    byKind: { escrowRelease: number; revenueShare: number; retainer: number };
-  };
 }
 
 interface ApiDashboardStats {
@@ -4509,15 +4343,11 @@ function toDashboardStats(api: ApiDashboardStats | undefined): EditorDashboardSt
 const EMPTY_EDITOR_DASHBOARD: EditorDashboard = {
   books: [],
   stats: { proposed: 0, accepted: 0, rejected: 0, pending: 0, orphaned: 0 },
-  earnings: {
-    totalEarned: 0,
-    byKind: { escrowRelease: 0, revenueShare: 0, retainer: 0 },
-  },
 };
 
 /**
- * Contracted books (editor + translator) with pending counts/terms/
- * earnings. No contracts is a normal empty dashboard (200 []), and
+ * Contracted books (editor + translator) with pending counts/terms.
+ * No contracts is a normal empty dashboard (200 []), and
  * even a 404 from an older backend degrades to the empty state
  * instead of "Data tidak ditemukan" (P0-6).
  */
@@ -4541,7 +4371,6 @@ export async function fetchEditorDashboard(): Promise<EditorDashboard> {
           scheme: string;
           price_per_1000_words?: number | null;
           revenue_share_percent?: number | null;
-          retainer_coins_per_month?: number;
           chapters_count?: number;
           source_language: string;
           target_language?: string | null;
@@ -4568,13 +4397,8 @@ export async function fetchEditorDashboard(): Promise<EditorDashboard> {
         }[];
         pending_suggestions?: number;
         stats?: ApiDashboardStats;
-        earnings_coins?: number;
       }[];
       stats?: ApiDashboardStats;
-      earnings?: {
-        total_earned?: number;
-        by_kind?: Record<string, number>;
-      };
     } | null;
   };
   try {
@@ -4582,7 +4406,7 @@ export async function fetchEditorDashboard(): Promise<EditorDashboard> {
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) {
       console.warn(
-        "[novelovia] editor-dashboard 404 (backend lama/belum migrasi?) — tampilkan kosong",
+        "[akspen-rusa] editor-dashboard 404 (backend lama/belum migrasi?) — tampilkan kosong",
       );
       return EMPTY_EDITOR_DASHBOARD;
     }
@@ -4605,7 +4429,6 @@ export async function fetchEditorDashboard(): Promise<EditorDashboard> {
         scheme: b.terms?.scheme ?? "",
         pricePer1000Words: b.terms?.price_per_1000_words ?? null,
         revenueSharePercent: b.terms?.revenue_share_percent ?? null,
-        retainerCoinsPerMonth: b.terms?.retainer_coins_per_month ?? 0,
         chaptersCount: b.terms?.chapters_count ?? 0,
         sourceLanguage: b.terms?.source_language ?? "id",
         targetLanguage: b.terms?.target_language ?? null,
@@ -4632,17 +4455,8 @@ export async function fetchEditorDashboard(): Promise<EditorDashboard> {
       })),
       pendingSuggestions: b.pending_suggestions ?? 0,
       stats: toDashboardStats(b.stats),
-      earningsCoins: b.earnings_coins ?? 0,
     })),
     stats: toDashboardStats(dash.stats),
-    earnings: {
-      totalEarned: dash.earnings?.total_earned ?? 0,
-      byKind: {
-        escrowRelease: dash.earnings?.by_kind?.escrow_release ?? 0,
-        revenueShare: dash.earnings?.by_kind?.revenue_share ?? 0,
-        retainer: dash.earnings?.by_kind?.retainer ?? 0,
-      },
-    },
   };
 }
 

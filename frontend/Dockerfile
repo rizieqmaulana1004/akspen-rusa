@@ -1,4 +1,4 @@
-# Novelovia frontend — production image.
+# AKSPEN RUSA frontend — production image.
 # NEXT_PUBLIC_API_URL is baked in at build time (Next.js public env),
 # so it arrives as a build arg from docker-compose.prod.yml.
 FROM node:22-alpine AS build

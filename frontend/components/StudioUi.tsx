@@ -7,7 +7,7 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
-import { MARKET_LANGUAGES } from "@/lib/marketplace";
+import { NOVEL_LANGUAGES } from "@/lib/languages";
 import {
   uploadCover,
   type MyCapability,
@@ -40,7 +40,7 @@ import {
   inputClass,
   labelClass,
   languageName,
-  marketplaceErrorMessage,
+  apiErrorMessage,
   primaryButtonClass,
   secondaryButtonClass,
 } from "./MarketplaceUi";
@@ -188,7 +188,7 @@ export function studioErrorMessage(t: Dict, err: unknown): string {
     case "invalid_body":
       return t.errValidation;
     default:
-      return marketplaceErrorMessage(t, err);
+      return apiErrorMessage(t, err);
   }
 }
 
@@ -516,9 +516,9 @@ export function NovelFormFields({
   const countries = STUDIO_COUNTRIES.includes(value.country)
     ? STUDIO_COUNTRIES
     : [value.country, ...STUDIO_COUNTRIES];
-  const languages = (MARKET_LANGUAGES as readonly string[]).includes(value.language)
-    ? MARKET_LANGUAGES
-    : [value.language, ...MARKET_LANGUAGES];
+  const languages = (NOVEL_LANGUAGES as readonly string[]).includes(value.language)
+    ? NOVEL_LANGUAGES
+    : [value.language, ...NOVEL_LANGUAGES];
   // Title cap: 15 words (backend title_too_long); synopsis cap:
   // 200 words (backend synopsis_too_long). Both counters are live
   // so authors see the limits before submitting.
@@ -738,7 +738,6 @@ export interface ChapterFormValue {
   body: string;
   isLocked: boolean;
   isPublished: boolean;
-  unlockCostCoins: number;
   /** Schedule chosen in the publish dialog; null = publish now. */
   scheduledAt?: string | null;
 }
@@ -752,7 +751,7 @@ export function ChapterEditorForm({
   idPrefix,
 }: {
   initial: ChapterFormValue;
-  /** create: number editable, no price; edit: owner controls; editor: title/body only. */
+  /** create: number editable; edit: owner controls; editor: title/body only. */
   mode: "create" | "edit" | "editor";
   submitLabel: string;
   onSubmit: (value: ChapterFormValue) => Promise<void>;
@@ -777,7 +776,7 @@ export function ChapterEditorForm({
       return;
     }
     // Publishing a not-yet-published chapter goes through the
-    // explicit free/locked + author-price dialog first.
+    // explicit publish-time dialog first.
     if (mode !== "editor" && value.isPublished && !initial.isPublished) {
       setShowPublish(true);
       return;
@@ -785,7 +784,7 @@ export function ChapterEditorForm({
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ ...value, isLocked: false, unlockCostCoins: 0 });
+      await onSubmit({ ...value, isLocked: false });
     } catch (err) {
       setError(studioErrorMessage(t, err));
     } finally {
@@ -885,15 +884,12 @@ export function ChapterEditorForm({
       </div>
       {showPublish && (
         <PublishDialog
-          initialLocked={value.isLocked}
-          initialPrice={value.unlockCostCoins}
           initialScheduledAt={value.scheduledAt}
           wordCount={words}
           onCancel={() => setShowPublish(false)}
-          onConfirm={(locked, price, scheduledAt) => {
+          onConfirm={(scheduledAt) => {
             setShowPublish(false);
-            void locked; void price;
-            const next = { ...value, isLocked: false, unlockCostCoins: 0, isPublished: true, scheduledAt };
+            const next = { ...value, isLocked: false, isPublished: true, scheduledAt };
             setValue(next);
             setBusy(true);
             setError(null);

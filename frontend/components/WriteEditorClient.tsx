@@ -4,7 +4,7 @@ import { useConfirm } from "@/components/ConfirmDialog";
 
 // Studio (Maulana, 2026-12-13): the all-in-one workspace — full-screen
 // writing editor page; the sidebar also carries novel switching, novel
-// settings, earnings, marketplace/contracts and the other role studios.
+// settings and marketplace/contracts surfaces.
 // outside the app shell — slim top bar, left icon rail, centered
 // book-like writing column, overlay chapter sidebar, right slide-over
 // panels for chapter settings and Tokoh & Kata (characters/terms).
@@ -310,7 +310,6 @@ type PageKind = "blank" | "chapter" | "document";
 
 interface ChapterSettings {
   isLocked: boolean;
-  unlockCostCoins: number;
   isPublished: boolean;
   scheduledAt: string | null;
   authorNote: string;
@@ -319,7 +318,6 @@ interface ChapterSettings {
 
 const DEFAULT_SETTINGS: ChapterSettings = {
   isLocked: false,
-  unlockCostCoins: 0,
   isPublished: false,
   scheduledAt: null,
   authorNote: "",
@@ -3306,7 +3304,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       loadedTitle = PLACEHOLDER_TITLES.includes(stripped) ? "" : stripped;
       loadedSettings = {
         isLocked: false,
-        unlockCostCoins: 0,
         isPublished: chapter.isPublished,
         scheduledAt: chapter.scheduledAt,
         authorNote: chapter.authorNote,
@@ -4030,7 +4027,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             body: bodyToSave,
             isLocked: false,
             isPublished: false,
-            unlockCostCoins: 0,
           });
           if (userIdRef.current !== saveUserId) return true;
           chapterNumberRef.current = created.number;
@@ -4050,7 +4046,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             title: titleToSave,
             body: bodyToSave,
             isLocked: false,
-            unlockCostCoins: 0,
             isPublished: wantPublish,
             authorNote: snap.settings.authorNote,
             wordTarget: snap.settings.wordTarget,
@@ -4064,7 +4059,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             title: titleToSave,
             body: bodyToSave,
             isLocked: false,
-            unlockCostCoins: 0,
             isPublished: wantPublish,
             authorNote: snap.settings.authorNote,
             wordTarget: snap.settings.wordTarget,
@@ -4315,7 +4309,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       setTitle(PLACEHOLDER_TITLES.includes(stripped) ? "" : stripped);
       setSettings({
         isLocked: false,
-        unlockCostCoins: 0,
         isPublished: chapter.isPublished,
         scheduledAt: chapter.scheduledAt,
         authorNote: chapter.authorNote,
@@ -5056,12 +5049,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   }, [clearBackup, confirm, pendingBusy, s2, slug]);
 
   const confirmPublish = useCallback(
-    (_locked: boolean, _price: number, scheduledAt: string | null) => {
+    (scheduledAt: string | null) => {
       setShowPublish(false);
       setSettings((prev) => ({
         ...prev,
         isLocked: false,
-        unlockCostCoins: 0,
         scheduledAt,
       }));
       snapshotRef.current = {
@@ -5069,7 +5061,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         settings: {
           ...snapshotRef.current.settings,
           isLocked: false,
-          unlockCostCoins: 0,
           scheduledAt,
         },
       };
@@ -7361,7 +7352,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           isChapter: snap.pageKind === "chapter",
           isPublished: snap.settings.isPublished,
           isLocked: false,
-          unlockCostCoins: 0,
           scheduledAt: snap.settings.scheduledAt,
           hasPendingEdit: hasPendingEditRef.current,
         }),
@@ -9614,7 +9604,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             <span
               className={`block h-full rounded-full transition-[width] duration-300 ${
                 missingChapterWords(wordCount) > 0
-                  ? "bg-coin"
+                  ? "bg-gold"
                   : "bg-success"
               }`}
               style={{
@@ -9636,7 +9626,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               : "aks-fade-in z-40 flex shrink-0 items-center gap-2 border-b border-ice/30 bg-ice-soft px-4 py-1.5 text-[13px] font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
           }
         >
-          <span aria-hidden="true" className="aks-coin-pop inline-block h-2 w-2 rounded-full bg-ice-deep dark:bg-ice-bright" />
+          <span aria-hidden="true" className="aks-pop inline-block h-2 w-2 rounded-full bg-ice-deep dark:bg-ice-bright" />
           <span className="min-w-0 truncate">
             {s2("navOpening", "Membuka {page}…", "Opening {page}…", { page: navPending })}
           </span>
@@ -10678,8 +10668,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
       {showPublish && (
         <PublishDialog
-          initialLocked={settings.isLocked}
-          initialPrice={settings.unlockCostCoins}
           initialScheduledAt={settings.scheduledAt}
           wordCount={wordCount}
           onCancel={() => setShowPublish(false)}

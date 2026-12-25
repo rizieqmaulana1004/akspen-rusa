@@ -178,17 +178,14 @@ export function scrollTopForPercent(
 }
 
 /**
- * Fail-closed paywall predicate, mirroring the backend: a chapter is
- * paywalled when it is flagged locked OR carries a positive price.
- * Free chapters carry price 0 (migration 000024), so a priced chapter
- * whose is_locked flag was lost (the Bab 2 / 5-coin bypass) is still
- * treated as locked everywhere in the reader.
+ * Locked-chapter predicate. Chapters are free in AKSPEN and the
+ * backend payload always reports is_locked=false; a legacy locked
+ * row still renders the locked card instead of its text.
  */
 export function isPaywalledChapter(chapter: {
   isLocked: boolean;
-  unlockCostCoins: number;
 }): boolean {
-  return chapter.isLocked || chapter.unlockCostCoins > 0;
+  return chapter.isLocked;
 }
 
 /**
@@ -201,7 +198,6 @@ export function isPaywalledChapter(chapter: {
  */
 export function mayRenderChapterContent(chapter: {
   isLocked: boolean;
-  unlockCostCoins: number;
   accessGranted?: boolean;
 }): boolean {
   return !isPaywalledChapter(chapter) || chapter.accessGranted === true;

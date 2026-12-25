@@ -24,7 +24,7 @@ export const ADMIN_SECTIONS = [
   "taxonomy",
   "hero",
   "home",
-  "coin-events",
+  "events",
   "integrations",
   "admins",
   "users",
@@ -77,6 +77,10 @@ export function legacyAdminRedirect(
   const suffix = rest ? `?${rest}` : "";
   if (section === "overview" || section === "dashboard") {
     return `/admin${suffix}`;
+  }
+  if (section === "coin-events") {
+    // Legacy bookmark for the event console.
+    return `/admin/events${suffix}`;
   }
   if (isAdminSection(section)) {
     return `${adminSectionHref(section)}${suffix}`;

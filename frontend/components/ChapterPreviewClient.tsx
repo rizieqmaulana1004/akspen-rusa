@@ -88,7 +88,6 @@ export function ChapterPreviewClient({
           isChapter: true,
           isPublished: chapter.isPublished,
           isLocked: chapter.isLocked,
-          unlockCostCoins: chapter.unlockCostCoins,
           scheduledAt: chapter.scheduledAt,
           hasPendingEdit: chapter.hasPendingEdit,
         });
@@ -104,7 +103,7 @@ export function ChapterPreviewClient({
   }, [slug, chapterParam, chapterNumber, isDocument]);
 
   const confirmPublish = useCallback(
-    async (locked: boolean, price: number, scheduledAt: string | null) => {
+    async (scheduledAt: string | null) => {
       if (!Number.isFinite(chapterNumber)) return;
       setShowPublish(false);
       setPublishing(true);
@@ -112,8 +111,7 @@ export function ChapterPreviewClient({
       try {
         await patchChapter(slug, chapterNumber, {
           isPublished: true,
-          isLocked: locked,
-          unlockCostCoins: price,
+          isLocked: false,
           scheduledAt,
         });
         setPayload((prev) =>
@@ -121,8 +119,7 @@ export function ChapterPreviewClient({
             ? {
                 ...prev,
                 isPublished: true,
-                isLocked: locked,
-                unlockCostCoins: price,
+                isLocked: false,
                 scheduledAt,
               }
             : prev,
@@ -278,14 +275,10 @@ export function ChapterPreviewClient({
 
       {!isDocument && showPublish && payload && (
         <PublishDialog
-          initialLocked={payload.isLocked}
-          initialPrice={payload.unlockCostCoins}
           initialScheduledAt={payload.scheduledAt}
           wordCount={payload.wordCount}
           onCancel={() => setShowPublish(false)}
-          onConfirm={(locked, price, scheduledAt) =>
-            void confirmPublish(locked, price, scheduledAt)
-          }
+          onConfirm={(scheduledAt) => void confirmPublish(scheduledAt)}
         />
       )}
     </div>

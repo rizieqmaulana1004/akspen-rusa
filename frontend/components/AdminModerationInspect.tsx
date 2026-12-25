@@ -436,12 +436,7 @@ function ModerationInspectNovelInner({ slug }: { slug: string }) {
                           "{count}",
                           formatCount(chapter.wordCount, lang),
                         ),
-                        chapter.isLocked
-                          ? t["admx.modLocked"].replace(
-                              "{cost}",
-                              String(chapter.unlockCost),
-                            )
-                          : "",
+                        chapter.isLocked ? t["admx.modLocked"] : "",
                       ]
                         .filter(Boolean)
                         .join(" · ")}
@@ -595,12 +590,7 @@ function ModerationInspectChapterInner({
                   "{count}",
                   formatCount(chapter.wordCount, lang),
                 ),
-                chapter.isLocked
-                  ? t["admx.modLocked"].replace(
-                      "{cost}",
-                      String(chapter.unlockCost),
-                    )
-                  : "",
+                chapter.isLocked ? t["admx.modLocked"] : "",
                 chapter.author.suspended
                   ? t["admx.modAuthorSuspended"]
                   : "",

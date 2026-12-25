@@ -1,6 +1,6 @@
-# Novelovia Backend — Fase 1 + Fase 2
+# AKSPEN RUSA Backend
 
-Go (chi/v5) + PostgreSQL 16 API for the Novelovia international serial-novel
+Go (chi/v5) + PostgreSQL 16 API for the AKSPEN RUSA writing/language community
 platform. Priorities: robustness, anti-scrape, anti-coin-farming.
 
 ## Run locally
@@ -85,7 +85,7 @@ MIDTRANS_IS_PRODUCTION=false
 # clearly-labelled local sandbox (no real money; checkout page calls
 # POST /api/v1/coins/orders/{id}/sandbox-pay).
 PAYMENT_PROVIDER=
-# Optional: frontend origin, e.g. https://novelovia.com. Prefixes
+# Optional: frontend origin, e.g. https://akspenrusa.my.id. Prefixes
 # relative checkout paths and sets the Midtrans Snap return URL to
 # FRONTEND_BASE_URL/coins (finish/unfinish/error, sent per
 # transaction). Empty defaults the return to

@@ -9,7 +9,7 @@
 // body. Older backends omit the field entirely — normalizeShareCard
 // degrades to the default card instead of breaking the page.
 //
-// Flat colors only (no gradients), inside the Novelovia family:
+// Flat colors only (no gradients), inside the AKSPEN RUSA family:
 // ice / graphite are the brand grounds, paper + rose are quiet
 // author-chosen alternatives for romance/paperback moods.
 
@@ -196,7 +196,7 @@ export interface ShareTextInput {
 
 /**
  * Teks bagikan: "{judul} oleh {penulis} — {sinopsis ringkas}
- * Baca selengkapnya di Novelovia: {url}". Headline custom penulis
+ * Baca selengkapnya di AKSPEN RUSA: {url}". Headline custom penulis
  * menggantikan sinopsis; tanpa keduanya kalimat tetap utuh.
  */
 export function shareText(input: ShareTextInput): string {
@@ -206,8 +206,8 @@ export function shareText(input: ShareTextInput): string {
     ? `${input.title} by ${input.authorName}`
     : `${input.title} oleh ${input.authorName}`;
   const tail = en
-    ? `Read more on Novelovia: ${input.url}`
-    : `Baca selengkapnya di Novelovia: ${input.url}`;
+    ? `Read more on AKSPEN RUSA: ${input.url}`
+    : `Baca selengkapnya di AKSPEN RUSA: ${input.url}`;
   return hook ? `${byline} — ${hook} ${tail}` : `${byline}. ${tail}`;
 }
 

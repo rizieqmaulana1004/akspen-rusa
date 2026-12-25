@@ -10,7 +10,6 @@ import { useLibrary } from "@/lib/library";
 import { ShareNovelButton } from "@/components/ShareNovel";
 import { AdultBadge } from "@/components/AdultBadge";
 import { NameBadges } from "@/components/AchievementBadge";
-import { MENU_ITEM_CLASS } from "@/components/FanficUi";
 import { NovelCover } from "@/components/NovelCover";
 import { ReportButton } from "@/components/ReportButton";
 import { AddToReadingListModal } from "@/components/ReadingLists";
@@ -27,6 +26,9 @@ import { withLocale } from "@/lib/locale";
 import { FACET_ORDER, tagLabel } from "@/lib/tags";
 import { siteUrl } from "@/lib/site";
 import { clampPage, pageCount, pageSlice, paginationWindow } from "@/lib/writerStudio";
+
+const MENU_ITEM_CLASS =
+  "flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-semibold text-ink/85 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/85 dark:hover:bg-white/[0.06] dark:hover:text-white";
 
 const FACET_LABEL_KEY: Record<string, keyof Dict> = {
   mc_type: "facetMcType",

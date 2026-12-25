@@ -45,7 +45,7 @@ func (s *server) exportEarningsCSV(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition",
-		`attachment; filename="novelovia-earnings.csv"`)
+		`attachment; filename="akspen-rusa-earnings.csv"`)
 	writer := csv.NewWriter(w)
 	_ = writer.Write([]string{
 		"created_at", "kind", "amount_coins", "balance_after",

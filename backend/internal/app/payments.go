@@ -250,10 +250,10 @@ func (p *midtransProvider) CreateCheckout(ctx context.Context, order coinOrder, 
 			"gross_amount": order.PriceIDR,
 		},
 		"item_details": []map[string]any{{
-			"id":       "novelovia-coins",
+			"id":       "akspen-rusa-coins",
 			"price":    order.PriceIDR,
 			"quantity": 1,
-			"name":     fmt.Sprintf("%d Koin Novelovia", order.Coins),
+			"name":     fmt.Sprintf("%d Koin AKSPEN RUSA", order.Coins),
 		}},
 		"customer_details": map[string]any{
 			"first_name": buyerName,
@@ -295,7 +295,7 @@ func (p *midtransProvider) CreateCheckout(ctx context.Context, order coinOrder, 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		// Body may echo request details; log server-side only,
 		// the client gets a generic provider error.
-		log.Printf("novelovia: midtrans snap create failed: status=%d body=%s",
+		log.Printf("akspen-rusa: midtrans snap create failed: status=%d body=%s",
 			resp.StatusCode, truncateForLog(body))
 		return checkoutResult{}, fmt.Errorf("midtrans snap create: HTTP %d", resp.StatusCode)
 	}
@@ -406,7 +406,7 @@ func (p *midtransProvider) fetchTransactionStatus(ctx context.Context, providerR
 		return notif, errMidtransNotFound
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		log.Printf("novelovia: midtrans status failed: status=%d body=%s",
+		log.Printf("akspen-rusa: midtrans status failed: status=%d body=%s",
 			resp.StatusCode, truncateForLog(body))
 		return notif, fmt.Errorf("midtrans status: HTTP %d", resp.StatusCode)
 	}
@@ -738,7 +738,7 @@ func (s *server) createCoinOrder(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusServiceUnavailable, "payment_not_configured")
 			return
 		}
-		log.Printf("novelovia: payment checkout failed: provider=%s order=%s err=%v",
+		log.Printf("akspen-rusa: payment checkout failed: provider=%s order=%s err=%v",
 			provider.Name(), order.ID, err)
 		writeError(w, http.StatusBadGateway, "payment_provider_error")
 		return
@@ -1209,7 +1209,7 @@ func (s *server) midtransWebhook(w http.ResponseWriter, r *http.Request, body []
 	}
 	if !verifyMidtransSignature(notif.OrderID, notif.StatusCode,
 		notif.GrossAmount, s.cfg.MidtransServerKey, notif.SignatureKey) {
-		log.Printf("novelovia: midtrans webhook signature mismatch: order_id=%s", notif.OrderID)
+		log.Printf("akspen-rusa: midtrans webhook signature mismatch: order_id=%s", notif.OrderID)
 		writeError(w, http.StatusForbidden, "invalid_signature")
 		return
 	}
@@ -1221,7 +1221,7 @@ func (s *server) midtransWebhook(w http.ResponseWriter, r *http.Request, body []
 		// Signature is valid, so this really is Midtrans (e.g. a
 		// dashboard test notification, or another app's order on a
 		// shared account). Acknowledge so it stops retrying.
-		log.Printf("novelovia: midtrans webhook for unknown order_id=%s (ignored)", notif.OrderID)
+		log.Printf("akspen-rusa: midtrans webhook for unknown order_id=%s (ignored)", notif.OrderID)
 		writeJSON(w, http.StatusOK, map[string]any{"ignored": true})
 		return
 	}
@@ -1240,7 +1240,7 @@ func (s *server) midtransWebhook(w http.ResponseWriter, r *http.Request, body []
 		amountValid = amountOK && amount > 0 && amount <= order.PriceIDR
 	}
 	if !amountValid {
-		log.Printf("novelovia: midtrans webhook amount mismatch: order=%s gross=%s snapshot=%d",
+		log.Printf("akspen-rusa: midtrans webhook amount mismatch: order=%s gross=%s snapshot=%d",
 			order.ID, notif.GrossAmount, order.PriceIDR)
 		writeError(w, http.StatusBadRequest, "amount_mismatch")
 		return
@@ -1252,7 +1252,7 @@ func (s *server) midtransWebhook(w http.ResponseWriter, r *http.Request, body []
 		// paid bucket; refundOrderAmount already flagged the order
 		// for staff. Ack (200) so Midtrans stops retrying — a 500
 		// retry loop cannot mint the missing coins (Batch A).
-		log.Printf("novelovia: midtrans refund clawback flagged: order=%s status=%s",
+		log.Printf("akspen-rusa: midtrans refund clawback flagged: order=%s status=%s",
 			order.ID, status)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"status": status, "clawback_flagged": true,
@@ -1417,12 +1417,12 @@ func (s *server) syncCoinOrderStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		log.Printf("novelovia: midtrans status sync failed: order=%s err=%v", order.ID, err)
+		log.Printf("akspen-rusa: midtrans status sync failed: order=%s err=%v", order.ID, err)
 		writeError(w, http.StatusBadGateway, "payment_provider_error")
 		return
 	}
 	if err := validateMidtransStatus(notif, order, s.cfg.MidtransServerKey); err != nil {
-		log.Printf("novelovia: midtrans status sync rejected: order=%s err=%v", order.ID, err)
+		log.Printf("akspen-rusa: midtrans status sync rejected: order=%s err=%v", order.ID, err)
 		writeError(w, http.StatusBadGateway, "payment_provider_error")
 		return
 	}

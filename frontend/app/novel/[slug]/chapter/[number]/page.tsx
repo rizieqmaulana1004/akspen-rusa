@@ -23,7 +23,7 @@ export async function generateMetadata({
   // degrades to a soft-404 (200). Metadata resolves first, so
   // invalid chapter numbers get a real 404 status.
   if (!/^[1-9]\d*$/.test(number)) notFound();
-  return { title: `Bab ${number} — Novelovia` };
+  return { title: `Bab ${number} — AKSPEN RUSA` };
 }
 
 export default async function ChapterPage({ params }: ChapterPageProps) {

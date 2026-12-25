@@ -2,7 +2,7 @@
 
 // Novelovia loading rule (Maulana, 2026-12-17):
 //   navigation / route load -> LoadingOverlay: blurred overlay +
-//                              Novelovia logo + "Memuat..." below
+//                              AKSPEN RUSA logo + "Memuat..." below
 //                              (never a small spinner beside nav
 //                              text)
 //   full-area load          -> PageLoader (logo + label)
@@ -53,7 +53,7 @@ export function PageLoader({ label }: { label?: string }) {
 
 /**
  * Navigation pending overlay: the page behind goes slightly
- * blurred under a translucent wash, Novelovia logo centered with
+ * blurred under a translucent wash, AKSPEN RUSA logo centered with
  * "Memuat..." underneath. Visual only (pointer-events-none) so it
  * can never trap the tap that started the navigation.
  */

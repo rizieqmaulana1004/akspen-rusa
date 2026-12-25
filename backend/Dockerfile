@@ -1,4 +1,4 @@
-# Novelovia backend — production image.
+# AKSPEN RUSA backend — production image.
 # Migrations are embedded in the binary (backend/migrations), so the
 # runtime image needs nothing but the binary itself.
 FROM golang:1.23-alpine AS build

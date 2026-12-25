@@ -523,8 +523,8 @@ func (s *server) testSMTP(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	if err := sendMailWithConfig(ctx, cfg, to,
-		"Tes SMTP Novelovia",
-		"Email pengujian dari konsol Novelovia. Konfigurasi SMTP berfungsi."); err != nil {
+		"Tes SMTP AKSPEN RUSA",
+		"Email pengujian dari konsol AKSPEN RUSA. Konfigurasi SMTP berfungsi."); err != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]any{
 			"ok": false, "error": "smtp_send_failed",
 			"message": errorMessagesID["smtp_send_failed"],

@@ -9,7 +9,6 @@ export interface SummaryNovel {
   likesCount: number;
   publishedChapters: number;
   draftChapters: number;
-  earningsCoins: number;
   likeRating: number | null;
   updatedAt: string;
 }
@@ -34,7 +33,6 @@ export function novelTotals(novels: readonly SummaryNovel[]): {
   likes: number;
   publishedChapters: number;
   draftChapters: number;
-  earningsCoins: number;
 } {
   return novels.reduce(
     (acc, novel) => ({
@@ -42,14 +40,12 @@ export function novelTotals(novels: readonly SummaryNovel[]): {
       likes: acc.likes + novel.likesCount,
       publishedChapters: acc.publishedChapters + novel.publishedChapters,
       draftChapters: acc.draftChapters + novel.draftChapters,
-      earningsCoins: acc.earningsCoins + novel.earningsCoins,
     }),
     {
       readers: 0,
       likes: 0,
       publishedChapters: 0,
       draftChapters: 0,
-      earningsCoins: 0,
     },
   );
 }

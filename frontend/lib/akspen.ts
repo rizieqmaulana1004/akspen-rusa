@@ -13,6 +13,20 @@ export interface AkspenMaterial {
   slug: string;
   title: string;
   theme: string;
+  /**
+   * Tipe materi dinamis (Kepenulisan, Bahasa, …) yang dikelola
+   * admin lewat /admin/akspen-material-types. Kontrak yang
+   * dipakai frontend: respons materi membawa `type_id` +
+   * `type_name`, simpan materi mengirim `type_id` ("" = tanpa
+   * tipe). Field alias di bawah dibaca defensif saja supaya
+   * bentuk respons lain tetap tampil, tidak pernah dikirim.
+   */
+  type_id?: string | null;
+  type_name?: string | null;
+  type_slug?: string | null;
+  type?: string;
+  material_type?: string;
+  material_type_id?: string;
   summary: string;
   body?: string;
   image_url: string;
@@ -82,12 +96,126 @@ async function publicGet<T>(path: string): Promise<T> {
 export async function fetchAkspenMaterials(
   q = "",
   tema = "",
-): Promise<{ materials: AkspenMaterial[]; themes: string[] }> {
+): Promise<{
+  materials: AkspenMaterial[];
+  themes: string[];
+  types: AkspenMaterialType[];
+}> {
   const params = new URLSearchParams();
   if (q) params.set("q", q);
   if (tema) params.set("tema", tema);
   const qs = params.toString();
-  return publicGet(`/api/v1/akspen-materials${qs ? `?${qs}` : ""}`);
+  const data = await publicGet<{
+    materials: AkspenMaterial[];
+    themes: string[];
+    types?: unknown;
+  }>(`/api/v1/akspen-materials${qs ? `?${qs}` : ""}`);
+  return {
+    materials: data.materials ?? [],
+    themes: data.themes ?? [],
+    // Daftar tipe lengkap ikut di respons daftar materi supaya
+    // filter tidak menyusut saat sedang memfilter.
+    types: normalizeMaterialTypes({ types: data.types }),
+  };
+}
+
+/** Tipe materi dinamis: admin tambah/kurangi dari Studio Materi. */
+export interface AkspenMaterialType {
+  id: string;
+  name: string;
+  slug?: string;
+  sort_order?: number;
+  /** Jumlah materi bertipe ini (admin: semua status). */
+  material_count?: number;
+}
+
+/** Nama tipe materi untuk kartu/filter; "" bila belum bertipe. */
+export function materiTypeLabel(m: AkspenMaterial): string {
+  return (m.type_name || m.material_type || m.type || "").trim();
+}
+
+/** Id tipe materi; "" bila belum bertipe. */
+export function materiTypeId(m: AkspenMaterial): string {
+  return (m.type_id || m.material_type_id || "").trim();
+}
+
+/**
+ * Normalisasi daftar tipe dari API. Bentuk utama
+ * `{ types: [{ id, name, sort_order }] }`; alias
+ * material_types/items dan entri string polos ikut diterima
+ * supaya frontend tidak kosong hanya karena beda nama field.
+ */
+function normalizeMaterialTypes(data: unknown): AkspenMaterialType[] {
+  const raw =
+    data && typeof data === "object"
+      ? ((data as Record<string, unknown>).types ??
+        (data as Record<string, unknown>).material_types ??
+        (data as Record<string, unknown>).items ??
+        data)
+      : data;
+  if (!Array.isArray(raw)) return [];
+  const out: AkspenMaterialType[] = [];
+  for (const entry of raw) {
+    if (typeof entry === "string") {
+      if (entry.trim()) out.push({ id: entry.trim(), name: entry.trim() });
+      continue;
+    }
+    if (!entry || typeof entry !== "object") continue;
+    const e = entry as Record<string, unknown>;
+    const name = String(e.name ?? e.label ?? e.title ?? "").trim();
+    if (!name) continue;
+    out.push({
+      id: String(e.id ?? e.slug ?? name),
+      name,
+      slug: typeof e.slug === "string" ? e.slug : undefined,
+      sort_order: typeof e.sort_order === "number" ? e.sort_order : undefined,
+      material_count:
+        typeof e.material_count === "number" ? e.material_count : undefined,
+    });
+  }
+  return out.sort(
+    (a, b) =>
+      (a.sort_order ?? 0) - (b.sort_order ?? 0) ||
+      a.name.localeCompare(b.name, "id"),
+  );
+}
+
+/** GET publik: tipe untuk filter halaman Materi. */
+export async function fetchAkspenMaterialTypes(): Promise<AkspenMaterialType[]> {
+  return normalizeMaterialTypes(
+    await publicGet<unknown>("/api/v1/akspen-material-types"),
+  );
+}
+
+/** GET admin: tipe untuk kelola di Studio Materi. */
+export async function adminListAkspenMaterialTypes(): Promise<AkspenMaterialType[]> {
+  return normalizeMaterialTypes(
+    await authFetch<unknown>("/api/v1/admin/akspen-material-types"),
+  );
+}
+
+export async function adminCreateAkspenMaterialType(
+  name: string,
+): Promise<AkspenMaterialType | null> {
+  const data = await authFetch<unknown>("/api/v1/admin/akspen-material-types", {
+    method: "POST",
+    body: JSON.stringify({ name: name.trim() }),
+  });
+  const list = normalizeMaterialTypes(data);
+  if (list.length > 0) return list[0];
+  const single =
+    data && typeof data === "object"
+      ? ((data as Record<string, unknown>).type ??
+        (data as Record<string, unknown>).material_type)
+      : null;
+  return normalizeMaterialTypes([single])[0] ?? null;
+}
+
+export async function adminDeleteAkspenMaterialType(id: string): Promise<void> {
+  await authFetch(
+    `/api/v1/admin/akspen-material-types/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+  );
 }
 
 export async function fetchAkspenMaterial(
@@ -114,7 +242,20 @@ export async function adminListAkspenMaterials(): Promise<AkspenMaterial[]> {
 }
 
 export type AkspenMaterialInput = Partial<
-  Omit<AkspenMaterial, "id" | "created_at" | "updated_at" | "published_at">
+  Omit<
+    AkspenMaterial,
+    // Alias baca-saja tidak pernah dikirim: decoder backend
+    // strict (DisallowUnknownFields), field asing = 400.
+    | "id"
+    | "created_at"
+    | "updated_at"
+    | "published_at"
+    | "type_name"
+    | "type_slug"
+    | "type"
+    | "material_type"
+    | "material_type_id"
+  >
 >;
 
 export async function adminCreateAkspenMaterial(

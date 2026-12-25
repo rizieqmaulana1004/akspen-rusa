@@ -57,7 +57,7 @@ export function copyAttribution(input: {
 }): string {
   const lines = [
     "",
-    `— ${input.novelTitle}, dibaca di Novelovia (novelovia.com/novel/${input.novelId})`,
+    `— ${input.novelTitle}, dibaca di AKSPEN RUSA (/novel/${input.novelId})`,
   ];
   if (input.watermark) {
     lines.push(encodeWatermark(input.watermark));

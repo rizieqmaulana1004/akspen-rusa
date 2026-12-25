@@ -200,12 +200,14 @@ server).
    adalah pekerjaan besar (migration + test) dan belum dijadwalkan;
    selama belum dicabut, pastikan UI tidak menautkan ke sana dan
    endpoint uang tidak terekspos ke publik.
-4. **Nama warisan masih di mana-mana**: module Go `novelovia/backend`,
-   nama container/volume compose `aksara-*`, `backend/README.md` dan
-   `frontend/README.md` masih mendokumentasikan Novelovia (bagian
-   seed di backend README sudah diganti), package frontend masih
-   bernama `novelovia-frontend`. Rename aman dilakukan bertahap,
-   jangan asal sed.
+4. **Nama warisan tinggal internal**: branding yang tampil ke user
+   (UI, title/meta/OG, email, error, log prefix, hero slide dan nama
+   platform di DB lewat migration `000100_akspen_rebrand`) sudah
+   AKSPEN RUSA. Yang masih bernama lama hanya yang tidak tampil:
+   module Go `novelovia/backend`, cookie/storage key `novelovia_*`,
+   nama container/volume compose `aksara-*`, dan package frontend
+   `novelovia-frontend`. Rename internal itu aman dilakukan
+   bertahap, jangan asal sed (sesi/draft user bisa ikut hilang).
 5. **Event lomba memakai tabel warisan `coin_events`**
    (`category='lomba'`, `audience='creator'`). Kolom `reward_coins`
    wajib > 0 menurut schema, jadi seed mengisinya 1 sebagai

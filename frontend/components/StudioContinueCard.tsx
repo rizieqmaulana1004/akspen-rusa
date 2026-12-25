@@ -3,9 +3,9 @@
 // Kartu Beranda yang sama untuk SEMUA role Studio (Rizieq,
 // 2026-12-24): cover + label LANJUTKAN ... + judul + meta +
 // tombol Lanjut, di bawahnya 3 kotak statistik. Penulis:
-// Lanjutkan Menulis, Total Pembaca/Like/Koin. Kreator lain:
+// Lanjutkan Menulis, Total Pembaca/Like/Bab.
 // Lanjutkan Pekerjaan Terakhir, Total Kontrak/Rating
-// Pekerjaan/Koin. Satu komponen supaya tidak beda-beda lagi.
+// Satu komponen supaya tidak beda-beda lagi.
 import { NovelCover } from "./NovelCover";
 import { PendingLink } from "./PendingLink";
 

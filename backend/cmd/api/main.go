@@ -24,7 +24,7 @@ import (
 
 func main() {
 	if err := run(); err != nil {
-		log.Fatalf("novelovia api: %v", err)
+		log.Fatalf("akspen-rusa api: %v", err)
 	}
 }
 
@@ -71,7 +71,7 @@ func run() error {
 			return fmt.Errorf("auto-migrate: %w", err)
 		}
 		if len(applied) > 0 {
-			log.Printf("novelovia: applied migrations %v", applied)
+			log.Printf("akspen-rusa: applied migrations %v", applied)
 		}
 	}
 
@@ -94,7 +94,7 @@ func run() error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		log.Printf("novelovia: listening on :%d", cfg.Port)
+		log.Printf("akspen-rusa: listening on :%d", cfg.Port)
 		errCh <- srv.ListenAndServe()
 	}()
 
@@ -102,7 +102,7 @@ func run() error {
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	select {
 	case sig := <-sigCh:
-		log.Printf("novelovia: %s received, shutting down", sig)
+		log.Printf("akspen-rusa: %s received, shutting down", sig)
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		return srv.Shutdown(shutdownCtx)

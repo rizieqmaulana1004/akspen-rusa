@@ -3,9 +3,8 @@
 // Studio hub (/studio, studio.<domain>/ ) + Writer studio
 // (/studio/writer, studio.<domain>/writer). AKSPEN RUSA keeps
 // only Studio Penulis (Rizieq, 2026-12-25: "role creator
-// lainnya juga gada"): the gateway is greeting + month
-// earnings, the Penulis door, Buku yang terbit, and the
-// earnings chart. No Editor/Translator/Ilustrator/Voice Over
+// lainnya juga gada"): the gateway is greeting, the Penulis
+// door, and Buku yang terbit. No Editor/Translator/Ilustrator/Voice Over
 // cards, no Pekerjaan/marketplace, no worker contracts, no
 // incoming creator offers. Old ?section=writer links redirect
 // to Studio Penulis; other role sections stay on the gateway.
@@ -70,27 +69,16 @@ interface HubRole {
 
 // Masuk Studio card icons — same flat stroke language as AppShell
 // nav icons (24 viewBox, 1.75 stroke, currentColor). Only the
-// Penulis door remains, plus gateway chrome (studio/earnings).
+// Penulis door remains, plus gateway chrome (studio).
 function HubRoleIcon({
   section,
   className = "h-12 w-12 shrink-0 sm:h-16 sm:w-16 lg:h-11 lg:w-11 xl:h-14 xl:w-14",
 }: {
-  section: "writer" | "studio" | "earnings" | "withdraw";
+  section: "writer" | "studio";
   className?: string;
 }) {
-  const paths: Record<
-    "writer" | "studio" | "earnings" | "withdraw",
-    ReactNode
-  > = {
+  const paths: Record<"writer" | "studio", ReactNode> = {
     studio: <path d="M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5M9.5 21v-6h5v6" />,
-    earnings: <path d="M3 3v18h18M8 17V9M13 17V5M18 17v-7" />,
-    withdraw: (
-      <>
-        <path d="M3 7a2 2 0 0 1 2-2h13a1 1 0 0 1 1 1v2" />
-        <path d="M3 7v10a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2z" />
-        <circle cx="16.5" cy="14" r="1" fill="currentColor" stroke="none" />
-      </>
-    ),
     writer: <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />,
   };
   return (
@@ -536,12 +524,12 @@ export function StudioHubClient({
     </section>
   ) : null;
 
-  // Creator gateway: greeting, month earnings card + Tarik,
-  // the Studio Penulis door, Buku yang terbit, earnings chart.
+  // Creator gateway: greeting, the Studio Penulis door,
+  // Buku yang terbit.
   // Desktop sidebar left; phone cards.
   const penName = user.penName?.trim() || user.displayName;
-  // Gate (AKSPEN): Halo, penghasilan bulan ini, Masuk Studio
-  // Penulis, Buku yang terbit, Penghasilan grafik. No worker
+  // Gate (AKSPEN): Halo, Masuk Studio Penulis, Buku yang
+  // terbit. No worker
   // contracts, no Pekerjaan, no other creator roles.
   const gateSections: ReactNode[] = [];
   if (activeSections.writer) {
@@ -639,7 +627,7 @@ export function StudioHubClient({
   ) : null;
   // No creator role yet (reader, or a creator account that has
   // not started): the gateway explains the creator path and how
-  // each role activates — no earnings card, Tarik, or dashboard
+  // each role activates — no dashboard
   // pretending the roles are already theirs.
   const showGatewayExplanation =
     !isWriterStudio && capabilitiesLoaded && activeRoles.length === 0;
@@ -688,9 +676,7 @@ export function StudioHubClient({
   }`;
   const summaryContent = (
     <div className="lg:grid lg:grid-cols-[auto_minmax(0,1fr)] lg:items-start lg:gap-8">
-      {/* Desktop sidebar accordion: only Penghasilan, which the
-          cards do not already own — the Penulis door and Tarik
-          live in the cards/earnings card, never duplicated here. */}
+      {/* Desktop sidebar accordion. */}
       <aside
         ref={hubSidebarRef}
         className={`sticky top-24 mt-10 hidden shrink-0 lg:block motion-safe:transition-[width] motion-safe:duration-[380ms] motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)] ${
@@ -865,8 +851,8 @@ export function StudioHubClient({
     );
   }
 
-  // Hub: creator gateway (greeting, role doors, attention,
-  // earnings chart) — Rizieq, 2026-12-19. Without any active
+  // Hub: creator gateway (greeting, role doors, attention).
+  // Without any active
   // creator role it is the explanation gateway instead (audit
   // 2026-12-24); while capabilities are still loading and no
   // role is proven yet, hold the loading state rather than

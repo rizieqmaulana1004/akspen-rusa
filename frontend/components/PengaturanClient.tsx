@@ -161,7 +161,7 @@ export function PengaturanClient() {
   const id = lang === "id";
   const { user, loading, updateUser } = useAuth();
   useEffect(() => {
-    document.title = `${t.tabSettings} — Novelovia`;
+    document.title = `${t.tabSettings} — AKSPEN RUSA`;
   }, [t]);
 
   const [displayName, setDisplayName] = useState("");

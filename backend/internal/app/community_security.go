@@ -5,7 +5,7 @@ package app
 // post/komentar (harian/burst/dupe), upload gambar sniffing +
 // sanitasi metadata + nama acak, teks user tidak pernah
 // dirender sebagai HTML. Di sini ditambah: blokir link
-// menyamar domain Novelovia + trik userinfo, batas lebih ketat
+// menyamar domain AKSPEN RUSA + trik userinfo, batas lebih ketat
 // akun baru, deteksi link berulang, dan sinyal anti-abuse
 // (bukti untuk admin — tidak pernah auto-ban).
 
@@ -22,8 +22,7 @@ var communityLinkRe = regexp.MustCompile(
 
 // Domain resmi yang tidak boleh disamarkan link lain.
 var officialHostSuffixes = []string{
-	"novelovia.com",
-	"dunianaskah.my.id",
+	"akspenrusa.my.id",
 }
 
 func extractCommunityLinks(text string) []string {
@@ -52,8 +51,8 @@ func isOfficialHost(host string) bool {
 }
 
 // suspiciousCommunityLink returns a reason when a link is
-// clearly deceptive: impersonating Novelovia's domains, or
-// hiding the real host behind userinfo (https://novelovia.com@evil).
+// clearly deceptive: impersonating AKSPEN RUSA's domains, or
+// hiding the real host behind userinfo (https://akspenrusa.my.id@evil).
 func suspiciousCommunityLink(raw string) string {
 	candidate := raw
 	if strings.HasPrefix(strings.ToLower(candidate), "www.") {
@@ -71,10 +70,9 @@ func suspiciousCommunityLink(raw string) string {
 		return ""
 	}
 	// Menyamar: mengandung nama resmi tapi bukan domain resmi
-	// (novelovia-login.com, novelovia.com.evil.id, dunianaskah.xyz).
+	// (akspenrusa-login.com, akspenrusa.my.id.evil.id).
 	compact := strings.ReplaceAll(host, "-", "")
-	if strings.Contains(compact, "novelovia") ||
-		strings.Contains(compact, "dunianaskah") {
+	if strings.Contains(compact, "akspenrusa") {
 		return "impersonation"
 	}
 	if ip := net.ParseIP(host); ip != nil {

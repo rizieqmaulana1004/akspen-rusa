@@ -9,7 +9,7 @@ package app
 //	SMTP_PORT      default 587 (STARTTLS); 465 = implicit TLS
 //	SMTP_USERNAME  optional; when set, AUTH PLAIN is used
 //	SMTP_PASSWORD  password for SMTP_USERNAME
-//	SMTP_FROM      envelope/header sender, e.g. "Novelovia <no-reply@example.com>"
+//	SMTP_FROM      envelope/header sender, e.g. "AKSPEN RUSA <no-reply@example.com>"
 //	APP_BASE_URL   public frontend origin for links in mail,
 //	               default http://localhost:3000
 //
@@ -95,7 +95,7 @@ func buildMailMessage(from, to, subject, body string) []byte {
 }
 
 // envelopeAddress extracts the bare address from a possibly
-// display-name-formatted sender ("Novelovia <no-reply@x>").
+// display-name-formatted sender ("AKSPEN RUSA <no-reply@x>").
 func envelopeAddress(from string) string {
 	if addr, err := mail.ParseAddress(from); err == nil {
 		return addr.Address
@@ -199,7 +199,7 @@ func sendMail(ctx context.Context, to, subject, body string) error {
 		cfg, configured = loadMailerConfig()
 	}
 	if !configured {
-		log.Printf("novelovia: mailer not configured (SMTP_HOST/SMTP_FROM or console), skipping email %q", subject)
+		log.Printf("akspen-rusa: mailer not configured (SMTP_HOST/SMTP_FROM or console), skipping email %q", subject)
 		return nil
 	}
 	return sendMailWithConfig(ctx, cfg, to, subject, body)
@@ -275,7 +275,7 @@ func sendMailAsync(to, subject, body string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 		defer cancel()
 		if err := sendMail(ctx, to, subject, body); err != nil {
-			log.Printf("novelovia: sending email %q failed: %v", subject, err)
+			log.Printf("akspen-rusa: sending email %q failed: %v", subject, err)
 		}
 	}()
 }

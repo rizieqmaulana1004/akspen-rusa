@@ -2,7 +2,7 @@
 
 // Bagikan Novel: tombol + dialog berisi preview Kartu Bagikan
 // (cover, judul, penulis, genre, sinopsis ringkas, headline/quote
-// custom penulis, footer Novelovia) dan aksi bagikan — native
+// custom penulis, footer AKSPEN RUSA) dan aksi bagikan — native
 // share, salin tautan, WhatsApp/X/Facebook, unduh gambar OG.
 // ShareCardPreview yang sama dipakai editor custom di Studio
 // (ShareCardEditor) supaya pratinjau penulis = yang dilihat
@@ -338,7 +338,7 @@ export function ShareCardPreview({
 }
 
 // ---------------------------------------------------------------------------
-// Ikon kecil (stroke, mengikuti gaya ikon Novelovia)
+// Ikon kecil (stroke, mengikuti gaya ikon AKSPEN RUSA)
 // ---------------------------------------------------------------------------
 
 function ShareIcon({ className = "h-5 w-5" }: { className?: string }) {

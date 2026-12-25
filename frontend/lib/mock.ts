@@ -91,15 +91,6 @@ export interface Novel {
   latestChapterTitle: string | null;
   latestChapterLabel?: string | null;
   latestChapterPublishedAt: string | null; // ISO 8601
-  /** Fanfic licensing (Fase 3): license state as an original work,
-      plus linkage when this novel is itself a fanfic. */
-  fanficLicenseEnabled?: boolean;
-  fanficAuthorSharePercent?: number | null;
-  fanficLicenseTerms?: string;
-  fanficEligible?: boolean;
-  fanficOf?: { id: string; slug: string; title: string; authorName: string } | null;
-  fanficStatus?: string;
-  fanficAgreedSharePercent?: number | null;
   /** Author-customized share card (backend `share_card`); always
    *  present — older payloads normalize to DEFAULT_SHARE_CARD. */
   shareCard: ShareCard;
@@ -143,7 +134,6 @@ export interface ChapterSummary {
   chapterLabel?: string;
   title: string;
   isLocked: boolean;
-  unlockCostCoins: number;
   isPublished: boolean;
   publishedAt: string | null;
   wordCount: number;
@@ -474,7 +464,7 @@ export function mockNovelBySlug(slug: string): Novel | null {
 
 // Seeded chapter titles/bodies (from aksara-seed/000002_seed.up.sql).
 // Mock lock assumption for offline UI only: chapters 1-2 free, chapter 3
-// locked at 10 coins. The live API's is_locked/unlock_cost_coins always win.
+// Chapters are free in AKSPEN; the live API flags always win.
 const SEED_CHAPTERS: Record<string, { title: string; body: string }[]> = {
   "senja-di-pelabuhan-sunda": [
     { title: "Peti Kuningan", body: "Sore itu Laras menemukan peti kuningan di gudang arsip pelabuhan. Di dalamnya ada setumpuk surat yang tak pernah sampai, dan satu nama yang ia kenal baik: ayahnya sendiri." },
@@ -525,7 +515,6 @@ export function mockChapters(slug: string): ChapterSummary[] {
       number,
       title: ch.title,
       isLocked: false,
-      unlockCostCoins: 0,
       isPublished: true,
       publishedAt: number === 3 ? novel.latestChapterPublishedAt : novel.createdAt,
       wordCount: ch.body.split(/\s+/).length,

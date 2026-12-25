@@ -20,7 +20,9 @@ import { useI18n } from "@/lib/i18n";
 export default function AdminSectionPage() {
   const { t } = useI18n();
   const params = useParams<{ section: string }>();
-  const section = params.section ?? "";
+  const rawSection = params.section ?? "";
+  // Legacy /admin/coin-events bookmark -> event console.
+  const section = rawSection === "coin-events" ? "events" : rawSection;
   if (
     isAdminSection(section) &&
     (ADMIN_OPERATIONS_SECTIONS as string[]).includes(section)

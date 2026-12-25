@@ -1,5 +1,5 @@
 // Tolerant readers for API payloads whose exact shape is still
-// settling on the backend (coins/admin/studio-role batch). Every
+// settling on the backend. Every
 // helper degrades to an honest empty/zero instead of throwing, so a
 // missing or renamed field renders as "no data" rather than a crash.
 // Pure module (no imports) so node --test can cover it directly.
@@ -94,7 +94,6 @@ const KEY_TOKEN_ID: Record<string, string> = {
   minute: "menit",
   hours: "jam",
   recorded: "terekam",
-  coins: "koin",
   earned: "diperoleh",
   earnings: "penghasilan",
   contracts: "kontrak",
@@ -147,7 +146,6 @@ const KEY_TOKEN_ID: Record<string, string> = {
   writers: "penulis",
   novels: "novel",
   sales: "penjualan",
-  revenue: "pendapatan",
   refunds: "pengembalian dana",
   orders: "pesanan",
   events: "acara",
@@ -269,7 +267,6 @@ const KEY_TOKEN_ID: Record<string, string> = {
   admin: "admin",
   report: "laporan",
   order: "pesanan",
-  coin: "koin",
   retainer: "retainer",
   partner: "mitra",
   reviewed: "ditinjau",
@@ -286,7 +283,6 @@ const KEY_TOKEN_ID: Record<string, string> = {
   device: "perangkat",
   shared: "berbagi",
   velocity: "kecepatan",
-  farming: "ternak koin",
   scraper: "pengikis",
   bot: "bot",
   signal: "sinyal",
@@ -295,7 +291,7 @@ const KEY_TOKEN_ID: Record<string, string> = {
 };
 
 /**
- * "coins_earned" -> "Coins earned" (en) / "Koin diperoleh" (id)
+ * "chapters_read" -> "Chapters read" (en) / "Bab dibaca" (id)
  * for stat labels without a dict key.
  */
 export function humanizeKey(key: string, lang: "id" | "en" = "id"): string {

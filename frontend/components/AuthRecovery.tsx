@@ -76,7 +76,7 @@ export function ForgotPasswordForm() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    document.title = `${t.tabForgotPassword} — Novelovia`;
+    document.title = `${t.tabForgotPassword} — AKSPEN RUSA`;
   }, [t]);
 
   async function onSubmit(e: FormEvent) {
@@ -190,7 +190,7 @@ function ResetPasswordInner() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    document.title = `${t.tabResetPassword} — Novelovia`;
+    document.title = `${t.tabResetPassword} — AKSPEN RUSA`;
   }, [t]);
 
   async function onSubmit(e: FormEvent) {

@@ -1,7 +1,7 @@
 "use client";
 
 // Admin user detail panel (Maulana 2026-12-15): device/network
-// signals, related accounts, login sessions, flags, balance, works.
+// signals, related accounts, login sessions, flags, works.
 // Raw IP / user-agent / device fingerprint are stored encrypted
 // (000057) and shown to staff here; pre-000057 rows are hash-only
 // and labelled as such.
@@ -57,7 +57,7 @@ export function AdminUserDetailPanel({
   // Bounded lists: a farmed/multi-account user can carry hundreds
   // of signals/sessions/flags — never render them all at once in
   // this panel (re-audit HP: console pages/panels very long).
-  // Locked full name (Creator payout holder): admin-only edit.
+  // Locked full name: admin-only edit.
   const [fullNameInput, setFullNameInput] = useState("");
   const [fullNameSaving, setFullNameSaving] = useState(false);
   const [fullNameNotice, setFullNameNotice] = useState<string | null>(null);
@@ -129,8 +129,6 @@ export function AdminUserDetailPanel({
         return t.admSignalUserAgent;
       case "pen_name":
         return t.admSignalPenName;
-      case "payout_destination":
-        return t.admSignalPayout;
       case "payment_account":
         return t.admSignalPayment;
       default:

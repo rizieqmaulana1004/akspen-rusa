@@ -141,8 +141,8 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
   // Browser tab follows the UI language (static metadata is ID-only).
   useEffect(() => {
     document.title = novel
-      ? `${novel.title} — ${t.tabManageNovel} — Novelovia`
-      : `${t.tabManageNovel} — Novelovia`;
+      ? `${novel.title} — ${t.tabManageNovel} — AKSPEN RUSA`
+      : `${t.tabManageNovel} — AKSPEN RUSA`;
   }, [t, novel]);
 
   // Langsung ke isi: judul novel saja, tanpa label halaman dan
@@ -247,7 +247,6 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
         body: full.body,
         isLocked: false,
         isPublished: full.isPublished,
-        unlockCostCoins: 0,
         scheduledAt: full.scheduledAt,
       });
       setEditingNumber(full.number);
@@ -413,7 +412,6 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                   body: value.body,
                   isLocked: false,
                   isPublished: value.isPublished,
-                  unlockCostCoins: 0,
                   ...(value.scheduledAt !== undefined
                     ? { scheduledAt: value.scheduledAt }
                     : {}),
@@ -448,7 +446,6 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                 body: "",
                 isLocked: false,
                 isPublished: false,
-                unlockCostCoins: 0,
               }}
               mode="create"
               submitLabel={t.studioCreateChapter}
@@ -461,7 +458,6 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                   body: value.body,
                   isLocked: false,
                   isPublished: value.isPublished,
-                  unlockCostCoins: 0,
                   scheduledAt: value.scheduledAt,
                 });
                 setChapters((prev) =>
@@ -664,7 +660,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
             slug={novel.slug}
             novel={{
               title: novel.title,
-              authorName: user?.penName?.trim() || user?.displayName || "Novelovia",
+              authorName: user?.penName?.trim() || user?.displayName || "AKSPEN RUSA",
               genreLabel: studioGenreLabel(t, novel.genre),
               synopsis: novel.synopsis,
               coverUrl: novel.coverUrl,

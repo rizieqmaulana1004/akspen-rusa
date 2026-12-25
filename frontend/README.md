@@ -1,4 +1,4 @@
-# Novelovia Frontend (Fase 1 + Fase 2)
+# AKSPEN RUSA Frontend
 
 Next.js App Router + TypeScript strict + Tailwind CSS v3.
 

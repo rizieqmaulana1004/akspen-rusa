@@ -25,13 +25,14 @@ test("invalid tokens encode to nothing, plain text decodes to null", () => {
   assert.equal(decodeWatermark("teks biasa tanpa penanda"), null);
 });
 
-test("copy attribution names Novelovia and carries the token", () => {
+test("copy attribution names AKSPEN RUSA and carries the token", () => {
   const text = copyAttribution({
     novelTitle: "Judulnya apa, ya?",
     novelId: "judulnya-apa-ya",
     watermark: "aaaaaaaaaaaaaaaa",
   });
-  assert.match(text, /Novelovia/);
+  assert.match(text, /AKSPEN RUSA/);
+  assert.doesNotMatch(text, /Novelovia/);
   assert.equal(decodeWatermark(text), "aaaaaaaaaaaaaaaa");
 });
 

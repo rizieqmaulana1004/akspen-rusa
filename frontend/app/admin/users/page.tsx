@@ -4,11 +4,11 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import { AdminUserDetailPanel } from "@/components/AdminUserDetailPanel";
 
 // Admin: users & roles + dangerous actions (add/delete user,
-// coin adjustment, suspension). No Partner role in AKSPEN. Open to admin + super_admin
+// suspension). No Partner role in AKSPEN. Open to admin + super_admin
 // (dynamic dashboard); changing roles stays super-admin only in the
 // UI and the API enforces the matrix regardless. Every dangerous
 // action is confirmed first; your own row and super-admin rows offer
-// no delete/suspend/adjust controls.
+// no delete/suspend controls.
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
@@ -32,7 +32,6 @@ import {
   type Role,
 } from "@/lib/api";
 import {
-  adminAdjustCoins,
   adminSuspendUser,
   adminUnsuspendUser,
 } from "@/lib/platformApi";
@@ -77,8 +76,6 @@ const ICONS = {
   // eye
   detail: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z",
   detailDot: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
-  // coins
-  coins: "M12 3v18M8 7c0-1.7 1.8-3 4-3s4 1.3 4 3-1.8 3-4 3-4 1.3-4 3 1.8 3 4 3 4-1.3 4-3",
   // ban
   ban: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z",
   banLine: "M5.6 5.6l12.8 12.8",
@@ -105,10 +102,6 @@ function UsersAdmin() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const requestSeq = useRef(0);
   // Owner-only dangerous actions (separated below the table).
-  const [adjustUserId, setAdjustUserId] = useState("");
-  const [adjustAmount, setAdjustAmount] = useState("");
-  const [adjustReason, setAdjustReason] = useState("");
-  const adjustKeyRef = useRef<string | null>(null);
   const [suspendUserId, setSuspendUserId] = useState("");
   const [suspendReason, setSuspendReason] = useState("");
   const [dangerBusy, setDangerBusy] = useState<string | null>(null);
@@ -124,7 +117,7 @@ function UsersAdmin() {
   const [createOpen, setCreateOpen] = useState(false);
   // Danger-zone forms in a sheet (row action or toolbar), never
   // stacked under the list.
-  const [dangerOpen, setDangerOpen] = useState<"adjust" | "suspend" | null>(null);
+  const [dangerOpen, setDangerOpen] = useState<"suspend" | null>(null);
   const [sheetError, setSheetError] = useState<string | null>(null);
 
   const load = useCallback(
@@ -230,67 +223,18 @@ function UsersAdmin() {
   }
 
   /** Prefill a danger-zone sheet from a table row and open it. */
-  function prefillDanger(kind: "adjust" | "suspend", target: AdminUser) {
-    if (kind === "adjust") setAdjustUserId(target.id);
-    else setSuspendUserId(target.id);
+  function prefillDanger(kind: "suspend", target: AdminUser) {
+    setSuspendUserId(target.id);
     setSheetError(null);
     setDangerOpen(kind);
   }
 
-  const adjustAmountValue = Number(adjustAmount);
-  const adjustValid =
-    adjustUserId.trim() !== "" &&
-    adjustUserId.trim() !== me?.id &&
-    adjustAmount.trim() !== "" &&
-    Number.isInteger(adjustAmountValue) &&
-    adjustAmountValue !== 0 &&
-    Math.abs(adjustAmountValue) <= 10000 &&
-    adjustReason.trim() !== "";
   const suspendValid =
     suspendUserId.trim() !== "" &&
     suspendUserId.trim() !== me?.id &&
     suspendReason.trim().length >= 3;
   const unsuspendValid =
     suspendUserId.trim() !== "" && suspendUserId.trim() !== me?.id;
-
-  async function onAdjustSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (!adjustValid) return;
-    const userId = adjustUserId.trim();
-    const confirmed = await confirm(
-      t.admConfirmAdjust
-        .replace("{userId}", userId)
-        .replace("{amount}", String(adjustAmountValue)),
-    );
-    if (!confirmed) return;
-    // One idempotency key per deliberate adjustment: a retry after a
-    // network failure replays instead of double-granting.
-    adjustKeyRef.current ??=
-      typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID()
-        : `adj-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    setDangerBusy("adjust");
-    setActionError(null);
-    setSheetError(null);
-    setNotice(null);
-    try {
-      const result = await adminAdjustCoins({
-        userId,
-        amount: adjustAmountValue,
-        reason: adjustReason.trim(),
-        idempotencyKey: adjustKeyRef.current,
-      });
-      adjustKeyRef.current = null;
-      setAdjustAmount("");
-      setAdjustReason("");
-      setDangerOpen(null);
-      setNotice(t.admAdjustDone.replace("{balance}", String(result.balance)));
-    } catch (err) {
-      setSheetError(adminErrorMessage(t, err));
-    } finally {
-      setDangerBusy(null);
-    }
-  }
 
   async function onSuspend(suspend: boolean) {
     if (suspend ? !suspendValid : !unsuspendValid) return;

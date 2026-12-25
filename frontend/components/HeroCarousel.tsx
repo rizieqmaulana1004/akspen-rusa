@@ -1,6 +1,6 @@
 "use client";
 
-// Homepage hero carousel — Novelovia's promo space. Rotates featured-novel
+// Homepage hero carousel — AKSPEN RUSA's promo space. Rotates featured-novel
 // slides and promo slides (events, marketplace) in one sliding banner.
 // Polite rotation: a long interval, pausing on hover, keyboard focus,
 // touch/drag, and for a good while after any manual navigation;
@@ -386,7 +386,7 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
       : [
           { label: slide.ctaLabel[lang], hint: slide.kicker[lang], href: slide.ctaHref },
           ...(slide.secondaryLabel && slide.secondaryHref
-            ? [{ label: slide.secondaryLabel[lang], hint: "Novelovia", href: slide.secondaryHref }]
+            ? [{ label: slide.secondaryLabel[lang], hint: "AKSPEN RUSA", href: slide.secondaryHref }]
             : []),
         ];
   return (

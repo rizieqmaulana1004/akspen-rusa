@@ -138,7 +138,7 @@ function loginHref(): string {
 }
 
 /** Teks user tidak pernah HTML. URL dirender sebagai tautan
- *  dengan domain tujuan tampil jelas; tautan luar Novelovia
+ *  dengan domain tujuan tampil jelas; tautan luar AKSPEN RUSA
  *  wajib konfirmasi peringatan phishing sebelum dibuka. */
 function SafeLinkText({ text }: { text: string }) {
   const { t } = useI18n();
@@ -158,10 +158,8 @@ function SafeLinkText({ text }: { text: string }) {
           return <span key={i}>{part}</span>;
         }
         const official =
-          host === "novelovia.com" ||
-          host.endsWith(".novelovia.com") ||
-          host === "dunianaskah.my.id" ||
-          host.endsWith(".dunianaskah.my.id") ||
+          host === "akspenrusa.my.id" ||
+          host.endsWith(".akspenrusa.my.id") ||
           host === window.location.hostname;
         return (
           <a

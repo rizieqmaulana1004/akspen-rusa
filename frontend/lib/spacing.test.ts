@@ -35,7 +35,7 @@ const BAD: { name: string; re: RegExp }[] = [
   { name: "copyright adjacency", re: /\{"© ?"\}\{/ },
   // {`© ${year} Novelovia. `} + next expression on the following
   // line — the footer must be one template string.
-  { name: "footer split template", re: /Novelovia\. `\}\s*\n\s*\{/ },
+  { name: "footer split template", re: /AKSPEN RUSA\. `\}\s*\n\s*\{/ },
   // Separator/arrow glyph spans glued to the preceding word:
   // <span>·</span> / <span>→</span> / <span>↓</span> render as
   // "Fantasy·Romance" / "Marketplace→" in textContent. The glyph
@@ -72,9 +72,10 @@ test("no JSX word-join adjacency patterns in app/components", () => {
   assert.deepEqual(hits, []);
 });
 
-test("i18n copy never glues a word onto Novelovia", () => {
+test("i18n copy never glues a word onto AKSPEN RUSA", () => {
   const src = readFileSync(join(root, "lib/dictionaries.ts"), "utf8");
-  const glued = src.match(/[a-z]Novelovia/g) ?? [];
+  const glued = src.match(/[a-z]AKSPEN/g) ?? [];
+  assert.doesNotMatch(src, /Novelovia/);
   assert.deepEqual(glued, []);
   // The exact strings behind "akunNovelovia" / "keNovelovia"
   // (satu bahasa: Indonesia saja, dictionary Inggris dihapus).

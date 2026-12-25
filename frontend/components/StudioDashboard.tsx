@@ -2,7 +2,7 @@
 
 // Studio dashboard (props-driven, no API calls — parent wires data):
 // continue-writing card, today's stats,
-// recent documents, and quick actions. Empty state uses the Novelovia logo.
+// recent documents, and quick actions. Empty state uses the AKSPEN RUSA logo.
 // Flat ice blue #38BDF8; white light / graphite dark; Plus Jakarta Sans
 // via the existing aks-* classes and font-display.
 

@@ -1,4 +1,4 @@
-// Novelovia service worker — app shell only.
+// AKSPEN RUSA service worker — app shell only.
 //
 // SECURITY POSTURE (do not weaken): chapter content, API responses,
 // auth, and anything under /api/ are NEVER cached. Offline chapter

@@ -2,7 +2,7 @@
 
 // Link with instant pending feedback while the App Router
 // navigation is in flight. Maulana (2026-12-17): no small spinner
-// beside the nav text — a blurred overlay with the Novelovia logo
+// beside the nav text — a blurred overlay with the AKSPEN RUSA logo
 // and "Memuat..." underneath instead. Short delay so fast
 // navigations never flash the overlay.
 

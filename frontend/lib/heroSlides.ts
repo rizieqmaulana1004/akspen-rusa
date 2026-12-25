@@ -1,6 +1,6 @@
 // frontend/lib/heroSlides.ts — Promo slides for the homepage hero carousel.
 //
-// The hero is Novelovia's promo space: featured novels, events, and platform
+// The hero is AKSPEN RUSA's promo space: featured novels, events, and platform
 // promos rotate in one sliding banner. Novel slides are built from the
 // live feed in HomeClient; promo slides are defined here so they are easy
 // to add, reorder, or replace later (e.g. when an admin panel manages
@@ -47,8 +47,8 @@ export const PROMO_SLIDES: PromoSlide[] = [
     id: "event-lomba-menulis",
     kicker: { id: "Event", en: "Event" },
     title: {
-      id: "Lomba Menulis Novelovia",
-      en: "The Novelovia Writing Contest",
+      id: "Lomba Menulis AKSPEN RUSA",
+      en: "The AKSPEN RUSA Writing Contest",
     },
     body: {
       id: "Kirim novel berserimu dan temukan pembacamu di komunitas.",

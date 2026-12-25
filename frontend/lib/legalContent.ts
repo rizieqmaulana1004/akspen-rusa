@@ -34,7 +34,7 @@ export const LEGAL_UPDATED = "14 Desember 2026";
 const termsId: LegalDocument = {
   title: "Syarat Layanan",
   intro:
-    "Syarat ini mengatur penggunaan Novelovia, platform novel berseri tempat pembaca membaca dan membuka bab, penulis menerbitkan karya, dan member belajar dan berkarya bersama. Dengan membuat akun, kamu menyetujui syarat ini.",
+    "Syarat ini mengatur penggunaan AKSPEN RUSA, platform novel berseri tempat pembaca membaca dan membuka bab, penulis menerbitkan karya, dan member belajar dan berkarya bersama. Dengan membuat akun, kamu menyetujui syarat ini.",
   sections: [
     {
       heading: "1. Akun",
@@ -46,7 +46,7 @@ const termsId: LegalDocument = {
     {
       heading: "2. Kontenmu dan lisensi",
       paragraphs: [
-        "Hak cipta atas novel, terjemahan, ilustrasi, dan rekaman suara yang kamu unggah tetap milikmu (atau pemberi lisensimu). Kamu memberi Novelovia lisensi non-eksklusif, bebas royalti, dan berlaku di seluruh dunia untuk menyimpan, menampilkan, dan mendistribusikan konten itu di dalam layanan, termasuk cuplikan promosi yang wajar.",
+        "Hak cipta atas novel, terjemahan, ilustrasi, dan rekaman suara yang kamu unggah tetap milikmu (atau pemberi lisensimu). Kamu memberi AKSPEN RUSA lisensi non-eksklusif, bebas royalti, dan berlaku di seluruh dunia untuk menyimpan, menampilkan, dan mendistribusikan konten itu di dalam layanan, termasuk cuplikan promosi yang wajar.",
         "Kamu menjamin berhak mengunggah konten tersebut. Dilarang mengunggah karya orang lain tanpa izin, termasuk salinan novel terbitan, terjemahan bajakan, dan karya hasil plagiarisme. Pelanggaran berulang berujung penutupan akun (lihat halaman DMCA & Hak Cipta).",
       ],
     },
@@ -77,7 +77,7 @@ const termsId: LegalDocument = {
     {
       heading: "7. Ketersediaan dan tanggung jawab",
       paragraphs: [
-        "Layanan disediakan \u201csebagaimana adanya\u201d. Kami berusaha menjaga layanan tetap berjalan dan data aman, tetapi tidak menjamin tanpa gangguan. Sejauh diizinkan hukum, tanggung jawab Novelovia terbatas pada jumlah yang kamu bayarkan dalam 12 bulan terakhir.",
+        "Layanan disediakan \u201csebagaimana adanya\u201d. Kami berusaha menjaga layanan tetap berjalan dan data aman, tetapi tidak menjamin tanpa gangguan. Sejauh diizinkan hukum, tanggung jawab AKSPEN RUSA terbatas pada jumlah yang kamu bayarkan dalam 12 bulan terakhir.",
       ],
     },
     {
@@ -92,7 +92,7 @@ const termsId: LegalDocument = {
 const privacyId: LegalDocument = {
   title: "Kebijakan Privasi",
   intro:
-    "Kebijakan ini menjelaskan data apa yang Novelovia kumpulkan, untuk apa, dan hakmu atas data itu. Data dikumpulkan seperlunya untuk menjalankan platform dan escrow. Novelovia tidak menjual data pribadi dan tidak membaca isi draf yang belum terbit, kecuali untuk dukungan atau penegakan aturan yang sah.",
+    "Kebijakan ini menjelaskan data apa yang AKSPEN RUSA kumpulkan, untuk apa, dan hakmu atas data itu. Data dikumpulkan seperlunya untuk menjalankan platform dan escrow. AKSPEN RUSA tidak menjual data pribadi dan tidak membaca isi draf yang belum terbit, kecuali untuk dukungan atau penegakan aturan yang sah.",
   sections: [
     {
       heading: "1. Data yang kami kumpulkan",
@@ -134,7 +134,7 @@ const privacyId: LegalDocument = {
     {
       heading: "7. Anak dan perubahan kebijakan",
       paragraphs: [
-        "Novelovia tidak ditujukan untuk anak di bawah usia minimum pada Syarat Layanan. Perubahan material kebijakan ini diumumkan sebelum berlaku, dan versi terbaru selalu tersedia di halaman ini.",
+        "AKSPEN RUSA tidak ditujukan untuk anak di bawah usia minimum pada Syarat Layanan. Perubahan material kebijakan ini diumumkan sebelum berlaku, dan versi terbaru selalu tersedia di halaman ini.",
       ],
     },
   ],
@@ -143,13 +143,13 @@ const privacyId: LegalDocument = {
 const dmcaId: LegalDocument = {
   title: "DMCA & Hak Cipta",
   intro:
-    "Novelovia menghormati hak cipta penulis dan penerjemah. Halaman ini menjelaskan cara melaporkan pelanggaran hak cipta dan cara mengajukan sanggahan bila kontenmu diturunkan. Proses ini mengacu pada DMCA (AS) dan hukum hak cipta Indonesia.",
+    "AKSPEN RUSA menghormati hak cipta penulis dan penerjemah. Halaman ini menjelaskan cara melaporkan pelanggaran hak cipta dan cara mengajukan sanggahan bila kontenmu diturunkan. Proses ini mengacu pada DMCA (AS) dan hukum hak cipta Indonesia.",
   sections: [
     {
       heading: "1. Melaporkan pelanggaran",
       paragraphs: [
-        "Kirim pemberitahuan ke email hak cipta yang tercantum di platform (atau tombol Laporkan pada novel/bab terkait) berisi: identitas dan kontakmu; karya asli yang dilanggar dan bukti kepemilikan/lisensi; tautan persis konten yang melanggar di Novelovia; pernyataan itikad baik bahwa penggunaan itu tidak diizinkan; dan pernyataan bahwa keteranganmu benar, di bawah ancaman sumpah palsu, beserta tanda tangan elektronik.",
-        "Pemberitahuan yang lengkap kami tindaklanjuti dengan meninjau dan, bila berdasar, menurunkan atau menonaktifkan akses konten tersebut serta memberi tahu pengunggahnya. Laporan plagiarisme antar-pengguna Novelovia ditinjau dengan membandingkan waktu terbit dan isi karya.",
+        "Kirim pemberitahuan ke email hak cipta yang tercantum di platform (atau tombol Laporkan pada novel/bab terkait) berisi: identitas dan kontakmu; karya asli yang dilanggar dan bukti kepemilikan/lisensi; tautan persis konten yang melanggar di AKSPEN RUSA; pernyataan itikad baik bahwa penggunaan itu tidak diizinkan; dan pernyataan bahwa keteranganmu benar, di bawah ancaman sumpah palsu, beserta tanda tangan elektronik.",
+        "Pemberitahuan yang lengkap kami tindaklanjuti dengan meninjau dan, bila berdasar, menurunkan atau menonaktifkan akses konten tersebut serta memberi tahu pengunggahnya. Laporan plagiarisme antar-pengguna AKSPEN RUSA ditinjau dengan membandingkan waktu terbit dan isi karya.",
       ],
     },
     {
@@ -167,7 +167,7 @@ const dmcaId: LegalDocument = {
     {
       heading: "4. Fanfic dan terjemahan",
       paragraphs: [
-        "Fanfic hanya boleh diterbitkan dalam lisensi yang dibuka penulis asli di Novelovia atau izin lain yang sah. Terjemahan adalah karya turunan: menerjemahkan novel orang lain tanpa izin penulis/pemegang hak dilarang, termasuk lewat kontrak Pekerjaan.",
+        "Fanfic hanya boleh diterbitkan dalam lisensi yang dibuka penulis asli di AKSPEN RUSA atau izin lain yang sah. Terjemahan adalah karya turunan: menerjemahkan novel orang lain tanpa izin penulis/pemegang hak dilarang, termasuk lewat kontrak Pekerjaan.",
       ],
     },
   ],
@@ -176,7 +176,7 @@ const dmcaId: LegalDocument = {
 const communityId: LegalDocument = {
   title: "Pedoman Komunitas",
   intro:
-    "Pedoman ini berlaku untuk pembaca dan kreator Novelovia di semua negara dan bahasa.",
+    "Pedoman ini berlaku untuk pembaca dan kreator AKSPEN RUSA di semua negara dan bahasa.",
   sections: [
     {
       heading: "1. Perlakukan orang lain dengan hormat",
@@ -205,7 +205,7 @@ const communityId: LegalDocument = {
     {
       heading: "5. Bahasa dan budaya",
       paragraphs: [
-        "Novelovia multibahasa: hormati pembaca bahasa lain, jangan mengejek terjemahan atau aksen, dan gunakan tag/peringatan konten (content warning) untuk tema sensitif agar pembaca bisa memilih.",
+        "AKSPEN RUSA multibahasa: hormati pembaca bahasa lain, jangan mengejek terjemahan atau aksen, dan gunakan tag/peringatan konten (content warning) untuk tema sensitif agar pembaca bisa memilih.",
       ],
     },
   ],

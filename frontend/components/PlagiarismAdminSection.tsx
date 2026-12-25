@@ -7,7 +7,7 @@
 // evidence detail
 // (score, chapter pairs, excerpts), and the staff decision form
 // (confirm / reject / mark reviewing, mandatory reason, optional
-// takedown + earnings redirect on confirm). The API executes every
+// optional takedown on confirm). The API executes every
 // effect server-side and audit-logs it; this surface only sends the
 // decision. Flat ice blue / graphite, editorial calm.
 
@@ -49,7 +49,6 @@ import {
   adminGetPlagiarismCase,
   adminListPlagiarismCases,
   adminPlagiarismStats,
-  adminRedirectPlagiarismEarnings,
   adminScanPlagiarism,
   adminTakedownPlagiarismCase,
   type PlagiarismCase,
@@ -237,7 +236,7 @@ function EvidenceDetail({ item }: { item: PlagiarismCase }) {
       {!hasEvidence ? (
         <p
           role="note"
-          className="mt-3 border-l-2 border-coin bg-coin-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-coin-bright dark:bg-coin/10 dark:text-coin-bright"
+          className="mt-3 border-l-2 border-gold bg-gold-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-gold-bright dark:bg-gold/10 dark:text-gold-bright"
         >
           {t["plag.evidenceEmpty"]}
         </p>
@@ -346,10 +345,6 @@ function DecisionForm({
 }) {
   const { t, lang } = useI18n();
   const confirm = useConfirm();
-  // Confirming always redirects earnings to the original author /
-  // claimant server-side; without a recipient the backend refuses
-  // (plagiarism_recipient_required), so confirm stays disabled.
-  const canRedirect = Boolean(item.originalAuthorId || item.claimantId);
   const [reason, setReason] = useState("");
   // Takedown is an explicit opt-in (backend default false).
   const [takedown, setTakedown] = useState(false);
@@ -366,9 +361,7 @@ function DecisionForm({
       return;
     }
     const title = item.accused.title || item.id;
-    const effects =
-      (takedown ? t["plag.confirmDialogTakedown"] : "") +
-      t["plag.confirmDialogRedirect"];
+    const effects = takedown ? t["plag.confirmDialogTakedown"] : "";
     const confirmText =
       decision === "confirmed"
         ? t["plag.confirmDialog"]
@@ -427,29 +420,6 @@ function DecisionForm({
     }
   }
 
-  async function redirectNow() {
-    setBusy("redirect");
-    setError(null);
-    try {
-      const result = await adminRedirectPlagiarismEarnings(item.id);
-      await onActionDone(
-        t["plag.redirectSweepDone"]
-          .replace(
-            "{moved}",
-            formatCount(result.redirect?.movedCoins ?? 0, lang),
-          )
-          .replace(
-            "{debt}",
-            formatCount(result.redirect?.redirectDebtCoins ?? 0, lang),
-          ),
-      );
-    } catch (err) {
-      setError(adminErrorMessage(t, err));
-    } finally {
-      setBusy(null);
-    }
-  }
-
   return (
     <section aria-label={t["plag.decisionTitle"]} className="mt-10 max-w-3xl">
       <h2 className="aks-h2">{t["plag.decisionTitle"]}</h2>
@@ -494,20 +464,6 @@ function DecisionForm({
               <span className="aks-meta mt-0.5 block">{t["plag.takedownHint"]}</span>
             </span>
           </label>
-          <div
-            className={`rounded-lg border border-ink/10 px-3.5 py-3 dark:border-white/10 ${
-              canRedirect ? "" : "opacity-55"
-            }`}
-          >
-            <span className="block text-sm font-semibold text-ink dark:text-white">
-              {t["plag.redirectLabel"]}
-            </span>
-            <span className="aks-meta mt-0.5 block">
-              {canRedirect
-                ? t["plag.redirectHint"]
-                : t["plag.redirectNoRecipient"]}
-            </span>
-          </div>
         </div>
       )}
 
@@ -516,8 +472,7 @@ function DecisionForm({
           <>
             <button
               type="button"
-              disabled={busy !== null || !canRedirect}
-              title={canRedirect ? undefined : t["plag.redirectNoRecipient"]}
+              disabled={busy !== null}
               onClick={() => void decide("confirmed")}
               className="aks-btn-danger"
             >
@@ -551,16 +506,6 @@ function DecisionForm({
             className="aks-btn-secondary"
           >
             {busy === "takedown" ? t.submitting : t["plag.takedownNowButton"]}
-          </button>
-        )}
-        {item.status === "confirmed" && (
-          <button
-            type="button"
-            disabled={busy !== null}
-            onClick={() => void redirectNow()}
-            className="aks-btn-secondary"
-          >
-            {busy === "redirect" ? t.submitting : t["plag.redirectSweepButton"]}
           </button>
         )}
       </div>
@@ -727,8 +672,7 @@ function PlagiarismQueue() {
           ? t["plag.scanSkipped"]
           : t["plag.scanDone"]
               .replace("{cases}", formatCount(scan.casesCreated, lang))
-              .replace("{flags}", formatCount(scan.flagsCreated, lang))
-              .replace("{swept}", formatCount(scan.redirectsSwept, lang)),
+              .replace("{flags}", formatCount(scan.flagsCreated, lang)),
       );
       await load();
     } catch (err) {
@@ -804,7 +748,7 @@ function PlagiarismQueue() {
         {detailError && (
           <p
             role="alert"
-            className="mt-3 border-l-2 border-coin bg-coin-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-coin-bright dark:bg-coin/10 dark:text-coin-bright"
+            className="mt-3 border-l-2 border-gold bg-gold-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-gold-bright dark:bg-gold/10 dark:text-gold-bright"
           >
             {t["plag.detailLoadError"]}
           </p>
@@ -858,24 +802,6 @@ function PlagiarismQueue() {
               )}
               {item.takedown && (
                 <AdminBadge label={t["plag.takedownDone"]} tone="red" />
-              )}
-              {item.redirectEarnings && (
-                <AdminBadge
-                  label={t["plag.redirectDoneCoins"].replace(
-                    "{count}",
-                    formatCount(item.redirectedCoins, lang),
-                  )}
-                  tone="ice"
-                />
-              )}
-              {item.redirectDebtCoins > 0 && (
-                <AdminBadge
-                  label={t["plag.redirectDebtCoins"].replace(
-                    "{count}",
-                    formatCount(item.redirectDebtCoins, lang),
-                  )}
-                  tone="red"
-                />
               )}
             </dd>
           </div>

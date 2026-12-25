@@ -1,4 +1,4 @@
-// Human explanation of a coin-abuse flag for staff: Indonesian
+// Human explanation of an abuse flag for staff: Indonesian
 // label, plain-language signal lines, severity, and a recommended
 // next step. Raw detector JSON / UUIDs never reach the admin UI —
 // related accounts are rendered by name by the caller.
@@ -19,9 +19,9 @@ const REASON_LABELS: Record<string, [string, string]> = {
   device_sharing: ["Perangkat dipakai banyak akun", "Device shared by many accounts"],
   identity_match: ["Identitas mirip/terkait", "Matching identity"],
   account_cluster: ["Pembuatan akun bergerombol", "Burst of new accounts"],
-  coin_farming: ["Nuyul koin", "Coin farming"],
+  coin_farming: ["Nuyul", "Farming"],
   referral_farming: ["Nuyul undangan teman", "Referral farming"],
-  behavior: ["Pola hadiah mencurigakan", "Suspicious reward pattern"],
+  behavior: ["Pola mencurigakan", "Suspicious pattern"],
   impossible_reading: ["Kecepatan baca tidak wajar", "Impossible reading speed"],
   scraper_bot: ["Bot pengambil isi (scraper)", "Scraper bot"],
   bot_activity: ["Aktivitas bot", "Bot activity"],
@@ -29,7 +29,7 @@ const REASON_LABELS: Record<string, [string, string]> = {
   rating_manipulation: ["Manipulasi rating", "Rating manipulation"],
   plagiarism: ["Dugaan plagiarisme", "Suspected plagiarism"],
   // Tukar baca antar penulis ("tuba"): authors reciprocally
-  // reading/unlocking each other's work to farm stats/rewards.
+  // reading each other's work to farm stats.
   reciprocal_reading: ["Tukar baca antar penulis (tuba)", "Reciprocal reading between authors"],
   tuba: ["Tukar baca antar penulis (tuba)", "Reciprocal reading between authors"],
   tukar_baca: ["Tukar baca antar penulis (tuba)", "Reciprocal reading between authors"],
@@ -237,8 +237,8 @@ export function explainAbuseFlag(
     add("Rating bintang 5 datang dari akun-akun yang berbagi sinyal yang sama.",
         "Five-star ratings came from accounts sharing the same signal.");
   if (n("cluster_accounts") !== null)
-    add(`${fmt(n("cluster_accounts")!, lang)} akun dalam satu kelompok perangkat${n("cluster_reward_coins") !== null ? ` mengumpulkan ${fmt(n("cluster_reward_coins")!, lang)} koin hadiah acara` : ""}.`,
-        `${fmt(n("cluster_accounts")!, lang)} accounts in one device cluster${n("cluster_reward_coins") !== null ? ` collected ${fmt(n("cluster_reward_coins")!, lang)} event reward coins` : ""}.`);
+    add(`${fmt(n("cluster_accounts")!, lang)} akun dalam satu kelompok perangkat.`,
+        `${fmt(n("cluster_accounts")!, lang)} accounts in one device cluster.`);
   if (n("cluster_unlocks") !== null)
     add(`Bab novel${novel ? ` “${novel}”` : ""} dibuka ${fmt(n("cluster_unlocks")!, lang)} kali oleh akun-akun satu kelompok terkait.`,
         `Chapters of novel${novel ? ` “${novel}”` : ""} were unlocked ${fmt(n("cluster_unlocks")!, lang)} times by related cluster accounts.`);
@@ -318,11 +318,6 @@ export function explainAbuseFlag(
         `${fmt(n("creator_readers") ?? 0, lang)} dari ${fmt(n("unique_readers")!, lang)} pembaca unik adalah akun kreator (${fmt(Math.round(n("creator_reader_percent") ?? 0), lang)}%).`,
         `${fmt(n("creator_readers") ?? 0, lang)} of ${fmt(n("unique_readers")!, lang)} unique readers are creator accounts (${fmt(Math.round(n("creator_reader_percent") ?? 0), lang)}%).`,
       );
-    if (n("unlock_coins_total") !== null && n("unlock_coins_total")! > 0)
-      add(
-        `Penghasilan dari buka bab ${fmt(n("unlock_coins_from_creators") ?? 0, lang)} dari ${fmt(n("unlock_coins_total")!, lang)} koin berasal dari kreator (${fmt(Math.round(n("creator_income_percent") ?? 0), lang)}%).`,
-        `${fmt(n("unlock_coins_from_creators") ?? 0, lang)} of ${fmt(n("unlock_coins_total")!, lang)} unlock coins came from creators (${fmt(Math.round(n("creator_income_percent") ?? 0), lang)}%).`,
-      );
     const novels = Array.isArray(ev.novels) ? ev.novels : [];
     for (const nv of novels.slice(0, 3)) {
       if (!nv || typeof nv !== "object") continue;
@@ -353,8 +348,8 @@ export function explainAbuseFlag(
     // it is not raw JSON or a bare UUID.
     const raw = evidence.trim();
     if (raw && raw !== "{}" && !raw.startsWith("{") && !UUID_RE.test(raw)) lines.push(raw);
-    else add("Sistem mendeteksi pola ini otomatis; periksa akun terkait dan riwayat koinnya sebelum memutuskan.",
-             "Detected automatically; check related accounts and coin history before deciding.");
+    else add("Sistem mendeteksi pola ini otomatis; periksa akun terkait sebelum memutuskan.",
+             "Detected automatically; check related accounts before deciding.");
   }
 
   const severity = riskScore >= 80 ? "high" : riskScore >= 50 ? "medium" : "low";
@@ -368,20 +363,20 @@ export function explainAbuseFlag(
     Object.keys(shared as object).every((k) => k === "ip" || k === "ip_ua" || k === "user_agent");
   const recommendation = isTuba
     ? id
-      ? "Saran: rasio ini bukti pola, bukan vonis — periksa akun pasangan tukar baca dan riwayat koin dan buka babnya. Tegur atau konfirmasi flag bila terbukti rekayasa; abaikan bila ini komunitas baca yang wajar. Jangan memblokir akun secara otomatis hanya dari rasio tukar baca."
-      : "Suggestion: this ratio is pattern evidence, not a verdict — check the reciprocal-reading partner account(s) and their coin/unlock history. Warn or confirm the flag if it is engineered; dismiss if it is a genuine reading community. Never auto-ban on the reciprocity ratio alone."
+      ? "Saran: rasio ini bukti pola, bukan vonis — periksa akun pasangan tukar baca dan riwayat bacanya. Tegur atau konfirmasi flag bila terbukti rekayasa; abaikan bila ini komunitas baca yang wajar. Jangan memblokir akun secara otomatis hanya dari rasio tukar baca."
+      : "Suggestion: this ratio is pattern evidence, not a verdict — check the reciprocal-reading partner account(s) and their reading history. Warn or confirm the flag if it is engineered; dismiss if it is a genuine reading community. Never auto-ban on the reciprocity ratio alone."
     : weakSharedOnly
     ? id
       ? "Saran: IP bersama saja bisa berarti satu rumah/kampus/kantor — tandai ditinjau atau abaikan bila tidak ada pola nuyul lain; konfirmasi hanya bila akun terkait juga farming."
       : "Suggestion: a shared IP alone can mean one home/campus/office — mark reviewed or dismiss if there is no other farming pattern; confirm only if related accounts also farm."
     : severity === "high"
       ? id
-        ? "Saran: periksa akun terkait, lalu konfirmasi untuk menahan hadiah koin gratis; pertimbangkan throttle/suspensi bila pola berlanjut."
-        : "Suggestion: check related accounts, then confirm to hold free-coin rewards; consider throttle/suspension if it continues."
+        ? "Saran: periksa akun terkait, lalu konfirmasi flag-nya; pertimbangkan throttle/suspensi bila pola berlanjut."
+        : "Suggestion: check related accounts, then confirm the flag; consider throttle/suspension if it continues."
       : severity === "medium"
         ? id
-          ? "Saran: periksa akun terkait dan riwayat koin; konfirmasi bila terbukti satu orang, abaikan bila wajar (mis. keluarga satu perangkat)."
-          : "Suggestion: check related accounts and coin history; confirm if clearly one person, dismiss if legitimate (e.g. family sharing a device)."
+          ? "Saran: periksa akun terkait; konfirmasi bila terbukti satu orang, abaikan bila wajar (mis. keluarga satu perangkat)."
+          : "Suggestion: check related accounts; confirm if clearly one person, dismiss if legitimate (e.g. family sharing a device)."
         : id
           ? "Saran: sinyal lemah — tandai ditinjau atau abaikan kecuali ada flag lain pada akun yang sama."
           : "Suggestion: weak signal — mark reviewed or dismiss unless the same account has other flags.";

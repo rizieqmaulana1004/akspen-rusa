@@ -780,7 +780,7 @@ func (s *server) exportMyData(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{
 		"exported_at": time.Now().UTC(),
 		"profile":     profile[0],
-		"note": "Ekspor data akun Novelovia. Kata sandi, token, sinyal " +
+		"note": "Ekspor data akun AKSPEN RUSA. Kata sandi, token, sinyal " +
 			"keamanan, dan tujuan pembayaran tidak disertakan. " +
 			"Naskah Bab diekspor melalui Studio.",
 	}
@@ -800,7 +800,7 @@ func (s *server) exportMyData(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Content-Disposition",
-		`attachment; filename="novelovia-data-`+
+		`attachment; filename="akspen-rusa-data-`+
 			time.Now().UTC().Format("20060102")+`.json"`)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, data)
@@ -869,7 +869,7 @@ func (s *server) startScheduledReleaseNotifier() {
 		return
 	}
 	if os.Getenv("SCHEDULED_RELEASE_NOTIFY_DISABLED") == "1" {
-		log.Printf("novelovia: scheduled-release notifier disabled " +
+		log.Printf("akspen-rusa: scheduled-release notifier disabled " +
 			"(SCHEDULED_RELEASE_NOTIFY_DISABLED=1); scheduled chapters " +
 			"will go live without a chapter_new notification")
 		return
@@ -884,9 +884,9 @@ func (s *server) startScheduledReleaseNotifier() {
 			claimed, err := s.runScheduledReleaseNotify(ctx)
 			cancel()
 			if err != nil {
-				log.Printf("novelovia: scheduled-release notify: %v", err)
+				log.Printf("akspen-rusa: scheduled-release notify: %v", err)
 			} else if claimed > 0 {
-				log.Printf("novelovia: scheduled-release notify: "+
+				log.Printf("akspen-rusa: scheduled-release notify: "+
 					"%d chapter(s) went live", claimed)
 			}
 			timer.Reset(time.Minute)

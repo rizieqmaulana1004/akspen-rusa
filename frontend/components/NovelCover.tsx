@@ -4,7 +4,7 @@
 // typographic placeholder otherwise. The placeholder is set like a
 // classic clothbound edition, centered inside a hairline frame:
 // author in small caps at the head, the title large in the optical
-// middle between two short rules, genre under it, and the Novelovia
+// middle between two short rules, genre under it, and the AKSPEN RUSA
 // imprint at the foot — on one of four flat
 // ice/graphite grounds chosen deterministically from the title, so a
 // shelf of user novels reads as varied books instead of identical
@@ -322,7 +322,7 @@ export function NovelCover({
                   aria-hidden="true"
                   className={`aks-cover-imprint shrink-0 text-[length:clamp(7px,5.5cqw,9px)] font-semibold uppercase tracking-[0.1em] ${variant.meta}`}
                 >
-                  Novelovia
+                  AKSPEN RUSA
                 </span>
                 {readsLabel && (
                   <span className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded bg-white/90 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink/70 ring-1 ring-ink/10 dark:bg-graphite dark:text-white/75 dark:ring-white/15">

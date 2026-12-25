@@ -164,7 +164,7 @@ func (s *server) recordPlagiarismMatch(ctx context.Context, m plagiarismMatch) (
 		return false, false // pair already has a case (any status)
 	}
 	if err != nil {
-		log.Printf("novelovia: plagiarism case insert: %v", err)
+		log.Printf("akspen-rusa: plagiarism case insert: %v", err)
 		return false, false
 	}
 	score := int(40 + m.similarity*60)
@@ -251,7 +251,7 @@ func (s *server) checkPlagiarismOnPublish(ctx context.Context, chapterID string)
 		  LIMIT 20`,
 		chapterID, plagiarismMinSharedShingles, accusedNovelID)
 	if err != nil {
-		log.Printf("novelovia: plagiarism publish check: %v", err)
+		log.Printf("akspen-rusa: plagiarism publish check: %v", err)
 		return
 	}
 	defer rows.Close()
@@ -271,7 +271,7 @@ func (s *server) checkPlagiarismOnPublish(ctx context.Context, chapterID string)
 		matches = append(matches, m)
 	}
 	if err := rows.Err(); err != nil {
-		log.Printf("novelovia: plagiarism publish check: %v", err)
+		log.Printf("akspen-rusa: plagiarism publish check: %v", err)
 		return
 	}
 	for _, m := range matches {
@@ -579,7 +579,7 @@ func (s *server) createPlagiarismClaim(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"case": created,
 		"note": "Klaim masuk antrean peninjauan staff. Klaim dari luar " +
-			"platform wajib menggunakan akun Novelovia agar Penghasilan " +
+			"platform wajib menggunakan akun AKSPEN RUSA agar Penghasilan " +
 			"yang dialihkan memiliki penerima. Kepemilikan karya asli " +
 			"diverifikasi staff berdasarkan bukti yang dikirim.",
 	})
@@ -879,7 +879,7 @@ func (s *server) sweepConfirmedPlagiarismRedirects(ctx context.Context) int {
 	for _, id := range ids {
 		res, err := s.sweepPlagiarismCase(ctx, id)
 		if err != nil {
-			log.Printf("novelovia: plagiarism sweep %s: %v", id, err)
+			log.Printf("akspen-rusa: plagiarism sweep %s: %v", id, err)
 			continue
 		}
 		if res.Moved > 0 {
@@ -948,9 +948,9 @@ func takedownNovelTx(ctx context.Context, tx pgx.Tx, novelID string) error {
 
 // decidePlagiarismCase: POST /admin/plagiarism/cases/{id}/decide.
 // open -> reviewing/confirmed/rejected; reviewing -> confirmed/
-// rejected; terminal states never reopen. Confirming moves money,
-// so it additionally requires the coin_adjust permission; the whole
-// decision (status, takedown, clawback, credit, audit) is one tx.
+// rejected; terminal states never reopen. AKSPEN has no earnings
+// to redirect: confirming records the decision and the optional
+// takedown only, in one tx with the audit log.
 func (s *server) decidePlagiarismCase(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	if !requireStaffAction(w, u, actionContentModeration) {
@@ -984,10 +984,6 @@ func (s *server) decidePlagiarismCase(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
-	if body.Decision == "confirmed" &&
-		!requireStaffAction(w, u, actionCoinAdjust) {
-		return
-	}
 	ctx := r.Context()
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -997,18 +993,16 @@ func (s *server) decidePlagiarismCase(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = tx.Rollback(ctx) }()
 	var status, novelID, novelSlug, accusedID, accusedRole string
 	var originalID, claimantID *string
-	var sweeps int
 	err = tx.QueryRow(ctx,
 		`SELECT pc.status, pc.accused_novel_id::text, n.slug,
 		        pc.accused_author_id::text, au.role,
-		        pc.original_author_id::text, pc.claimant_id::text,
-		        pc.redirect_sweeps
+		        pc.original_author_id::text, pc.claimant_id::text
 		   FROM plagiarism_cases pc
 		   JOIN novels n ON n.id = pc.accused_novel_id
 		   JOIN users au ON au.id = pc.accused_author_id
 		  WHERE pc.id = $1 FOR UPDATE OF pc`, id).
 		Scan(&status, &novelID, &novelSlug, &accusedID, &accusedRole,
-			&originalID, &claimantID, &sweeps)
+			&originalID, &claimantID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "plagiarism_case_not_found")
 		return
@@ -1027,7 +1021,6 @@ func (s *server) decidePlagiarismCase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var redirect *plagiarismRedirectResult
 	takedown := false
 	recipientID := ""
 	switch body.Decision {
@@ -1050,6 +1043,8 @@ func (s *server) decidePlagiarismCase(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	default: // confirmed
+		// Original author is attribution only (may stay unknown);
+		// no recipient is required and nothing is credited.
 		recipientID = body.OriginalAuthorID
 		if recipientID == "" && originalID != nil {
 			recipientID = *originalID
@@ -1057,29 +1052,8 @@ func (s *server) decidePlagiarismCase(w http.ResponseWriter, r *http.Request) {
 		if recipientID == "" && claimantID != nil {
 			recipientID = *claimantID
 		}
-		if recipientID == "" {
-			writeError(w, http.StatusBadRequest, "plagiarism_recipient_required")
-			return
-		}
 		if recipientID == accusedID {
-			writeError(w, http.StatusBadRequest, "invalid_body")
-			return
-		}
-		var recipientRole string
-		err := tx.QueryRow(ctx,
-			`SELECT role FROM users WHERE id = $1`, recipientID).
-			Scan(&recipientRole)
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusBadRequest, "invalid_body")
-			return
-		}
-		if err != nil {
-			s.serverError(w, err)
-			return
-		}
-		if !employeeMayTargetAccount(u.Role, recipientRole) {
-			writeError(w, http.StatusForbidden, "forbidden")
-			return
+			recipientID = ""
 		}
 		// Takedown is an explicit admin choice in the decision,
 		// never a side effect of detection or confirmation alone.
@@ -1090,37 +1064,33 @@ func (s *server) decidePlagiarismCase(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		var originalArg any
+		if recipientID != "" {
+			originalArg = recipientID
+		}
 		if _, err := tx.Exec(ctx,
 			`UPDATE plagiarism_cases
 			    SET status = 'confirmed', decision_reason = $2,
 			        decided_by = $3, decided_at = now(),
-			        original_author_id = $4,
+			        original_author_id = COALESCE($4, original_author_id),
 			        takedown_applied = takedown_applied OR $5,
 			        updated_at = now()
 			  WHERE id = $1`,
-			id, body.Reason, u.ID, recipientID, takedown); err != nil {
+			id, body.Reason, u.ID, originalArg, takedown); err != nil {
 			s.serverError(w, err)
 			return
 		}
-		res, err := redirectPlagiarismEarningsTx(ctx, tx, id, novelID,
-			accusedID, recipientID, sweeps)
-		if err != nil {
-			s.serverError(w, err)
-			return
-		}
-		redirect = &res
 	}
 	auditDetails := map[string]any{
 		"decision": body.Decision, "reason": body.Reason,
 		"accused_novel_id": novelID, "accused_novel_slug": novelSlug,
 		"accused_author_id": accusedID, "previous_status": status,
 	}
-	if redirect != nil {
-		auditDetails["recipient_id"] = recipientID
+	if body.Decision == "confirmed" {
 		auditDetails["takedown_novel"] = takedown
-		auditDetails["earnings_total_coins"] = redirect.EarningsTotal
-		auditDetails["redirected_coins"] = redirect.Moved
-		auditDetails["redirect_debt_coins"] = redirect.Debt
+		if recipientID != "" {
+			auditDetails["original_author_id"] = recipientID
+		}
 	}
 	if err := auditAdminTx(ctx, tx, u.ID, "plagiarism_case."+body.Decision,
 		"plagiarism_case", id, auditDetails); err != nil {
@@ -1136,16 +1106,15 @@ func (s *server) decidePlagiarismCase(w http.ResponseWriter, r *http.Request) {
 		s.notify(ctx, accusedID, u.ID, "plagiarism_confirmed", "system",
 			"/studio", map[string]any{
 				"novel_slug": novelSlug, "reason": body.Reason,
-				"takedown":            takedown,
-				"redirected_coins":    redirect.Moved,
-				"redirect_debt_coins": redirect.Debt,
+				"takedown": takedown,
 			})
-		s.notify(ctx, recipientID, u.ID, "plagiarism_redirect", "system",
-			"/studio", map[string]any{
-				"novel_slug":          novelSlug,
-				"redirected_coins":    redirect.Moved,
-				"redirect_debt_coins": redirect.Debt,
-			})
+		if recipientID != "" {
+			s.notify(ctx, recipientID, u.ID, "plagiarism_confirmed", "system",
+				"/", map[string]any{
+					"novel_slug": novelSlug, "reason": body.Reason,
+					"takedown": takedown,
+				})
+		}
 	}
 	if body.Decision == "rejected" && claimantID != nil {
 		s.notify(ctx, *claimantID, u.ID, "plagiarism_claim_rejected",
@@ -1157,11 +1126,7 @@ func (s *server) decidePlagiarismCase(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	out := map[string]any{"case": updated}
-	if redirect != nil {
-		out["redirect"] = redirect
-	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, http.StatusOK, map[string]any{"case": updated})
 }
 
 type plagiarismTakedownBody struct {
@@ -1389,7 +1354,7 @@ func loadScanMonitorSettings(prefix string) plagiarismMonitorSettings {
 	}
 	interval, err := time.ParseDuration(raw)
 	if err != nil || interval <= 0 {
-		log.Printf("novelovia: invalid %s_SCAN_INTERVAL %q, using %s",
+		log.Printf("akspen-rusa: invalid %s_SCAN_INTERVAL %q, using %s",
 			prefix, raw, settings.Interval)
 		return settings
 	}
@@ -1415,7 +1380,7 @@ func loadPlagiarismMonitorSettings() plagiarismMonitorSettings {
 func (s *server) tryAdvisoryLock(ctx context.Context, key string) (
 	release func(), locked bool, err error) {
 	if s == nil || s.pool == nil {
-		return nil, false, errors.New("novelovia: scan without database pool")
+		return nil, false, errors.New("akspen-rusa: scan without database pool")
 	}
 	conn, err := s.pool.Acquire(ctx)
 	if err != nil {
@@ -1459,12 +1424,12 @@ func (s *server) startPlagiarismMonitor() {
 	}
 	settings := loadPlagiarismMonitorSettings()
 	if !settings.Enabled {
-		log.Printf("novelovia: plagiarism scheduled scan disabled " +
+		log.Printf("akspen-rusa: plagiarism scheduled scan disabled " +
 			"(PLAGIARISM_SCAN_DISABLED / PLAGIARISM_SCAN_INTERVAL=off); " +
 			"publish hook + manual scan still active")
 		return
 	}
-	log.Printf("novelovia: plagiarism scheduled scan every %s "+
+	log.Printf("akspen-rusa: plagiarism scheduled scan every %s "+
 		"(first run in %s)", settings.Interval, plagiarismScanInitialDelay)
 	go func() {
 		timer := time.NewTimer(plagiarismScanInitialDelay)
@@ -1477,9 +1442,9 @@ func (s *server) startPlagiarismMonitor() {
 				s.runPlagiarismScan(ctx, "scheduled")
 			cancel()
 			if err != nil {
-				log.Printf("novelovia: plagiarism scheduled scan: %v", err)
+				log.Printf("akspen-rusa: plagiarism scheduled scan: %v", err)
 			} else if !skipped {
-				log.Printf("novelovia: plagiarism scheduled scan: "+
+				log.Printf("akspen-rusa: plagiarism scheduled scan: "+
 					"%d cases, %d flags, %d redirects swept",
 					cases, flags, swept)
 			}
@@ -1488,8 +1453,8 @@ func (s *server) startPlagiarismMonitor() {
 	}()
 }
 
-// runPlagiarismScan executes one full detection pass (pair scan +
-// redirect sweep) under an advisory lock and logs the run for
+// runPlagiarismScan executes one full detection pass under an
+// advisory lock and logs the run for
 // monitoring. skipped=true when another instance holds the lock.
 func (s *server) runPlagiarismScan(ctx context.Context, source string) (
 	casesCreated, flagsCreated, swept int, skipped bool, err error) {
@@ -1503,14 +1468,14 @@ func (s *server) runPlagiarismScan(ctx context.Context, source string) (
 	defer release()
 	started := time.Now()
 	casesCreated, flagsCreated = s.scanPlagiarism(ctx)
-	swept = s.sweepConfirmedPlagiarismRedirects(ctx)
+	swept = 0 // AKSPEN: no earnings redirect to sweep.
 	if _, err := s.pool.Exec(ctx,
 		`INSERT INTO plagiarism_scan_runs
 		   (source, cases_created, flags_created, redirects_swept,
 		    started_at, finished_at)
 		 VALUES ($1,$2,$3,$4,$5,now())`,
 		source, casesCreated, flagsCreated, swept, started); err != nil {
-		log.Printf("novelovia: plagiarism scan run log: %v", err)
+		log.Printf("akspen-rusa: plagiarism scan run log: %v", err)
 	}
 	return casesCreated, flagsCreated, swept, false, nil
 }

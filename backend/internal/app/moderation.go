@@ -822,7 +822,6 @@ type disputeHoldGroup struct {
 	ContractID     string `json:"contract_id"`
 	ContractStatus string `json:"contract_status"`
 	Holds          int64  `json:"holds"`
-	TotalCoins     int64  `json:"total_coins"`
 }
 
 // adminOverview: GET /admin/overview (employee or owner). Read-only summary of
@@ -911,21 +910,21 @@ func (s *server) adminOverview(w http.ResponseWriter, r *http.Request) {
 
 	// Unreleased dispute holds, grouped per contract. Read-only:
 	// releasing stays on POST /admin/contracts/{id}/dispute-holds/release.
-	var holdCount, holdCoins int64
+	var holdCount int64
 	if err := s.pool.QueryRow(ctx,
-		`SELECT COUNT(*), COALESCE(SUM(h.amount), 0)
+		`SELECT COUNT(*)
 		   FROM coin_ledger h
 		  WHERE h.kind = 'dispute_hold' AND h.ref_type = 'contract'
 		    AND NOT EXISTS (
 		      SELECT 1 FROM coin_ledger rel
 		       WHERE rel.kind = 'dispute_release'
 		         AND rel.metadata->>'hold_id' = h.id::text)`).
-		Scan(&holdCount, &holdCoins); err != nil {
+		Scan(&holdCount); err != nil {
 		s.serverError(w, err)
 		return
 	}
 	holdRows, err := s.pool.Query(ctx,
-		`SELECT h.ref_id, COALESCE(c.status, ''), COUNT(*), SUM(h.amount)
+		`SELECT h.ref_id, COALESCE(c.status, ''), COUNT(*)
 		   FROM coin_ledger h
 		   LEFT JOIN contracts c ON c.id::text = h.ref_id
 		  WHERE h.kind = 'dispute_hold' AND h.ref_type = 'contract'
@@ -945,7 +944,7 @@ func (s *server) adminOverview(w http.ResponseWriter, r *http.Request) {
 	for holdRows.Next() {
 		var g disputeHoldGroup
 		if err := holdRows.Scan(&g.ContractID, &g.ContractStatus,
-			&g.Holds, &g.TotalCoins); err != nil {
+			&g.Holds); err != nil {
 			s.serverError(w, err)
 			return
 		}
@@ -995,10 +994,10 @@ func (s *server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		"disputed_contracts":       contractDeals,
 		"disputed_contracts_count": disputedContracts,
 		"dispute_holds": map[string]any{
-			"holds": holdCount, "total_coins": holdCoins,
+			"holds":     holdCount,
 			"contracts": holdGroups,
 		},
-		"coin_abuse_flags": map[string]any{
+		"abuse_flags": map[string]any{
 			"open": openFlags, "confirmed": confirmedFlags,
 			"recent_open": flags,
 		},

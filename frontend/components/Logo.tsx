@@ -3,7 +3,7 @@
 // as a palette-optimized PNG data URI (lib/logoImage.ts) because
 // the GitHub snapshot push is UTF-8-only. The emblem already
 // carries the AKSPEN RUSA lettering; the wordmark beside it keeps
-// the Novelovia navbar proportions readable at small sizes.
+// the AKSPEN RUSA navbar proportions readable at small sizes.
 // object-contain everywhere: the 340x380 emblem is never stretched.
 import { LOGO_DATA_URI } from "@/lib/logoImage";
 

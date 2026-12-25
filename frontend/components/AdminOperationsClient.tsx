@@ -6,7 +6,7 @@ import { useConfirm } from "@/components/ConfirmDialog";
 // /admin/disputes, /admin/holds, /admin/audit): report queue
 // (list-detail, evidence before actions), studio/contract dispute
 // decisions, dispute-hold release, and the audit log. Overview
-// counters merged into the work inbox (/admin); coin-abuse flags
+// counters merged into the work inbox (/admin); abuse flags
 // live only in the canonical monitoring queue (/admin/monitoring)
 // and its anti-abuse workbench — no duplicate flag list here.
 // Manual-ID forms live in a sheet, not stacked under the list.
@@ -88,20 +88,17 @@ interface OverviewDispute {
   refType: StudioDisputeRefType;
   id: string;
   label: string;
-  escrowHeld: number;
 }
 
 interface OverviewContractDispute {
   id: string;
   label: string;
-  escrowHeld: number;
 }
 
 interface OverviewHold {
   contractId: string;
   status: string;
   holds: number;
-  totalCoins: number;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -134,10 +131,6 @@ function overviewDisputes(overview: AdminOverview | null): OverviewDispute[] {
         refType,
         id: row.id,
         label: disputeLabel(row, row.id),
-        escrowHeld:
-          typeof row.escrow_held_coins === "number"
-            ? row.escrow_held_coins
-            : 0,
       });
     }
   };
@@ -158,8 +151,6 @@ function overviewContractDisputes(
     rows.push({
       id: row.id,
       label: disputeLabel(row, row.id),
-      escrowHeld:
-        typeof row.escrow_held_coins === "number" ? row.escrow_held_coins : 0,
     });
   }
   return rows;
@@ -179,7 +170,6 @@ function overviewHolds(overview: AdminOverview | null): OverviewHold[] {
       contractId: row.contract_id,
       status: typeof row.contract_status === "string" ? row.contract_status : "",
       holds: typeof row.holds === "number" ? row.holds : 0,
-      totalCoins: typeof row.total_coins === "number" ? row.total_coins : 0,
     });
   }
   return rows;
@@ -203,14 +193,13 @@ export function overviewCounters(
   const reports = asRecord(overview.reports);
   const studio = asRecord(overview.studio_disputes);
   const holds = asRecord(overview.dispute_holds);
-  const flags = asRecord(overview.coin_abuse_flags);
+  const flags = asRecord(overview.abuse_flags);
   const rows: [string, number | null][] = [
     [t.admCountOpenReports, numAt(reports?.open)],
     [t.admCountDisputedCover, numAt(studio?.cover_count)],
     [t.admCountDisputedAudiobook, numAt(studio?.audiobook_count)],
     [t.admCountDisputedContracts, numAt(overview.disputed_contracts_count)],
     [t.admCountDisputeHolds, numAt(holds?.holds)],
-    [t.admCountDisputeHoldCoins, numAt(holds?.total_coins)],
     [t.admCountOpenFlags, numAt(flags?.open)],
     [t.admCountConfirmedFlags, numAt(flags?.confirmed)],
     [t.admCountSuspendedUsers, numAt(overview.suspended_users)],
@@ -525,8 +514,6 @@ function OperationsAdmin({ section }: { section: AdminOperationsSection }) {
                     {dispute.refType === "cover_contract"
                       ? t.admDisputeCover
                       : t.admDisputeAudiobook}
-                    {dispute.escrowHeld > 0 &&
-                      ` · ${t.admEscrowHeld.replace("{coins}", String(dispute.escrowHeld))}`}
                     {` · ${dispute.id}`}
                   </span>
                 </span>
@@ -575,8 +562,6 @@ function OperationsAdmin({ section }: { section: AdminOperationsSection }) {
                   {`${dispute.label} `}
                 </span>
                 <span className="aks-meta block break-all">
-                  {dispute.escrowHeld > 0 &&
-                    `${t.admEscrowHeld.replace("{coins}", String(dispute.escrowHeld))} · `}
                   {dispute.id}
                 </span>
               </span>
@@ -630,7 +615,7 @@ function OperationsAdmin({ section }: { section: AdminOperationsSection }) {
                     {`${hold.contractId} `}
                   </span>
                   <span className="aks-meta block">
-                    {`${humanizeKey(hold.status, lang)} · ${hold.holds} · ${hold.totalCoins} ${t.coins}`}
+                    {`${humanizeKey(hold.status, lang)} · ${hold.holds}`}
                   </span>
                 </span>
                 {(["worker", "writer"] as DisputeOutcome[]).map((outcome) => (
@@ -646,9 +631,10 @@ function OperationsAdmin({ section }: { section: AdminOperationsSection }) {
                             hold.contractId,
                             outcome,
                           );
-                          return t["admx.opsHoldsReleased"]
-                            .replace("{released}", String(result.released))
-                            .replace("{total}", String(result.totalCoins));
+                          return t["admx.opsHoldsReleased"].replace(
+                            "{released}",
+                            String(result.released),
+                          );
                         },
                       )
                     }
@@ -837,9 +823,10 @@ function OperationsAdmin({ section }: { section: AdminOperationsSection }) {
                       outcome,
                     );
                     setHoldContractId("");
-                    return t["admx.opsHoldsReleased"]
-                      .replace("{released}", String(result.released))
-                      .replace("{total}", String(result.totalCoins));
+                    return t["admx.opsHoldsReleased"].replace(
+                      "{released}",
+                      String(result.released),
+                    );
                   },
                   true,
                 )

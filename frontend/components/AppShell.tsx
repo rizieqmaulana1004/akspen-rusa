@@ -4,7 +4,7 @@
 //   Materi (/materi) / Novel Member (/jelajahi) / Event (/acara)
 //   / Admin (/admin), inline in the desktop top pill and as the
 //   phone bottom pill. No monetization doors in the shell (no
-//   coins/marketplace/contracts/payout entries); Studio (writing)
+//   monetization entries); Studio (writing)
 //   lives in the profile menu. Logo = home, always visible.
 //   (Shell mechanics inherited from the Novelovia clone.)
 //   Staff (admin/super_admin) use the same shell as members,
@@ -827,9 +827,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             as a pill over the page. Phones: logo left, search +
             bell + avatar right. Desktop: same pill at content
             width (max-w-7xl, matching main), text menu
-            centered, search + chat + bell + avatar right — no
-            coin pill on any size, Koin lives in the profile
-            menu; the admin
+            centered, search + chat + bell + avatar right; the admin
             console runs full width so its pill does too.
             Sticky sub-bars offset 72px (phones) / 76px
             (desktop) to clear the pill. */}
@@ -1019,7 +1017,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     </Link>
 
                     {/* Account entries. AKSPEN RUSA has no
-                        monetization: no Koin/Kontrak doors here. */}
+                        monetization doors here. */}
                     <div className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10">
                       {/* Studio (ruang menulis) lives here, not in
                           the main menu. Guests never see this menu;

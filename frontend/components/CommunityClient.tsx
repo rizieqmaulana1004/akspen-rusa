@@ -18,7 +18,7 @@ import {
 import { PostAvatar, PostCard } from "@/components/PostCard";
 import { NovelCover } from "@/components/NovelCover";
 import { ApiError, fetchNovels, searchNovels } from "@/lib/api";
-import { fetchCoinEvents, type CoinEvent } from "@/lib/coinsApi";
+import { fetchEvents, type AkspenEvent } from "@/lib/eventsApi";
 import { useAuth } from "@/lib/auth";
 import { formatCount, formatDecimal, genreLabel, useI18n } from "@/lib/i18n";
 import { withLocale } from "@/lib/locale";
@@ -89,7 +89,7 @@ export function CommunityClient() {
   // Desktop sidebar (lg+ only): trending novels + active events,
   // real data, best-effort — failures just hide the block.
   const [sidebarNovels, setSidebarNovels] = useState<Novel[]>([]);
-  const [sidebarEvents, setSidebarEvents] = useState<CoinEvent[]>([]);
+  const [sidebarEvents, setSidebarEvents] = useState<AkspenEvent[]>([]);
   // Feed rows fetched so far (excludes a pinned deep-link post and
   // freshly composed posts) — the pagination offset.
   const [feedOffset, setFeedOffset] = useState(0);
@@ -180,7 +180,7 @@ export function CommunityClient() {
   useEffect(() => {
     if (!user) return;
     let alive = true;
-    fetchCoinEvents({
+    fetchEvents({
       status: "ongoing",
       audience: "reader",
       sort: "ending",
@@ -385,7 +385,7 @@ export function CommunityClient() {
   const sidebarOtherEvents = sidebarEvents
     .filter((event) => event.id !== sidebarContest?.id)
     .slice(0, 3);
-  const sidebarDaysLeft = (event: CoinEvent): string => {
+  const sidebarDaysLeft = (event: AkspenEvent): string => {
     const end = new Date(event.endsAt).getTime();
     if (Number.isNaN(end)) return "";
     const days = Math.ceil((end - Date.now()) / 86_400_000);
@@ -393,7 +393,7 @@ export function CommunityClient() {
       ? t["ev.daysLeft"].replace("{days}", formatCount(days, lang))
       : "";
   };
-  const sidebarEventTitle = (event: CoinEvent): string =>
+  const sidebarEventTitle = (event: AkspenEvent): string =>
     (lang === "id" ? event.titleId : event.titleEn) || event.titleId;
   const rankColor = ["text-[#d99a00]", "text-[#8b98a5]", "text-[#b06a35]"];
 

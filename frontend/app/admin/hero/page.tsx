@@ -700,7 +700,7 @@ function HeroAdmin() {
                   slideKind: form.kind,
                   imageUrl: form.imageUrl || null,
                   novel: form.kind === "novel" ? pickedNovel : null,
-                  kicker: { id: form.kickerId || "Novelovia", en: form.kickerEn || "Novelovia" },
+                  kicker: { id: form.kickerId || "AKSPEN RUSA", en: form.kickerEn || "AKSPEN RUSA" },
                   title: {
                     id: form.titleId || pickedNovel?.title || "Judul slide",
                     en: form.titleEn || pickedNovel?.title || "Slide title",

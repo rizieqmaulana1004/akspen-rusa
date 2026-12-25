@@ -42,7 +42,7 @@ func TestContractDocumentHistoryReportExtension(t *testing.T) {
 
 	// Document: party gets attachment HTML with snapshot terms.
 	res = do(t, "GET", base+"/document", workerAccess, nil)
-	if res.status != 200 || !strings.Contains(res.raw, "Dokumen Kontrak Novelovia") ||
+	if res.status != 200 || !strings.Contains(res.raw, "Dokumen Kontrak AKSPEN RUSA") ||
 		!strings.Contains(res.raw, "30%") {
 		t.Fatalf("document: %d %s", res.status, res.raw[:min(200, len(res.raw))])
 	}
@@ -81,7 +81,7 @@ func TestContractDocumentHistoryReportExtension(t *testing.T) {
 		t.Fatalf("list extensions: %d %s", res.status, res.raw)
 	}
 
-	// Report to Novelovia team lands in the reports queue.
+	// Report to AKSPEN RUSA team lands in the reports queue.
 	res = do(t, "POST", base+"/report", workerAccess,
 		map[string]any{"reason": "Pihak lain tidak merespons berminggu-minggu"})
 	if res.status != 201 {

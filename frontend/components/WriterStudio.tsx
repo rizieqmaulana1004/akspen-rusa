@@ -7,9 +7,8 @@
 // Principle (Maulana): Statistik = by time (daily series,
 // range, period delta), Analisis = by work (per-work totals
 // list). Beranda: continue/create, Statistik Pembaca (crypto
-// carousel), Analisis Pembaca (list), Kelola Karya, Statistik
-// Pendapatan (crypto carousel), Analisis Pendapatan (list),
-// then today's queue + reader comments. Karya: manage table
+// carousel), Analisis Pembaca (list), Kelola Karya, then
+// today's queue + reader comments. Karya: manage table
 // (10/page) with a manage modal, then workspace tools and
 // jobs/contracts. Statistik tab mirrors the same order.
 // Legacy blocks are passed in from StudioHubClient so no writer
@@ -61,7 +60,7 @@ import {
   type NovelExportFormat,
 } from "@/lib/api";
 import type { Novel } from "@/lib/mock";
-import { MARKET_LANGUAGES } from "@/lib/marketplace";
+import { NOVEL_LANGUAGES } from "@/lib/languages";
 import {
   genreOptionsFromFacets,
   tagLabel,
@@ -280,7 +279,7 @@ function useReaderSeries(slug: string | null, days: SeriesDays) {
 }
 
 
-/** One crypto-style slide (Statistik Pembaca / Pendapatan). */
+/** One crypto-style slide (Statistik Pembaca). */
 function CryptoSlide({
   title,
   coverUrl,
@@ -397,7 +396,7 @@ function chartState(
   if (empty) {
     // Honest empty chart: flat baseline at zero filling the chart
     // area, so the section reads as "no data yet", not a hollow
-    // gap under Analisis Pendapatan (Rizieq, 2026-12-18).
+    // gap under Analisis Pembaca (Rizieq, 2026-12-18).
     return (
       <span className="relative block h-24 overflow-hidden rounded-lg bg-ink/[0.03] dark:bg-white/5">
         <span
@@ -1172,9 +1171,9 @@ function ManageNovelModal({
                 onChange={(e) => setLanguageDraft(e.target.value)}
                 className="aks-input min-h-[44px] min-w-0 grow px-3 text-sm font-semibold"
               >
-                {((MARKET_LANGUAGES as readonly string[]).includes(current.language)
-                  ? MARKET_LANGUAGES
-                  : [current.language, ...MARKET_LANGUAGES]
+                {((NOVEL_LANGUAGES as readonly string[]).includes(current.language)
+                  ? NOVEL_LANGUAGES
+                  : [current.language, ...NOVEL_LANGUAGES]
                 ).map((code) => (
                   <option key={code} value={code}>
                     {languageName(code, lang)}
@@ -2072,9 +2071,7 @@ export function WriterStudio({
       {tab === "stats" && (
         <div role="tabpanel" id="writer-panel-stats" aria-labelledby="writer-tab-stats">
           {/* Desktop lg+: 1 baris 2 section seperti Beranda —
-              Statistik Pembaca | Analisis Pembaca, lalu Statistik
-              Pendapatan | Analisis Pendapatan. HP satu kolom,
-              margin + garis pemisah semula. */}
+              Statistik Pembaca | Analisis Pembaca. HP satu kolom. */}
           <div className="lg:mt-6 lg:grid lg:grid-cols-2 lg:gap-x-6 lg:gap-y-10">
           <section id="writer-part-readers" aria-label={t.wr2ReaderStats} className="mt-6 min-w-0 scroll-mt-24 lg:mt-0">
             <SectionHead title={t.wr2ReaderStats} moreLabel={t.wr2SeeAll} />

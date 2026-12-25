@@ -546,7 +546,7 @@ export function AdminBankData() {
 
         <div className="min-w-0">
           {/* Ganti section: seluruh isi fade-rise spring sekali,
-              dikunci key panel (pola .aks-panel-in Novelovia). */}
+              dikunci key panel (pola .aks-panel-in AKSPEN RUSA). */}
           <div key={panel} className="aks-panel-in">
             <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">

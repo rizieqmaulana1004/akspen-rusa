@@ -200,7 +200,7 @@ func TestExportMyDataOwnOnlyNoSecrets(t *testing.T) {
 		t.Fatalf("export: %d %s", res.status, res.raw)
 	}
 	if cd := res.headers.Get("Content-Disposition"); !strings.Contains(cd, "attachment") ||
-		!strings.Contains(cd, "novelovia-data-") {
+		!strings.Contains(cd, "akspen-rusa-data-") {
 		t.Fatalf("content-disposition = %q", cd)
 	}
 	profile, _ := res.body["profile"].(map[string]any)

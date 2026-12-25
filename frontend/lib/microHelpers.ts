@@ -1,5 +1,5 @@
 // frontend/lib/microHelpers.ts — writing micro-helpers for the
-// Novelovia editor: small autocorrect-style transforms, gentle
+// AKSPEN RUSA editor: small autocorrect-style transforms, gentle
 // writing hints (repeated words, over-long paragraphs/sentences,
 // filler words), character-name autocomplete, and quick-insert
 // templates. Pure functions only — the editor component owns the

@@ -121,11 +121,11 @@ test("shareText mengikuti format Indonesia yang disepakati", () => {
     title: "Senja di Pelabuhan Sunda",
     authorName: "Ratna Kumala",
     synopsis: "Peti surat kuningan membuka rahasia keluarga juru arsip.",
-    url: "https://novelovia.example/novel/senja-di-pelabuhan-sunda",
+    url: "https://akspenrusa.example/novel/senja-di-pelabuhan-sunda",
   });
   assert.equal(
     text,
-    "Senja di Pelabuhan Sunda oleh Ratna Kumala — Peti surat kuningan membuka rahasia keluarga juru arsip. Baca selengkapnya di Novelovia: https://novelovia.example/novel/senja-di-pelabuhan-sunda",
+    "Senja di Pelabuhan Sunda oleh Ratna Kumala — Peti surat kuningan membuka rahasia keluarga juru arsip. Baca selengkapnya di AKSPEN RUSA: https://akspenrusa.example/novel/senja-di-pelabuhan-sunda",
   );
 });
 
@@ -147,7 +147,7 @@ test("shareText: headline custom menang, sinopsis kosong tetap utuh, EN", () => 
   });
   assert.equal(
     bare,
-    "Judul oleh Penulis. Baca selengkapnya di Novelovia: https://x.example/novel/judul",
+    "Judul oleh Penulis. Baca selengkapnya di AKSPEN RUSA: https://x.example/novel/judul",
   );
 
   const en = shareText({
@@ -159,7 +159,7 @@ test("shareText: headline custom menang, sinopsis kosong tetap utuh, EN", () => 
   });
   assert.equal(
     en,
-    "Title by Author — A brief hook. Read more on Novelovia: https://x.example/novel/title",
+    "Title by Author — A brief hook. Read more on AKSPEN RUSA: https://x.example/novel/title",
   );
 });
 
@@ -185,7 +185,7 @@ test("URL intent WhatsApp/X/Facebook ter-encode benar", () => {
 
 test("novelShareUrl merapikan origin dan meng-encode slug", () => {
   assert.equal(
-    novelShareUrl("https://novelovia.example/", "senja-di-pelabuhan"),
-    "https://novelovia.example/novel/senja-di-pelabuhan",
+    novelShareUrl("https://akspenrusa.example/", "senja-di-pelabuhan"),
+    "https://akspenrusa.example/novel/senja-di-pelabuhan",
   );
 });

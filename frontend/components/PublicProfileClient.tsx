@@ -156,7 +156,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
 
   useEffect(() => {
     if (profile) {
-      document.title = `${profile.displayName} — Novelovia`;
+      document.title = `${profile.displayName} — AKSPEN RUSA`;
     }
   }, [profile]);
 

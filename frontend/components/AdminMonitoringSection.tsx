@@ -1,7 +1,7 @@
 "use client";
 
 // Unified admin monitoring: all anti-abuse signals (bot/scraper,
-// coin farming, like/rating, referral, reading, multi-account) +
+// like/rating, referral, reading, multi-account) +
 // plagiarism in ONE canonical queue at /admin/monitoring
 // (variant="full": per-category counts, daily trend, queue). The
 // work inbox embeds variant="inbox": the same queue's top items
@@ -49,7 +49,6 @@ import {
 import { humanizeKey } from "@/lib/apiShape";
 import { formatCount, useI18n, type Dict } from "@/lib/i18n";
 import {
-  adminAdjustCoins,
   adminDecidePlagiarismCase,
   adminListPlagiarismCases,
   adminPlagiarismStats,
@@ -91,13 +90,12 @@ type MonitoringAction =
   | "suspend"
   | "ban"
   | "takedown"
-  | "clawback"
-  | "redirect";
+  | "confirm";
 
 /**
  * Decision ladder (Maulana, 2026-12-15): evidence first, then clear
- * action options. Heavy actions (suspend, ban, takedown, clawback,
- * redirect) need a confirm dialog; every action needs a recorded
+ * action options. Heavy actions (suspend, ban, takedown,
+ * confirm) need a confirm dialog; every action needs a recorded
  * reason. No auto-ban: nothing here fires without a deliberate
  * admin click. Actions with no route for this case kind/target are
  * shown disabled with the reason, never hidden or faked.
@@ -112,7 +110,6 @@ function DecisionPanel({
   const { t, lang } = useI18n();
   const confirm = useConfirm();
   const [reason, setReason] = useState("");
-  const [clawbackCoins, setClawbackCoins] = useState("");
   const [suspendHours, setSuspendHours] = useState("72");
   const [busy, setBusy] = useState<MonitoringAction | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -161,13 +158,7 @@ function DecisionPanel({
       disabledReason: item.novelSlug ? null : t["mon.actNoContent"],
     },
     {
-      key: "clawback",
-      label: t["mon.actClawback"],
-      heavy: true,
-      disabledReason: item.userId ? null : t["mon.actNoUser"],
-    },
-    {
-      key: "redirect",
+      key: "confirm",
       label: t["mon.actRedirect"],
       heavy: true,
       disabledReason:
@@ -181,11 +172,6 @@ function DecisionPanel({
       document
         .getElementById(`mon-reason-${item.kind}-${item.id}`)
         ?.focus();
-      return;
-    }
-    const coins = Number(clawbackCoins);
-    if (action === "clawback" && (!Number.isFinite(coins) || coins <= 0)) {
-      setError(t["mon.actClawbackInvalid"]);
       return;
     }
     const hours = Number(suspendHours);
@@ -256,7 +242,7 @@ function DecisionPanel({
         case "takedown":
           if (item.kind === "plagiarism") {
             // Takedown without deciding the case (precautionary);
-            // confirmation + redirect stay a separate decision.
+            // confirmation stays a separate decision.
             await adminTakedownPlagiarismCase(item.id, trimmed);
           } else {
             resultStatus = (
@@ -267,30 +253,9 @@ function DecisionPanel({
             ).status;
           }
           break;
-        case "clawback":
-          if (item.kind === "abuse") {
-            // Flag-bound idempotency server-side: one clawback
-            // per flag, a retry replays instead of debiting twice.
-            resultStatus = (
-              await adminAbuseFlagAction(item.id, "clawback_coins", trimmed, {
-                amount: Math.round(coins),
-              })
-            ).status;
-          } else {
-            await adminAdjustCoins({
-              userId: item.userId,
-              amount: -Math.round(coins),
-              reason: trimmed,
-              idempotencyKey:
-                typeof crypto !== "undefined" && "randomUUID" in crypto
-                  ? crypto.randomUUID()
-                  : `clawback-${item.id}-${Date.now()}`,
-            });
-          }
-          break;
-        case "redirect":
-          // Confirming always redirects earnings server-side;
-          // there is no separate redirect flag to send.
+        case "confirm":
+          // Confirming records the plagiarism decision and
+          // takedown choice server-side.
           resultStatus = (
             await adminDecidePlagiarismCase(item.id, {
               decision: "confirmed",
@@ -352,20 +317,8 @@ function DecisionPanel({
           />
         </div>
         <div>
-          <label className={labelClass} htmlFor={`mon-coins-${item.kind}-${item.id}`}>
-            {t["mon.actClawbackAmount"]}
-          </label>
-          <input
-            id={`mon-coins-${item.kind}-${item.id}`}
-            className={inputClass}
-            type="number"
-            min={1}
-            inputMode="numeric"
-            value={clawbackCoins}
-            onChange={(event) => setClawbackCoins(event.target.value)}
-          />
           <label
-            className={`${labelClass} mt-3`}
+            className={labelClass}
             htmlFor={`mon-hours-${item.kind}-${item.id}`}
           >
             {t["mon.actSuspendHours"]}
@@ -514,7 +467,7 @@ export function AdminMonitoringSection({
           {partial && (
             <p
               role="note"
-              className="mt-4 border-l-2 border-coin bg-coin-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-coin-bright dark:bg-coin/10 dark:text-coin-bright"
+              className="mt-4 border-l-2 border-gold bg-gold-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-gold-bright dark:bg-gold/10 dark:text-gold-bright"
             >
               {t["mon.partialError"]}
             </p>
@@ -554,7 +507,7 @@ export function AdminMonitoringSection({
                 : "mt-7 grid gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:gap-12"
             }
           >
-            {/* Daily trend: stacked abuse (ice) + plagiarism (coin). */}
+            {/* Daily trend: stacked abuse (ice) + plagiarism (gold). */}
             {variant === "full" && (
             <div>
               <p className="aks-stat-label">{t["mon.trend"]}</p>
@@ -570,7 +523,7 @@ export function AdminMonitoringSection({
                       {`${t["mon.trendAbuse"]} `}
                     </span>
                     <span className="inline-flex items-center gap-2">
-                      <span aria-hidden="true" className="h-2 w-2 rounded-[2px] bg-coin" />
+                      <span aria-hidden="true" className="h-2 w-2 rounded-[2px] bg-gold" />
                       {t["mon.trendPlagiarism"]}
                     </span>
                   </p>
@@ -590,7 +543,7 @@ export function AdminMonitoringSection({
                           {point.plagiarism > 0 && (
                             <span
                               aria-hidden="true"
-                              className="block w-full rounded-t bg-coin"
+                              className="block w-full rounded-t bg-gold"
                               style={{
                                 height: `${Math.max(3, (point.plagiarism / max) * 100)}%`,
                               }}

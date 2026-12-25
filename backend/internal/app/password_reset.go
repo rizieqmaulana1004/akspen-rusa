@@ -104,22 +104,22 @@ func (s *server) issueAndMailPasswordReset(ctx context.Context, email, base stri
 		return
 	}
 	if err != nil {
-		log.Printf("novelovia: forgot-password lookup failed: %v", err)
+		log.Printf("akspen-rusa: forgot-password lookup failed: %v", err)
 		return
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		log.Printf("novelovia: forgot-password tx failed: %v", err)
+		log.Printf("akspen-rusa: forgot-password tx failed: %v", err)
 		return
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	raw, err := issuePasswordResetToken(ctx, tx, userID)
 	if err != nil {
-		log.Printf("novelovia: forgot-password issue failed: %v", err)
+		log.Printf("akspen-rusa: forgot-password issue failed: %v", err)
 		return
 	}
 	if err := tx.Commit(ctx); err != nil {
-		log.Printf("novelovia: forgot-password commit failed: %v", err)
+		log.Printf("akspen-rusa: forgot-password commit failed: %v", err)
 		return
 	}
 	sendPasswordResetEmail(email, raw, base)

@@ -698,7 +698,7 @@ type keyFunc func(r *http.Request) string
 var trustedProxies = sync.OnceValue(func() []netip.Prefix {
 	prefixes, err := config.ParseTrustedProxies(os.Getenv("TRUSTED_PROXY"))
 	if err != nil {
-		log.Printf("novelovia: %v — trusting no proxy (X-Forwarded-For ignored)", err)
+		log.Printf("akspen-rusa: %v — trusting no proxy (X-Forwarded-For ignored)", err)
 		return nil
 	}
 	return prefixes
@@ -1102,7 +1102,7 @@ func (s *server) auditStaff(action, targetType string) func(http.Handler) http.H
 			}
 			if err := auditAdmin(ctx, s.pool, u.ID, action, targetType, targetID,
 				map[string]any{"method": r.Method, "path": r.URL.Path, "status": rec.status}); err != nil {
-				log.Printf("novelovia: staff audit backstop %s failed: %v", action, err)
+				log.Printf("akspen-rusa: staff audit backstop %s failed: %v", action, err)
 			}
 		})
 	}

@@ -6,7 +6,7 @@
 //
 // Usage (from backend/, DATABASE_URL is read from backend/.env):
 //
-//	go run ./cmd/resetpassword -email admin@novelovia.com
+//	go run ./cmd/resetpassword -email admin@akspenrusa.my.id
 //	# prompts for the new password on stdin (typed twice to confirm)
 //
 // The password is read from stdin only — never from a flag or
@@ -52,7 +52,7 @@ func main() {
 func run(email string, stdin io.Reader, stdout io.Writer) error {
 	email = strings.ToLower(strings.TrimSpace(email))
 	if email == "" || !strings.Contains(email, "@") {
-		return errors.New("usage: go run ./cmd/resetpassword -email admin@novelovia.com")
+		return errors.New("usage: go run ./cmd/resetpassword -email admin@akspenrusa.my.id")
 	}
 	password, err := readPassword(stdin, stdout)
 	if err != nil {

@@ -1,6 +1,6 @@
 // Canonical site origin for SEO (sitemap, robots, canonical URLs,
 // JSON-LD). Set NEXT_PUBLIC_SITE_URL in production (e.g.
-// https://novelovia.example); the localhost fallback keeps local dev
+// https://akspenrusa.my.id); the localhost fallback keeps local dev
 // honest instead of emitting canonicals for a domain we do not own.
 
 export const SITE_URL = (

@@ -5,11 +5,9 @@ import { useConfirm } from "@/components/ConfirmDialog";
 // Admin console sections as real routes /admin/<section> (inbox
 // at /admin): work inbox (waiting queues first, canonical
 // monitoring queue top items, merged overview counters, platform
-// totals + trend below), monitoring, coin events, packages,
-// rates, payment, finance, coin orders/refund, and the coin
-// ledger, inside AdminShell. Taxonomy, integrations,
-// admins/permissions, payouts, moderation, and anti-abuse live in
-// AdminDynamicSections. Legacy /admin?section=… redirects to the
+// totals + trend below), monitoring, events, moderation,
+// post-reports, taxonomy, integrations, admins, and anti-abuse,
+// inside AdminShell. Legacy /admin?section=… redirects to the
 // real route. Owner-only sections are hidden from employees and
 // any 403 from the API is surfaced as-is instead of hidden.
 
@@ -30,7 +28,7 @@ import {
   type Dict,
   type UiLanguage,
 } from "@/lib/i18n";
-import { formatIdr, humanizeKey, pickString, type ApiRecord } from "@/lib/apiShape";
+import { humanizeKey, pickString, type ApiRecord } from "@/lib/apiShape";
 import {
   AdminBadge,
   AdminEmptyNote,
@@ -54,7 +52,6 @@ import {
   AntiAbuseSection,
   IntegrationsSection,
   ModerationSection,
-  PayoutsSection,
   TaxonomySection,
 } from "@/components/AdminDynamicSections";
 import { AdminAchievementsSection } from "@/components/AdminAchievementsSection";
@@ -63,7 +60,6 @@ import { AdminPostReportsSection } from "@/components/AdminPostReportsSection";
 import { overviewCounters } from "@/components/AdminOperationsClient";
 import { legacyAdminRedirect } from "@/lib/adminRoutes";
 import { adminOverview, type AdminOverview } from "@/lib/platformApi";
-import { coinStatusLabel } from "@/components/CoinsClient";
 import { adminUploadHeroBanner, resolveCoverUrl } from "@/lib/api";
 import { kindLabel } from "@/components/StudioUi";
 import {
@@ -75,39 +71,16 @@ import {
   secondaryButtonClass,
 } from "@/components/MarketplaceUi";
 import {
-  RATE_FIELDS,
-  RATE_TOGGLE_FIELDS,
-  adminCoinLedger,
-  adminCreateCoinPackage,
-  adminGetFinance,
-  adminGetPaymentConfig,
-  adminGetRates,
-  adminListCoinPackages,
-  adminUpdateCoinPackage,
-  adminUpdatePaymentConfig,
-  adminUpdateRates,
-  adminCreateCoinEvent,
-  adminDeleteCoinEvent,
-  adminListCoinEvents,
-  adminPayContestWinners,
-  adminListPayouts,
-  adminListCoinOrders,
-  adminRefundCoinOrder,
-  adminUpdateCoinEvent,
+  adminCreateEvent,
+  adminDeleteEvent,
+  adminListEvents,
+  adminUpdateEvent,
   fetchAdminDashboard,
-  type AdminCoinEvent,
-  type AdminCoinOrder,
+  type AdminEvent,
   type AdminDashboard,
-  type AdminCoinPackage,
-  type AdminFinance,
-  type AdminPaymentConfig,
-  type AdminRates,
-  type CoinEventInput,
-  type CoinLedgerEntry,
-  type RateField,
-  type RateToggleField,
+  type EventInput,
 } from "@/lib/adminConsoleApi";
-import { fetchEventContest, type ContestEntry } from "@/lib/coinsApi";
+import { fetchEventContest, type ContestEntry } from "@/lib/eventsApi";
 
 // Shared admin helpers live in AdminUi (also used by
 // AdminDynamicSections); local aliases keep call sites short.
@@ -374,10 +347,10 @@ function DashboardSection() {
 }
 
 // ---------------------------------------------------------------------------
-// Coin events
+// Events
 // ---------------------------------------------------------------------------
 
-const emptyEventForm: CoinEventInput = {
+const emptyEventForm: EventInput = {
   title_id: "",
   title_en: "",
   description_id: "",
@@ -392,28 +365,26 @@ const emptyEventForm: CoinEventInput = {
   template: "card",
   recurrence: "none",
   max_participants: 0,
-  max_claims: 0,
   contest_metric: "likes",
   contest_novel_id: "",
   winner_count: 1,
   target: 1,
-  reward_coins: 0,
   starts_at: "",
   ends_at: "",
   active: true,
 };
 
-function CoinEventsSection() {
+function EventsSection() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
   // Create/edit/toggle are super_admin-only on the server;
   // employees read the list (no buttons that 403).
   const isOwner = user?.role === "super_admin";
   const confirm = useConfirm();
-  const [events, setEvents] = useState<AdminCoinEvent[] | null>(null);
+  const [events, setEvents] = useState<AdminEvent[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [form, setForm] = useState<CoinEventInput>(emptyEventForm);
+  const [form, setForm] = useState<EventInput>(emptyEventForm);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -422,7 +393,7 @@ function CoinEventsSection() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [bannerUploading, setBannerUploading] = useState(false);
   const [ranking, setRanking] = useState<{
-    event: AdminCoinEvent;
+    event: AdminEvent;
     entries: ContestEntry[];
   } | null>(null);
   const eventPages = useVisibleCount(20);
@@ -445,7 +416,7 @@ function CoinEventsSection() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      setEvents(await adminListCoinEvents());
+      setEvents(await adminListEvents());
     } catch (err) {
       setError(err);
     }
@@ -461,7 +432,7 @@ function CoinEventsSection() {
     setNotice(null);
     setFormError(null);
     try {
-      const input: CoinEventInput = {
+      const input: EventInput = {
         ...form,
         recurrence:
           form.type === "fansart_contest" ? "none" : form.recurrence,
@@ -472,8 +443,8 @@ function CoinEventsSection() {
           : "",
         ends_at: form.ends_at ? new Date(form.ends_at).toISOString() : "",
       };
-      if (editingId) await adminUpdateCoinEvent(editingId, input);
-      else await adminCreateCoinEvent(input);
+      if (editingId) await adminUpdateEvent(editingId, input);
+      else await adminCreateEvent(input);
       setForm(emptyEventForm);
       setEditingId(null);
       setFormOpen(false);
@@ -487,7 +458,7 @@ function CoinEventsSection() {
     }
   }
 
-  async function onToggleActive(event: AdminCoinEvent) {
+  async function onToggleActive(event: AdminEvent) {
     if (
       event.active &&
       !(await confirm(
@@ -504,7 +475,7 @@ function CoinEventsSection() {
     setNotice(null);
     setActionError(null);
     try {
-      await adminUpdateCoinEvent(event.id, { active: !event.active });
+      await adminUpdateEvent(event.id, { active: !event.active });
       setNotice(
         `${lang === "id" ? event.titleId : event.titleEn}: ${!event.active ? t.adminActive : t.adminInactive}`,
       );
@@ -516,7 +487,7 @@ function CoinEventsSection() {
     }
   }
 
-  function startEdit(event: AdminCoinEvent) {
+  function startEdit(event: AdminEvent) {
     setFormError(null);
     setFormOpen(true);
     setEditingId(event.id);
@@ -535,19 +506,17 @@ function CoinEventsSection() {
       template: event.template,
       recurrence: event.recurrence,
       max_participants: event.maxParticipants ?? 0,
-      max_claims: event.maxClaims ?? 0,
       contest_metric: event.contestMetric || "likes",
       contest_novel_id: event.contestNovelId,
       winner_count: event.winnerCount,
       target: event.target,
-      reward_coins: 0,
-      starts_at: event.startsAt ? event.startsAt.slice(0, 16) : "",
+          starts_at: event.startsAt ? event.startsAt.slice(0, 16) : "",
       ends_at: event.endsAt ? event.endsAt.slice(0, 16) : "",
       active: event.active,
     });
   }
 
-  async function onDelete(event: AdminCoinEvent) {
+  async function onDelete(event: AdminEvent) {
     const title = lang === "id" ? event.titleId : event.titleEn;
     if (
       !(await confirm(
@@ -561,7 +530,7 @@ function CoinEventsSection() {
     setNotice(null);
     setActionError(null);
     try {
-      const result = await adminDeleteCoinEvent(event.id);
+      const result = await adminDeleteEvent(event.id);
       setNotice(
         result.deleted
           ? `${title}: ${t["admx.eventDeleted"]}`
@@ -575,7 +544,7 @@ function CoinEventsSection() {
     }
   }
 
-  function onDuplicate(event: AdminCoinEvent) {
+  function onDuplicate(event: AdminEvent) {
     // Adakan lagi: form terisi konfigurasi lama, admin tinggal
     // atur periode baru lalu simpan sebagai campaign baru.
     startEdit(event);
@@ -583,7 +552,7 @@ function CoinEventsSection() {
     setForm((prev) => ({ ...prev, starts_at: "", ends_at: "", active: true }));
   }
 
-  async function onShowRanking(event: AdminCoinEvent) {
+  async function onShowRanking(event: AdminEvent) {
     setBusyId(event.id);
     setActionError(null);
     try {
@@ -721,11 +690,11 @@ function CoinEventsSection() {
                     setForm((prev) => ({ ...prev, type: e.target.value }))
                   }
                 >
-                  <option value="read_chapters">{t["admx.coinEventTypeRead"]}</option>
-                  <option value="give_likes">{t["admx.coinEventTypeLike"]}</option>
-                  <option value="write_comments">{t["admx.coinEventTypeComment"]}</option>
-                  <option value="post_fanwork">{t["admx.coinEventTypeFanwork"]}</option>
-                  <option value="fansart_contest">{t["admx.coinEventTypeContest"]}</option>
+                  <option value="read_chapters">{t["admx.eventTypeRead"]}</option>
+                  <option value="give_likes">{t["admx.eventTypeLike"]}</option>
+                  <option value="write_comments">{t["admx.eventTypeComment"]}</option>
+                  <option value="post_fanwork">{t["admx.eventTypeFanwork"]}</option>
+                  <option value="fansart_contest">{t["admx.eventTypeContest"]}</option>
                 </select>
               </div>
               <div>
@@ -862,24 +831,6 @@ function CoinEventsSection() {
                     setForm((prev) => ({
                       ...prev,
                       max_participants: Number(e.target.value) || 0,
-                    }))
-                  }
-                />
-              </div>
-              <div>
-                <label className={labelClass} htmlFor="event-max-claims">
-                  {t["admx.eventMaxClaims"]}
-                </label>
-                <input
-                  id="event-max-claims"
-                  type="number"
-                  min={0}
-                  className={inputClass}
-                  value={form.max_claims}
-                  onChange={(e) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      max_claims: Number(e.target.value) || 0,
                     }))
                   }
                 />
@@ -1179,1004 +1130,6 @@ function CoinEventsSection() {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Coin orders + refund
-// ---------------------------------------------------------------------------
-
-function CoinOrdersSection() {
-  const { t, lang } = useI18n();
-  const confirm = useConfirm();
-  const { user } = useAuth();
-  const isOwner = user?.role === "super_admin";
-  const [orders, setOrders] = useState<AdminCoinOrder[] | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState("");
-  const [loading, setLoading] = useState(false);
-  const requestSeq = useRef(0);
-  const orderPages = useVisibleCount(20);
-
-  const load = useCallback(async (status = "") => {
-    const seq = ++requestSeq.current;
-    setLoading(true);
-    setError(null);
-    try {
-      const loaded = await adminListCoinOrders(status);
-      if (seq !== requestSeq.current) return;
-      setOrders(loaded);
-    } catch (err) {
-      if (seq !== requestSeq.current) return;
-      setError(err);
-    } finally {
-      if (seq === requestSeq.current) setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    // Orders/revenue are super-admin only: plain admins never even
-    // fetch the list.
-    if (isOwner) void load(statusFilter);
-  }, [isOwner, load, statusFilter]);
-
-  async function onRefund(order: AdminCoinOrder) {
-    if (!(await confirm(t["admx.confirmRefund"].replace("{id}", order.id), { destructive: true })))
-      return;
-    setBusyId(order.id);
-    setNotice(null);
-    setActionError(null);
-    try {
-      await adminRefundCoinOrder(order.id);
-      setNotice(
-        `${t["admx.refunded"]} ${order.userName} · ${formatCount(order.coins, lang)} ${t.coins} · ${formatIdr(order.priceIdr, lang)}`,
-      );
-      await load(statusFilter);
-    } catch (err) {
-      setActionError(adminErrorMessage(t, err));
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  if (!isOwner) {
-    return <SuperOnlyNote />;
-  }
-
-  return (
-    <div>
-      <AdminToolbar>
-        {(notice || actionError) && (
-          <div className="w-full">
-            {notice && <SuccessBox message={notice} />}
-            {actionError && <ErrorBox message={actionError} />}
-          </div>
-        )}
-        <div>
-          <label className={labelClass} htmlFor="order-status">
-            {t.admStatusLabel}
-          </label>
-          <select
-            id="order-status"
-            className={inputClass}
-            value={statusFilter}
-            aria-busy={loading || undefined}
-            onChange={(e) => setStatusFilter(e.target.value)}
-          >
-            <option value="">{t["admx.payStatusAll"]}</option>
-            {["pending", "paid", "failed", "expired", "refunded", "partially_refunded"].map(
-              (value) => (
-                <option key={value} value={value}>
-                  {coinStatusLabel(t, value)}
-                </option>
-              ),
-            )}
-          </select>
-        </div>
-      </AdminToolbar>
-      {error !== null && orders === null ? (
-        <SectionError error={error} onRetry={() => void load(statusFilter)} />
-      ) : orders === null ? (
-        <LoadingRows />
-      ) : orders.length === 0 ? (
-        <EmptyNote text={t["admx.ordersEmpty"]} />
-      ) : (
-        <>
-          {error !== null && (
-            <SectionError error={error} onRetry={() => void load(statusFilter)} />
-          )}
-          <AdminTableWrap className="mt-4 min-w-0">
-            <table className="aks-table aks-admin-table">
-              <thead>
-                <tr>
-                  <th scope="col">{t["admx.ordersTitle"]}</th>
-                  <th scope="col">{t.admStatusLabel}</th>
-                  <th scope="col" className="text-right">
-                    <span className="sr-only">{t["admx.refund"]}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-            {orders.slice(0, orderPages.visible).map((order) => (
-              <tr key={order.id}>
-                <td className="min-w-0">
-                  <span className="block font-semibold tabular-nums text-ink dark:text-white">
-                    {`${formatCount(order.coins, lang)} ${t.coins} · ${formatIdr(order.priceIdr, lang)}`}
-                  </span>
-                  <span className="aks-meta mt-0.5 block">
-                    {`${order.userName ? `${order.userName} · ` : ""}${order.provider ? `${order.provider} · ` : ""}${formatDate(order.createdAt, lang)}`}
-                  </span>
-                  <span
-                    className="mt-0.5 block max-w-[18rem] truncate font-mono text-xs text-ink/45 dark:text-white/45"
-                    title={order.id}
-                  >
-                    {t["cn.orderId"].replace("{id}", order.id)}
-                  </span>
-                </td>
-                <td className="align-middle" data-label={t.admStatusLabel}>
-                  <AdminBadge
-                    label={coinStatusLabel(t, order.status)}
-                    tone={order.status === "paid" ? "green" : "muted"}
-                  />
-                </td>
-                <td
-                  className="text-right align-middle"
-                  data-label={t["admx.userActions"]}
-                >
-                  {isOwner && order.status === "paid" && (
-                    <button
-                      type="button"
-                      disabled={busyId === order.id}
-                      onClick={() => void onRefund(order)}
-                      className="aks-btn-danger aks-btn-sm"
-                    >
-                      {busyId === order.id ? t.submitting : t["admx.refund"]}
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-              </tbody>
-            </table>
-            <AdminShowMore total={orders.length} visible={orderPages.visible} onShowMore={orderPages.showMore} />
-          </AdminTableWrap>
-        </>
-      )}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Ledger (super admin)
-// ---------------------------------------------------------------------------
-
-const LEDGER_KINDS = [
-  "checkin",
-  "read_reward",
-  "purchase",
-  "unlock_spend",
-  "refund",
-  "adjustment",
-  "penalty",
-  "escrow_hold",
-  "escrow_release",
-  "escrow_refund",
-  "revenue_share",
-  "platform_fee",
-  "retainer",
-  "dispute_hold",
-  "dispute_release",
-  "event_reward",
-  "referral_reward",
-  "streak_bonus",
-  "payout_hold",
-  "payout_return",
-  "gift_send",
-  "gift_receive",
-] as const;
-
-function LedgerSection() {
-  const { t, lang } = useI18n();
-  const { user } = useAuth();
-  const isOwner = user?.role === "super_admin";
-  const [kind, setKind] = useState("");
-  const [entries, setEntries] = useState<CoinLedgerEntry[] | null>(null);
-  const ledgerPages = useVisibleCount(25);
-  const [error, setError] = useState<unknown>(null);
-  const [loading, setLoading] = useState(false);
-  const requestSeq = useRef(0);
-
-  const load = useCallback(async (kindFilter: string) => {
-    const seq = ++requestSeq.current;
-    setLoading(true);
-    setError(null);
-    try {
-      const loaded = await adminCoinLedger(kindFilter.trim());
-      if (seq !== requestSeq.current) return;
-      setEntries(loaded);
-    } catch (err) {
-      if (seq !== requestSeq.current) return;
-      setError(err);
-    } finally {
-      if (seq === requestSeq.current) setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (isOwner) void load("");
-  }, [isOwner, load]);
-
-  if (!isOwner) {
-    return <SuperOnlyNote />;
-  }
-
-  return (
-    <div>
-      <form
-        className="mt-2 flex max-w-xl items-center gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void load(kind);
-        }}
-      >
-        <select
-          value={kind}
-          onChange={(e) => {
-            setKind(e.target.value);
-            void load(e.target.value);
-          }}
-          aria-label={t["admx.ledgerKind"]}
-          aria-busy={loading || undefined}
-          className={inputClass}
-        >
-          <option value="">{t["admx.ledgerKindAll"]}</option>
-          {LEDGER_KINDS.map((ledgerKind) => (
-            <option key={ledgerKind} value={ledgerKind}>
-              {kindLabel(t, ledgerKind, lang)}
-            </option>
-          ))}
-        </select>
-        <button
-          type="submit"
-          disabled={loading}
-          aria-busy={loading || undefined}
-          className={`${primaryButtonClass} shrink-0`}
-        >
-          {loading ? t["admx.ledgerLoading"] : t.adminSearch}
-        </button>
-      </form>
-      {error !== null && entries === null ? (
-        <SectionError error={error} onRetry={() => void load(kind)} />
-      ) : entries === null ? (
-        <LoadingRows />
-      ) : entries.length === 0 ? (
-        <EmptyNote text={t["admx.ledgerEmpty"]} />
-      ) : (
-        <>
-        {error !== null && (
-          <SectionError error={error} onRetry={() => void load(kind)} />
-        )}
-        <AdminTableWrap className="mt-4 min-w-0">
-          <table className="aks-table aks-admin-table">
-            <thead>
-              <tr>
-                <th scope="col">{t["admx.ledgerWhen"]}</th>
-                <th scope="col">{t["admx.ledgerUser"]}</th>
-                <th scope="col">{t["admx.ledgerKind"]}</th>
-                <th scope="col" className="text-right">{t["admx.ledgerAmount"]}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {entries.slice(0, ledgerPages.visible).map((entry) => (
-                <tr key={entry.id || `${entry.createdAt}-${kindLabel(t, entry.kind, lang)}`}>
-                  <td className="aks-meta" data-label={t["admx.ledgerWhen"]}>
-                    {formatDate(entry.createdAt, lang)}
-                  </td>
-                  <td
-                    className="min-w-0 font-semibold text-ink dark:text-white"
-                    data-label={t["admx.ledgerUser"]}
-                  >
-                    {entry.userName || "—"}
-                    {entry.reason && (
-                      <span className="aks-meta mt-0.5 block font-normal">
-                        {entry.reason}
-                      </span>
-                    )}
-                  </td>
-                  <td
-                    className="aks-meta break-words"
-                    data-label={t["admx.ledgerKind"]}
-                  >
-                    {kindLabel(t, entry.kind, lang)}
-                  </td>
-                  <td
-                    className={`whitespace-nowrap text-right font-semibold tabular-nums ${
-                      entry.amount < 0
-                        ? "text-danger dark:text-danger-bright"
-                        : "text-ice-deep dark:text-ice-bright"
-                    }`}
-                    data-label={t["admx.ledgerAmount"]}
-                  >
-                    {entry.amount > 0 ? "+" : ""}
-                    {formatCount(entry.amount, lang)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <AdminShowMore total={entries.length} visible={ledgerPages.visible} onShowMore={ledgerPages.showMore} />
-        </AdminTableWrap>
-        </>
-      )}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Package pricing
-// ---------------------------------------------------------------------------
-
-function PackagesSection() {
-  const { t, lang } = useI18n();
-  const { user } = useAuth();
-  // coin_packages_manage is owner-only; employees may read prices.
-  const isOwner = user?.role === "super_admin";
-  const confirm = useConfirm();
-  const packagePages = useVisibleCount(20);
-  const [packages, setPackages] = useState<AdminCoinPackage[] | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState({ coins: 0, bonusCoins: 0, priceIdr: 0, active: true });
-  const [saving, setSaving] = useState(false);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [formOpen, setFormOpen] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      setPackages(await adminListCoinPackages());
-    } catch (err) {
-      setError(err);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    setNotice(null);
-    setFormError(null);
-    try {
-      const input = {
-        coins: form.coins,
-        bonus_coins: form.bonusCoins,
-        price_idr: form.priceIdr,
-        active: form.active,
-      };
-      if (editingId) await adminUpdateCoinPackage(editingId, input);
-      else await adminCreateCoinPackage(input);
-      setEditingId(null);
-      setForm({ coins: 0, bonusCoins: 0, priceIdr: 0, active: true });
-      setFormOpen(false);
-      setNotice(
-        `${t["admx.packageSaved"]} ${formatCount(form.coins, lang)} ${t.coins} · ${formatIdr(form.priceIdr, lang)}`,
-      );
-      await load();
-    } catch (err) {
-      setFormError(adminErrorMessage(t, err));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function onToggleActive(pkg: AdminCoinPackage) {
-    if (
-      pkg.active &&
-      !(await confirm(
-        t["admx.packageConfirmDeactivate"].replace(
-          "{coins}",
-          formatCount(pkg.coins, lang),
-        ),
-        { destructive: true },
-      ))
-    ) {
-      return;
-    }
-    setBusyId(pkg.id);
-    setNotice(null);
-    setActionError(null);
-    try {
-      await adminUpdateCoinPackage(pkg.id, { active: !pkg.active });
-      setNotice(
-        `${formatCount(pkg.coins, lang)} ${t.coins}: ${!pkg.active ? t.adminActive : t.adminInactive}`,
-      );
-      await load();
-    } catch (err) {
-      setActionError(adminErrorMessage(t, err));
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  const numberField = (
-    label: string,
-    key: "coins" | "bonusCoins" | "priceIdr",
-    min = 0,
-  ) => (
-    <div>
-      <label className={labelClass} htmlFor={`package-${key}`}>
-        {label}
-      </label>
-      <input
-        id={`package-${key}`}
-        type="number"
-        min={min}
-        required={key !== "bonusCoins"}
-        className={inputClass}
-        value={form[key]}
-        onChange={(e) =>
-          setForm((prev) => ({ ...prev, [key]: Number(e.target.value) || 0 }))
-        }
-      />
-    </div>
-  );
-
-  if (error !== null && packages === null) {
-    return <SectionError error={error} onRetry={() => void load()} />;
-  }
-  return (
-    <div>
-      {notice && <SuccessBox message={notice} />}
-      {actionError && <ErrorBox message={actionError} />}
-      {error !== null && (
-        <SectionError error={error} onRetry={() => void load()} />
-      )}
-      {!isOwner && (
-        <p
-          role="note"
-          className="mt-2 max-w-3xl border-l-2 border-coin bg-coin-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-coin-bright dark:bg-coin/10 dark:text-coin-bright"
-        >
-          {lang === "id"
-            ? "Harga paket koin hanya bisa diubah pemilik (super admin). Kamu bisa melihat daftarnya di bawah."
-            : "Coin package prices can only be changed by the owner (super admin). You can view the list below."}
-        </p>
-      )}
-      {isOwner && (
-        <AdminToolbar>
-          <button
-            type="button"
-            onClick={() => {
-              setEditingId(null);
-              setForm({ coins: 0, bonusCoins: 0, priceIdr: 0, active: true });
-              setFormError(null);
-              setFormOpen(true);
-            }}
-            className={primaryButtonClass}
-          >
-            {t["admx.packageNew"]}
-          </button>
-        </AdminToolbar>
-      )}
-      <AdminSheet
-        open={formOpen && isOwner}
-        title={editingId ? `${t.adminEdit} — ${t["admx.navPackages"]}` : t["admx.packageNew"]}
-        onClose={() => setFormOpen(false)}
-      >
-      <form onSubmit={onSubmit} className="grid gap-4">
-        {formError && <ErrorBox message={formError} />}
-        <div className="grid gap-4 sm:grid-cols-3">
-          {numberField(t["admx.packageCoins"], "coins", 1)}
-          {numberField(t["admx.packageBonus"], "bonusCoins", 0)}
-          {numberField(t["admx.packagePrice"], "priceIdr", 100)}
-        </div>
-        <label className="flex min-h-[38px] cursor-pointer items-center gap-2.5 text-sm font-semibold text-ink/85 dark:text-white/85">
-          <input
-            type="checkbox"
-            checked={form.active}
-            onChange={(e) =>
-              setForm((prev) => ({ ...prev, active: e.target.checked }))
-            }
-            className="h-4 w-4 shrink-0 accent-ice-deep"
-          />
-          {t.adminActive}
-        </label>
-        <div className="flex flex-wrap gap-2">
-          <button type="submit" disabled={saving} className={primaryButtonClass}>
-            {saving ? t.submitting : t["admx.packageSave"]}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setEditingId(null);
-              setForm({ coins: 0, bonusCoins: 0, priceIdr: 0, active: true });
-              setFormOpen(false);
-            }}
-            className={secondaryButtonClass}
-          >
-            {t.cancel}
-          </button>
-        </div>
-      </form>
-      </AdminSheet>
-
-      {packages === null ? (
-        <LoadingRows />
-      ) : packages.length === 0 ? (
-        <EmptyNote text={t["admx.packagesEmpty"]} />
-      ) : (
-        <AdminTableWrap className="mt-6 min-w-0">
-          <table className="aks-table aks-admin-table">
-            <thead>
-              <tr>
-                <th scope="col">{t["admx.packagesTitle"]}</th>
-                <th scope="col">{t.admStatusLabel}</th>
-                <th scope="col" className="text-right">
-                  <span className="sr-only">{t.adminEdit}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-          {packages.slice(0, packagePages.visible).map((pkg) => (
-            <tr key={pkg.id}>
-              <td className="min-w-0">
-                  <strong className="font-semibold tabular-nums text-ink dark:text-white">
-                    {`${formatCount(pkg.coins, lang)} ${t.coins}`}
-                  </strong>
-                <span className="aks-meta mt-0.5 block tabular-nums">
-                  {[
-                    formatIdr(pkg.priceIdr, lang),
-                    pkg.bonusCoins > 0
-                      ? t["cn.bonus"].replace(
-                          "{coins}",
-                          formatCount(pkg.bonusCoins, lang),
-                        )
-                      : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-              </td>
-              <td className="align-middle" data-label={t.admStatusLabel}>
-                  <AdminBadge
-                    label={pkg.active ? t.adminActive : t.adminInactive}
-                    tone={pkg.active ? "green" : "muted"}
-                  />
-              </td>
-              <td
-                className="text-right align-middle"
-                data-label={t["admx.userActions"]}
-              >
-              {isOwner && (
-              <span className="inline-flex flex-wrap justify-end gap-1">
-                <AdminIconButton
-                  icon="edit"
-                  label={`${t.adminEdit}: ${formatCount(pkg.coins, lang)} ${t.coins}`}
-                  onClick={() => {
-                    setFormError(null);
-                    setFormOpen(true);
-                    setEditingId(pkg.id);
-                    setForm({
-                      coins: pkg.coins,
-                      bonusCoins: pkg.bonusCoins,
-                      priceIdr: pkg.priceIdr,
-                      active: pkg.active,
-                    });
-                  }}
-                />
-                <AdminIconButton
-                  icon={pkg.active ? "deactivate" : "activate"}
-                  label={`${pkg.active ? t["admx.eventDeactivate"] : t["admx.eventActivate"]}: ${formatCount(pkg.coins, lang)} ${t.coins}`}
-                  busy={busyId === pkg.id}
-                  onClick={() => void onToggleActive(pkg)}
-                />
-              </span>
-              )}
-              </td>
-            </tr>
-          ))}
-            </tbody>
-          </table>
-          <AdminShowMore total={packages.length} visible={packagePages.visible} onShowMore={packagePages.showMore} />
-        </AdminTableWrap>
-      )}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Rates & fees
-// ---------------------------------------------------------------------------
-
-const RATE_LABEL_KEYS: Record<RateField, keyof Dict> = {
-  platform_fee_percent: "admx.ratePlatformFee",
-  checkin_reward_coins: "admx.rateCheckin",
-  reading_reward_coins: "admx.rateReadingReward",
-  reading_daily_cap_coins: "admx.rateReadingDailyCap",
-  referral_inviter_coins: "admx.rateReferralInviter",
-  referral_invitee_coins: "admx.rateReferralInvitee",
-  streak_day7_bonus_coins: "admx.rateStreakDay7",
-  streak_day30_bonus_coins: "admx.rateStreakDay30",
-  unlock_default_cost_coins: "admx.rateUnlockCost",
-  event_reward_max_coins: "admx.rateEventRewardMax",
-  fansart_author_share_percent: "admx.rateFansartAuthorShare",
-};
-
-const RATE_TOGGLE_LABEL_KEYS: Record<RateToggleField, keyof Dict> = {
-  checkin_enabled: "admx.rateCheckinEnabled",
-  referral_enabled: "admx.rateReferralEnabled",
-  streak_enabled: "admx.rateStreakEnabled",
-};
-
-function RatesSection() {
-  const { t } = useI18n();
-  const { user } = useAuth();
-  const isOwner = user?.role === "super_admin";
-  const [rates, setRates] = useState<AdminRates | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      setRates(await adminGetRates());
-    } catch (err) {
-      setError(err);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (!rates) return;
-    setSaving(true);
-    setNotice(null);
-    setActionError(null);
-    try {
-      await adminUpdateRates(rates);
-      setNotice(t["admx.ratesSaved"]);
-      await load();
-    } catch (err) {
-      setActionError(adminErrorMessage(t, err));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  if (error !== null && rates === null) {
-    return <SectionError error={error} onRetry={() => void load()} />;
-  }
-  if (rates === null) return <LoadingRows />;
-  const fields = RATE_FIELDS.filter((field) => rates[field] !== undefined);
-  return (
-    <div>
-      {notice && <SuccessBox message={notice} />}
-      {error !== null && (
-        <SectionError error={error} onRetry={() => void load()} />
-      )}
-      {!isOwner && (
-        <p
-          role="note"
-          className="mt-2 max-w-3xl border-l-2 border-coin bg-coin-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-coin-bright dark:bg-coin/10 dark:text-coin-bright"
-        >
-          {t["admx.ratesReadOnly"]}
-        </p>
-      )}
-      {fields.length === 0 ? (
-        <EmptyNote text={t["admx.ratesEmpty"]} />
-      ) : (
-        <form onSubmit={onSubmit} className="mt-2 grid max-w-3xl gap-4 border-y border-ink/10 py-5 dark:border-white/10">
-          {actionError && <ErrorBox message={actionError} />}
-          <div className="grid gap-4 sm:grid-cols-2">
-            {fields.map((field) => (
-              <div key={field}>
-                <label className={labelClass} htmlFor={`rate-${field}`}>
-                  {t[RATE_LABEL_KEYS[field]]}
-                </label>
-                <input
-                  id={`rate-${field}`}
-                  type="number"
-                  min={0}
-                  max={
-                    field === "platform_fee_percent"
-                      ? 100
-                      : field === "fansart_author_share_percent"
-                        ? 70
-                        : undefined
-                  }
-                  className={inputClass}
-                  disabled={!isOwner}
-                  value={rates[field] ?? 0}
-                  onChange={(e) =>
-                    setRates((prev) => ({
-                      ...(prev ?? {}),
-                      [field]: Number(e.target.value) || 0,
-                    }))
-                  }
-                />
-              </div>
-            ))}
-          </div>
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            {RATE_TOGGLE_FIELDS.filter(
-              (field) => rates[field] !== undefined,
-            ).map((field) => (
-              <label
-                key={field}
-                className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl border border-ink/10 px-3.5 text-sm font-semibold text-ink/85 dark:border-white/10 dark:text-white/85"
-              >
-                <input
-                  type="checkbox"
-                  checked={Boolean(rates[field])}
-                  disabled={!isOwner}
-                  onChange={(e) =>
-                    setRates((prev) => ({
-                      ...(prev ?? {}),
-                      [field]: e.target.checked,
-                    }))
-                  }
-                  className="h-4 w-4 shrink-0 accent-ice-deep"
-                />
-                {t[RATE_TOGGLE_LABEL_KEYS[field]]}
-              </label>
-            ))}
-          </div>
-          {isOwner && (
-            <div>
-              <button type="submit" disabled={saving} className={primaryButtonClass}>
-                {saving ? t.submitting : t["admx.ratesSave"]}
-              </button>
-            </div>
-          )}
-        </form>
-      )}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Payment configuration
-// ---------------------------------------------------------------------------
-
-function PaymentSection() {
-  const { t } = useI18n();
-  const { user } = useAuth();
-  const isOwner = user?.role === "super_admin";
-  const confirm = useConfirm();
-  const [config, setConfig] = useState<AdminPaymentConfig | null>(null);
-  const [form, setForm] = useState({ provider: "", mode: "sandbox", clientKey: "", serverKey: "" });
-  const [error, setError] = useState<unknown>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const loaded = await adminGetPaymentConfig();
-      setConfig(loaded);
-      setForm({
-        provider: loaded.provider,
-        mode: loaded.mode === "live" ? "live" : "sandbox",
-        clientKey: loaded.clientKey,
-        serverKey: "",
-      });
-    } catch (err) {
-      setError(err);
-    }
-  }, []);
-
-  useEffect(() => {
-    // Owner-only endpoint: employees never fetch it (no 403 page).
-    if (isOwner) void load();
-  }, [isOwner, load]);
-
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (
-      form.mode === "live" &&
-      config?.mode !== "live" &&
-      !(await confirm(t["admx.paymentConfirmLive"], { destructive: true }))
-    ) {
-      return;
-    }
-    setSaving(true);
-    setNotice(null);
-    setActionError(null);
-    try {
-      await adminUpdatePaymentConfig({
-        provider: form.provider.trim(),
-        mode: form.mode,
-        client_key: form.clientKey.trim(),
-        ...(form.serverKey.trim()
-          ? { server_key: form.serverKey.trim() }
-          : {}),
-      });
-      setNotice(t["admx.paymentSaved"]);
-      await load();
-    } catch (err) {
-      setActionError(adminErrorMessage(t, err));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  if (!isOwner) return <SuperOnlyNote />;
-  if (error !== null && config === null) {
-    return <SectionError error={error} onRetry={() => void load()} />;
-  }
-  if (config === null) return <LoadingRows />;
-  return (
-    <div>
-      {notice && <SuccessBox message={notice} />}
-      {error !== null && (
-        <SectionError error={error} onRetry={() => void load()} />
-      )}
-      <form onSubmit={onSubmit} className="mt-2 grid max-w-3xl gap-4 border-y border-ink/10 py-5 dark:border-white/10">
-        {actionError && <ErrorBox message={actionError} />}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className={labelClass} htmlFor="payment-provider">
-              {t["admx.paymentProvider"]}
-            </label>
-            <input
-              id="payment-provider"
-              className={inputClass}
-              value={form.provider}
-              placeholder="midtrans"
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, provider: e.target.value }))
-              }
-            />
-          </div>
-          <div>
-            <label className={labelClass} htmlFor="payment-mode">
-              {t["admx.paymentMode"]}
-            </label>
-            <select
-              id="payment-mode"
-              className={inputClass}
-              value={form.mode}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, mode: e.target.value }))
-              }
-            >
-              <option value="sandbox">{t["admx.paymentModeSandbox"]}</option>
-              <option value="live">{t["admx.paymentModeLive"]}</option>
-            </select>
-          </div>
-          <div>
-            <label className={labelClass} htmlFor="payment-client-key">
-              {t["admx.paymentClientKey"]}
-            </label>
-            <input
-              id="payment-client-key"
-              className={inputClass}
-              value={form.clientKey}
-              autoComplete="off"
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, clientKey: e.target.value }))
-              }
-            />
-          </div>
-          <div>
-            <label className={labelClass} htmlFor="payment-server-key">
-              {t["admx.paymentServerKey"]}
-            </label>
-            <input
-              id="payment-server-key"
-              type="password"
-              className={inputClass}
-              value={form.serverKey}
-              autoComplete="new-password"
-              placeholder={config.serverKeyConfigured ? "••••••••" : ""}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, serverKey: e.target.value }))
-              }
-            />
-            <p className="aks-meta mt-1.5">
-              {t["admx.paymentServerKeyHint"]}
-            </p>
-          </div>
-        </div>
-        <div>
-          <button type="submit" disabled={saving} className={primaryButtonClass}>
-            {saving ? t.submitting : t["admx.paymentSave"]}
-          </button>
-        </div>
-      </form>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Finance (super admin)
-// ---------------------------------------------------------------------------
-
-function FinanceSection() {
-  const { t, lang } = useI18n();
-  const { user } = useAuth();
-  const isOwner = user?.role === "super_admin";
-  const [finance, setFinance] = useState<AdminFinance | null>(null);
-  const [error, setError] = useState<unknown>(null);
-
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      setFinance(await adminGetFinance());
-    } catch (err) {
-      setError(err);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (isOwner) void load();
-  }, [isOwner, load]);
-
-  if (!isOwner) {
-    return <SuperOnlyNote />;
-  }
-  if (error !== null && finance === null) {
-    return <SectionError error={error} onRetry={() => void load()} />;
-  }
-  if (finance === null) return <LoadingRows />;
-  const cards: [string, string][] = [
-    ...(finance.revenueIdr !== null
-      ? [[t["admx.financeRevenue"], formatIdr(finance.revenueIdr, lang)] as [string, string]]
-      : []),
-    ...(finance.ordersPaid !== null
-      ? [[t["admx.financeOrdersPaid"], formatCount(finance.ordersPaid, lang)] as [string, string]]
-      : []),
-    ...(finance.refunds !== null
-      ? [[t["admx.financeRefunds"], formatCount(finance.refunds, lang)] as [string, string]]
-      : []),
-    ...(finance.coinsSold !== null
-      ? [[t["admx.financeCoinsSold"], formatCount(finance.coinsSold, lang)] as [string, string]]
-      : []),
-  ];
-  return (
-    <div>
-      {error !== null && (
-        <SectionError error={error} onRetry={() => void load()} />
-      )}
-      {cards.length === 0 ? (
-        <EmptyNote text={t["admx.financeEmpty"]} />
-      ) : (
-        <dl className="grid grid-cols-2 gap-x-6 border-y border-ink/10 dark:border-white/10 lg:grid-cols-4">
-          {cards.map(([label, value]) => (
-            <div key={label} className="min-w-0 py-4">
-              <dt className="aks-stat-label">{label}</dt>
-              <dd className="aks-stat-num mt-1 break-words">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      <p className="mt-6 flex flex-wrap gap-2">
-        <Link href="/admin/coin-orders" className={secondaryButtonClass}>
-          {t["admx.navOrders"]}
-        </Link>
-        <Link href="/admin/ledger" className={secondaryButtonClass}>
-          {t["admx.navLedger"]}
-        </Link>
-      </p>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Shell wiring
-// ---------------------------------------------------------------------------
-
 const SECTIONS: Record<
   string,
   { section: AdminSection; titleKey: string; subtitleKey: string }
@@ -2191,8 +1144,8 @@ const SECTIONS: Record<
     titleKey: "mon.title",
     subtitleKey: "admx.monitoringSubtitle",
   },
-  "coin-events": {
-    section: "coin-events",
+  "events": {
+    section: "events",
     titleKey: "admx.eventsTitle",
     subtitleKey: "admx.eventsSubtitle",
   },
@@ -2237,7 +1190,7 @@ function AdminConsoleInner({ section }: { section: AdminSection }) {
     <AdminShell active={config.section} title={title} subtitle={subtitle}>
       {config.section === "dashboard" && <DashboardSection />}
       {config.section === "monitoring" && <AdminMonitoringSection />}
-      {config.section === "coin-events" && <CoinEventsSection />}
+      {config.section === "events" && <EventsSection />}
       {config.section === "moderation" && <ModerationSection />}
       {config.section === "post-reports" && <AdminPostReportsSection />}
       {config.section === "taxonomy" && (<><TaxonomySection /><AdminAchievementsSection /></>)}

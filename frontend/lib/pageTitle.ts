@@ -19,5 +19,5 @@ export async function serverDict(): Promise<Dict> {
 
 export async function pageTitle(key: keyof Dict) {
   const t = await serverDict();
-  return { title: `${t[key]} — Novelovia` };
+  return { title: `${t[key]} — AKSPEN RUSA` };
 }

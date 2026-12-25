@@ -186,7 +186,7 @@ export function LikeButton({
               }`
         }
       >
-        <span key={popKey} className={popKey > 0 && liked ? "aks-coin-pop inline-flex" : "inline-flex"}>
+        <span key={popKey} className={popKey > 0 && liked ? "aks-pop inline-flex" : "inline-flex"}>
           <HeartIcon filled={liked} className={compact ? "h-[18px] w-[18px]" : "h-5 w-5"} />
         </span>
         {compact || iconOnly

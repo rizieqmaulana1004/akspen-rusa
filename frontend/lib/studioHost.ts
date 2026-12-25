@@ -17,7 +17,7 @@
 //
 // Reader surfaces opened on the studio host redirect to the same
 // path on the root domain (least confusing: reading lives there).
-// Auth/chat/coins/settings/guide stay on the studio host so a
+// Auth/chat/settings/guide stay on the studio host so a
 // member never has to hop domains mid-work.
 //
 // Locale prefix (2026-12-24, lib/locale.ts): the public URL is
@@ -150,7 +150,7 @@ export function studioHostAction(pathname: string): StudioHostAction {
   if (READER_SEGMENTS.has(firstSegment(pathname))) {
     return { kind: "redirect-root", to: pathname };
   }
-  // Auth, chat, coins, settings, guide, legal, admin, removed
+  // Auth, chat, settings, guide, legal, admin, removed
   // creator spellings, and unknown paths (branded 404) stay on
   // this host.
   return { kind: "next" };

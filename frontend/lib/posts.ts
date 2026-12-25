@@ -48,7 +48,6 @@ export interface CommunityPost {
   /** 18+ image withheld by the server for this viewer. */
   imageLocked: boolean;
   imageUrl: string | null;
-  giftCoins: number;
   novel: PostNovel | null;
   likeCount: number;
   commentCount: number;
@@ -98,7 +97,7 @@ export function toPostAuthor(raw: unknown): PostAuthor {
   const a = rec(raw);
   return {
     id: str(a.id),
-    displayName: str(a.display_name) || str(a.name) || "Novelovia",
+    displayName: str(a.display_name) || str(a.name) || "AKSPEN RUSA",
     username: strOrNull(a.username),
     avatarUrl: strOrNull(a.avatar_url),
     classification: strOrNull(a.classification),
@@ -123,7 +122,6 @@ export function toCommunityPost(raw: unknown): CommunityPost | null {
     hasImage: p.has_image === true || strOrNull(p.image_url) !== null,
     imageLocked: p.image_locked === true,
     imageUrl: strOrNull(p.image_url),
-    giftCoins: num(p.gift_coins),
     novel:
       novelRaw && novelSlug
         ? {

@@ -47,7 +47,7 @@ export function ReadingListDetailClient({ id }: { id: string }) {
         setList(nextList);
         setNovels(nextNovels);
         setState("ready");
-        document.title = `${nextList.title} — Novelovia`;
+        document.title = `${nextList.title} — AKSPEN RUSA`;
       })
       .catch((err) => {
         setState(
@@ -92,7 +92,7 @@ export function ReadingListDetailClient({ id }: { id: string }) {
         description: editDescription.trim(),
       });
       setList(updated);
-      document.title = `${updated.title} — Novelovia`;
+      document.title = `${updated.title} — AKSPEN RUSA`;
       setEditOpen(false);
     } catch {
       setActionError(true);

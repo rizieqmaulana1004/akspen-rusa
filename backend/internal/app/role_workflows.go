@@ -1033,7 +1033,7 @@ func (s *server) studioDealDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	doc := fmt.Sprintf(`<!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8">
-<title>Dokumen Kontrak Novelovia %s</title>
+<title>Dokumen Kontrak AKSPEN RUSA %s</title>
 <style>body{font-family:Georgia,serif;max-width:760px;margin:40px auto;color:#1c2733;line-height:1.6;padding:0 20px}
 h1{font-size:24px;border-bottom:3px solid #38b6e3;padding-bottom:10px}
 table{width:100%%;border-collapse:collapse;margin:16px 0}
@@ -1041,7 +1041,7 @@ td,th{border:1px solid #cfdde6;padding:8px 10px;text-align:left;font-size:14px}
 td:first-child{width:280px;color:#4a5a68}
 .small{font-size:12px;color:#6a7a88}
 @media print{body{margin:0}}</style></head><body>
-<h1>Dokumen Kontrak Novelovia</h1>
+<h1>Dokumen Kontrak AKSPEN RUSA</h1>
 <p class="small">Nomor kontrak: %s · Diterbitkan %s · Status: %s</p>
 <table>
 <tr><td>Pihak pertama (Penulis)</td><td>%s</td></tr>
@@ -1051,11 +1051,11 @@ td:first-child{width:280px;color:#4a5a68}
 <tr><td>Tenggat waktu</td><td>%s</td></tr>
 <tr><td>Dimulai</td><td>%s</td></tr>
 </table>
-<p>Dokumen ini diterbitkan otomatis dari data kontrak Novelovia dan
+<p>Dokumen ini diterbitkan otomatis dari data kontrak AKSPEN RUSA dan
 menjadi ringkasan resmi kesepakatan kedua pihak di platform. Ketentuan
-dana tahanan, sengketa, dan pembatalan mengikuti Syarat Layanan Novelovia
+dana tahanan, sengketa, dan pembatalan mengikuti Syarat Layanan AKSPEN RUSA
 yang berlaku saat kontrak dibuat.</p>
-<p class="small">Novelovia · Dokumen elektronik — tidak memerlukan tanda tangan basah.</p>
+<p class="small">AKSPEN RUSA · Dokumen elektronik — tidak memerlukan tanda tangan basah.</p>
 </body></html>`,
 		html.EscapeString(d.ID), html.EscapeString(d.ID),
 		formatDateTimeID(time.Now()),
@@ -1065,7 +1065,7 @@ yang berlaku saat kontrak dibuat.</p>
 		formatDateTimeID(d.CreatedAt))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Disposition",
-		fmt.Sprintf("attachment; filename=\"kontrak-novelovia-%s.html\"", d.ID[:8]))
+		fmt.Sprintf("attachment; filename=\"kontrak-akspen-rusa-%s.html\"", d.ID[:8]))
 	_, _ = w.Write([]byte(doc))
 }
 

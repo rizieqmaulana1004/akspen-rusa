@@ -35,17 +35,11 @@ import {
 } from "./api";
 import type { Language } from "./mock";
 import { isStudioHostname } from "./studioHost";
-import type { CoinBalanceSplit } from "./coinBalance";
 
 interface AuthContextValue {
   user: User | null;
   /** True until stored session has been read on mount. */
   loading: boolean;
-  balance: number | null;
-  /** Purchased vs free split when the API reports it, else null. */
-  balanceSplit: CoinBalanceSplit | null;
-  setBalance: (balance: number) => void;
-  refreshBalance: () => Promise<void>;
   login: (email: string, password: string) => Promise<User>;
   register: (input: RegisterInput) => Promise<User>;
   /** Finish a pending Google registration (saves the session). */
@@ -59,15 +53,6 @@ interface AuthContextValue {
   /** Trade the Google callback code for a session. */
   exchangeGoogle: (code: string) => Promise<User>;
   logout: () => Promise<void>;
-  checkIn: () => Promise<{ balance: number; granted: number }>;
-  /** True once today's check-in is done (persisted per user/day). */
-  checkedInToday: boolean;
-  /**
-   * Record today's check-in as done without claiming again — the
-   * streak endpoint and the legacy check-in share one backend core,
-   * so a streak check-in must also disable the daily button.
-   */
-  markCheckedInToday: () => void;
   /** Replace the current user and persist it. */
   updateUser: (user: User) => void;
 }
@@ -77,30 +62,14 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const [balance, setBalanceState] = useState<number | null>(null);
-  const [balanceSplit, setBalanceSplit] = useState<CoinBalanceSplit | null>(null);
-  const [checkedInToday, setCheckedInToday] = useState(false);
-  const balanceInFlight = useRef<Promise<void> | null>(null);
-  const balanceQueued = useRef(false);
   // Identity of the account React state currently belongs to. Every
-  // async completion (fetchMe, balance, check-in) captures the user
+  // async completion (fetchMe) captures the user
   // id it started for and applies its result only if that account
   // is still current — an account switch mid-flight must never show
   // or persist the previous user's data.
   const currentUserIdRef = useRef<string | null>(null);
   const setCurrentUser = useCallback((next: User | null) => {
-    const prevId = currentUserIdRef.current;
     currentUserIdRef.current = next?.id ?? null;
-    if (prevId !== (next?.id ?? null)) {
-      // Balance/check-in belong to the old account until re-fetched.
-      // Show THIS account's last-known balance meanwhile (never the
-      // old account's, never a "–" dash); null = skeleton, only
-      // when this browser has never seen the account's balance.
-      setBalanceState(null); // AKSPEN: tidak ada saldo koin.
-      setBalanceSplit(null);
-      setCheckedInToday(false);
-      balanceQueued.current = false;
-    }
     setUser(next);
     // Non-sensitive session-presence cookie for middleware (the
     // API sets it domain-wide at login; this keeps it fresh for
@@ -120,30 +89,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Cookie blocked: middleware falls back to checking everyone.
     }
   }, []);
-
-  // Single source of truth for the header balance. A refresh asked for
-  // while one is in flight is QUEUED, not dropped — dropping it left
-  // the header stuck on the pre-action value after check-in / unlock /
-  // rewards landed during the earlier fetch.
-  // AKSPEN: tidak ada saldo koin; refreshBalance dipertahankan
-  // sebagai no-op untuk konsumen lama.
-  const refreshBalance = useCallback(async () => {}, []);
-
-  // Restore today's check-in state for the signed-in user so the
-  // button stays disabled across pages/reloads.
-  useEffect(() => {
-    if (!user) {
-      setCheckedInToday(false);
-      return;
-    }
-    try {
-      setCheckedInToday(
-        window.localStorage.getItem(checkInKey(user.id)) === todayKey(),
-      );
-    } catch {
-      setCheckedInToday(false);
-    }
-  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     // A logout that never reached the API left the cookies alive:
@@ -167,7 +112,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // definitive refresh 401). A legacy localStorage session
       // migrates to cookies inside that same refresh.
       setCurrentUser(stored);
-      void refreshBalance();
       const forUserId = stored.id;
       fetchMe()
         .then((fresh) => {
@@ -211,8 +155,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         updateStoredUser(fresh);
         setCurrentUser(fresh);
-        void refreshBalance();
-      })
+        })
       .catch(() => {
         // Guest (401 after refresh) or API down: stay signed out
         // in the UI; a transient failure retries on focus below.
@@ -224,7 +167,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [refreshBalance, setCurrentUser]);
+  }, [setCurrentUser]);
 
   // Cross-subdomain sync: login/logout in a tab on the other
   // subdomain cannot fire storage events here, so revalidate when
@@ -251,8 +194,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (currentUserIdRef.current === fresh.id) return;
           updateStoredUser(fresh);
           setCurrentUser(fresh);
-          void refreshBalance();
-        })
+            })
         .catch((err) => {
           if (
             err instanceof ApiError &&
@@ -271,7 +213,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("focus", revalidate);
       document.removeEventListener("visibilitychange", revalidate);
     };
-  }, [refreshBalance, setCurrentUser]);
+  }, [setCurrentUser]);
 
   // Keep React state in lockstep with the session: login/refresh/
   // logout/session-expired in this tab (AUTH_CHANGED_EVENT) and in
@@ -283,8 +225,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (stored) {
         if (currentUserIdRef.current !== stored.id) {
           setCurrentUser(stored);
-          void refreshBalance();
-        } else {
+            } else {
           setUser((prev) =>
             prev && JSON.stringify(prev) === JSON.stringify(stored)
               ? prev
@@ -301,7 +242,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener(AUTH_CHANGED_EVENT, sync);
       window.removeEventListener("storage", sync);
     };
-  }, [refreshBalance, setCurrentUser]);
+  }, [setCurrentUser]);
 
   const login = useCallback(
     async (email: string, password: string) => {
@@ -309,10 +250,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // A newer login/logout may have superseded this one in flight.
       if (getStoredUser()?.id !== auth.user.id) return auth.user;
       setCurrentUser(auth.user);
-      void refreshBalance();
       return auth.user;
     },
-    [refreshBalance, setCurrentUser],
+    [setCurrentUser],
   );
 
   const register = useCallback(
@@ -320,10 +260,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const auth = await apiRegister(input);
       if (getStoredUser()?.id !== auth.user.id) return auth.user;
       setCurrentUser(auth.user);
-      void refreshBalance();
       return auth.user;
     },
-    [refreshBalance, setCurrentUser],
+    [setCurrentUser],
   );
 
   const completeGoogle = useCallback(
@@ -337,10 +276,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const auth = await apiCompleteGoogle(input);
       if (getStoredUser()?.id !== auth.user.id) return auth.user;
       setCurrentUser(auth.user);
-      void refreshBalance();
       return auth.user;
     },
-    [refreshBalance, setCurrentUser],
+    [setCurrentUser],
   );
 
   const exchangeGoogle = useCallback(
@@ -348,10 +286,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const auth = await apiExchangeGoogle(code);
       if (getStoredUser()?.id !== auth.user.id) return auth.user;
       setCurrentUser(auth.user);
-      void refreshBalance();
       return auth.user;
     },
-    [refreshBalance, setCurrentUser],
+    [setCurrentUser],
   );
 
   const logout = useCallback(async () => {
@@ -363,23 +300,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setCurrentUser(null);
     }
   }, [setCurrentUser]);
-
-  const checkIn = useCallback(async (): Promise<{ balance: number; granted: number }> => {
-    throw new Error("feature_removed");
-  }, []);
-
-  const markCheckedInToday = useCallback(() => {
-    const forUserId = currentUserIdRef.current;
-    if (!forUserId) return;
-    try {
-      window.localStorage.setItem(checkInKey(forUserId), todayKey());
-    } catch {
-      // Private mode etc.: in-memory state still disables the button.
-    }
-    setCheckedInToday(true);
-  }, []);
-
-  const setBalance = useCallback((_next: number) => {}, []);
 
   const updateUser = useCallback(
     (next: User) => {
@@ -401,33 +321,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         loading,
-        balance,
-        balanceSplit,
-        setBalance,
-        refreshBalance,
         login,
         register,
         completeGoogle,
         exchangeGoogle,
         logout,
-        checkIn,
-        checkedInToday,
-        markCheckedInToday,
         updateUser,
       }}
     >
       {children}
     </AuthContext.Provider>
   );
-}
-
-function todayKey(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
-}
-
-function checkInKey(userId: string): string {
-  return `novelovia:checkin:${userId}`;
 }
 
 export function useAuth(): AuthContextValue {

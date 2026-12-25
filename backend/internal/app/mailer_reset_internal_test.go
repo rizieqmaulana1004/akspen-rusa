@@ -78,7 +78,7 @@ func TestAppBaseURL(t *testing.T) {
 
 func TestBuildMailMessageNoHeaderInjection(t *testing.T) {
 	msg := string(buildMailMessage(
-		"Novelovia <no-reply@example.com>",
+		"AKSPEN RUSA <no-reply@example.com>",
 		"reader@example.com\r\nBcc: victim@example.com",
 		"Subjek\r\nX-Injected: 1",
 		"baris satu\nbaris dua"))
@@ -88,7 +88,7 @@ func TestBuildMailMessageNoHeaderInjection(t *testing.T) {
 	if !strings.Contains(msg, "baris satu\r\nbaris dua") {
 		t.Fatalf("body not CRLF-normalised:\n%q", msg)
 	}
-	if got := envelopeAddress("Novelovia <no-reply@example.com>"); got != "no-reply@example.com" {
+	if got := envelopeAddress("AKSPEN RUSA <no-reply@example.com>"); got != "no-reply@example.com" {
 		t.Fatalf("envelopeAddress = %q", got)
 	}
 }

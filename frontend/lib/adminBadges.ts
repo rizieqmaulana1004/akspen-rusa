@@ -11,7 +11,6 @@ export interface AdminBadgeCounts {
   disputes?: number;
   holds?: number;
   "anti-abuse"?: number;
-  payouts?: number;
   plagiarism?: number;
   chat?: number;
   "post-reports"?: number;
@@ -26,8 +25,6 @@ export interface AdminBadgeSources {
   } | null;
   /** Unreleased dispute holds from GET /admin/overview; null on failure. */
   disputeHolds: number | null;
-  /** Pending payout count; null on failure. */
-  payoutsPending: number | null;
   /** Open plagiarism cases; null on failure. */
   plagiarismOpen: number | null;
   /** Unread support-chat messages; null/absent on failure. */

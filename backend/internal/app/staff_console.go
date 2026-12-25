@@ -817,11 +817,11 @@ func applyStoredPaymentConfig(pool *pgxpool.Pool, cfg config.Config) config.Conf
 			(*st.SecretProvider == "xendit" && cfg.XenditSecretKey != "")
 		if !already {
 			if len(key) < 32 {
-				log.Printf("novelovia: stored payment secret ignored: " +
+				log.Printf("akspen-rusa: stored payment secret ignored: " +
 					"PLATFORM_CONFIG_ENCRYPTION_KEY unset/short")
 			} else if secret, err := decryptPaymentSecret(
 				key, *st.SecretProvider, st.SecretCiphertext); err != nil {
-				log.Printf("novelovia: stored payment secret ignored: decrypt failed")
+				log.Printf("akspen-rusa: stored payment secret ignored: decrypt failed")
 			} else if *st.SecretProvider == "midtrans" {
 				cfg.MidtransServerKey = secret
 			} else {

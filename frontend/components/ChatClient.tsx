@@ -841,7 +841,7 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
           {!admin &&
             !conversations.some((c) => c.kind === "support") &&
             (!debouncedQuery ||
-              "admin novelovia".includes(debouncedQuery.toLowerCase()) ||
+              "admin akspen rusa".includes(debouncedQuery.toLowerCase()) ||
               t["chat.support"]
                 .toLowerCase()
                 .includes(debouncedQuery.toLowerCase())) && (
@@ -852,7 +852,7 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
                 className="flex min-h-[68px] w-full items-center gap-3 border-b border-ink/[0.05] px-4 py-3 text-left transition-colors hover:bg-ink/[0.03] disabled:opacity-60 dark:border-white/[0.05] dark:hover:bg-white/[0.04]"
               >
                 <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-graphite font-reader text-lg font-bold text-white dark:bg-white/10">
-                  N
+                  A
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-bold text-ink dark:text-white">
