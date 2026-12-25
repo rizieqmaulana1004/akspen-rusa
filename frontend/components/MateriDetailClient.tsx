@@ -10,6 +10,7 @@
 
 import Link from "@/components/LocaleLink";
 import { useEffect, useState } from "react";
+import { MateriComments } from "@/components/MateriComments";
 import { MateriCover } from "@/components/MateriCover";
 import { MateriWatermark } from "@/components/MateriWatermark";
 import { useAkspenMaterial } from "@/components/useAkspenMaterial";
@@ -280,6 +281,8 @@ export function MateriDetailClient({ slug }: { slug: string }) {
                 ))}
               </div>
             </section>
+
+            {!hold && <MateriComments slug={materi.slug} />}
           </div>
         </div>
 

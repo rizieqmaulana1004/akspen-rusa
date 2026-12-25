@@ -297,6 +297,10 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// Jalur badge ujian materi (000101, akspen_exams.go):
 			// tamu melihat jalurnya, member sekalian progresnya.
 			r.With(s.optionalAuth).Get("/akspen-badge-paths", s.listAkspenBadgePathsHandler)
+			// Komentar materi (000105): publik membaca di bawah
+			// Klasifikasi detail materi.
+			r.With(s.optionalAuth, s.rateLimit("akspen-material-comments-read", 300, time.Minute, ipKey)).
+				Get("/akspen-materials/{slug}/comments", s.listAkspenMaterialComments)
 			r.With(s.rateLimit("akspen-email-webhook", 300, time.Hour, ipKey)).
 				Post("/webhooks/akspen-email", s.akspenEmailWebhook)
 			// Pasar Kerja katalog publik read-only (audit UI 2026-12-16):
@@ -326,6 +330,13 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			Get("/akspen-materials/{slug}/practice", s.getAkspenMaterialPractice)
 		r.With(s.requireAuth, s.rateLimit("akspen-practice-submit", 30, time.Hour, userKey)).
 			Post("/akspen-materials/{slug}/practice/submit", s.submitAkspenMaterialPractice)
+
+		// Komentar materi (000105): member komentar/balas/hapus
+		// miliknya, admin moderasi hapus di handler yang sama.
+		r.With(s.requireAuth, s.rateLimit("akspen-material-comments-write", 60, time.Hour, userKey)).
+			Post("/akspen-materials/{slug}/comments", s.createAkspenMaterialComment)
+		r.With(s.requireAuth, s.rateLimit("akspen-material-comments-write", 60, time.Hour, userKey)).
+			Delete("/akspen-materials/{slug}/comments/{commentId}", s.deleteAkspenMaterialComment)
 
 		// Tanya AI AKSPEN (000102, akspen_ai.go): chat member
 		// proxy Gemini + riwayatnya. Batas utama adalah kuota
