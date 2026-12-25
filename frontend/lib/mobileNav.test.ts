@@ -43,12 +43,11 @@ test("reader materi keeps its own pill bar, no double bar", () => {
   assert.equal(shouldShowMobileBottomNav("/materi/pov-ruangan"), true);
 });
 
-test("studio gateway/list/materi keep reader bottom nav, writer/editor hide it", () => {
-  for (const path of ["/studio", "/studio/novels", "/studio/novels/new", "/studio/materi"]) {
+test("studio gateway/sastra/list/materi keep home bottom nav, editor hides it", () => {
+  for (const path of ["/studio", "/studio/writer", "/studio/novels", "/studio/novels/new", "/studio/materi"]) {
     assert.equal(shouldShowMobileBottomNav(path), true, path);
   }
   for (const path of [
-    "/studio/writer",
     "/studio/editor",
     "/studio/translator",
     "/studio/illustrator",

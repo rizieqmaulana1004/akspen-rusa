@@ -19,11 +19,9 @@
 //     at the bottom; a nav bar would cover it.
 //   - auth pages: focused screens, no app chrome competing with
 //     the form (and the keyboard).
-//   - Studio Sastra (/studio/writer*): WriterStudio punya
-//     floating pill sendiri. Gerbang /studio, daftar karya
-//     /studio/novels*, dan /studio/materi* TIDAK punya pill
-//     sendiri, jadi pill global tetap tampil di sana (audit HP
-//     2026-12-25: halaman-halaman itu kehilangan bottom nav).
+//   - Studio Sastra (/studio/writer*): satu halaman, nav
+//     memakai bawaan home (Rizieq, 2026-12-26) — pill global
+//     tampil di sana seperti Beranda.
 // The writing editor never reaches this helper: AppShell renders
 // it outside the shell entirely.
 import { stripLocalePrefix } from "./locale.ts";
@@ -64,16 +62,16 @@ export function shouldShowMobileBottomNav(
   // Reader materi: bar pill Aa/Selesai
   // memegang zona jempol, sama seperti reader bab novel.
   if (isMateriReaderPath(pathname)) return false;
-  // Area Studio: pill global tampil di gerbang /studio, daftar
-  // karya /studio/novels*, dan /studio/materi* — ketiganya tidak
-  // punya pill sendiri, jadi tanpa pill global HP kehilangan
-  // bottom nav sama sekali di sana (audit 2026-12-25). Studio
-  // Penulis (/studio/writer*) punya floating pill sendiri dan
-  // editor nulis (/studio/write*) full-screen, jadi keduanya
-  // (plus rute studio lama lain) tetap tanpa pill global.
+  // Area Studio: pill global tampil di gerbang /studio, Studio
+  // Sastra satu halaman /studio/writer*, daftar karya
+  // /studio/novels*, dan /studio/materi* (nav bawaan home,
+  // Rizieq 2026-12-26). Editor nulis (/studio/write*)
+  // full-screen dan rute studio lama lain tetap tanpa pill.
   if (pathname === "/studio" || pathname.startsWith("/studio/")) {
     return (
       pathname === "/studio" ||
+      pathname === "/studio/writer" ||
+      pathname.startsWith("/studio/writer/") ||
       pathname === "/studio/novels" ||
       pathname.startsWith("/studio/novels/") ||
       pathname === "/studio/materi" ||

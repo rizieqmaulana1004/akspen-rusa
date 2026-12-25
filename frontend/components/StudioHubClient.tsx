@@ -41,9 +41,6 @@ import { WriterStudio } from "./WriterStudio";
 import {
   legacyFanshubChatUrl,
   resolveContinueChapter,
-  resolveWriterLocation,
-  writerLocationUrl,
-  type WriterLocation,
 } from "@/lib/writerStudio";
 import { hubLegacyRedirect } from "@/lib/studioShell";
 import {
@@ -123,18 +120,6 @@ function readLastWrite(userId: string | undefined): {
   }
 }
 
-/** Writer tab/part from the URL; legacy ?section=/?view= links
- *  map onto Beranda|Karya|Statistik (Maulana, 2026-12-17). */
-function writerLocationFromUrl(): WriterLocation {
-  const query = new URLSearchParams(window.location.search);
-  return resolveWriterLocation(
-    query.get("tab"),
-    query.get("part"),
-    query.get("section"),
-    query.get("view"),
-  );
-}
-
 export function StudioHubClient({
   mode = "hub",
 }: {
@@ -147,13 +132,9 @@ export function StudioHubClient({
   const { user, loading: authLoading } = useAuth();
   const { href: creatorHrefForHost } = useStudioHost();
   const router = useRouter();
-  const [writerLoc, setWriterLoc] = useState<WriterLocation>({
-    tab: "home",
-    part: null,
-  });
   // ?manage=<slug> (dari Kelola di /studio/novels atau redirect
   // /studio/novels/[slug]): WriterStudio membuka modal Kelola
-  // karya itu di tab Karya, konteks tidak hilang.
+  // karya itu di halaman yang sama, konteks tidak hilang.
   const [manageSlug, setManageSlug] = useState<string | null>(null);
   const [novels, setNovels] = useState<StudioNovel[] | null>(null);
   const [novelChapters, setNovelChapters] = useState<NovelChapters[]>([]);
@@ -198,14 +179,8 @@ export function StudioHubClient({
     setGateRole(raw === "writer" ? raw : null);
   }, []);
   const [reloadKey, setReloadKey] = useState(0);
-  const navigateWriter = useCallback((loc: WriterLocation) => {
-    setWriterLoc(loc);
-    window.history.pushState(null, "", creatorHrefForHost(writerLocationUrl(loc)));
-    if (!loc.part) window.scrollTo({ top: 0, behavior: "auto" });
-  }, [creatorHrefForHost]);
-
   // Initial routing: Hub redirects legacy role sections to that
-  // role's studio; writer studio reads its section from the URL.
+  // role's studio; writer studio is one page (no tabs).
   // Back/forward support via popstate in both modes.
   useEffect(() => {
     const apply = () => {
@@ -230,13 +205,9 @@ export function StudioHubClient({
         router.replace(creatorHrefForHost(fanshubUrl));
         return;
       }
-      const manage = query.get("manage");
-      setManageSlug(manage);
-      setWriterLoc(
-        manage
-          ? { tab: "works", part: null }
-          : writerLocationFromUrl(),
-      );
+      // Satu halaman: ?tab= lama diabaikan, ?manage= tetap
+      // membuka modal Kelola karya itu.
+      setManageSlug(query.get("manage"));
     };
     apply();
     window.addEventListener("popstate", apply);
@@ -761,8 +732,6 @@ export function StudioHubClient({
                 ? `/studio/write/${continueTarget.novel.slug}/${continueTarget.chapter}`
                 : null
             }
-            location={writerLoc}
-            onNavigate={navigateWriter}
             initialManageSlug={manageSlug}
             onNovelsChanged={() => setReloadKey((k) => k + 1)}
             onImport={() => setImportOpen(true)}

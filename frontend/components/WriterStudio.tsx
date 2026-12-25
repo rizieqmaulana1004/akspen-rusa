@@ -1,11 +1,9 @@
 "use client";
 
-// Studio Sastra pribadi: Beranda + Karya. Pill HP lengkap
-// Beranda · Karya · + (langsung form Novel Baru) ·
-// Praktik · Tools (Rizieq, 2026-12-26: fill tetap, tapi item jangan
-// cuma Beranda + + kosong); desktop sidebar yang sama.
-// Karya pribadi tanpa metrik publik: bab, kata, dan terakhir
-// diubah saja.
+// Studio Sastra pribadi: satu halaman saja — Lanjutkan
+// Menulis + Kelola Karya (Rizieq, 2026-12-26). Nav memakai
+// bawaan home (pill global AppShell), tanpa pill/sidebar/tab
+// Studio khusus. Karya pribadi tanpa metrik publik.
 
 import {
   useCallback,
@@ -34,18 +32,13 @@ import {
   paginationWindow,
   SYNOPSIS_MAX_WORDS,
   TITLE_MAX_WORDS,
-  type WriterLocation,
-  type WriterPart,
-  type WriterTab,
 } from "@/lib/writerStudio";
 import {
   downloadNovelExport,
   type NovelExportFormat,
 } from "@/lib/api";
-import { useRouter } from "next/navigation";
 import { ModalShell } from "./ModalShell";
 import { useConfirm } from "./ConfirmDialog";
-import { STUDIO_NAV_ICONS, StudioFloatingNav } from "./StudioFloatingNav";
 import { formatDate, studioGenreLabel } from "./StudioUi";
 import { NovelCover } from "./NovelCover";
 import { StudioContinueCard } from "./StudioContinueCard";
@@ -800,8 +793,6 @@ export function WriterStudio({
   title,
   novels,
   continueHref,
-  location,
-  onNavigate,
   initialManageSlug = null,
   onNovelsChanged,
   onImport,
@@ -809,15 +800,12 @@ export function WriterStudio({
   title: string;
   novels: StudioNovel[];
   continueHref: string | null;
-  location: WriterLocation;
-  onNavigate: (loc: WriterLocation) => void;
   /** ?manage=<slug> dari /studio/novels: buka modal Kelola karya itu. */
   initialManageSlug?: string | null;
   onNovelsChanged: () => void;
   onImport: () => void;
 }) {
   const { t, lang } = useI18n();
-  const router = useRouter();
   const [manageNovel, setManageNovel] = useState<StudioNovel | null>(null);
   const handledManageSlugRef = useRef<string | null>(null);
   useEffect(() => {
@@ -830,63 +818,18 @@ export function WriterStudio({
   const closeManage = useCallback(() => {
     setManageNovel(null);
     // Bersihkan ?manage= supaya refresh/back tidak membuka lagi
-    // modal yang baru ditutup; tab tetap di Karya.
+    // modal yang baru ditutup.
     const url = new URL(window.location.href);
     if (url.searchParams.has("manage")) {
       url.searchParams.delete("manage");
       window.history.replaceState(null, "", url.toString());
     }
   }, []);
-  const tab = location.tab;
-
-  // Land on the requested part after a tab switch (the > icons).
-  // Fanfic/adaptation sections render after their fetch, so
-  // retry briefly instead of scrolling once into nothing.
-  useEffect(() => {
-    if (!location.part) return;
-    const id = `writer-part-${location.part}`;
-    let tries = 0;
-    let timer = 0;
-    const attempt = () => {
-      const el = document.getElementById(id);
-      if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "start" });
-        return;
-      }
-      tries += 1;
-      if (tries < 12) timer = window.setTimeout(attempt, 250);
-    };
-    timer = window.setTimeout(attempt, 60);
-    return () => window.clearTimeout(timer);
-  }, [location]);
-
-  const go = (nextTab: WriterTab, part: WriterPart | null = null) =>
-    onNavigate({ tab: nextTab, part });
-
   // Padding horizontal dari main AppShell (px-4/sm:px-6/lg:px-8);
   // jangan ditambah lagi di sini (padding dobel di HP).
   // Desktop lg+: lebar mengisi halaman (shell max-w-7xl).
   return (
-    <div className="mx-auto w-full max-w-[880px] min-w-0 pb-28 pt-6 sm:pt-8 lg:grid lg:max-w-none lg:grid-cols-[auto_minmax(0,1fr)] lg:items-start lg:gap-8 lg:pb-16 lg:pt-10">
-      {/* Pill lengkap: Beranda · Karya · + · Praktik · Tools.
-          + langsung ke form Novel Baru (satu-satunya pilihan,
-          tanpa modal perantara). Fill hanya item aktif dan +.
-          Sidebar desktop urutan yang sama. */}
-      <StudioFloatingNav
-        label={title}
-        centerLabel={lang === "id" ? "Novel Baru" : "New Novel"}
-        centerHref="/studio/novels/new"
-        left={[
-          { key: "home", label: t.wr2TabHome, icon: STUDIO_NAV_ICONS.home, active: tab === "home", onClick: () => go("home") },
-          { key: "works", label: t.wr2TabWorks, icon: STUDIO_NAV_ICONS.book, active: tab === "works", onClick: () => go("works") },
-        ]}
-        right={[
-          { key: "praktik", label: lang === "id" ? "Praktik" : "Practice", icon: STUDIO_NAV_ICONS.praktik, active: false, onClick: () => router.push("/praktik") },
-          { key: "tools", label: "Tools", icon: STUDIO_NAV_ICONS.tools, active: false, onClick: () => router.push("/tools") },
-        ]}
-      />
-
-      <div className="min-w-0">
+    <div className="mx-auto w-full max-w-[880px] min-w-0 pb-28 pt-6 sm:pt-8 lg:pb-16 lg:pt-10">
       <h1 className="flex items-center justify-center gap-2.5 text-center font-reader text-[30px] font-bold leading-tight text-ink dark:text-white sm:text-[34px] lg:justify-start lg:text-left">
         <span className="text-ice-calm dark:text-ice">
           <Icon d={ICONS.pen} className="h-8 w-8" />
@@ -894,8 +837,6 @@ export function WriterStudio({
         {title}
       </h1>
 
-      {tab === "home" && (
-        <div role="tabpanel" id="writer-panel-home" aria-labelledby="writer-tab-home">
           {(() => {
             // Kartu dan tombol Lanjut satu sumber: novel yang
             // ditunjuk continueHref (terakhir ditulis), bukan
@@ -929,24 +870,7 @@ export function WriterStudio({
             );
           })()}
 
-          {/* Satu section saja: lebar penuh, bukan grid 2 kolom
-              yang separuhnya kosong di desktop. */}
-          <section id="writer-part-manage" aria-label={t.wr2ManageWorks} className="mt-8 min-w-0 scroll-mt-24">
-            <SectionHead title={t.wr2ManageWorks} moreLabel={t.wr2SeeAll} onMore={() => go("works", "manage")} />
-            <WorksTable
-              novels={novels}
-              preview
-              onManage={(novel) => {
-                go("works", "manage");
-                setManageNovel(novel);
-              }}
-            />
-          </section>
-        </div>
-      )}
-
-      {tab === "works" && (
-        <div role="tabpanel" id="writer-panel-works" aria-labelledby="writer-tab-works">
+        <div>
           <div className="mt-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
             <div className="min-w-0">
               <h2 className="aks-h2">{t.wr2TabWorks}</h2>
@@ -956,6 +880,13 @@ export function WriterStudio({
             </div>
           </div>
           <div className="mt-5">
+            <PendingLink
+              href="/studio/novels/new"
+              className="aks-btn-primary mb-3 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full px-3 font-semibold"
+            >
+              <Icon d={ICONS.plus} className="h-5 w-5" />
+              {lang === "id" ? "Karya Baru" : "New Work"}
+            </PendingLink>
             <WorksActions novels={novels} onImport={onImport} />
           </div>
           <section id="writer-part-manage" aria-label={t.wr2ManageWorks} className="mt-10 scroll-mt-24">
@@ -963,8 +894,6 @@ export function WriterStudio({
             <WorksTable novels={novels} onManage={setManageNovel} />
           </section>
         </div>
-      )}
-
 
       {manageNovel && (
         <ManageNovelModal
@@ -973,7 +902,6 @@ export function WriterStudio({
           onChanged={onNovelsChanged}
         />
       )}
-      </div>
     </div>
   );
 }

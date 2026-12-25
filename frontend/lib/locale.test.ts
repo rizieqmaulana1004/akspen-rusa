@@ -231,7 +231,7 @@ test("guards/gates/nav accept bare and legacy-prefixed pathnames", () => {
   assert.equal(studioGateDecision(["reader"], "/studio/write/abc/1").kind, "allow");
   assert.equal(studioGateDecision(["reader"], "/id/studio/write/abc/1").kind, "allow");
   assert.equal(shouldShowMobileBottomNav("/komunitas"), true);
-  assert.equal(shouldShowMobileBottomNav("/studio/writer"), false);
+  assert.equal(shouldShowMobileBottomNav("/studio/writer"), true);
   assert.equal(shouldShowMobileBottomNav("/novel/abc/chapter/1"), false);
   assert.equal(shouldRunDeterrent("/studio/writer"), false);
   assert.equal(shouldRunDeterrent("/novel/abc"), true);
