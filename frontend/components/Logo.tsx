@@ -9,14 +9,20 @@ import { LOGO_DATA_URI } from "@/lib/logoImage";
 
 export function LogoMark({ className = "h-9 w-9" }: { className?: string }) {
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={LOGO_DATA_URI}
-      alt="AKSPEN RUSA"
-      width={340}
-      height={380}
-      className={`shrink-0 object-contain ${className}`}
-    />
+    // Emblem navy transparan: di dark mode diberi alas putih
+    // membulat supaya tetap kebaca di navbar/footer/sidebar/auth.
+    <span
+      className={`inline-flex shrink-0 items-center justify-center dark:rounded-full dark:bg-white dark:p-[3px] dark:shadow-[0_1px_6px_rgba(0,0,0,0.35)] ${className}`}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={LOGO_DATA_URI}
+        alt="AKSPEN RUSA"
+        width={340}
+        height={380}
+        className="h-full w-full object-contain"
+      />
+    </span>
   );
 }
 
