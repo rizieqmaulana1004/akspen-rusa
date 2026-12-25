@@ -1,4 +1,45 @@
-data.json
+# AKSPEN RUSA — root .gitignore
+# Secret / environment: never commit real values. Only *.env.example
+# (placeholders) belongs in git.
 .env
-*.exe
-akspen-rusa
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Node / Next.js (frontend/)
+node_modules/
+**/node_modules/
+.next/
+**/.next/
+out/
+**/out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Go (backend/)
+backend/api
+backend/migrate
+backend/seedall
+*.test
+*.out
+coverage.out
+
+# Runtime data: uploads, local databases, dumps
+uploads/
+**/uploads/
+data/
+**/data/
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.sql.gz
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

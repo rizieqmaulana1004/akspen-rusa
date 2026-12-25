@@ -1,106 +1,167 @@
 # AKSPEN RUSA
 
-Web resmi AKSPEN RUSA, rumah komunitas kepenulisan dan bahasa di bawah naungan
-Novelovia. Versi awal: belajar dari materi, menulis dan membaca novel member,
-mengikuti event menulis, portofolio otomatis, dan bank data admin.
+Komunitas menulis dan bahasa di bawah Novelovia: member belajar materi
+kepenulisan, menerbitkan novel member, dan ikut event/lomba. Warna
+navy/putih.
 
-Tidak ada monetisasi, koin, kontrak, payout, atau marketplace. AKSPEN adalah
-komunitas belajar, bukan platform jualan.
+Repo ini adalah **clone Novelovia (Next.js + Go + PostgreSQL 16) yang
+sedang diadaptasi** jadi AKSPEN RUSA, bukan codebase baru dari nol.
+Konsekuensinya jujur: sebagian mesin Novelovia masih ada di backend
+(lihat "Sisa pekerjaan"), dan yang dipakai AKSPEN adalah subset-nya.
 
-## Menjalankan lokal
+Yang **tidak ada** di AKSPEN RUSA (dan tidak boleh muncul di UI/menu):
 
-Butuh Go 1.23 atau lebih baru. Tidak ada dependensi eksternal.
+- koin, saldo, unlock bab berbayar, pembayaran, payout
+- marketplace, kontrak kerja, escrow, bagi hasil
+- adaptasi komik/audiobook/fanfic berbayar
 
-```bash
-go run .
-```
+Menu utama: **Beranda · Materi · Novel Member · Event · Admin**
+(Admin hanya untuk Admin Utama/Admin/Super User).
 
-Buka http://localhost:8080
-
-Port dan lokasi data bisa diganti lewat environment:
-
-```bash
-PORT=3000 DATA_FILE=./data.json go run .
-```
-
-Data tersimpan di `data.json` (tidak ikut ter-commit). Hapus file itu untuk
-kembali ke data contoh awal. Untuk binary:
-
-```bash
-go build -o akspen-rusa .
-./akspen-rusa
-```
-
-## Akun contoh
-
-Kata sandi semua akun contoh: `akspen123`. Ganti sebelum dipakai beneran.
-
-| Username | Role |
-| --- | --- |
-| `rizieq` | Super User |
-| `adminutama` | Admin Utama |
-| `admin` | Admin |
-| `sinta` | Member |
-| `bimo` | Member |
-
-## Isi versi awal
-
-- Menu Beranda, Materi, Novel Member, Event, Admin. Layout mengikuti pola
-  Novelovia (pill melayang, kartu berbingkai, halaman detail dan baca),
-  identitas navy-putih AKSPEN RUSA, responsif HP/desktop, terang/gelap.
-- Materi awal: POV Ruangan, Dialog Natural, Dialog Aksi dan Dialog Tag,
-  Deskripsi. Paragraf dan Narasi, Plot, dan KBBI berstatus hold ("Segera").
-  Materi bisa dicari dan difilter per tema.
-- Novel member: daftar, detail (sampul, sinopsis, tag, penulis, daftar bab),
-  halaman baca per bab dengan tema, font, ukuran huruf, jarak baris,
-  bookmark, dan progres baca.
-- Editor penulis per novel per bab, dengan hitung kata, pratinjau,
-  simpan draf, dan terbitkan.
-- Event lomba dan tantangan menulis: info, tenggat, cara ikut, peserta,
-  ikut event, dan pengumuman pemenang.
-- Admin bank data: materi, member, pengajuan akun, event, hasil lomba,
-  pengumuman, dan arsip, supaya tidak tercecer di grup WhatsApp.
-- Portofolio profil terbentuk otomatis dari aktivitas: novel yang ditulis,
-  materi yang dibuat, event yang dipegang dan diikuti.
-
-## Pendaftaran dan role
-
-Pendaftaran tidak terbuka bebas. Calon member bergabung ke grup AKSPEN RUSA
-dulu, lalu mengajukan akun lewat halaman Daftar. Akun hanya aktif setelah
-admin menyetujui pengajuan di bank data.
-
-Role dari tertinggi: Super User, Admin Utama, Admin, Member, Pengunjung.
-
-- Super User: pemilik dan pengawas web, keamanan, integrasi teknis tingkat
-  tertinggi (misalnya payment gateway donasi nanti), mengelola semua akun
-  termasuk Admin Utama.
-- Admin Utama: mengelola Admin Utama, Admin, dan pengguna.
-- Admin: mengelola pengguna (Member dan Pengunjung).
-- Member: menulis novel, mengikuti event, menyimpan bacaan.
-- Pengunjung: melihat halaman publik.
-
-Izin ini ditegakkan di server, bukan cuma disembunyikan di tampilan.
-
-## Perlindungan copas
-
-Semua halaman kecuali admin: teks tidak bisa diblok/disalin, klik kanan
-dimatikan, gambar tidak bisa di-drag, dan materi diberi tanda air
-AKSPEN RUSA. Halaman admin dikecualikan agar admin bisa menyalin materi
-untuk dibagikan ke WhatsApp dan mengelola bank data.
-
-Jujur saja: perlindungan ini mempersulit pengambilan oleh orang awam, bukan
-membuatnya mustahil. Lapis yang lebih kuat adalah akun member yang tercatat
-dan persetujuan admin sebelum seseorang bisa masuk.
+Materi awal: POV Ruangan, Dialog Natural, Dialog Aksi dan Dialog Tag,
+Deskripsi. Materi Paragraf dan Narasi, Plot, dan KBBI masih ditahan
+(belum diterbitkan).
 
 ## Struktur
 
-- `main.go` backend Go (API JSON, sesi cookie, penyimpanan file JSON)
-- `web/` frontend (HTML, CSS, JavaScript tanpa framework), ter-embed ke binary
-- `main_test.go` test izin role, pendaftaran, dan smoke halaman/API
+```
+frontend/   Next.js (App Router), jalan di :3000
+backend/    Go API (chi) + migrations PostgreSQL, jalan di :8080
+docker-compose.yml   PostgreSQL 16 + Redis untuk lokal
+```
 
-## Test
+## Cara jalan lokal
+
+Butuh: Docker (atau PostgreSQL 16 lokal), Go, Node.js + npm.
 
 ```bash
-go vet ./...
-go test ./...
+# 1. Database (dari root repo)
+docker compose up -d
+# PostgreSQL di :5432, Redis di :6379 (Redis warisan Novelovia,
+# belum tentu kepakai AKSPEN). Password default di compose hanya
+# untuk lokal; ganti lewat POSTGRES_PASSWORD di .env root bila perlu.
+
+# 2. Backend
+cp backend/.env.example backend/.env
+# Edit backend/.env: isi DATABASE_URL sesuai compose di atas dan
+# JWT_SECRET acak minimal 32 karakter. Jangan commit file ini.
+cd backend
+set -a; source .env; set +a
+go run ./cmd/migrate up     # atau AUTO_MIGRATE=true saat API jalan
+go run ./cmd/api            # :8080
+
+# 3. Frontend (terminal lain, dari root repo)
+cp frontend/.env.example frontend/.env.local
+# NEXT_PUBLIC_API_URL=http://localhost:8080 (default contoh sudah benar)
+cd frontend
+npm install
+npm run dev                 # :3000
 ```
+
+Buka `http://localhost:3000`.
+
+### Seed data contoh (opsional, lokal saja)
+
+Satu akun per role AKSPEN, 2 novel member (bab gratis), 1 event lomba:
+
+```bash
+cd backend
+SEED_ALL=true APP_ENV=dev AKSPEN_SEED_PASSWORD='<pilih sendiri, min 12 char>' go run ./cmd/seedall
+# hapus lagi:
+SEED_ALL=true APP_ENV=dev go run ./cmd/seedall -clean
+```
+
+Login seed: email `<username>@seed.akspen-rusa.local` (mis.
+`akspen_superuser@seed.akspen-rusa.local`, `akspen_member1@…`) dengan
+password yang tadi dipilih. Seed menolak jalan di luar
+`APP_ENV=dev/development/local/test`. Akun Super User hasil seed adalah
+super_admin penuh: **selalu `-clean` sebelum deploy beneran**.
+
+Seed katalog Novelovia sudah tidak ada: perintah `seedcatalog`,
+`seeddev`, dan `seedaudit` warisan Novelovia dihapus, `seedall` diganti
+seed AKSPEN di atas. Pengecualian yang masih tersisa ada di
+"Sisa pekerjaan" poin 1.
+
+## Role AKSPEN dan pemetaan ke backend
+
+Backend warisan hanya mengenal `users.role` =
+`reader/author/admin/super_admin`, jadi role AKSPEN dipetakan begini:
+
+| Role AKSPEN | Backend | Catatan |
+|---|---|---|
+| Super User | `super_admin` | Akses penuh, termasuk kelola admin. |
+| Admin Utama | `admin` tanpa baris `admin_permissions` | Set izin karyawan penuh (default). |
+| Admin | `admin` + `admin_permissions` terbatas | Seed memberi `overview, reports_read, reports_resolve, users_list, content_moderation, chat_manage`. Tanpa izin koin/payout/suspend. |
+| Member | `author` + `account_type=creator` | Bisa menerbitkan novel member, portofolio otomatis dari aktivitas. |
+| Pengunjung | tanpa akun | Hanya lihat yang publik. Akun `reader` hasil seed cuma buat mengecek tampilan ini sambil login. |
+
+Perbedaan Admin Utama vs Admin saat ini hanya di set izin, belum ada
+role backend tersendiri untuk Admin Utama. Label "Admin Utama" di UI
+perlu diturunkan dari pemetaan ini (admin tanpa izin kustom), atau
+nanti ditambah kolom role AKSPEN sendiri.
+
+## Pendaftaran: persetujuan admin
+
+Aturan produk: orang hanya bisa daftar setelah gabung grup AKSPEN
+RUSA, dan akun aktif setelah **disetujui admin**. Anti-copas berlaku
+di semua halaman kecuali admin (lihat di bawah).
+
+Status implementasi jujur: **backend belum punya alur persetujuan
+ini**. Registrasi warisan Novelovia langsung membuat akun aktif
+(`reader`/`creator`), belum ada status pending/approved, antrean
+persetujuan admin, atau gerbang "sudah gabung grup". Ini pekerjaan
+backend yang masih harus dibuat (kolom status member + endpoint
+approve/reject + blokir login/fitur member sebelum disetujui), dan
+UI pendaftaran harus menyesuaikan. Sampai itu jadi, jangan buka
+pendaftaran publik.
+
+## Anti-copas
+
+Aturan produk: teks materi dan novel member tidak bisa dicopas
+pengunjung/member; admin dikecualikan (perlu copas untuk moderasi).
+Di sisi backend sudah ada deteksi scraper/bot dan throttle akses bab
+warisan Novelovia. Pemblokiran copy/select/context-menu adalah
+pekerjaan frontend dan sifatnya penghalang kasual saja: teks yang
+sudah terkirim ke browser pada dasarnya tetap bisa diambil orang yang
+ngotot, jadi jangan dijanjikan sebagai perlindungan mutlak.
+
+## Sisa pekerjaan (jujur, per 2026-12-25)
+
+1. **Migration `000002_seed` masih menanam 7 novel katalog Novelovia**
+   (bab 3 terkunci koin) di database fresh. Belum dihapus karena
+   banyak test integrasi backend bergantung pada slug seed itu.
+   Perlu migration purge baru + fixture test AKSPEN, atau keputusan
+   sadar untuk mempertahankannya selama masa adaptasi. Seed AKSPEN
+   (`seedall -clean`) tidak menghapus baris warisan ini.
+2. **Pendaftaran persetujuan admin belum ada** (lihat di atas).
+3. **Mesin Novelovia masih hidup di backend**: tabel dan endpoint
+   koin, marketplace, kontrak, payout, adaptasi, pembayaran Midtrans
+   belum dicabut, hanya tidak dipakai menu AKSPEN. Pencabutan total
+   adalah pekerjaan besar (migration + test) dan belum dijadwalkan;
+   selama belum dicabut, pastikan UI tidak menautkan ke sana dan
+   endpoint uang tidak terekspos ke publik.
+4. **Nama warisan masih di mana-mana**: module Go `novelovia/backend`,
+   nama container/volume compose `aksara-*`, `backend/README.md` dan
+   `frontend/README.md` masih mendokumentasikan Novelovia (bagian
+   seed di backend README sudah diganti), package frontend masih
+   bernama `novelovia-frontend`. Rename aman dilakukan bertahap,
+   jangan asal sed.
+5. **Event lomba memakai tabel warisan `coin_events`**
+   (`category='lomba'`, `audience='creator'`). Kolom `reward_coins`
+   wajib > 0 menurut schema, jadi seed mengisinya 1 sebagai
+   placeholder: itu **bukan** hadiah koin dan UI tidak boleh
+   menampilkannya sebagai hadiah.
+6. Materi Paragraf dan Narasi, Plot, KBBI masih ditahan.
+7. Belum ada keputusan domain/hosting produksi AKSPEN di repo ini;
+   `docker-compose.yml` hanya untuk lokal.
+
+## Aturan repo
+
+- Jangan commit `.env`/secret apa pun; hanya `*.env.example` berisi
+  placeholder. `.gitignore` root sudah menutup env, `node_modules/`,
+  `.next/`, `uploads/`, dan `data/`.
+- Jangan push tanpa persetujuan pemilik repo.
+- Perubahan frontend dan backend diuji terpisah: backend
+  `go vet ./...` + `go test ./...` dari `backend/` (test integrasi
+  butuh `TEST_DATABASE_URL`, tanpa itu mereka skip), frontend
+  `npm run typecheck` + `npm run build` dari `frontend/`.

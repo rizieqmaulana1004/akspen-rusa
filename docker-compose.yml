@@ -1,0 +1,43 @@
+# Novelovia local development infrastructure (Fase 1).
+#
+# LOCAL ONLY: the default password below is a throwaway dev value so the
+# stack starts with zero setup on a developer machine. Override it via
+# POSTGRES_PASSWORD in a local .env, and never reuse it anywhere real.
+# The backend itself does not run in compose yet (run it with `go run
+# ./cmd/api` from backend/); Redis is provisioned for the future
+# rate-limiter/session store and is not required by the Fase 1 API.
+services:
+  postgres:
+    image: postgres:16
+    container_name: aksara-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-aksara}
+      POSTGRES_USER: ${POSTGRES_USER:-aksara}
+      # Local-only dev default — override in .env, never use in production.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aksara-local-dev-only}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - aksara-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-aksara} -d $${POSTGRES_DB:-aksara}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: aksara-redis
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - aksara-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  aksara-postgres-data:
+  aksara-redis-data:
