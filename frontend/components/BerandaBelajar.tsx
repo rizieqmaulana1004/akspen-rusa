@@ -7,8 +7,10 @@
 // admin satu panel Beranda: isi, urutan, tampil/sembunyi.
 
 import Link from "@/components/LocaleLink";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { MateriCard } from "@/components/MateriCard";
+import { MateriCover } from "@/components/MateriCover";
+import { LOGO_DATA_URI } from "@/lib/logoImage";
 import {
   fetchAkspenHome,
   fetchAkspenMaterials,
@@ -45,42 +47,119 @@ function Title({
 
 function HeroBelajar() {
   const { user } = useAuth();
+  // Pool cover carousel: materi yang ada (terbaru dulu), 5 cover
+  // tampil muter 3D di kanan, isinya ganti-ganti otomatis dari
+  // pool (satu slot diganti tiap 3,2 detik, fade halus).
+  const [pool, setPool] = useState<AkspenMaterial[]>([]);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchAkspenMaterials()
+      .then((data) => {
+        if (cancelled) return;
+        const terbaru = [...data.materials]
+          .sort((a, b) =>
+            (b.published_at ?? b.created_at).localeCompare(
+              a.published_at ?? a.created_at,
+            ),
+          )
+          .slice(0, 12);
+        setPool(terbaru);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (pool.length <= 5) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const id = window.setInterval(() => setTick((t) => t + 1), 3200);
+    return () => window.clearInterval(id);
+  }, [pool.length]);
+
+  // Slot i awalnya pool[i]; tiap tick satu slot bergiliran diganti
+  // materi berikutnya dari pool, jadi cover selalu berganti tanpa
+  // semuanya berkedip bersamaan.
+  const slots = Array.from({ length: 5 }, (_, i) => {
+    if (pool.length === 0) return null;
+    const raw = i + 5 * Math.max(0, Math.ceil((tick - i) / 5));
+    return { materi: pool[raw % pool.length], raw };
+  });
+
   return (
     <section
       aria-labelledby="beranda-hero-title"
-      className="relative overflow-hidden rounded-[28px] bg-ice-calmHover px-5 py-10 text-white sm:px-10 sm:py-14"
+      className="relative overflow-hidden rounded-[28px] bg-ice-calmHover px-5 py-8 text-white sm:px-10 sm:py-14"
     >
-      <span aria-hidden="true" className="absolute -right-10 -top-16 h-56 w-56 rounded-full bg-ice/40 blur-3xl" />
-      <span aria-hidden="true" className="absolute -bottom-20 left-16 h-44 w-44 rounded-full bg-ice-bright/25 blur-3xl" />
-      <div className="relative max-w-3xl">
-        <p className="text-[13px] font-bold uppercase tracking-[0.14em] text-ice-bright">
-          AKSPEN RUSA · Komunitas Menulis &amp; Bahasa
-        </p>
-        <h1
-          id="beranda-hero-title"
-          className="mt-3 break-words font-reader text-[34px] font-bold leading-[1.12] sm:text-[46px]"
-        >
-          {user
-            ? `Lanjut belajar, ${user.displayName.split(/\s+/)[0]}.`
-            : "Belajar menulis, selangkah demi selangkah."}
-        </h1>
-        <p className="mt-3 max-w-2xl text-[15px] leading-7 text-white/85 sm:text-base">
-          Materi, jalur badge, dan praktik buat belajar menulis.
-        </p>
-        <div className="mt-6 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap">
-          <Link href="/materi" className="aks-btn-primary !bg-white px-3 !text-ice-deep hover:!bg-ice-soft sm:px-5">
-            Mulai dari Materi
-          </Link>
-          <Link href="/studio/writer" className="aks-btn-primary px-3 shadow-lift sm:px-5">
-            Studio Sastra
-          </Link>
-          <Link
-            href="/tools"
-            className="aks-btn-secondary col-span-2 !border-white/50 !bg-transparent text-white hover:!bg-white/10 sm:col-span-1"
+      {/* Emblem samar di tengah, berdenyut pelan. Siluet putih
+          (brightness-0 invert) supaya kebaca samar di navy. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={LOGO_DATA_URI}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        className="aks-hero-emblem pointer-events-none absolute left-1/2 top-1/2 h-[230px] w-auto select-none brightness-0 invert sm:h-[340px]"
+      />
+      <div className="relative flex items-center gap-3 sm:gap-8">
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ice-bright sm:text-[13px]">
+            AKSPEN RUSA · Komunitas Menulis &amp; Bahasa
+          </p>
+          <h1
+            id="beranda-hero-title"
+            className="mt-3 break-words font-reader text-[30px] font-bold leading-[1.12] sm:text-[46px]"
           >
-            Buka Tools Belajar
-          </Link>
+            {user
+              ? `Lanjut belajar, ${user.displayName.split(/\s+/)[0]}.`
+              : "Belajar menulis, selangkah demi selangkah."}
+          </h1>
+          <p className="mt-3 max-w-2xl text-[15px] leading-7 text-white/85 sm:text-base">
+            Materi, jalur badge, dan praktik buat belajar menulis.
+          </p>
         </div>
+        {/* Carousel 5 cover materi muter 3D, rapat di kanan.
+            Dekoratif: link materi ada di section Materi Terbaru. */}
+        <div aria-hidden="true" className="aks-hero-stage shrink-0">
+          <div className="aks-hero-orbit">
+            {slots.map((slot, i) => (
+              <span
+                key={i}
+                className="aks-hero-cover"
+                style={{ "--aks-ry": `${i * 72}deg` } as CSSProperties}
+              >
+                {slot ? (
+                  <span key={slot.raw} className="aks-hero-cover-swap block h-full w-full">
+                    <MateriCover
+                      materi={slot.materi}
+                      alt=""
+                      className="h-full w-full shadow-lift"
+                    />
+                  </span>
+                ) : (
+                  <span className="block h-full w-full rounded-r-md rounded-l-[3px] bg-navy ring-1 ring-white/20" />
+                )}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="relative mt-6 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap">
+        <Link href="/materi" className="aks-btn-primary !bg-white px-3 !text-ice-deep hover:!bg-ice-soft sm:px-5">
+          Mulai dari Materi
+        </Link>
+        <Link href="/studio/writer" className="aks-btn-primary px-3 shadow-lift sm:px-5">
+          Studio Sastra
+        </Link>
+        <Link
+          href="/tools"
+          className="aks-btn-secondary col-span-2 !border-white/50 !bg-transparent text-white hover:!bg-white/10 sm:col-span-1"
+        >
+          Buka Tools Belajar
+        </Link>
       </div>
     </section>
   );
