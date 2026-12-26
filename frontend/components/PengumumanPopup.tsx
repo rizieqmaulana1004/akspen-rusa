@@ -4,8 +4,13 @@
 // 2026-12-26: "bikin aja setiap buka beranda").
 // Sumbernya panel admin Pengumuman status Terbit/Aktif.
 // Muncul lagi tiap masuk Beranda (reload maupun pindah
-// halaman lalu balik), tanpa simpan "sudah dilihat".
-// Di halaman lain tidak muncul.
+// halaman lalu balik). Pengecualian: member mencentang
+// "Jangan tampilkan lagi hari ini" di bawah gambar —
+// pengumuman itu disembunyikan sampai hari berganti
+// (per perangkat, per pengumuman; admin mengeditnya =
+// muncul lagi). Di halaman lain tidak muncul.
+// Lebih dari satu pengumuman: tampil satu per satu,
+// silang dulu baru berikutnya muncul dengan animasi.
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
@@ -24,9 +29,28 @@ type Pengumuman = {
   updated_at?: string;
 };
 
+function tanggalHariIni() {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function kunciSembunyi(p: Pengumuman) {
+  return `akspen-pengumuman-sembunyi:${p.id}:${p.updated_at ?? p.created_at ?? ""}`;
+}
+
+function disembunyikanHariIni(p: Pengumuman) {
+  try {
+    return window.localStorage.getItem(kunciSembunyi(p)) === tanggalHariIni();
+  } catch {
+    return false;
+  }
+}
+
 export function PengumumanPopup() {
   const pathname = usePathname() ?? "/";
   const [antre, setAntre] = useState<Pengumuman[]>([]);
+  const [janganHariIni, setJanganHariIni] = useState(false);
 
   useEffect(() => {
     // Hanya Beranda. Keluar dari Beranda mengosongkan antrean,
@@ -41,16 +65,36 @@ export function PengumumanPopup() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { items?: Pengumuman[] } | null) => {
         if (cancelled || !d?.items?.length) return;
-        setAntre(d.items);
+        setAntre(d.items.filter((p) => !disembunyikanHariIni(p)));
       })
       .catch(() => undefined);
     return () => { cancelled = true; };
   }, [pathname]);
 
   const kini = antre[0];
+
+  // Centang mulai kosong untuk tiap pengumuman berikutnya.
+  useEffect(() => {
+    setJanganHariIni(false);
+  }, [kini?.id]);
+
   if (!kini) return null;
 
   const tutup = () => setAntre((a) => a.slice(1));
+
+  const ubahJanganHariIni = (dicentang: boolean) => {
+    setJanganHariIni(dicentang);
+    try {
+      if (dicentang) {
+        window.localStorage.setItem(kunciSembunyi(kini), tanggalHariIni());
+      } else {
+        window.localStorage.removeItem(kunciSembunyi(kini));
+      }
+    } catch {
+      // Penyimpanan penuh/diblokir: popup tetap bisa ditutup,
+      // hanya pilihan hari ini yang tidak tersimpan.
+    }
+  };
 
   const link = (kini.link_url ?? "").trim();
   const luar = /^https?:\/\//i.test(link);
@@ -63,7 +107,7 @@ export function PengumumanPopup() {
     <img
       src={akspenImageUrl(kini.image_url as string)}
       alt={kini.title}
-      className="block h-auto max-h-[90dvh] w-[min(92vw,560px)] rounded-[24px] object-contain shadow-lift"
+      className="block h-auto max-h-[82dvh] w-[min(92vw,560px)] rounded-[24px] object-contain shadow-lift"
     />
   ) : (
     <>
@@ -97,6 +141,12 @@ export function PengumumanPopup() {
           <path d="M6 6l12 12M18 6L6 18" />
         </svg>
       </button>
+      {/* key per pengumuman: isi berganti = animasi masuk
+          jalan lagi, popup berikutnya tidak numpuk. */}
+      <div
+        key={kini.id}
+        className={`${bergambar ? "flex flex-col items-center" : ""} animate-[aks-modal-in_0.34s_cubic-bezier(0.32,0.72,0,1)_backwards] motion-reduce:animate-none`}
+      >
       {link ? (
         <a
           href={link}
@@ -108,6 +158,22 @@ export function PengumumanPopup() {
           {isi}
         </a>
       ) : isi}
+      <label
+        className={
+          bergambar
+            ? "mx-auto mt-2.5 flex w-fit cursor-pointer items-center gap-2 rounded-full bg-white/80 px-3 py-1.5 text-[12px] font-medium text-ink/75 shadow-lift ring-1 ring-inset ring-ink/10 backdrop-blur dark:bg-graphite-surface/80 dark:text-white/75 dark:ring-white/10"
+            : "mt-5 flex w-fit cursor-pointer items-center gap-2 text-[12px] font-medium text-ink/70 dark:text-white/70"
+        }
+      >
+        <input
+          type="checkbox"
+          checked={janganHariIni}
+          onChange={(e) => ubahJanganHariIni(e.target.checked)}
+          className="h-4 w-4 shrink-0 cursor-pointer accent-ice-deep dark:accent-ice"
+        />
+        Jangan tampilkan lagi hari ini
+      </label>
+      </div>
     </ModalShell>
   );
 }
