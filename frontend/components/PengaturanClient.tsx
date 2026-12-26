@@ -9,6 +9,7 @@
 // from the response when it carries one (fetchMe as fallback).
 
 import Link from "@/components/LocaleLink";
+import { PasswordInput } from "@/components/PasswordInput";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   ApiError,
@@ -1066,9 +1067,8 @@ export function PengaturanClient() {
           <label htmlFor="settings-email-password" className="aks-label mt-4">
             {id ? "Kata sandi saat ini" : "Current password"}
           </label>
-          <input
+          <PasswordInput
             id="settings-email-password"
-            type="password"
             className="aks-input"
             value={emailPassword}
             onChange={(e) => setEmailPassword(e.target.value)}
@@ -1110,9 +1110,8 @@ export function PengaturanClient() {
           <label htmlFor="settings-current-password" className="aks-label">
             {id ? "Kata sandi saat ini" : "Current password"}
           </label>
-          <input
+          <PasswordInput
             id="settings-current-password"
-            type="password"
             className="aks-input"
             value={currentPassword}
             onChange={(e) => setCurrentPassword(e.target.value)}
@@ -1122,9 +1121,8 @@ export function PengaturanClient() {
           <label htmlFor="settings-new-password" className="aks-label mt-4">
             {id ? "Kata sandi baru" : "New password"}
           </label>
-          <input
+          <PasswordInput
             id="settings-new-password"
-            type="password"
             className="aks-input"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
@@ -1134,9 +1132,8 @@ export function PengaturanClient() {
           <label htmlFor="settings-confirm-password" className="aks-label mt-4">
             {id ? "Ulangi kata sandi baru" : "Repeat new password"}
           </label>
-          <input
+          <PasswordInput
             id="settings-confirm-password"
-            type="password"
             className="aks-input"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}

@@ -7,6 +7,7 @@
 // payload profil masih membawanya. Data:
 // GET /users/{id}/profile (public).
 import Link from "@/components/LocaleLink";
+import { PasswordInput } from "@/components/PasswordInput";
 import { profileHref } from "@/lib/profileHref";
 import {
   useEffect, useRef, useState, type ReactNode } from "react";
@@ -559,9 +560,8 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             <label htmlFor="delete-password" className="aks-label mt-4">
               {t.deleteAccountPassword}
             </label>
-            <input
+            <PasswordInput
               id="delete-password"
-              type="password"
               value={deletePassword}
               onChange={(e) => setDeletePassword(e.target.value)}
               autoComplete="current-password"

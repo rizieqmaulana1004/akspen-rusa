@@ -17,6 +17,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { authErrorField } from "@/lib/authErrors";
 import { AdminSheet } from "@/components/AdminUi";
+import { PasswordInput } from "@/components/PasswordInput";
 import {
   FULL_NAME_MAX,
   fullNameProblem,
@@ -287,10 +288,10 @@ export function AdminCreateAccount({ onCreated }: { onCreated?: () => void }) {
             <label htmlFor="akun-password" className="aks-label">
               Kata Sandi Awal
             </label>
-            <div className="flex gap-2">
-              <input
+            <PasswordInput
                 id="akun-password"
-                type={passwordTampil ? "text" : "password"}
+                tampil={passwordTampil}
+                onTampilChange={setPasswordTampil}
                 autoComplete="new-password"
                 maxLength={72}
                 value={password}
@@ -298,20 +299,11 @@ export function AdminCreateAccount({ onCreated }: { onCreated?: () => void }) {
                   setPassword(e.target.value);
                   clearField("password");
                 }}
-                className="aks-input min-w-0 flex-1 font-mono"
+                className="aks-input font-mono"
                 aria-invalid={Boolean(fieldErrors.password)}
                 aria-describedby={fieldErrors.password ? "akun-password-error" : "akun-password-hint"}
                 required
-              />
-              <button
-                type="button"
-                onClick={() => setPasswordTampil((v) => !v)}
-                aria-pressed={passwordTampil}
-                className="aks-btn-secondary aks-btn-sm mt-1.5 shrink-0"
-              >
-                {passwordTampil ? "Sembunyikan" : "Lihat"}
-              </button>
-            </div>
+            />
             {fieldErrors.password ? (
               <p id="akun-password-error" role="alert" className="aks-alert mt-1.5 text-sm font-medium text-danger dark:text-danger-bright">
                 {fieldErrors.password}

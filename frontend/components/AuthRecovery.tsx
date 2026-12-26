@@ -7,6 +7,7 @@
 // registered — account enumeration via this page must stay impossible.
 
 import { Logo } from "@/components/Logo";
+import { PasswordInput } from "@/components/PasswordInput";
 import { AuthBackdrop } from "@/components/AuthBackdrop";
 import { PageLoader } from "@/components/LogoLoader";
 import Link from "@/components/LocaleLink";
@@ -242,10 +243,9 @@ function ResetPasswordInner() {
             <label htmlFor="new-password" className="aks-label">
               {t.newPassword}
             </label>
-            <input
+            <PasswordInput
               id="new-password"
               name="new_password"
-              type="password"
               autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -257,10 +257,9 @@ function ResetPasswordInner() {
             <label htmlFor="confirm-password" className="aks-label">
               {t.confirmPassword}
             </label>
-            <input
+            <PasswordInput
               id="confirm-password"
               name="confirm_password"
-              type="password"
               autoComplete="new-password"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}

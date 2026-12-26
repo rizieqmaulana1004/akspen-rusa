@@ -19,6 +19,7 @@
 // Indonesia) supaya penyebab gagalnya jelas, bukan generik.
 
 import { Logo } from "@/components/Logo";
+import { PasswordInput } from "@/components/PasswordInput";
 import { AuthBackdrop } from "@/components/AuthBackdrop";
 import { PageLoader } from "@/components/LogoLoader";
 import Link from "@/components/LocaleLink";
@@ -416,10 +417,9 @@ function LoginForm({ next }: { next: string }) {
           <label htmlFor="password" className="aks-label">
             {t.password}
           </label>
-          <input
+          <PasswordInput
             id="password"
             name="password"
-            type="password"
             autoComplete="current-password"
             value={password}
             onChange={(e) => {
@@ -704,10 +704,9 @@ function RegisterForm({
             <label htmlFor="password" className="aks-label">
               {t.password}
             </label>
-            <input
+            <PasswordInput
               id="password"
               name="password"
-              type="password"
               autoComplete="new-password"
               value={password}
               onChange={(e) => {
