@@ -1,12 +1,13 @@
 // AKSPEN RUSA logo: transparent emblem supplied by Rizieq
-// (shield, pen nib, feather, open book, Indonesia map), embedded
-// as a palette-optimized PNG data URI (lib/logoImage.ts) because
-// the GitHub snapshot push is UTF-8-only. The emblem already
+// (shield, pen nib, feather, open book, Indonesia map). The
+// palette-optimized PNG stays embedded server-side
+// (lib/logoImage.ts, GitHub snapshot push is UTF-8-only) and is
+// served cacheable at /logo-akspen; the client never carries
+// the 64 kB base64 in JS/HTML again. The emblem already
 // carries the AKSPEN RUSA lettering; the wordmark beside it keeps
 // the AKSPEN RUSA navbar proportions readable at small sizes.
 // object-contain everywhere: the 409x456 emblem is never stretched.
 // No backing fill/circle in any theme: transparent emblem only.
-import { LOGO_DATA_URI } from "@/lib/logoImage";
 
 export function LogoMark({ className = "h-9 w-9" }: { className?: string }) {
   return (
@@ -17,10 +18,11 @@ export function LogoMark({ className = "h-9 w-9" }: { className?: string }) {
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={LOGO_DATA_URI}
+        src="/logo-akspen"
         alt="AKSPEN RUSA"
         width={409}
         height={456}
+        decoding="async"
         className="h-full w-full object-contain"
       />
     </span>

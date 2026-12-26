@@ -38,7 +38,12 @@ test("register AKSPEN langsung form kode akses, tanpa pilihan tipe akun", () => 
 
 test("studio/event gates explain before login, no silent redirect", () => {
   assert.match(read("components/EventsClient.tsx"), /gateEventTitle/);
-  assert.match(read("components/StudioHubClient.tsx"), /gateStudioTitle/);
+  // Gerbang Studio copy singkat langsung di komponen (bukan
+  // gateStudioTitle dictionary): judul + penjelasan pribadi
+  // sebelum login, tanpa redirect diam-diam.
+  const hub = read("components/StudioHubClient.tsx");
+  assert.match(hub, /title="Masuk untuk membuka Studio Sastra"/);
+  assert.match(hub, /Tulisan Anda pribadi dan tidak diterbitkan/);
   assert.doesNotMatch(read("components/EventsClient.tsx"), /LoginPrompt redirect/);
   assert.doesNotMatch(read("components/StudioHubClient.tsx"), /LoginPrompt redirect/);
 });

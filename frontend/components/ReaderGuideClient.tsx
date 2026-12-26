@@ -14,7 +14,7 @@ import { GuideLayout, type GuideContent } from "@/components/GuideLayout";
 const CONTENT: GuideContent = {
   title: "Panduan Belajar",
   subtitle:
-    "Selamat datang di AKSPEN RUSA. Panduan Belajar ini mengantar Anda memakai materi, praktik, badge, dan Tools Belajar, selangkah demi selangkah. Cara memakai editor Studio Sastra dibahas tersendiri pada Panduan Editor.",
+    "Cara memakai materi, praktik, badge, dan Tools Belajar. Editor Studio Sastra dibahas tersendiri pada Panduan Editor.",
   sections: [
     {
       id: "mulai",
@@ -34,7 +34,7 @@ const CONTENT: GuideContent = {
       intro:
         "Membaca saja belum cukup; pemahaman perlu diuji, dan keterampilan perlu dilatih.",
       bullets: [
-        "**Kerjakan Tes Pemahaman.** Di akhir artikel, ketuk tombol Tes Pemahaman. Soal tampil satu per satu dalam jendela popup yang terkunci selama pengerjaan. Setelah selesai, nilai, kecepatan membaca, dan skor pemahaman Anda akan ditampilkan. Apabila belum lulus, tes dapat diulang.",
+        "**Kerjakan Tes Pemahaman.** Di akhir artikel, ketuk tombol Tes Pemahaman. Soal tampil satu per satu; nilai dan kecepatan membaca Anda tampil setelah selesai. Belum lulus dapat diulang.",
         "**Lanjutkan ke Ujian Praktik.** Sebagian materi kunci dilengkapi Ujian Praktik yang terbuka setelah tes pemahamannya lulus. Seluruh praktik terkumpul di halaman Praktik, lengkap dengan statusnya: belum mulai, menunggu dinilai, lulus, atau belum lulus.",
         "**Terima penilaian admin.** Jawaban praktik dinilai berdasarkan rubrik yang disusun pembuat materi. Hasil dan catatan penilaian tampil di halaman Praktik; apabila belum lulus, Anda dapat mengulang.",
       ],
@@ -56,9 +56,9 @@ const CONTENT: GuideContent = {
       intro:
         "Seperangkat alat bantu untuk menemani Anda menulis — dari kamus hingga pendamping berpikir.",
       bullets: [
-        "**Tanya AI.** Pendamping belajar untuk mengurai kebuntuan: alur yang macet, dialog yang kaku, sudut pandang yang bocor, atau tokoh yang terasa datar. Jawabannya ringkas dan dapat keliru, sehingga periksalah kembali pada materi resminya. Batas pemakaian harian diatur pengelola dan dipakai bersama analisis AI; bila batasnya dimatikan, pemakaian tidak dibatasi kuota harian.",
+        "**Tanya AI.** Pendamping belajar untuk alur yang macet, dialog yang kaku, atau tokoh yang terasa datar. Jawabannya dapat keliru; periksalah kembali pada materi resminya. Pemakaian harian dapat dibatasi pengelola.",
         "**Kamus-kamus.** Cek KBBI & Kata Baku, Tesaurus, Kamus Bahasa Dunia, Translate, Kosakata Sastra, dan Kamus Istilah Kepenulisan. Setiap daftar dapat dicari, disaring, dan diurutkan; ketuk sebuah kata untuk melihat keterangannya dalam popup.",
-        "**Alat analisis dan latihan.** Cek Ejaan PUEBI/EYD, Hitung Kata & Kata Berulang, Analisis Bab, Analisis Dialog & Narasi, Analisis Narasi, Generator Nama Tokoh menurut negara dan era, serta Prompt Latihan untuk pemanasan sebelum praktik. Hasil analisis tampil sebagai kartu popup yang ringkas: skor, kekuatan, masalah, dan saran.",
+        "**Alat analisis dan latihan.** Cek Ejaan, Hitung Kata, Analisis Bab/Dialog/Narasi, Generator Nama Tokoh, dan Prompt Latihan. Hasil analisis tampil ringkas: skor, kekuatan, masalah, dan saran.",
       ],
     },
     {
@@ -98,7 +98,7 @@ const CONTENT: GuideContent = {
       intro: "Komunitas belajar menulis dan bahasa.",
       bullets: [
         "**Belajar, berlatih, menulis.** Anggota belajar dari materi yang disusun admin, mengerjakan tes dan praktik, mengikuti jalur badge, berlatih dengan Tools Belajar, lalu menulis secara pribadi di Studio Sastra.",
-        "**Terlindungi dan tanpa transaksi.** Materi dan praktik dikelola di dalam platform agar proses belajar terlindungi dari plagiarisme dan pengambilan data massal. Web ini tidak menerbitkan novel untuk publik dan tidak menggunakan koin ataupun pembayaran.",
+        "**Tanpa transaksi.** Web ini tidak menerbitkan karya untuk publik dan tidak menggunakan koin ataupun pembayaran.",
       ],
     },
   ],

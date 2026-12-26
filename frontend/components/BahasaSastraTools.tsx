@@ -13,7 +13,8 @@
 // lokal+admin tampil utuh.
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { CategoryFilter } from "@/components/CategoryFilter";
+import { ToolChips, ToolFilterBar, ToolPicker } from "@/components/ToolFilter";
+import { formatToolCount, isCleanTerm } from "@/lib/toolDisplay";
 import { DictionaryPopup } from "@/components/DictionaryPopup";
 import { fetchGlossaryTerms } from "@/lib/glossary";
 import { EntryList, EntryPopup, usePanelEntries } from "@/components/PanelEntries";
@@ -59,15 +60,30 @@ function ExampleChips({
   examples: string[];
   onPick: (value: string) => void;
 }) {
+  // Contoh >3 tidak jadi chip berbaris-baris: satu tombol
+  // popup pilihan (pola Filter). <=3 tetap chip satu baris.
+  if (examples.length > 3) {
+    return (
+      <div className="mt-3 max-w-sm">
+        <ToolPicker
+          label="Contoh"
+          title="Pilih Contoh"
+          options={examples.map((ex) => ({ value: ex, label: ex }))}
+          value=""
+          onChange={onPick}
+        />
+      </div>
+    );
+  }
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-1.5">
-      <span className="text-[12px] font-semibold text-ink/50 dark:text-white/50">Contoh:</span>
+    <div className="mt-3 flex flex-nowrap items-center gap-1.5">
+      <span className="shrink-0 text-[12px] font-semibold text-ink/50 dark:text-white/50">Contoh:</span>
       {examples.map((ex) => (
         <button
           key={ex}
           type="button"
           onClick={() => onPick(ex)}
-          className="min-h-[44px] rounded-full bg-ink/[0.05] px-3 py-1.5 text-[13px] font-semibold text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:bg-white/[0.07] dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright"
+          className="min-h-[44px] min-w-0 truncate rounded-full bg-ink/[0.05] px-3 py-1.5 text-[13px] font-semibold text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:bg-white/[0.07] dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright"
         >
           {ex.length > 42 ? `${ex.slice(0, 42)}…` : ex}
         </button>
@@ -125,7 +141,7 @@ export function TataBahasaSection() {
       <SectionHeader
         id="tata-bahasa-title"
         title="Tata Bahasa & Imbuhan"
-        sub="Bedah awalan, akhiran, sisipan, dan konfiks satu kata, lengkap dengan kata dasar dugaan dan."
+        sub="Bedah awalan, akhiran, sisipan, dan konfiks satu kata."
       />
       <div className="aks-card aks-card-pad mt-4">
         <form onSubmit={onSubmit} className="flex gap-2">
@@ -398,7 +414,8 @@ export function UngkapanSection() {
     const fromPanel = panel.entries
       .map((e) => panelToDisplay(e, "Idiom"))
       .filter((e) => !category || e.category === category);
-    const out = mergeDisplayEntries([extras, fromPanel]);
+    const out = mergeDisplayEntries([extras, fromPanel])
+      .filter((e) => isCleanTerm(e.term));
     if (sort === "za") out.sort((a, b) => b.term.localeCompare(a.term, "id"));
     else if (sort === "kategori") {
       out.sort((a, b) => a.category.localeCompare(b.category, "id") || a.term.localeCompare(b.term, "id"));
@@ -430,15 +447,15 @@ export function UngkapanSection() {
           autoComplete="off"
           className="aks-input mt-0 min-w-0 w-full"
         />
-        <CategoryFilter
+        <ToolFilterBar
           title="Filter Idiom, Peribahasa & Majas"
-          categories={categories}
-          value={category}
-          onChange={setCategory}
-          countLabel={panel.panelActive ? `${panel.total} ungkapan` : `${visible.length} ungkapan`}
-          sortOptions={SORT_OPTIONS}
-          sortValue={sort}
-          onSortChange={setSort}
+          groups={[{
+            id: "kategori", label: "Kategori",
+            options: (categories).map((c) => ({ value: c, label: c })),
+            value: category, onChange: setCategory,
+          }]}
+          countLabel={`${formatToolCount(visible.length)} ungkapan`}
+          sort={{ options: SORT_OPTIONS, value: sort, onChange: setSort }}
         />
         <EntryList
           entries={visible}
@@ -545,23 +562,12 @@ export function PuisiSection() {
         sub="Hitung suku kata tiap baris, baca pola rima akhirnya, dan cek bentuk pantun a-b-a-b atau haiku 5-7-5."
       />
       <div className="aks-card aks-card-pad mt-4">
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Bentuk puisi">
-          {PUISI_MODES.map((m) => (
-            <button
-              key={m.value}
-              type="button"
-              aria-pressed={mode === m.value}
-              onClick={() => { setMode(m.value); setSubmitted(null); }}
-              className={`min-h-[44px] rounded-full px-4 py-2 text-sm font-semibold transition ${
-                mode === m.value
-                  ? "bg-ice text-white"
-                  : "bg-ink/[0.06] text-ink/75 hover:bg-ice-soft hover:text-ice-deep dark:bg-white/[0.08] dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright"
-              }`}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
+        <ToolChips
+          label="Bentuk puisi"
+          options={PUISI_MODES}
+          value={mode}
+          onChange={(v) => { setMode(v as PuisiMode); setSubmitted(null); }}
+        />
 
         <form onSubmit={onSubmit} className="mt-3">
           <label htmlFor="puisi-input" className="sr-only">Teks puisi, satu baris per larik</label>

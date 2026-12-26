@@ -878,7 +878,7 @@ export function AdminEmail() {
                 <div className="mt-5">
                   <AdminList
                     labelHeader="Subjek"
-                    searchPlaceholder="Cari subjek / tujuan\u2026"
+                    searchPlaceholder="Cari subjek / tujuan…"
                     filterLabel="Semua status"
                     countLabel="email"
                     defaultSort="urutan"
@@ -945,7 +945,7 @@ export function AdminEmail() {
               <div className="mt-5">
                 <AdminList
                   labelHeader="Subjek"
-                  searchPlaceholder="Cari subjek / pengirim\u2026"
+                  searchPlaceholder="Cari subjek / pengirim…"
                   filterLabel="Semua"
                   countLabel="email"
                   defaultSort="urutan"
@@ -1049,7 +1049,7 @@ export function AdminEmail() {
                 <div className="mt-5">
                   <AdminList
                     labelHeader="Alamat Tujuan"
-                    searchPlaceholder="Cari alamat tujuan\u2026"
+                    searchPlaceholder="Cari alamat tujuan…"
                     filterLabel="Semua status"
                     countLabel="destination"
                     defaultSort="urutan"
@@ -1120,7 +1120,7 @@ export function AdminEmail() {
                 <div className="mt-5">
                   <AdminList
                     labelHeader="Alamat Penerusan"
-                    searchPlaceholder="Cari alamat / tujuan\u2026"
+                    searchPlaceholder="Cari alamat / tujuan…"
                     filterLabel="Semua status"
                     countLabel="aturan"
                     defaultSort="urutan"

@@ -11,7 +11,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Modal } from "@/components/UiPrimitives";
 import { NovelCover } from "@/components/NovelCover";
-import { LOGO_DATA_URI } from "@/lib/logoImage";
 import { ApiError, fetchNovelDetail, updateShareCard } from "@/lib/api";
 import { genreLabel, useI18n, type Dict } from "@/lib/i18n";
 import { withLocale } from "@/lib/locale";
@@ -88,7 +87,7 @@ function CardLogo({
     <span className="inline-flex min-w-0 shrink-0 items-center gap-[1.6cqw]">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={LOGO_DATA_URI}
+        src="/logo-akspen"
         alt=""
         aria-hidden="true"
         className={`shrink-0 object-contain ${markClassName}`}

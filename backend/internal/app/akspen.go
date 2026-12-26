@@ -18,6 +18,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -100,8 +101,26 @@ func collectAkspenMaterials(rows pgx.Rows) ([]akspenMaterial, error) {
 // tipe lengkap (sama seperti GET /akspen-material-types) supaya
 // tab filter tidak perlu panggilan kedua dan tidak menyusut
 // saat sedang memfilter.
+//
+// escapeLikePattern: % dan _ dari input pengguna adalah teks
+// biasa, bukan wildcard — tanpa ini q="%" memindai/mengembalikan
+// semua baris dan q="a_b" cocok ke mana-mana (lambat + salah).
+func escapeLikePattern(q string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(q)
+}
+
 func (s *server) listAkspenMaterials(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if len(q) > 100 {
+		q = q[:100]
+	}
+	// limit eksplisit buat sitemap Google (materi bisa >200);
+	// bawaan tetap 200 supaya respons halaman Materi ramping.
+	limit := 200
+	if v, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil {
+		limit = min(max(v, 1), 5000)
+	}
 	tema := strings.TrimSpace(r.URL.Query().Get("tema"))
 	typ := strings.TrimSpace(r.URL.Query().Get("type"))
 	if typ == "" {
@@ -113,10 +132,13 @@ func (s *server) listAkspenMaterials(w http.ResponseWriter, r *http.Request) {
 		    AND ($1 = '' OR m.theme = $1)
 		    AND ($3 = '' OR t.slug = $3 OR t.id::text = $3
 		         OR lower(t.name) = lower($3))
-		    AND ($2 = '' OR m.title ILIKE '%'||$2||'%' OR m.theme ILIKE '%'||$2||'%'
-		         OR m.summary ILIKE '%'||$2||'%' OR $2 = ANY(m.keywords)
-		         OR t.name ILIKE '%'||$2||'%')
-		  ORDER BY m.sort_order, m.created_at, m.id LIMIT 200`, tema, q, typ)
+		    AND ($2 = '' OR m.title ILIKE '%'||$4||'%' ESCAPE '\'
+		         OR m.theme ILIKE '%'||$4||'%' ESCAPE '\'
+		         OR m.summary ILIKE '%'||$4||'%' ESCAPE '\'
+		         OR $2 = ANY(m.keywords)
+		         OR t.name ILIKE '%'||$4||'%' ESCAPE '\')
+		  ORDER BY m.sort_order, m.created_at, m.id LIMIT $5`,
+		tema, q, typ, escapeLikePattern(q), limit)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -376,7 +398,8 @@ func validateAkspenMaterial(m *akspenMaterial) string {
 
 func (s *server) adminListAkspenMaterials(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	// Editor cover perlu daftar materi buat memilih cover.
+	if !requireAnyStaffAction(w, u, actionMaterialsWrite, actionEditorCoverManage) {
 		return
 	}
 	typ := strings.TrimSpace(r.URL.Query().Get("type"))
@@ -473,9 +496,40 @@ func (s *server) adminCreateAkspenMaterial(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusCreated, map[string]any{"material": created})
 }
 
+// materialCoverOnlyChange: hanya image_url yang berbeda.
+func materialCoverOnlyChange(a, b akspenMaterial) bool {
+	a.ImageURL, b.ImageURL = "", ""
+	if len(a.Keywords) == 0 {
+		a.Keywords = nil
+	}
+	if len(b.Keywords) == 0 {
+		b.Keywords = nil
+	}
+	return a.Slug == b.Slug && a.Title == b.Title &&
+		a.Theme == b.Theme && a.Summary == b.Summary &&
+		a.Body == b.Body && a.Level == b.Level &&
+		a.Duration == b.Duration && a.Status == b.Status &&
+		a.SortOrder == b.SortOrder &&
+		((a.ScheduledAt == nil && b.ScheduledAt == nil) ||
+			(a.ScheduledAt != nil && b.ScheduledAt != nil &&
+				a.ScheduledAt.Equal(*b.ScheduledAt))) &&
+		len(a.Keywords) == len(b.Keywords) &&
+		func() bool {
+			for i := range a.Keywords {
+				if a.Keywords[i] != b.Keywords[i] {
+					return false
+				}
+			}
+			return true
+		}()
+}
+
 func (s *server) adminPatchAkspenMaterial(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	// Izin materi = edit penuh; izin editor cover saja = hanya
+	// image_url yang boleh berubah (dicek sesudah applyTo).
+	coverOnly := !userCan(u, actionMaterialsWrite)
+	if !requireAnyStaffAction(w, u, actionMaterialsWrite, actionEditorCoverManage) {
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -505,8 +559,14 @@ func (s *server) adminPatchAkspenMaterial(w http.ResponseWriter, r *http.Request
 		s.serverError(w, err)
 		return
 	}
+	sebelum := m
 	if !body.applyTo(&m) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	if coverOnly && (body.TypeID.Set || body.Type.Set ||
+		!materialCoverOnlyChange(sebelum, m)) {
+		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
 	if code := validateAkspenMaterial(&m); code != "" {
@@ -633,6 +693,13 @@ func scanAkspenHome(row pgx.Row) (akspenHomeConfig, error) {
 }
 
 func (s *server) getAkspenHome(w http.ResponseWriter, r *http.Request) {
+	// Jalur admin = bidang Beranda; jalur publik tetap terbuka.
+	if strings.HasPrefix(r.URL.Path, "/api/v1/admin/") {
+		u, _ := userFromContext(r.Context())
+		if !requireStaffAction(w, u, actionHeroManage) {
+			return
+		}
+	}
 	c, err := scanAkspenHome(s.pool.QueryRow(r.Context(),
 		`SELECT `+akspenHomeCols+` FROM akspen_home_config WHERE id = 1`))
 	if err != nil {

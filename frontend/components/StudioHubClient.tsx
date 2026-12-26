@@ -390,8 +390,12 @@ export function StudioHubClient({
   if (!user || needsLogin) {
     return (
       <div className={studioPageClass}>
-        <StudioHeader title={pageTitle} subtitle={t.studioLoginBody} />
-        <LoginPrompt next={isWriterStudio ? "/studio/writer" : "/studio"} title={t.gateStudioTitle} description={t.gateStudioBody} />
+        <StudioHeader title={pageTitle} subtitle="Ruang menulis pribadi Anda." />
+        <LoginPrompt
+          next={isWriterStudio ? "/studio/writer" : "/studio"}
+          title="Masuk untuk membuka Studio Sastra"
+          description="Tulisan Anda pribadi dan tidak diterbitkan. Masuk atau daftar dulu untuk membukanya."
+        />
       </div>
     );
   }
@@ -414,8 +418,8 @@ export function StudioHubClient({
     {
       section: "writer",
       title: t.studioRoleWriter,
-      description: t.studioRoleWriterDesc,
-      activateHint: t.hubActivateWriter,
+      description: "Tulis dan kelola karya pribadimu.",
+      activateHint: "Buat karya pertamamu untuk mulai menulis.",
       active: activeSections.writer,
       studioHref: "/studio/writer",
       openLabel: s2("openWriterStudio", "Buka Studio Sastra", "Open Literature Studio"),
@@ -510,7 +514,7 @@ export function StudioHubClient({
       <p className="text-sm font-semibold leading-6 text-ice-deep dark:text-ice-bright">
         {s2(
           "hubGateNotice",
-          "Studio {role} terbuka setelah peran {role} aktif di akunmu. {hint}",
+          "Studio Sastra terbuka setelah kamu membuat karya pertama. {hint}",
           "The {role} Studio opens once the {role} role is active on your account. {hint}",
           { role: gateRoleInfo.title, hint: gateRoleInfo.activateHint },
         )}
@@ -519,7 +523,7 @@ export function StudioHubClient({
         href={creatorHrefForHost(studioActivationHref(gateRoleInfo.section))}
         className="aks-btn-primary mt-3 min-h-[44px] px-5"
       >
-        {s2("hubGateActivate", "Aktifkan Peran {role}", "Activate the {role} Role", {
+        {s2("hubGateActivate", "Buat Karya Pertama", "Create Your First Work", {
           role: gateRoleInfo.title,
         })}
       </PendingLink>
@@ -537,9 +541,11 @@ export function StudioHubClient({
         <h1 className="aks-page-title break-words">
           {s2("hubGreeting", "Halo, {name}", "Hi, {name}", { name: penName })}
         </h1>
-        <h2 className="aks-h2 mt-6">{t.hubCreatorPathTitle}</h2>
+        <h2 className="aks-h2 mt-6">Studio Sastra</h2>
         <p className="aks-meta mt-2 max-w-2xl leading-6">
-          {t.hubCreatorPathBody}
+          Ruang menulis pribadi: karya Anda tidak diterbitkan dan
+          tidak dilihat anggota lain. Buat karya pertama untuk
+          mulai.
         </p>
       </header>
       {gateNotice}

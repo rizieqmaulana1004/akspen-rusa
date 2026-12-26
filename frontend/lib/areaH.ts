@@ -31,7 +31,7 @@ export const AREA_H_SLUGS = [
 export type AreaHSlug = (typeof AREA_H_SLUGS)[number];
 
 export const AREA_H_ATTRIBUTION =
-  "Dataset subset AKSPEN RUSA, ditulis untuk belajar bahasa dan sastra. Cuplikan klasik: karya domain publik, atribusi pada tiap karya.";
+  "Ditulis untuk belajar bahasa dan sastra. Cuplikan klasik dari karya domain publik.";
 
 export function normalizeH(text: string): string {
   return text
@@ -127,11 +127,11 @@ const CLIFF_SIGNALS: { label: string; test: (t: string) => boolean; weight: numb
   { label: "Berakhir dengan pertanyaan terbuka", weight: 22, test: (t) => /\?\s*["”']?\s*$/.test(t.trim()) },
   { label: "Seruan/tanda seru di akhir", weight: 10, test: (t) => /!\s*["”']?\s*$/.test(t.trim()) },
   { label: "Kalimat menggantung (elipsis)", weight: 16, test: (t) => /(\.\.\.|…)\s*["”']?\s*$/.test(t.trim()) },
-  { label: "Kata penanda kejutan di paragraf akhir", weight: 14, test: (t) => /(tiba-tiba|mendadak|ternyata|sebenarnya|namun|tetapi)/i.test(t) },
-  { label: "Ancaman/bahaya belum selesai", weight: 16, test: (t) => /(bahaya|\bmati\b|darah|senjata|pisau|\bapi\b|ledak|kejar|\blari\b|tolong|awas)/i.test(t) },
-  { label: "Rahasia/pengungkapan disinggung", weight: 14, test: (t) => /(rahasia|menyembunyikan|terkunci|surat|kunci|kotak|isi)/i.test(t) },
-  { label: "Kedatangan tokoh/suara asing", weight: 12, test: (t) => /(pintu|langkah|suara|bayangan|seseorang|berdiri di)/i.test(t) },
-  { label: "Keputusan/pilihan belum diambil", weight: 12, test: (t) => /(harus memilih|pilihan|antara|atau|janji|besok|malam ini)/i.test(t) },
+  { label: "Kata penanda kejutan di paragraf akhir", weight: 14, test: (t) => /(tiba-tiba|mendadak|ternyata|sebenarnya)/i.test(t) },
+  { label: "Ancaman/bahaya belum selesai", weight: 16, test: (t) => /(bahaya|\bmati\b|darah|senjata|pisau|ledak|mengejar|dikejar|tolong|awas)/i.test(t) },
+  { label: "Rahasia/pengungkapan disinggung", weight: 14, test: (t) => /(rahasia|menyembunyikan|belum tahu|tidak ada yang tahu|pengungkapan|terbongkar)/i.test(t) },
+  { label: "Kedatangan tokoh/suara asing", weight: 12, test: (t) => /(pintu (?:terbuka|berderit|berbunyi)|langkah (?:mendekat|pelan)|suara (?:asing|yang tidak|tak dikenal)|bayangan (?:muncul|bergerak)|seseorang berdiri|muncul di ambang|berdiri di ambang)/i.test(t) },
+  { label: "Keputusan/pilihan belum diambil", weight: 12, test: (t) => /(harus memilih|memilih antara|keputusan|pilihan (?:sulit|berat|terakhir))/i.test(t) },
   { label: "Negasi menggantung (belum/tidak sempat)", weight: 8, test: (t) => /(belum|tidak sempat|gagal|terlambat)/i.test(t) },
   { label: "Kegelapan/ketegangan fisik di akhir", weight: 10, test: (t) => /(gelap|padam|gemetar|jantung|napas)/i.test(t) },
   { label: "Bisikan/dialog terakhir yang mengancam", weight: 10, test: (t) => /(berbisik|bisik|mengancam|peringatan)/i.test(t) },
@@ -234,7 +234,9 @@ export function analyzePacing(text: string): PacingResult {
     });
   }
 
-  const ending = paragraphs.slice(-2).join("\n");
+  // Sinyal cliffhanger hanya dari paragraf terakhir: kata
+  // biasa di paragraf sebelumnya bukan gantungan akhir.
+  const ending = paragraphs.slice(-1).join("\n");
   const cliffSignals: string[] = [];
   const cliffMissing: string[] = [];
   let cliffScore = 0;
@@ -1011,7 +1013,15 @@ export function formatCitation(input: CitationInput): CitationResult {
         : authors.length === 2
           ? `(${authors[0].last} & ${authors[1].last}, ${year})`
           : `(${firstLast}, ${year})`,
-    mla: authors.length >= 3 ? `(${firstLast} et al. ${pages.split("-")[0] || "hlm."})` : `(${firstLast} ${pages.split("-")[0] || "hlm."})`,
+    mla: (() => {
+      const page = pages.split("-")[0].trim();
+      const who = authors.length >= 3
+        ? `${firstLast} et al.`
+        : authors.length === 2
+          ? `${authors[0].last} and ${authors[1].last}`
+          : firstLast;
+      return page ? `(${who} ${page})` : `(${who})`;
+    })(),
     chicagoAd:
       authors.length >= 4
         ? `(${firstLast} et al. ${year})`

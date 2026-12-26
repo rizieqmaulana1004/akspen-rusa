@@ -95,11 +95,12 @@ func TestCoverUploadFlow(t *testing.T) {
 		t.Fatalf("oversize cover: %d %s, want 413", res.status, res.raw)
 	}
 
-	// Happy path: attach updates cover_url and the file is served.
+	// Happy path: attach updates cover_url and the file is
+	// served. Upload PNG di-convert otomatis jadi WebP.
 	res = uploadCover(t, attachPath, authorAccess, "cover-saya.png", tinyPNG)
 	coverURL, _ := res.body["cover_url"].(string)
 	if res.status != 200 || !strings.HasPrefix(coverURL, "/uploads/covers/") ||
-		!strings.HasSuffix(coverURL, ".png") {
+		!strings.HasSuffix(coverURL, ".webp") {
 		t.Fatalf("attach cover: %d %s", res.status, res.raw)
 	}
 	var stored *string
@@ -114,13 +115,14 @@ func TestCoverUploadFlow(t *testing.T) {
 	}
 	servedBody, _ := io.ReadAll(served.Body)
 	served.Body.Close()
-	if served.StatusCode != 200 || !bytes.Equal(servedBody, tinyPNG) ||
-		served.Header.Get("Content-Type") != "image/png" ||
+	if served.StatusCode != 200 ||
+		!bytes.HasPrefix(servedBody, []byte("RIFF")) ||
+		served.Header.Get("Content-Type") != "image/webp" ||
 		served.Header.Get("X-Content-Type-Options") != "nosniff" {
-		t.Fatalf("served cover: %d type=%q nosniff=%q bytes-match=%v",
+		t.Fatalf("served cover: %d type=%q nosniff=%q riff=%v",
 			served.StatusCode, served.Header.Get("Content-Type"),
 			served.Header.Get("X-Content-Type-Options"),
-			bytes.Equal(servedBody, tinyPNG))
+			bytes.HasPrefix(servedBody, []byte("RIFF")))
 	}
 	// Traversal / non-random names never serve.
 	for _, p := range []string{

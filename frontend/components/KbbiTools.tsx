@@ -18,7 +18,7 @@ import {
 import { bentukBaku } from "@/lib/kataBaku";
 import { DictionaryList } from "@/components/DictionaryList";
 import { DictionaryPopup } from "@/components/DictionaryPopup";
-import { CategoryFilter } from "@/components/CategoryFilter";
+import { ToolFilterBar } from "@/components/ToolFilter";
 
 function Title({ id, children, sub }: { id: string; children: string; sub: string }) {
   return (
@@ -29,14 +29,6 @@ function Title({ id, children, sub }: { id: string; children: string; sub: strin
         {sub}
       </p>
     </div>
-  );
-}
-
-function Attribution() {
-  return (
-    <p className="mt-4 border-t border-ink/10 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/10 dark:text-white/50">
-      Data KBBI © Badan Bahasa, nonkomersial buat komunitas belajar.
-    </p>
   );
 }
 
@@ -128,7 +120,7 @@ export function KbbiSection() {
         id="kbbi-title"
         sub="Makna, kata baku, dan sinonim satu kata."
       >
-        Cek KBBI, Kata Baku &amp; Sinonim
+        Cek KBBI &amp; Kata Baku
       </Title>
       <div className="aks-card aks-card-pad mt-4">
         <form onSubmit={onSubmit} className="relative flex flex-wrap items-start gap-2">
@@ -361,12 +353,12 @@ export function KbbiSection() {
               </article>
             ) : null}
 
-            <Attribution />
           </div>
             )}
           </DictionaryPopup>
         ) : null}
-        <DictionaryList kind="kbbi" query={input} onPick={(w) => void lookup(w, false)} />
+        {/* Klik Cek tidak ikut memfilter daftar: selama popup hasil terbuka daftar utuh, Filter tetap ada. */}
+        <DictionaryList kind="kbbi" query={popupOpen ? "" : input} onPick={(w) => void lookup(w, false)} />
       </div>
     </section>
   );
@@ -444,7 +436,7 @@ export function EjaanSection() {
           ) : null}
         </div>
         <p className="mt-4 border-t border-ink/10 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/10 dark:text-white/50">
-          Ringkasan kaidah PUEBI/EYD Badan Bahasa, bukan pengganti pedoman resmi.
+          Cek kaidah dasar saja, bukan pengganti pedoman resmi.
         </p>
       </div>
       {popupOpen && checked !== null ? (
@@ -478,21 +470,20 @@ export function EjaanSection() {
               <input value={query} onChange={(e) => setQuery(e.target.value)}
                 placeholder="Cari temuan…"
                 className="aks-input mt-0 min-w-0 w-full" aria-label="Cari temuan ejaan" />
-              <CategoryFilter
+              <ToolFilterBar
                 title="Filter Temuan Ejaan"
-                categories={rules}
-                value={rule}
-                onChange={setRule}
+                groups={[{
+                  id: "kategori", label: "Kaidah",
+                  options: (rules).map((c) => ({ value: c, label: c })),
+                  value: rule, onChange: setRule,
+                  allLabel: "Semua Kaidah",
+                }]}
                 countLabel={`${findings.length} temuan`}
-                sortOptions={[
+                sort={{ options: [
                   { value: "az", label: "A–Z" },
                   { value: "za", label: "Z–A" },
                   { value: "kaidah", label: "Kaidah" },
-                ]}
-                sortValue={sort}
-                onSortChange={setSort}
-                filterLabel="Kaidah"
-                allLabel="Semua Kaidah"
+                ], value: sort, onChange: setSort }}
               />
               <div data-scroll-box className="mt-3 max-h-[46vh] overflow-y-auto overscroll-contain rounded-2xl border border-ink/10 px-2 dark:border-white/10">
               <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">

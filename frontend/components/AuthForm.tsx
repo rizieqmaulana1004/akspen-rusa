@@ -18,7 +18,6 @@
 // server ditampilkan apa adanya (backend mengirim pesan bahasa
 // Indonesia) supaya penyebab gagalnya jelas, bukan generik.
 
-import { Logo } from "@/components/Logo";
 import { PasswordInput } from "@/components/PasswordInput";
 import { AuthBackdrop } from "@/components/AuthBackdrop";
 import { PageLoader } from "@/components/LogoLoader";
@@ -55,7 +54,7 @@ import {
   safeNextPath,
 } from "@/lib/registerFlow";
 
-type FieldErrorKey = AuthErrorKey | "passwordRequired";
+type FieldErrorKey = AuthErrorKey | "passwordRequired" | "emailRequired";
 
 interface FieldErrors {
   fullName?: FieldErrorKey;
@@ -120,7 +119,7 @@ function FieldError({ id, errorKey }: { id: string; errorKey?: FieldErrorKey | "
       role="alert"
       className="mt-1.5 text-sm font-medium text-danger dark:text-danger-bright"
     >
-      {t[errorKey]}
+      {errorKey === "emailRequired" ? "Email wajib diisi." : t[errorKey]}
     </p>
   );
 }
@@ -165,10 +164,9 @@ function AuthCard({
           chrome Panel Admin (.aks-admin-glass): melayang di atas
           backdrop rak buku, masuk dengan fade-rise spring. */}
       <div className="aks-admin-glass aks-panel-in w-full rounded-[28px] p-6 sm:p-8">
-        <p aria-hidden="true" className="flex justify-center">
-          <Logo markClassName="h-9 w-9" wordmarkClassName="text-2xl" />
-        </p>
-        <h1 className="aks-page-title mt-4 text-center text-[28px] sm:text-[32px]">
+        {/* Tanpa logo di kartu: brand sudah tampil di bar atas,
+            tidak didobelkan. */}
+        <h1 className="aks-page-title text-center text-[28px] sm:text-[32px]">
           {title}
         </h1>
         {subtitle ? (
@@ -362,7 +360,8 @@ function LoginForm({ next }: { next: string }) {
     e.preventDefault();
     setError(null);
     const errors: FieldErrors = {};
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    if (email.trim() === "") errors.email = "emailRequired";
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       errors.email = "invalidEmail";
     }
     if (password.length === 0) errors.password = "passwordRequired";
@@ -566,7 +565,8 @@ function RegisterForm({
     if (nameProblem) errors.fullName = nameProblem;
     if (!isValidUsername(username)) errors.username = "usernameInvalid";
     else if (usernameStatus === "taken") errors.username = "usernameTaken";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    if (email.trim() === "") errors.email = "emailRequired";
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       errors.email = "invalidEmail";
     }
     if (password.length < 8) errors.password = "passwordTooShort";
@@ -792,7 +792,7 @@ function RegisterForm({
               autoCapitalize="characters"
               spellCheck={false}
               maxLength={64}
-              placeholder={t.accessCodePlaceholder}
+              placeholder="Kode dari admin grup"
               value={accessCode}
               onChange={(e) => {
                 setAccessCode(e.target.value);

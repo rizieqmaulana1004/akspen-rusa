@@ -166,7 +166,7 @@ test("sitasi jurnal: APA/MLA/Chicago AD+NB + dalam teks", () => {
   assert.match(r.chicagoAd, /2024\. "Membaca Puisi di Kelas Bahasa\." Jurnal Sastra dan Bahasa 12 \(2\): 101-118\./);
   assert.match(r.chicagoNb, /"Membaca Puisi di Kelas Bahasa\." Jurnal Sastra dan Bahasa 12 no\. 2 \(2024\): 101-118\./);
   assert.equal(r.inText.apa, "(Pratama & Wijaya, 2024)");
-  assert.equal(r.inText.mla, "(Pratama 101)");
+  assert.equal(r.inText.mla, "(Pratama and Wijaya 101)");
   assert.equal(r.notes.length, 0);
 });
 
@@ -384,7 +384,7 @@ test("permukaan komponen: 10 export + map slug, pola existing, tanpa link keluar
   for (const marker of [
     "SaveToFlashcardButton",
     "DictionaryPopup",
-    "CategoryFilter",
+    "ToolFilterBar",
     "AnalysisModePicker",
     "AiResultPopup",
     "runAkspenAiTool",

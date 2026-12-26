@@ -92,11 +92,15 @@ type user struct {
 	// Permissions is the granular admin grant set (000047), loaded
 	// per request for admin accounts. nil = default employee set;
 	// non-nil (possibly empty) = exactly these grants.
-	Permissions  []string            `json:"permissions,omitempty"`
-	IsStaff      bool                `json:"is_staff,omitempty"`
-	ConsoleOnly  bool                `json:"console_only,omitempty"`
-	LandingPath  string              `json:"landing_path,omitempty"`
-	Achievements *achievementSummary `json:"achievements,omitempty"`
+	Permissions []string `json:"permissions,omitempty"`
+	// PermissionsCustom membedakan Admin biasa (set kustom,
+	// mungkin kosong) dari Admin Utama (set default) di /me:
+	// permissions kosong/absen saja ambigu (omitempty).
+	PermissionsCustom bool                `json:"permissions_custom,omitempty"`
+	IsStaff           bool                `json:"is_staff,omitempty"`
+	ConsoleOnly       bool                `json:"console_only,omitempty"`
+	LandingPath       string              `json:"landing_path,omitempty"`
+	Achievements      *achievementSummary `json:"achievements,omitempty"`
 }
 
 func userFromContext(ctx context.Context) (user, bool) {
@@ -205,6 +209,7 @@ func (s *server) requireAuth(next http.Handler) http.Handler {
 				perms = []string{}
 			}
 			u.Permissions = perms
+			u.PermissionsCustom = perms != nil
 		}
 		u = decorateUser(u)
 		// Akun buatan admin: password awal diketahui pembuatnya.
@@ -326,8 +331,22 @@ const (
 	// Analisis Admin (000120): antrean penilaian tulisan
 	// member (bab/dialog/narasi) + hasil rubrik admin.
 	actionAnalysisManage adminAction = "analysis_manage"
-	actionPayoutsManage  adminAction = "payouts_manage"
-	actionChatManage     adminAction = "chat_manage"
+	// Bidang terpisah (2026-12-27): can_write_materials tidak
+	// lagi membuka kamus/tools/dataset/pengumuman/cover.
+	// Editor cover: unggah + ganti cover materi saja.
+	actionEditorCoverManage adminAction = "editor_cover_manage"
+	// Kamus: istilah/kosakata/ungkapan + entri kustom KBBI.
+	actionKamusManage adminAction = "kamus_manage"
+	// Tools: tampil/urutan tools + feature flag tools.
+	actionToolsManage adminAction = "tools_manage"
+	// Dataset: impor/snapshot/rollback, kill switch sumber,
+	// config API panel dataset.
+	actionDatasetManage adminAction = "dataset_manage"
+	// Pengumuman popup Beranda saja (pengajuan/arsip tetap
+	// bank_manage).
+	actionAnnouncementsManage adminAction = "announcements_manage"
+	actionPayoutsManage       adminAction = "payouts_manage"
+	actionChatManage          adminAction = "chat_manage"
 	// Owner (super_admin) only, never grantable.
 	actionRoleChange     adminAction = "role_change"
 	actionPartnerChange  adminAction = "partner_change"
@@ -355,6 +374,8 @@ var allAdminActionsList = []adminAction{
 	actionExamsManage, actionBadgesManage, actionEmailManage,
 	actionBankManage, actionDashboardRead,
 	actionAccessCodesManage, actionAnalysisManage,
+	actionEditorCoverManage, actionKamusManage, actionToolsManage,
+	actionDatasetManage, actionAnnouncementsManage,
 	actionPayoutsManage,
 	actionChatManage,
 	actionRoleChange, actionPartnerChange, actionRetainersBatch,
@@ -382,7 +403,10 @@ var defaultEmployeeActions = map[adminAction]bool{
 	actionBadgesManage: true, actionEmailManage: true,
 	actionBankManage: true, actionDashboardRead: true,
 	actionAccessCodesManage: true, actionAnalysisManage: true,
-	actionPayoutsManage: true, actionChatManage: true,
+	actionEditorCoverManage: true, actionKamusManage: true,
+	actionToolsManage: true, actionDatasetManage: true,
+	actionAnnouncementsManage: true,
+	actionPayoutsManage:       true, actionChatManage: true,
 }
 
 // grantableToEmployee reports whether the owner may put this
@@ -483,6 +507,26 @@ func (s *server) loadAdminPermissions(ctx context.Context, userID string) ([]str
 // actor's role may not perform action.
 func requireStaffAction(w http.ResponseWriter, u user, action adminAction) bool {
 	if !userCan(u, action) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return false
+	}
+	return true
+}
+
+// userCanAny / requireAnyStaffAction: satu dari beberapa izin
+// bidang cukup (mis. unggah gambar: materi ATAU editor cover
+// ATAU pengumuman).
+func userCanAny(u user, actions ...adminAction) bool {
+	for _, a := range actions {
+		if userCan(u, a) {
+			return true
+		}
+	}
+	return false
+}
+
+func requireAnyStaffAction(w http.ResponseWriter, u user, actions ...adminAction) bool {
+	if !userCanAny(u, actions...) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return false
 	}

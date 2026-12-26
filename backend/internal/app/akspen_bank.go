@@ -24,14 +24,23 @@ type akspenBankItem struct {
 
 var akspenBankKinds = map[string]bool{"event": true, "pengajuan": true, "pengumuman": true, "arsip": true}
 
+// bankActionForKind: pengumuman bidang sendiri; pengajuan/
+// arsip/event tetap bank_manage.
+func bankActionForKind(kind string) adminAction {
+	if kind == "pengumuman" {
+		return actionAnnouncementsManage
+	}
+	return actionBankManage
+}
+
 func (s *server) adminListAkspenBank(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionBankManage) {
-		return
-	}
 	kind := r.URL.Query().Get("kind")
 	if !akspenBankKinds[kind] {
 		writeError(w, http.StatusBadRequest, "invalid_kind")
+		return
+	}
+	if !requireStaffAction(w, u, bankActionForKind(kind)) {
 		return
 	}
 	rows, err := s.pool.Query(r.Context(), `SELECT id::text,kind,title,category,detail,status,image_url,link_url,created_at,updated_at FROM akspen_bank_items WHERE kind=$1 ORDER BY created_at DESC LIMIT 500`, kind)
@@ -90,9 +99,6 @@ func validAkspenBankMedia(b *akspenBankBody) bool {
 
 func (s *server) adminCreateAkspenBank(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionBankManage) {
-		return
-	}
 	var b akspenBankBody
 	if !decodeStrict(w, r, &b, 16384, false) {
 		return
@@ -100,6 +106,9 @@ func (s *server) adminCreateAkspenBank(w http.ResponseWriter, r *http.Request) {
 	b.Title = strings.TrimSpace(b.Title)
 	if !akspenBankKinds[b.Kind] || b.Title == "" || !validAkspenBankMedia(&b) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	if !requireStaffAction(w, u, bankActionForKind(b.Kind)) {
 		return
 	}
 	if b.Status == "" {
@@ -122,9 +131,6 @@ func (s *server) adminCreateAkspenBank(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) adminPatchAkspenBank(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionBankManage) {
-		return
-	}
 	var b akspenBankBody
 	if !decodeStrict(w, r, &b, 16384, false) {
 		return
@@ -133,8 +139,26 @@ func (s *server) adminPatchAkspenBank(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
+	// Izin mengikuti kind baris tersimpan, bukan kind kiriman:
+	// admin pengumuman tidak bisa mengedit pengajuan dengan
+	// mengaku kind=pengumuman, dan kind tidak bisa dipindah.
+	var kindTersimpan string
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT kind FROM akspen_bank_items WHERE id=$1`,
+		chi.URLParam(r, "id")).Scan(&kindTersimpan)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "bank_item_not_found")
+		return
+	}
+	if b.Kind != "" && b.Kind != kindTersimpan {
+		writeError(w, http.StatusBadRequest, "invalid_kind")
+		return
+	}
+	if !requireStaffAction(w, u, bankActionForKind(kindTersimpan)) {
+		return
+	}
 	var it akspenBankItem
-	err := s.pool.QueryRow(r.Context(), `UPDATE akspen_bank_items SET title=$2,category=$3,detail=$4,status=$5,image_url=$6,link_url=$7,updated_at=now() WHERE id=$1 RETURNING id::text,kind,title,category,detail,status,image_url,link_url,created_at,updated_at`, chi.URLParam(r, "id"), strings.TrimSpace(b.Title), b.Category, b.Detail, b.Status, b.ImageURL, b.LinkURL).Scan(&it.ID, &it.Kind, &it.Title, &it.Category, &it.Detail, &it.Status, &it.ImageURL, &it.LinkURL, &it.CreatedAt, &it.UpdatedAt)
+	err = s.pool.QueryRow(r.Context(), `UPDATE akspen_bank_items SET title=$2,category=$3,detail=$4,status=$5,image_url=$6,link_url=$7,updated_at=now() WHERE id=$1 RETURNING id::text,kind,title,category,detail,status,image_url,link_url,created_at,updated_at`, chi.URLParam(r, "id"), strings.TrimSpace(b.Title), b.Category, b.Detail, b.Status, b.ImageURL, b.LinkURL).Scan(&it.ID, &it.Kind, &it.Title, &it.Category, &it.Detail, &it.Status, &it.ImageURL, &it.LinkURL, &it.CreatedAt, &it.UpdatedAt)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -144,7 +168,15 @@ func (s *server) adminPatchAkspenBank(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) adminDeleteAkspenBank(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionBankManage) {
+	var kindTersimpan string
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT kind FROM akspen_bank_items WHERE id=$1`,
+		chi.URLParam(r, "id")).Scan(&kindTersimpan)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "bank_item_not_found")
+		return
+	}
+	if !requireStaffAction(w, u, bankActionForKind(kindTersimpan)) {
 		return
 	}
 	if _, err := s.pool.Exec(r.Context(), `DELETE FROM akspen_bank_items WHERE id=$1`, chi.URLParam(r, "id")); err != nil {

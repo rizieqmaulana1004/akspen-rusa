@@ -25,6 +25,7 @@ import {
   type AnalysisStatus,
 } from "@/lib/akspenAnalysis";
 import { useAuth } from "@/lib/auth";
+import { ToolFilterBar } from "@/components/ToolFilter";
 
 type StatusFilter = "all" | AnalysisStatus;
 
@@ -459,28 +460,21 @@ export function RiwayatAnalisisSection() {
             </div>
           ) : (
             <>
-              <div
-                className="mt-4 flex flex-wrap gap-2"
-                role="group"
-                aria-label="Filter status analisis"
-              >
-                {FILTERS.map((f) => {
-                  const active = filter === f.value;
-                  return (
-                    <button
-                      key={f.value}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setFilter(f.value)}
-                      className={`aks-pill ${active ? "aks-pill-active" : ""}`}
-                    >
-                      {f.label}
-                      <span className="tabular-nums opacity-70">
-                        {counts.get(f.value) ?? 0}
-                      </span>
-                    </button>
-                  );
-                })}
+              <div className="mt-4">
+                <ToolFilterBar
+                  title="Filter Status Analisis"
+                  groups={[{
+                    id: "status", label: "Status",
+                    options: FILTERS.filter((f) => f.value !== "all").map((f) => ({
+                      value: f.value,
+                      label: `${f.label} (${counts.get(f.value) ?? 0})`,
+                    })),
+                    value: filter,
+                    onChange: (v) => setFilter(v as StatusFilter),
+                    allLabel: `Semua (${counts.get("all") ?? 0})`,
+                  }]}
+                  countLabel={`${visible.length} kiriman`}
+                />
               </div>
 
               <div className="mt-4">

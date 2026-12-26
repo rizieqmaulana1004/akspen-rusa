@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ModalShell } from "@/components/ModalShell";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { useAuth } from "@/lib/auth";
+import { TamuCta } from "@/components/TamuCta";
 import {
   countWords,
   fetchMateriPractice,
@@ -247,14 +248,31 @@ function TesPemahaman({
           ) : (
             <div className="mt-5">
               <p className="text-sm font-semibold text-ink/70 dark:text-white/70">
-                Masuk dulu buat ikut tes dan menyimpan nilaimu.
+                Masuk atau daftar dulu buat ikut tes dan menyimpan
+                nilaimu. Sesudahnya kamu kembali ke materi ini.
               </p>
-              <Link
-                href={`/login?next=/materi/${slug}/baca`}
-                className="aks-btn-primary mt-3 w-full shadow-lift sm:w-auto"
-              >
-                Masuk
-              </Link>
+              <p className="mt-2 text-[13px] leading-5 text-ink/55 dark:text-white/55">
+                Pratinjau: soal pilihan ganda satu per satu, nilai
+                langsung keluar, dan praktik terbuka setelah lulus.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2.5">
+                <Link
+                  href={`/login?next=/materi/${slug}/baca`}
+                  className="aks-btn-primary min-w-[120px] shadow-lift"
+                >
+                  Masuk
+                </Link>
+                <Link
+                  href={`/register?next=/materi/${slug}/baca`}
+                  className="aks-btn-secondary min-w-[120px]"
+                >
+                  Daftar
+                </Link>
+              </div>
+              <p className="mt-3 text-[13px] leading-5 text-ink/55 dark:text-white/55">
+                Daftar memakai Kode Akses dari admin grup WhatsApp
+                AKSPEN RUSA.
+              </p>
             </div>
           )}
         </div>
@@ -886,6 +904,23 @@ export function MateriUjian({
           onSubmitted={() => void loadPractice()}
           onClose={() => setPracticeOpen(false)}
         />
+      ) : null}
+      {adaTes && !loggedIn && !authLoading ? (
+        // Tamu yang mendarat di #tes-praktik dari detail materi:
+        // pintu Tes & Praktik tetap terlihat jelas di akhir
+        // artikel, bukan hanya tombol bar bawah.
+        <div className="mt-14">
+          <TamuCta
+            next={`/materi/${slug}/baca`}
+            judul="Tes Pemahaman & Ujian Praktik"
+            teks="Materi ini punya tes pemahaman, dan praktiknya terbuka setelah lulus. Masuk atau daftar dulu untuk ikut dan menyimpan nilaimu."
+            pratinjau={[
+              "Soal pilihan ganda satu per satu",
+              "Nilai langsung keluar",
+              "Praktik dinilai admin setelah lulus",
+            ]}
+          />
+        </div>
       ) : null}
       {loadFailed && loggedIn ? (
         <div className="mt-14">

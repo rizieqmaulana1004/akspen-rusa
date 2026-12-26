@@ -10,7 +10,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchGlossaryTerms, type GlossaryTerm } from "@/lib/glossary";
 import { lookupKbbi } from "@/lib/kbbi";
 import { API_URL } from "@/lib/apiUrl";
-import { CategoryFilter } from "@/components/CategoryFilter";
+import { ToolFilterBar, ToolPicker } from "@/components/ToolFilter";
+import Link from "@/components/LocaleLink";
+import { useAuth } from "@/lib/auth";
+import { formatToolCount, isCleanTerm } from "@/lib/toolDisplay";
 import {
   EntryList,
   EntryPopup,
@@ -74,7 +77,7 @@ export function TesaurusSection() {
   return (
     <section aria-labelledby="tesaurus-title">
       <Title id="tesaurus-title" sub="Sinonim dan antonim. Klik padanan buat lanjut mencari.">
-        Tesaurus Sinonim &amp; Antonim
+        Tesaurus
       </Title>
       <div className="aks-card aks-card-pad mt-4">
         <form
@@ -85,7 +88,7 @@ export function TesaurusSection() {
             placeholder="Coba: senang, besar, cepat…"
             className="aks-input mt-0 min-w-[160px] flex-1" aria-label="Kata yang dicari padanannya" />
           <button type="submit" className="aks-btn-primary shrink-0" disabled={state === "loading" || !word.trim()}>
-            {state === "loading" ? "Mencari…" : "Cari"}
+            {state === "loading" ? "Mencari…" : "Cari Padanan"}
           </button>
         </form>
         {popupOpen ? (
@@ -129,7 +132,7 @@ export function TesaurusSection() {
             ) : null}
           </DictionaryPopup>
         ) : null}
-        <DictionaryList kind="tesaurus" query={word} onPick={(w) => void search(w, false)} />
+        <DictionaryList kind="tesaurus" query={popupOpen ? "" : word} onPick={(w) => void search(w, false)} />
       </div>
     </section>
   );
@@ -394,9 +397,7 @@ export function KamusBahasaSection() {
   const [state, setState] = useState<"idle" | "loading" | "notfound" | "error">("idle");
   const [popupOpen, setPopupOpen] = useState(false);
   const [popupWord, setPopupWord] = useState("");
-  const [langSort, setLangSort] = useState("az");
-  const [langPopupOpen, setLangPopupOpen] = useState(false);
-  const [langQuery, setLangQuery] = useState("");
+  const [emptyHint, setEmptyHint] = useState(false);
   
   const [listSort, setListSort] = useState("az");
   const [listCategory, setListCategory] = useState("");
@@ -410,7 +411,8 @@ export function KamusBahasaSection() {
   async function search(raw?: string, lang?: string) {
     const q = (raw ?? word).trim();
     const chosen = lang ?? from;
-    if (!q) return;
+    if (!q) { setEmptyHint(true); return; }
+    setEmptyHint(false);
     const req = ++reqRef.current;
     setWord(q);
     setPopupWord(q);
@@ -450,7 +452,6 @@ export function KamusBahasaSection() {
     setPopupOpen(false);
   };
 
-  const selectCls = "aks-input mt-0 min-h-[44px] min-w-0 flex-1";
   const fromName = LANGUAGES.find(([c]) => c === from)?.[1] ?? from;
   const bilingual = useMemo(() => {
     const needle = word.trim().toLowerCase();
@@ -477,12 +478,14 @@ export function KamusBahasaSection() {
       </Title>
       <div className="aks-card aks-card-pad mt-4">
         <div className="flex flex-wrap items-end gap-2">
-          <label className="min-w-[180px] flex-1">
-            <span className="aks-label mb-1.5">Bahasa kata</span>
-            <select value={from} onChange={(e) => changeLang(e.target.value)} className={selectCls} aria-label="Bahasa kata yang dipilih">
-              {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-            </select>
-          </label>
+          <ToolPicker
+            label="Bahasa kata"
+            title="Pilih Bahasa"
+            className="min-w-[180px] flex-1"
+            options={LANGUAGES.map(([code, name]) => ({ value: code, label: name }))}
+            value={from}
+            onChange={changeLang}
+          />
           <span className="mb-1 shrink-0 rounded-full bg-ice-soft px-3 py-1.5 text-[13px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
             Penjelasan: Indonesia
           </span>
@@ -490,7 +493,7 @@ export function KamusBahasaSection() {
         <form onSubmit={(e) => { e.preventDefault(); void search(); }} className="mt-3 flex flex-col gap-2 sm:flex-row">
           <label className="min-w-0 flex-1">
             <span className="aks-label mb-1.5">Kata Bahasa Indonesia</span>
-            <input value={word} onChange={(e) => setWord(e.target.value)}
+            <input value={word} onChange={(e) => { setWord(e.target.value); setEmptyHint(false); }}
               placeholder="Contoh: cinta, rumah, cerita…"
               className="aks-input mt-0 w-full min-w-0" aria-label="Kata Bahasa Indonesia yang dicari di kamus" />
           </label>
@@ -498,6 +501,11 @@ export function KamusBahasaSection() {
             {state === "loading" ? "Mencari…" : "Cari di Kamus"}
           </button>
         </form>
+        {emptyHint ? (
+          <p role="alert" className="mt-2 text-sm font-semibold text-danger">
+            Tulis kata Bahasa Indonesia dulu, baru cari di kamus.
+          </p>
+        ) : null}
         
         {popupOpen ? (
           <DictionaryPopup
@@ -560,27 +568,24 @@ export function KamusBahasaSection() {
                 />
               </div>
             ) : null}
-            <p className="mt-4 border-t border-ink/10 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/10 dark:text-white/50">
-              Penjelasan Bahasa Indonesia dari KBBI / Wiktionary (CC BY-SA).
-            </p>
           </article>
             ) : null}
           </DictionaryPopup>
         ) : null}
         <div className="mt-6 border-t border-ink/10 pt-4 dark:border-white/10">
           <h3 className="text-sm font-bold">Daftar Kata Indonesia – {fromName}</h3>
-          <CategoryFilter
+          <ToolFilterBar
             title="Filter Daftar Kata"
-            categories={["Kata Benda", "Kata Kerja", "Kata Sifat", "Percakapan"]}
-            value={listCategory}
-            onChange={setListCategory}
+            groups={[{
+              id: "kategori", label: "Kategori",
+              options: (["Kata Benda", "Kata Kerja", "Kata Sifat", "Percakapan"]).map((c) => ({ value: c, label: c })),
+              value: listCategory, onChange: setListCategory,
+            }]}
             countLabel={`${bilingual.length} kata`}
-            sortOptions={[
+            sort={{ options: [
               { value: "az", label: "A–Z" },
               { value: "za", label: "Z–A" },
-            ]}
-            sortValue={listSort}
-            onSortChange={setListSort}
+            ], value: listSort, onChange: setListSort }}
           />
           <div data-scroll-box className="mt-3 max-h-[420px] overflow-y-auto overscroll-contain rounded-2xl border border-ink/10 px-2 dark:border-white/10 sm:max-h-[520px]">
             <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
@@ -597,7 +602,7 @@ export function KamusBahasaSection() {
               ))}
               {bilingual.length > listLimit ? (
                 <li ref={listSentinelRef} aria-hidden="true" className="py-3 text-center text-[13px] font-semibold text-ink/45 dark:text-white/45">
-                  Memuat lagi…
+                  Memuat…
                 </li>
               ) : null}
               {bilingual.length === 0 ? (
@@ -605,55 +610,6 @@ export function KamusBahasaSection() {
               ) : null}
             </ul>
           </div>
-          <button type="button" onClick={() => setLangPopupOpen(true)}
-            className="aks-btn-secondary mt-5 w-full sm:w-auto">
-            {`Pilih Bahasa (${LANGUAGES.length})`}
-          </button>
-          {langPopupOpen ? (
-            <DictionaryPopup eyebrow="Kamus Bahasa Dunia" title="Pilih Bahasa"
-              onClose={() => setLangPopupOpen(false)}>
-              <label className="block">
-                <span className="aks-label mb-1.5">Cari bahasa</span>
-                <input value={langQuery} onChange={(e) => setLangQuery(e.target.value)}
-                  placeholder="Contoh: Jepang, Arab, Bengali…"
-                  className="aks-input mt-0 w-full" aria-label="Cari bahasa" />
-              </label>
-              <CategoryFilter
-                title="Filter Daftar Bahasa"
-                categories={[]}
-                value=""
-                onChange={() => {}}
-                countLabel={`${LANGUAGES.filter(([, name]) => name.toLowerCase().includes(langQuery.trim().toLowerCase())).length} bahasa`}
-                sortOptions={[
-                  { value: "az", label: "A–Z" },
-                  { value: "za", label: "Z–A" },
-                ]}
-                sortValue={langSort}
-                onSortChange={setLangSort}
-              />
-              <div className="mt-3 grid max-h-[46vh] gap-2 overflow-y-auto overscroll-contain pr-1 sm:grid-cols-2">
-                {[...LANGUAGES]
-                  .filter(([, name]) => name.toLowerCase().includes(langQuery.trim().toLowerCase()))
-                  .sort((a, b) => langSort === "za" ? b[1].localeCompare(a[1], "id") : a[1].localeCompare(b[1], "id"))
-                  .map(([code, name]) => (
-                    <button key={code} type="button"
-                      onClick={() => { changeLang(code); setLangPopupOpen(false); }}
-                      aria-pressed={from === code}
-                      className={`flex min-h-[48px] items-center justify-between gap-2 rounded-2xl border px-3.5 py-2 text-left text-sm font-semibold transition ${from === code
-                        ? "border-ice bg-ice-soft/80 text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                        : "border-ink/10 text-ink hover:border-ice/50 hover:bg-ice-soft/50 dark:border-white/10 dark:text-white dark:hover:bg-white/[0.04]"}`}>
-                      <span className="min-w-0 truncate">{name}</span>
-                      <span aria-hidden="true" className="shrink-0 text-ink/35 dark:text-white/35">›</span>
-                    </button>
-                  ))}
-                {LANGUAGES.filter(([, name]) => name.toLowerCase().includes(langQuery.trim().toLowerCase())).length === 0 ? (
-                  <p role="status" className="py-6 text-center text-sm text-ink/60 dark:text-white/60 sm:col-span-2">
-                    Bahasa tidak ketemu. Coba nama lain.
-                  </p>
-                ) : null}
-              </div>
-            </DictionaryPopup>
-          ) : null}
         </div>
       </div>
     </section>
@@ -661,6 +617,7 @@ export function KamusBahasaSection() {
 }
 
 export function TranslateSection() {
+  const { user, loading: authLoading } = useAuth();
   const [from, setFrom] = useState("id");
   const [to, setTo] = useState("en");
   const [text, setText] = useState("");
@@ -671,11 +628,13 @@ export function TranslateSection() {
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
   const [popupOpen, setPopupOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [emptyHint, setEmptyHint] = useState(false);
   const reqRef = useRef(0);
 
   async function run() {
     const q = text.trim();
-    if (!q) return;
+    if (!q) { setEmptyHint(true); return; }
+    setEmptyHint(false);
     const req = ++reqRef.current;
     setState("loading");
     setResult("");
@@ -693,17 +652,21 @@ export function TranslateSection() {
   }
 
   const langName = (code: string) => LANGUAGES.find(([c]) => c === code)?.[1] ?? code;
-  const selectCls = "aks-input mt-0 min-h-[44px] min-w-0 flex-1";
+  const langOptions = LANGUAGES.map(([code, name]) => ({ value: code, label: name }));
   return (
     <section aria-labelledby="translate-title">
       <Title id="translate-title" sub="Terjemahkan kata atau kalimat antar bahasa dunia.">
         Penerjemah
       </Title>
       <div className="aks-card aks-card-pad mt-4">
-        <div className="flex items-center gap-2">
-          <select value={from} onChange={(e) => setFrom(e.target.value)} className={selectCls} aria-label="Bahasa asal">
-            {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-          </select>
+        {!authLoading && !user ? (
+          <p role="status" className="mb-3 rounded-2xl bg-ice-soft/70 px-4 py-3 text-sm font-semibold leading-6 text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
+            Penerjemah khusus member. Masuk dulu buat menerjemahkan teks.
+          </p>
+        ) : null}
+        <div className="flex items-end gap-2">
+          <ToolPicker label="Bahasa asal" title="Pilih Bahasa Asal" className="min-w-0 flex-1"
+            options={langOptions} value={from} onChange={setFrom} />
           <button type="button" aria-label="Tukar bahasa"
             className="aks-btn-secondary shrink-0 px-3"
             onClick={() => {
@@ -715,18 +678,28 @@ export function TranslateSection() {
                 setResultMeta({ from: resultMeta.to, to: resultMeta.from, source: result });
               }
             }}>⇄</button>
-          <select value={to} onChange={(e) => setTo(e.target.value)} className={selectCls} aria-label="Bahasa tujuan">
-            {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-          </select>
+          <ToolPicker label="Bahasa tujuan" title="Pilih Bahasa Tujuan" className="min-w-0 flex-1"
+            options={langOptions} value={to} onChange={setTo} />
         </div>
-        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4}
+        <textarea value={text} onChange={(e) => { setText(e.target.value); setEmptyHint(false); }} rows={4}
           placeholder="Tulis teks yang mau diterjemahkan…"
           className="aks-input mt-3 w-full resize-y leading-7" aria-label="Teks yang diterjemahkan" />
+        {emptyHint ? (
+          <p role="alert" className="mt-2 text-sm font-semibold text-danger">
+            Tulis teksnya dulu, baru terjemahkan.
+          </p>
+        ) : null}
         <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" className="aks-btn-primary"
-            disabled={state === "loading" || !text.trim()} onClick={() => void run()}>
-            {state === "loading" ? "Menerjemahkan…" : "Terjemahkan"}
-          </button>
+          {!authLoading && !user ? (
+            <Link href={`/login?next=${encodeURIComponent("/tools/translate")}`} className="aks-btn-primary">
+              Masuk buat Menerjemahkan
+            </Link>
+          ) : (
+            <button type="button" className="aks-btn-primary"
+              disabled={state === "loading"} onClick={() => void run()}>
+              {state === "loading" ? "Menerjemahkan…" : "Terjemahkan"}
+            </button>
+          )}
           {result && !popupOpen ? (
             <button type="button" className="aks-btn-secondary" onClick={() => setPopupOpen(true)}>
               Lihat Hasil Terakhir
@@ -746,7 +719,7 @@ export function TranslateSection() {
             ) : state === "error" ? (
               <div role="alert">
                 <p className="text-sm font-semibold text-danger">
-                  Penerjemah belum bisa dihubungi. Coba lagi sebentar.
+                  Terjemahan gagal. Periksa koneksimu, lalu coba lagi.
                 </p>
                 <button type="button" className="aks-btn-secondary mt-3" onClick={() => void run()}>Coba Lagi</button>
               </div>
@@ -822,7 +795,8 @@ export function KosakataSastraSection() {
     const fromPanel = panel.entries
       .map((e) => panelToDisplay(e, "Umum"))
       .filter((e) => !category || e.category === category);
-    const out = mergeDisplayEntries([admin, fromPanel]);
+    const out = mergeDisplayEntries([admin, fromPanel])
+      .filter((e) => isCleanTerm(e.term));
     if (sort === "za") out.sort((a, b) => b.term.localeCompare(a.term, "id"));
     else if (sort === "kategori") {
       out.sort((a, b) => a.category.localeCompare(b.category, "id") || a.term.localeCompare(b.term, "id"));
@@ -843,17 +817,19 @@ export function KosakataSastraSection() {
             placeholder="Coba: sendu, senja, nestapa…"
             className="aks-input mt-0 min-w-0 flex-1" aria-label="Cari kosakata sastra" />
         </div>
-        <CategoryFilter
+        <ToolFilterBar
           title="Filter Kosakata Sastra"
-          categories={categories}
-          value={category}
-          onChange={setCategory}
-          countLabel={panel.panelActive
-            ? `${panel.total} kata`
-            : showLoading ? "Memuat…" : showError ? "Gagal dimuat" : `${shown.length} kata`}
-          sortOptions={SORT_OPTIONS}
-          sortValue={sort}
-          onSortChange={setSort}
+          groups={[{
+            id: "kategori", label: "Kategori",
+            options: (categories).map((c) => ({ value: c, label: c })),
+            value: category, onChange: setCategory,
+          }]}
+          countLabel={showLoading ? "Memuat…"
+            : showError ? "Gagal dimuat"
+            : panel.panelActive && !category && !q.trim()
+              ? `${formatToolCount(panel.total)} kata`
+              : `${formatToolCount(shown.length)} kata`}
+          sort={{ options: SORT_OPTIONS, value: sort, onChange: setSort }}
         />
         {showLoading ? (
           <p role="status" className="mt-4 text-sm font-semibold text-ink/60 dark:text-white/60">
@@ -934,7 +910,6 @@ export function NamaTokohSection() {
     </p>
   ) : null;
 
-  const selectCls = "aks-input mt-0 w-full min-w-0";
   return (
     <section aria-labelledby="nama-tokoh-title">
       <Title id="nama-tokoh-title" sub="Nama asli per negara, bisa diatur era lampau, modern, atau masa depan.">
@@ -942,52 +917,30 @@ export function NamaTokohSection() {
       </Title>
       <div className="aks-card aks-card-pad mt-4">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          <label className="block min-w-0">
-            <span className="aks-label">Negara</span>
-            <select className={selectCls} value={origin} aria-label="Negara"
-              onChange={(e) => setOrigin(e.target.value)}>
-              {NAME_ORIGINS.map((o) => (
-                <option key={o} value={o}>{NAME_ORIGIN_LABELS[o] ?? o}</option>
-              ))}
-            </select>
-          </label>
-          <label className="block min-w-0">
-            <span className="aks-label">Era</span>
-            <select className={selectCls} value={era} aria-label="Era"
-              onChange={(e) => setEra(e.target.value as NameEra)}>
-              {NAME_ERAS.map((e) => (
-                <option key={e} value={e}>{NAME_ERA_LABELS[e]}</option>
-              ))}
-            </select>
-          </label>
-          <label className="block min-w-0">
-            <span className="aks-label">Jenis tokoh</span>
-            <select className={selectCls} value={gender} aria-label="Jenis tokoh"
-              onChange={(e) => setGender(e.target.value as NameGender)}>
-              <option value="neutral">Netral</option>
-              <option value="male">Laki-laki</option>
-              <option value="female">Perempuan</option>
-            </select>
-          </label>
-          <label className="block min-w-0">
-            <span className="aks-label">Genre</span>
-            <select className={selectCls} value={genre} aria-label="Genre"
-              onChange={(e) => setGenre(e.target.value as NameGenre)}>
-              <option value="modern">Modern</option>
-              <option value="romance">Romansa</option>
-              <option value="mystery">Misteri / Klasik</option>
-              <option value="fantasy">Fantasi</option>
-            </select>
-          </label>
-          <label className="block min-w-0">
-            <span className="aks-label">Jumlah</span>
-            <select className={selectCls} value={count} aria-label="Jumlah nama"
-              onChange={(e) => setCount(Number(e.target.value))}>
-              {[12, 24, 48, 96].map((c) => (
-                <option key={c} value={c}>{`${c} nama`}</option>
-              ))}
-            </select>
-          </label>
+          <ToolPicker label="Negara" title="Pilih Negara" className="min-w-0"
+            options={NAME_ORIGINS.map((o) => ({ value: o, label: NAME_ORIGIN_LABELS[o] ?? o }))}
+            value={origin} onChange={setOrigin} />
+          <ToolPicker label="Era" title="Pilih Era" className="min-w-0"
+            options={NAME_ERAS.map((e) => ({ value: e, label: NAME_ERA_LABELS[e] }))}
+            value={era} onChange={(v) => setEra(v as NameEra)} />
+          <ToolPicker label="Jenis tokoh" title="Pilih Jenis Tokoh" className="min-w-0"
+            options={[
+              { value: "neutral", label: "Netral" },
+              { value: "male", label: "Laki-laki" },
+              { value: "female", label: "Perempuan" },
+            ]}
+            value={gender} onChange={(v) => setGender(v as NameGender)} />
+          <ToolPicker label="Genre" title="Pilih Genre" className="min-w-0"
+            options={[
+              { value: "modern", label: "Modern" },
+              { value: "romance", label: "Romansa" },
+              { value: "mystery", label: "Misteri / Klasik" },
+              { value: "fantasy", label: "Fantasi" },
+            ]}
+            value={genre} onChange={(v) => setGenre(v as NameGenre)} />
+          <ToolPicker label="Jumlah" title="Pilih Jumlah Nama" className="min-w-0"
+            options={[12, 24, 48, 96].map((c) => ({ value: String(c), label: `${c} nama` }))}
+            value={String(count)} onChange={(v) => setCount(Number(v))} />
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">

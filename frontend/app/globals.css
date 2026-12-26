@@ -258,7 +258,7 @@
     border-radius: 4px;
   }
   .dark :focus-visible {
-    outline-color: var(--aks-ice);
+    outline-color: var(--aks-ice-bright);
   }
   /* Full-viewport dismiss backdrops are mouse/touch targets (Esc
      and the panel's own close button serve keyboards): the global
@@ -266,7 +266,13 @@
      viewport. Same for the skip-link target <main>. */
   button.fixed.inset-0:focus-visible,
   button.absolute.inset-0:focus-visible,
-  main:focus-visible {
+  main:focus-visible,
+  /* Panel dialog difokuskan programatis saat popup dibuka:
+     outline global melukis kotak biru mengelilingi seluruh
+     isi (popup pengumuman). Fokus keyboard tetap kelihatan
+     di tombol/tautan/checkbox di dalamnya. */
+  [role="dialog"][tabindex="-1"]:focus,
+  [role="dialog"][tabindex="-1"]:focus-visible {
     outline: none;
   }
 
@@ -332,7 +338,7 @@
     @apply p-4 sm:p-5;
   }
   .aks-input {
-    @apply mt-1.5 min-h-[44px] w-full rounded-lg border border-ink/15 bg-white px-3 py-2 text-[15px] leading-6 text-ink transition placeholder:text-ink/35 hover:border-ink/30 focus:border-ice-deep focus:outline-none focus:ring-2 focus:ring-ice/25 dark:border-white/15 dark:bg-graphite dark:text-graphite-text dark:placeholder:text-white/35 dark:hover:border-white/30;
+    @apply mt-1.5 min-h-[44px] w-full rounded-lg border border-ink/15 bg-white px-3 py-2 text-[15px] leading-6 text-ink transition placeholder:text-ink/65 hover:border-ink/30 focus:border-ice-deep focus:outline-none focus:ring-2 focus:ring-ice/40 dark:focus:border-ice-bright dark:focus:ring-ice-bright/30 dark:border-white/15 dark:bg-graphite dark:text-graphite-text dark:placeholder:text-white/60 dark:hover:border-white/30;
   }
   .aks-label {
     @apply block text-[13px] font-semibold text-ink/75 dark:text-white/75;
@@ -378,7 +384,7 @@
     @apply bg-ice-calm text-white hover:bg-ice-calmHover dark:bg-ice-calmDark dark:text-white dark:hover:bg-ice-calm;
   }
   .aks-kicker {
-    @apply text-[11px] font-semibold uppercase tracking-[0.04em] text-ink/50 dark:text-white/50;
+    @apply text-[11px] font-semibold uppercase tracking-[0.04em] text-ink/70 dark:text-white/65;
   }
   /* Section titles are set in Newsreader — the literary serif is
      AKSPEN RUSA's editorial voice; Plus Jakarta stays for UI chrome,
@@ -483,7 +489,7 @@
     @apply text-[15px] [font-weight:650] leading-snug text-ink dark:text-white;
   }
   .aks-meta {
-    @apply text-[13px] leading-5 text-ink/60 dark:text-white/60;
+    @apply text-[13px] leading-5 text-ink/70 dark:text-white/65;
   }
   .aks-badge {
     @apply inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-sm px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.04em];
@@ -491,7 +497,7 @@
   /* Raw identifiers (UUIDs, slugs): small mono meta, never body
      size. Add truncate + a max-w at the use site in tables. */
   .aks-id {
-    @apply font-mono text-[11px] leading-4 text-ink/45 dark:text-white/45;
+    @apply font-mono text-[11px] leading-4 text-ink/70 dark:text-white/65;
   }
   .aks-divider {
     @apply border-ink/10 dark:border-white/10;
@@ -502,7 +508,7 @@
     @apply w-full border-collapse text-left text-sm;
   }
   .aks-table th {
-    @apply border-b border-ink/15 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink/50 dark:border-white/15 dark:text-white/50;
+    @apply border-b border-ink/15 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink/70 dark:border-white/15 dark:text-white/65;
   }
   .aks-table td {
     @apply border-b border-ink/[0.07] px-3 py-2.5 align-top dark:border-white/[0.07];
@@ -588,7 +594,7 @@
     @apply text-[22px] font-bold leading-tight tabular-nums tracking-[-0.01em] text-ink dark:text-white;
   }
   .aks-stat-label {
-    @apply text-[11px] font-semibold uppercase tracking-[0.04em] text-ink/50 dark:text-white/50;
+    @apply text-[11px] font-semibold uppercase tracking-[0.04em] text-ink/70 dark:text-white/65;
   }
   /* Empty state: one quiet ruled block, left-aligned, no dashed
      box, no giant icon. */
@@ -646,7 +652,7 @@
     @apply text-[15px] leading-6 text-ink dark:text-graphite-text;
   }
   .aks-caption {
-    @apply text-[11px] leading-4 text-ink/55 dark:text-white/55;
+    @apply text-[11px] leading-4 text-ink/70 dark:text-white/65;
   }
 
   /* Alert: the one inline-message language. Left rule + soft tint
@@ -701,7 +707,7 @@
     @apply rounded-lg border border-ink/10 bg-white shadow-lift dark:border-white/10 dark:bg-graphite-surface;
   }
   .aks-backdrop {
-    @apply fixed inset-0 bg-ink/45 dark:bg-black/60;
+    @apply fixed inset-0 bg-ink/50 backdrop-blur-lg dark:bg-black/65;
   }
   /* Badge tones on semantic tokens (StatusBadge + UiPrimitives
      Badge share these; no emerald/amber badge one-offs). */
@@ -718,7 +724,7 @@
     @apply bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright;
   }
   .aks-badge-muted {
-    @apply bg-ink/[0.06] text-ink/60 dark:bg-white/10 dark:text-white/60;
+    @apply bg-ink/[0.06] text-ink/75 dark:bg-white/10 dark:text-white/70;
   }
 
   /* ---- Motion system (Maulana, 2026-12-13): tasteful, professional.
@@ -1407,20 +1413,142 @@
      !important supaya tidak ada permukaan yang lolos dengan
      /85 /90 /95 /98 sendiri-sendiri, dan blur-nya tidak
      ketimpa utility backdrop-blur (8px) Tailwind.
+     Audit 2026-12-27: blur 20px masih menyisakan bentuk teks
+     di belakang panel (filter/hasil popup susah dibaca), jadi
+     blur dinaikkan ke 64px + brightness wash — terang
+     dicerahkan, gelap digelapkan — supaya isi di belakang
+     jadi bidang rata, bukan bayangan huruf. Opacity permukaan
+     tetap 70% sesuai keputusan Rizieq. Panel yang hidup di
+     dalam header pill WAJIB portal keluar (AnchoredPanel):
+     backdrop-filter header adalah backdrop-root, blur panel
+     di dalamnya cuma mengaburkan isi pill, bukan halaman.
      Pengecualian: panel polos popup gambar (.aks-modal-bare)
      tetap transparan, gambarnya yang tampil. */
   .aks-dropdown, .aks-popover, .aks-modal-panel:not(.aks-modal-bare),
   .aks-drawer-panel, .aks-drawer-panel-right,
   [role="menu"], [role="listbox"] {
     background-color: rgb(255 255 255 / 0.7) !important;
-    -webkit-backdrop-filter: blur(20px) saturate(1.4) !important;
-    backdrop-filter: blur(20px) saturate(1.4) !important;
+    -webkit-backdrop-filter: blur(64px) saturate(1.6) brightness(1.12) !important;
+    backdrop-filter: blur(64px) saturate(1.6) brightness(1.12) !important;
   }
   .dark .aks-dropdown, .dark .aks-popover,
   .dark .aks-modal-panel:not(.aks-modal-bare),
   .dark .aks-drawer-panel, .dark .aks-drawer-panel-right,
   .dark [role="menu"], .dark [role="listbox"] {
     background-color: rgb(24 28 36 / 0.7) !important;
+    -webkit-backdrop-filter: blur(64px) saturate(1.3) brightness(0.58) !important;
+    backdrop-filter: blur(64px) saturate(1.3) brightness(0.58) !important;
+  }
+  /* Teks sekunder di permukaan 70%: ink/35–60 di atas kaca
+     tembus kontrasnya jatuh di bawah ambang baca (audit
+     2026-12-27). Di dalam panel/menu/popup saja, teks redup
+     dinaikkan ke ink/80 (gelap: white/82); di halaman biasa
+     hierarki redup tetap seperti semula. Kelas hover: tidak
+     ikut — itu state, bukan teks diam. !important wajib:
+     aturan ini di layer components, utility text-ink/* di
+     layer utilities yang menang tanpa itu. */
+  .aks-dropdown .text-ink\/35, .aks-dropdown .text-ink\/40,
+  .aks-dropdown .text-ink\/45, .aks-dropdown .text-ink\/50,
+  .aks-dropdown .text-ink\/55, .aks-dropdown .text-ink\/60,
+  .aks-popover .text-ink\/35, .aks-popover .text-ink\/40,
+  .aks-popover .text-ink\/45, .aks-popover .text-ink\/50,
+  .aks-popover .text-ink\/55, .aks-popover .text-ink\/60,
+  .aks-modal-panel:not(.aks-modal-bare) .text-ink\/35,
+  .aks-modal-panel:not(.aks-modal-bare) .text-ink\/40,
+  .aks-modal-panel:not(.aks-modal-bare) .text-ink\/45,
+  .aks-modal-panel:not(.aks-modal-bare) .text-ink\/50,
+  .aks-modal-panel:not(.aks-modal-bare) .text-ink\/55,
+  .aks-modal-panel:not(.aks-modal-bare) .text-ink\/60,
+  [role="menu"] .text-ink\/35, [role="menu"] .text-ink\/40,
+  [role="menu"] .text-ink\/45, [role="menu"] .text-ink\/50,
+  [role="menu"] .text-ink\/55, [role="menu"] .text-ink\/60,
+  [role="listbox"] .text-ink\/35, [role="listbox"] .text-ink\/40,
+  [role="listbox"] .text-ink\/45, [role="listbox"] .text-ink\/50,
+  [role="listbox"] .text-ink\/55, [role="listbox"] .text-ink\/60 {
+    color: rgb(27 39 64 / 0.8) !important;
+  }
+  .dark .aks-dropdown .dark\:text-white\/35,
+  .dark .aks-dropdown .dark\:text-white\/40,
+  .dark .aks-dropdown .dark\:text-white\/45,
+  .dark .aks-dropdown .dark\:text-white\/50,
+  .dark .aks-dropdown .dark\:text-white\/55,
+  .dark .aks-dropdown .dark\:text-white\/60,
+  .dark .aks-popover .dark\:text-white\/35,
+  .dark .aks-popover .dark\:text-white\/40,
+  .dark .aks-popover .dark\:text-white\/45,
+  .dark .aks-popover .dark\:text-white\/50,
+  .dark .aks-popover .dark\:text-white\/55,
+  .dark .aks-popover .dark\:text-white\/60,
+  .dark .aks-modal-panel:not(.aks-modal-bare) .dark\:text-white\/35,
+  .dark .aks-modal-panel:not(.aks-modal-bare) .dark\:text-white\/40,
+  .dark .aks-modal-panel:not(.aks-modal-bare) .dark\:text-white\/45,
+  .dark .aks-modal-panel:not(.aks-modal-bare) .dark\:text-white\/50,
+  .dark .aks-modal-panel:not(.aks-modal-bare) .dark\:text-white\/55,
+  .dark .aks-modal-panel:not(.aks-modal-bare) .dark\:text-white\/60,
+  .dark [role="menu"] .dark\:text-white\/35,
+  .dark [role="menu"] .dark\:text-white\/40,
+  .dark [role="menu"] .dark\:text-white\/45,
+  .dark [role="menu"] .dark\:text-white\/50,
+  .dark [role="menu"] .dark\:text-white\/55,
+  .dark [role="menu"] .dark\:text-white\/60,
+  .dark [role="listbox"] .dark\:text-white\/35,
+  .dark [role="listbox"] .dark\:text-white\/40,
+  .dark [role="listbox"] .dark\:text-white\/45,
+  .dark [role="listbox"] .dark\:text-white\/50,
+  .dark [role="listbox"] .dark\:text-white\/55,
+  .dark [role="listbox"] .dark\:text-white\/60 {
+    color: rgb(255 255 255 / 0.82) !important;
+  }
+  /* Meta/kicker/stat-label ikut dinaikkan di permukaan kaca:
+     ketiganya ink/50–60 dari definisi komponennya. */
+  .aks-dropdown .aks-meta, .aks-popover .aks-meta,
+  .aks-modal-panel:not(.aks-modal-bare) .aks-meta,
+  [role="menu"] .aks-meta, [role="listbox"] .aks-meta,
+  .aks-dropdown .aks-kicker, .aks-popover .aks-kicker,
+  .aks-modal-panel:not(.aks-modal-bare) .aks-kicker,
+  [role="menu"] .aks-kicker,
+  .aks-dropdown .aks-stat-label, .aks-popover .aks-stat-label,
+  .aks-modal-panel:not(.aks-modal-bare) .aks-stat-label,
+  [role="menu"] .aks-stat-label {
+    color: rgb(27 39 64 / 0.8) !important;
+  }
+  .dark .aks-dropdown .aks-meta, .dark .aks-popover .aks-meta,
+  .dark .aks-modal-panel:not(.aks-modal-bare) .aks-meta,
+  .dark [role="menu"] .aks-meta, .dark [role="listbox"] .aks-meta,
+  .dark .aks-dropdown .aks-kicker, .dark .aks-popover .aks-kicker,
+  .dark .aks-modal-panel:not(.aks-modal-bare) .aks-kicker,
+  .dark [role="menu"] .aks-kicker,
+  .dark .aks-dropdown .aks-stat-label,
+  .dark .aks-popover .aks-stat-label,
+  .dark .aks-modal-panel:not(.aks-modal-bare) .aks-stat-label,
+  .dark [role="menu"] .aks-stat-label {
+    color: rgb(255 255 255 / 0.82) !important;
+  }
+  /* Placeholder input di popup/search: ink/35 tidak terbaca di
+     atas kaca; naikkan khusus di permukaan. */
+  .aks-modal-panel:not(.aks-modal-bare) .aks-input::placeholder,
+  .aks-dropdown .aks-input::placeholder,
+  .aks-popover .aks-input::placeholder {
+    color: rgb(27 39 64 / 0.62) !important;
+  }
+  .dark .aks-modal-panel:not(.aks-modal-bare) .aks-input::placeholder,
+  .dark .aks-dropdown .aks-input::placeholder,
+  .dark .aks-popover .aks-input::placeholder {
+    color: rgb(255 255 255 / 0.62) !important;
+  }
+  /* Chrome melayang yang bukan menu/modal (pill header, bottom
+     nav, bar Filter): permukaan sama 70%, blur 40px + wash
+     supaya teks halaman yang lewat di bawahnya tidak terbaca
+     bentuknya (audit 2026-12-27). */
+  .aks-glass-chrome {
+    background-color: rgb(255 255 255 / 0.7) !important;
+    -webkit-backdrop-filter: blur(40px) saturate(1.55) brightness(1.09) !important;
+    backdrop-filter: blur(40px) saturate(1.55) brightness(1.09) !important;
+  }
+  .dark .aks-glass-chrome {
+    background-color: rgb(24 28 36 / 0.7) !important;
+    -webkit-backdrop-filter: blur(40px) saturate(1.3) brightness(0.64) !important;
+    backdrop-filter: blur(40px) saturate(1.3) brightness(0.64) !important;
   }
   .aks-dropdown {
     transform-origin: top right;

@@ -164,7 +164,7 @@ func (s *server) getAkspenToolsConfig(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) adminPutAkspenToolsConfig(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionToolsManage) {
 		return
 	}
 	var body struct {
@@ -345,7 +345,7 @@ type akspenKamusCustom struct {
 
 func (s *server) adminListKamusCustom(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionKamusManage) {
 		return
 	}
 	rows, err := s.pool.Query(r.Context(),
@@ -388,7 +388,7 @@ func (s *server) adminListKamusCustom(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) adminUpsertKamusCustom(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionKamusManage) {
 		return
 	}
 	var body akspenKamusCustom
@@ -431,7 +431,7 @@ func (s *server) adminUpsertKamusCustom(w http.ResponseWriter, r *http.Request) 
 
 func (s *server) adminDeleteKamusCustom(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionKamusManage) {
 		return
 	}
 	if _, err := s.pool.Exec(r.Context(),

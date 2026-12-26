@@ -212,5 +212,5 @@ test("tanpa budaya, audio/TTS, link/embed keluar di UI member", () => {
   }
   // Popup frosted 70% blur lewat DictionaryPopup + filter seragam.
   assert.ok(ui.includes("DictionaryPopup"));
-  assert.ok(ui.includes("CategoryFilter"));
+  assert.ok(ui.includes("ToolFilterBar"));
 });
