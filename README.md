@@ -8,8 +8,7 @@ menerbitkan. Warna navy/putih, logo emblem AKSPEN RUSA,
 bahasa Indonesia saja.
 
 Live di https://akspenrusa.my.id (VPS kecil: Go :8080,
-Next.js :3000, PostgreSQL, Caddy). Pendaftaran memakai Kode
-Akses dari admin grup WhatsApp. Role: Super User, Admin
+Next.js :3000, PostgreSQL, Caddy). Role: Super User, Admin
 Utama, Admin, Member, Pengunjung.
 
 Yang **tidak ada** di AKSPEN RUSA (dan tidak boleh muncul di
@@ -227,7 +226,7 @@ Batch backend Area A, migrasi `000119_akspen_backend_hardening`
 - **Audit log**: mutasi admin AKSPEN (materi, tipe, kamus, quiz/
   praktik, badge, pengumuman/bank, Beranda, tools/AI config,
   kamus custom, email kirim/routing) tercatat di
-  `admin_audit_log`; kode akses sudah audit in-transaction.
+  `admin_audit_log`.
 - **Notifikasi**: komentar/balasan materi dan kiriman/hasil
   penilaian praktik membuat notifikasi in-app (kategori
   `materi`/`praktik`).

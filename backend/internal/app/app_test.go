@@ -30,11 +30,6 @@ import (
 	"novelovia/backend/internal/migrate"
 )
 
-// testAccessCode is the unlimited invite code seeded by setup()
-// for register helpers (see akspen_access_codes_test.go for the
-// negative cases, which use their own codes).
-const testAccessCode = "TEST-ACCESS-CODE"
-
 var (
 	testOnce   sync.Once
 	testSkip   string
@@ -91,18 +86,6 @@ func setup(t *testing.T) {
 			return
 		}
 		testPool = pool
-		// AKSPEN registration is invite-only (000098): one shared
-		// unlimited test code so every register helper/body below
-		// passes the gate. Negative access-code cases insert
-		// their own codes (akspen_access_codes_test.go). This row
-		// exists only in the throwaway test schema.
-		if _, err := pool.Exec(ctx,
-			`INSERT INTO akspen_access_codes (code, label, max_uses)
-			 VALUES ($1, 'test helper', NULL)
-			 ON CONFLICT (code) DO NOTHING`, testAccessCode); err != nil {
-			testSkip = fmt.Sprintf("seed test access code: %v", err)
-			return
-		}
 		uploadDir, err := os.MkdirTemp("", "novelovia-test-uploads")
 		if err != nil {
 			testSkip = fmt.Sprintf("upload temp dir: %v", err)
@@ -192,7 +175,7 @@ func uniqueEmail(prefix string) string {
 }
 
 // register creates an account through the AKSPEN registration
-// contract: valid access code (testAccessCode), result is always
+// contract (open registration, no access code): result is always
 // a member (pembaca + penulis: account_type reader, stored role
 // author, roles [author reader]) whatever role the caller asks
 // for — "reader"/"author" only select the account_type/payment
@@ -209,7 +192,6 @@ func register(t *testing.T, role, language string) (access, refresh string, user
 		"password":              "password-tes-123",
 		"password_confirmation": "password-tes-123",
 		"preferred_language":    language,
-		"access_code":           testAccessCode,
 	}
 	if role == "author" {
 		accountType = "creator"
@@ -242,9 +224,8 @@ func register(t *testing.T, role, language string) (access, refresh string, user
 	return access, refresh, user
 }
 
-// registerBodyFor builds a valid AKSPEN register payload
-// (including the shared test access code) for direct-call tests;
-// mutate the returned map per case.
+// registerBodyFor builds a valid AKSPEN register payload for
+// direct-call tests; mutate the returned map per case.
 func registerBodyFor(accountType string) map[string]any {
 	seq := emailSeq.Add(1)
 	body := map[string]any{
@@ -255,7 +236,6 @@ func registerBodyFor(accountType string) map[string]any {
 		"password":              "password-tes-123",
 		"password_confirmation": "password-tes-123",
 		"preferred_language":    "id",
-		"access_code":           testAccessCode,
 	}
 	if accountType == "creator" {
 		body["payment"] = map[string]any{

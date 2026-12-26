@@ -5,9 +5,9 @@ package app
 // here so username/full-name/payment/referral rules can never
 // drift between the two doors.
 //
-// AKSPEN RUSA contract: registration is invite-only — a valid
-// access code is mandatory (000098, akspen_access_codes.go) and
-// is consumed in the same transaction as the account. Every new
+// AKSPEN RUSA contract: registration is open (000125 removed
+// the invite access code; anti-spam rate limits on the register
+// route remain). Every new
 // account is a member: pembaca + penulis from day one. That is
 // stored as account_type 'reader' + role 'author' (the explicit-
 // writer shape composeRoles turns into roles [author, reader]),
@@ -151,10 +151,6 @@ type newAccountParams struct {
 	PreferredLanguage string
 	ReferralCode      string // already normalised, "" = none
 	Payment           *paymentBody
-	// AccessCode is the raw AKSPEN invite code; mandatory.
-	// Validated + consumed inside createAccountTx so no
-	// registration door can forget it.
-	AccessCode string
 }
 
 // createAccountTx inserts the user (+ referral + creator payout
@@ -167,16 +163,6 @@ func (s *server) createAccountTx(ctx context.Context, tx pgx.Tx,
 	p newAccountParams) (user, string, error) {
 	if _, _, _, code :=
 		validateRegistrationPayment(p.AccountType, p.FullName, p.Payment); code != "" {
-		return user{}, code, nil
-	}
-	// Access code first: without a valid code the caller learns
-	// nothing about taken usernames/emails, and the locked code
-	// row serialises concurrent registrations on the same code.
-	codeID, code, err := lockAccessCodeTx(ctx, tx, p.AccessCode)
-	if err != nil {
-		return user{}, "", err
-	}
-	if code != "" {
 		return user{}, code, nil
 	}
 	// Deterministic taken-errors before the insert (the unique
@@ -201,7 +187,7 @@ func (s *server) createAccountTx(ctx context.Context, tx pgx.Tx,
 		return user{}, "google_account_exists", nil
 	}
 	var u user
-	err = tx.QueryRow(ctx,
+	err := tx.QueryRow(ctx,
 		`INSERT INTO users (display_name, full_name, account_type, username,
 		                    email, password_hash, google_sub, role,
 		                    preferred_language, email_verified_at)
@@ -230,26 +216,15 @@ func (s *server) createAccountTx(ctx context.Context, tx pgx.Tx,
 	} else if code != "" {
 		return user{}, code, nil
 	}
-	// Consume the access code last, still inside the transaction:
-	// any failure above rolls the whole registration back and the
-	// code keeps its use.
-	if err := recordAccessCodeUseTx(ctx, tx, codeID, u.ID); err != nil {
-		return user{}, "", err
-	}
 	return decorateUser(u), "", nil
 }
 
-// registrationErrorStatus: taken/exists conflicts are 409, a
-// presented-but-unusable access code is 403 (registration is
-// closed to this caller), everything else validation is 400 —
-// including a missing access_code field.
+// registrationErrorStatus: taken/exists conflicts are 409,
+// everything else validation is 400.
 func registrationErrorStatus(code string) int {
 	switch code {
 	case "username_taken", "email_taken", "google_account_exists":
 		return 409
-	case errAccessCodeInvalid, errAccessCodeInactive,
-		errAccessCodeExpired, errAccessCodeExhausted:
-		return 403
 	}
 	return 400
 }

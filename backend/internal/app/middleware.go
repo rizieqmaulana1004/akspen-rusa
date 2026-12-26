@@ -323,11 +323,6 @@ const (
 	// Dashboard Ringkasan: nama/email member + deteksi copas.
 	// Bukan "overview" (itu selalu boleh buat landing konsol).
 	actionDashboardRead adminAction = "dashboard_read"
-	// Kode akses registrasi AKSPEN RUSA: membuat/mengubah/
-	// menonaktifkan kode undangan member. Pola sama: Super
-	// User + Admin Utama selalu, Admin biasa hanya bila
-	// diberi izin manage_access_codes ini.
-	actionAccessCodesManage adminAction = "manage_access_codes"
 	// Analisis Admin (000120): antrean penilaian tulisan
 	// member (bab/dialog/narasi) + hasil rubrik admin.
 	actionAnalysisManage adminAction = "analysis_manage"
@@ -373,7 +368,7 @@ var allAdminActionsList = []adminAction{
 	actionContentModeration, actionMaterialsWrite,
 	actionExamsManage, actionBadgesManage, actionEmailManage,
 	actionBankManage, actionDashboardRead,
-	actionAccessCodesManage, actionAnalysisManage,
+	actionAnalysisManage,
 	actionEditorCoverManage, actionKamusManage, actionToolsManage,
 	actionDatasetManage, actionAnnouncementsManage,
 	actionPayoutsManage,
@@ -402,7 +397,7 @@ var defaultEmployeeActions = map[adminAction]bool{
 	actionMaterialsWrite: true, actionExamsManage: true,
 	actionBadgesManage: true, actionEmailManage: true,
 	actionBankManage: true, actionDashboardRead: true,
-	actionAccessCodesManage: true, actionAnalysisManage: true,
+	actionAnalysisManage:    true,
 	actionEditorCoverManage: true, actionKamusManage: true,
 	actionToolsManage: true, actionDatasetManage: true,
 	actionAnnouncementsManage: true,

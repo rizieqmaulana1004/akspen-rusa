@@ -47,8 +47,6 @@ test("every mapped key exists in ID", () => {
     "authInvalidAccountType", "fullNameInvalid", "fullNameTooLong",
     "usernameInvalid", "usernameTaken", "passwordConfirmationMismatch",
     "paymentRequired", "paymentDestinationInvalid", "paymentNameMismatch",
-    "authAccessCodeRequired", "authAccessCodeInvalid",
-    "authAccessCodeExpired", "authAccessCodeUsed",
   ] as const;
   for (const key of keys) {
     assert.ok(dictionaries.id[key].length > 0, `id.${key}`);
@@ -67,10 +65,6 @@ test("register-flow server codes map to specific messages + fields", () => {
     ["payment_required", "paymentRequired", "payment"],
     ["invalid_destination", "paymentDestinationInvalid", "paymentDestination"],
     ["payment_name_mismatch", "paymentNameMismatch", "paymentAccountName"],
-    ["access_code_required", "authAccessCodeRequired", "accessCode"],
-    ["invalid_access_code", "authAccessCodeInvalid", "accessCode"],
-    ["access_code_expired", "authAccessCodeExpired", "accessCode"],
-    ["access_code_used", "authAccessCodeUsed", "accessCode"],
   ] as const;
   for (const [code, key, field] of cases) {
     assert.equal(authErrorKey({ status: 400, code }), key, code);

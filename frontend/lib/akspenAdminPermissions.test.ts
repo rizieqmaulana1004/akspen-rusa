@@ -71,7 +71,6 @@ test("section sensitif sembunyi untuk Admin biasa tanpa izin", () => {
     true,
   );
   assert.equal(canAccessAdminPanel(biasa, "admin", "jalur-badge"), false);
-  assert.equal(canAccessAdminPanel(biasa, "admin", "kode-akses"), false);
   assert.equal(canAccessAdminPanel([], "admin", "member"), false);
   // Admin Utama (null) + data belum tersedia (undefined): tampil.
   assert.equal(canAccessAdminPanel(null, "admin", "email"), true);

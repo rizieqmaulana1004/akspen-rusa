@@ -391,9 +391,6 @@ type registerBody struct {
 	PreferredLanguage    string       `json:"preferred_language"`
 	ReferralCode         string       `json:"referral_code"`
 	Payment              *paymentBody `json:"payment"`
-	// AccessCode is the AKSPEN invite code (000098): mandatory,
-	// consumed atomically with account creation.
-	AccessCode string `json:"access_code"`
 }
 
 func (s *server) register(w http.ResponseWriter, r *http.Request) {
@@ -464,10 +461,6 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 		}
 		referralCode = code
 	}
-	if normalizeAccessCode(body.AccessCode) == "" {
-		writeError(w, http.StatusBadRequest, errAccessCodeRequired)
-		return
-	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(body.Password), bcryptCost)
 	if err != nil {
 		s.serverError(w, err)
@@ -490,7 +483,6 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 		PreferredLanguage: body.PreferredLanguage,
 		ReferralCode:      referralCode,
 		Payment:           body.Payment,
-		AccessCode:        body.AccessCode,
 	})
 	if err != nil {
 		s.serverError(w, err)

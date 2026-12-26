@@ -161,7 +161,6 @@ func TestSensitiveAreaGranularPermissions(t *testing.T) {
 	sensitive := []adminAction{
 		actionMaterialsWrite, actionExamsManage, actionBadgesManage,
 		actionEmailManage, actionBankManage, actionDashboardRead,
-		actionAccessCodesManage,
 	}
 	utama := user{ID: "u", Role: "admin"} // nil = Admin Utama
 	superUser := user{ID: "s", Role: "super_admin"}

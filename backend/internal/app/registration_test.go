@@ -1,9 +1,8 @@
 package app_test
 
-// AKSPEN registration contract: access-code-gated member
-// registration (pembaca + penulis), full name + username,
-// password confirmation, and admin full-name correction. Access-code
-// cases themselves live in akspen_access_codes_test.go.
+// AKSPEN registration contract: open member registration
+// (pembaca + penulis), full name + username, password
+// confirmation, and admin full-name correction.
 
 import (
 	"context"

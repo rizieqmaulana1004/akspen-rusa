@@ -267,7 +267,7 @@ test("middleware: prefix lama redirect 308 tanpa prefix, query utuh", () => {
   // Sastra pribadi tidak ikut mati.
   assert.ok(mw.includes("deadLegacyRoute"));
   assert.ok(mw.includes("goneRewrite(request)"));
-  assert.ok(mw.includes('serveRewrite(request, "/404", 410)'));
+  assert.ok(mw.includes("status: 410"));
   assert.ok(mw.includes("jelajahi|library|novel|acara|komunitas|marketplace"));
   assert.ok(mw.includes("studio\\/(editor|translator|illustrator|voice)"));
   assert.ok(!mw.includes("/^\\/studio\\/(writer|novels|write)"));

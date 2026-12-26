@@ -13,7 +13,7 @@ package app
 // - belajar: materi, tes (percobaan + lulus), praktik
 //   (menunggu dinilai + lulus), badge terbit + jalur.
 // - AI: chat hari ini + 7 hari (role user), member pemakai.
-// - lain: kode akses aktif, email belum dibaca, pengajuan
+// - lain: email belum dibaca, pengajuan
 //   menunggu, komentar materi 7 hari.
 
 import (
@@ -51,7 +51,6 @@ func (s *server) adminAkspenDashboard(w http.ResponseWriter, r *http.Request) {
 		AIHariIni      int64 `json:"ai_hari_ini"`
 		AI7Hari        int64 `json:"ai_7hari"`
 		AIMember7      int64 `json:"ai_member_7hari"`
-		KodeAktif      int64 `json:"kode_akses_aktif"`
 		EmailBelumBaca int64 `json:"email_belum_dibaca"`
 		Pengajuan      int64 `json:"pengajuan_menunggu"`
 		Komentar7      int64 `json:"komentar_7hari"`
@@ -88,7 +87,6 @@ SELECT
  (SELECT count(*) FROM akspen_ai_messages WHERE role='user' AND created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Jakarta') AT TIME ZONE 'Asia/Jakarta'),
  (SELECT count(*) FROM akspen_ai_messages WHERE role='user' AND created_at > now() - interval '7 days'),
  (SELECT count(DISTINCT user_id) FROM akspen_ai_messages WHERE role='user' AND created_at > now() - interval '7 days'),
- (SELECT count(*) FROM akspen_access_codes WHERE is_active AND (expires_at IS NULL OR expires_at > now())),
  (SELECT count(*) FROM akspen_emails WHERE direction='in' AND NOT is_read),
  (SELECT count(*) FROM akspen_bank_items WHERE kind='pengajuan' AND status='Menunggu'),
  (SELECT count(*) FROM akspen_material_comments WHERE created_at > now() - interval '7 days')`).Scan(
@@ -96,7 +94,7 @@ SELECT
 		&d.BotFlag, &d.CopasSinyal7, &d.CopasMember7, &d.PlagiatFlag, &d.ThrottleAktif,
 		&d.Materi, &d.TesPercobaan, &d.TesLulus, &d.PraktikAntre, &d.PraktikLulus,
 		&d.BadgeTerbit, &d.JalurBadge, &d.AIHariIni, &d.AI7Hari, &d.AIMember7,
-		&d.KodeAktif, &d.EmailBelumBaca, &d.Pengajuan, &d.Komentar7)
+		&d.EmailBelumBaca, &d.Pengajuan, &d.Komentar7)
 	if err != nil {
 		s.serverError(w, err)
 		return

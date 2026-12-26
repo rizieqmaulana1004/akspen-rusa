@@ -836,9 +836,6 @@ export interface RegisterInput {
   password: string;
   passwordConfirmation: string;
   preferredLanguage: Language;
-  /** Kode akses AKSPEN RUSA dari admin grup WhatsApp; wajib
-   *  untuk pendaftaran, dikirim sebagai access_code. */
-  accessCode: string;
   /** Invite code from /register?ref=CODE, forwarded when present. */
   referralCode?: string;
   /** Required for creators (server: payment_required). */
@@ -864,7 +861,6 @@ export async function register(input: RegisterInput): Promise<AuthResponse> {
       password: input.password,
       password_confirmation: input.passwordConfirmation,
       preferred_language: input.preferredLanguage,
-      access_code: input.accessCode.trim(),
       ...(input.referralCode
         ? { referral_code: input.referralCode }
         : {}),

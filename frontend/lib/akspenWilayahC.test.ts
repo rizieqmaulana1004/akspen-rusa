@@ -115,11 +115,11 @@ test("hero satu CTA utama", () => {
   assert.ok(!hero.includes("aks-btn-secondary"));
 });
 
-test("auth: brand tidak dobel, placeholder kode netral, email kosong", () => {
+test("auth: brand tidak dobel, tanpa field kode akses, email kosong", () => {
   const auth = read("components/AuthForm.tsx");
   assert.ok(!auth.includes("<Logo"), "logo kartu auth hilang");
-  assert.ok(!auth.includes("accessCodePlaceholder"));
-  assert.ok(auth.includes('placeholder="Kode dari admin grup"'));
+  assert.ok(!auth.includes("accessCode"), "field kode akses hilang");
+  assert.ok(!auth.includes("access-code"), "field kode akses hilang");
   assert.ok(auth.includes('"Email wajib diisi."'));
   assert.ok(auth.includes('errors.email = "emailRequired"'));
 });

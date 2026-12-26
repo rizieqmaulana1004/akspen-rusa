@@ -76,8 +76,7 @@ test("register-flow dictionary keys exist in ID", () => {
     "registerPaymentTitle", "registerPaymentIntro", "paymentMethodRequired",
     "paymentDestinationRequired", "paymentDestinationInvalid",
     "paymentRequired", "paymentNameMismatch", "paymentNameLockedNote",
-    "registerSubtitle", "accessCode", "accessCodePlaceholder",
-    "accessCodeHint", "accessCodeRequired", "registerLegalNoteBefore",
+    "registerSubtitle", "registerLegalNoteBefore",
     "payout.accountNameLockedNote", "admFullName", "admFullNameHint",
     "admFullNameSave", "admFullNameSaved",
   ] as const;

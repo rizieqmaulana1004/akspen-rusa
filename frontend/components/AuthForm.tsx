@@ -3,16 +3,14 @@
 // Login + register AKSPEN RUSA.
 //
 // Register (/register) langsung formulir satu langkah: nama
-// lengkap, username (cek ketersediaan debounce), email, kata
-// sandi, dan kode akses dari admin grup WhatsApp. Tidak ada
-// pilihan Pembaca/Kreator dan tidak ada step pembayaran —
-// AKSPEN RUSA komunitas menulis/bahasa, bukan platform
-// komersial. Semua terkirim dalam satu POST /api/v1/auth/register
-// dengan access_code; akun baru jadi member biasa (account_type
-// "reader" dikirim diam-diam demi kompatibilitas backend lama).
-// Tautan undangan boleh membawa kode: /register?kode=AKSPEN-XXXX
-// mengisi field kode akses otomatis. Masuk dan daftar hanya
-// dengan email + kata sandi (daftar tetap wajib kode akses).
+// lengkap, username (cek ketersediaan debounce), email, dan
+// kata sandi. Tidak ada pilihan Pembaca/Kreator dan tidak ada
+// step pembayaran — AKSPEN RUSA komunitas menulis/bahasa,
+// bukan platform komersial. Semua terkirim dalam satu
+// POST /api/v1/auth/register; akun baru jadi member biasa
+// (account_type "reader" dikirim diam-diam demi kompatibilitas
+// backend lama). Masuk dan daftar hanya dengan email + kata
+// sandi.
 //
 // Error klien disimpan sebagai KEY kamus; pesan error dari
 // server ditampilkan apa adanya (backend mengirim pesan bahasa
@@ -523,13 +521,7 @@ function serverMessage(err: unknown): string | null {
   return null;
 }
 
-function RegisterForm({
-  next,
-  initialAccessCode,
-}: {
-  next: string;
-  initialAccessCode: string;
-}) {
+function RegisterForm({ next }: { next: string }) {
   const { t } = useI18n();
   const { register } = useAuth();
   const router = useRouter();
@@ -541,12 +533,8 @@ function RegisterForm({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [accessCode, setAccessCode] = useState(initialAccessCode);
 
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  // Error kode akses disimpan sebagai teks jadi: pesan server
-  // apa adanya bila ada, key kamus diterjemahkan saat gagal.
-  const [accessCodeError, setAccessCodeError] = useState<string | null>(null);
   const [error, setError] = useState<AuthErrorKey | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -573,9 +561,7 @@ function RegisterForm({
     else if (password.length > 72) errors.password = "passwordTooLong";
     else if (confirmPassword !== password) errors.confirmPassword = "passwordMismatch";
     setFieldErrors(errors);
-    const codeMissing = accessCode.trim().length === 0;
-    setAccessCodeError(codeMissing ? t.accessCodeRequired : null);
-    const ok = Object.keys(errors).length === 0 && !codeMissing;
+    const ok = Object.keys(errors).length === 0;
     if (!ok) {
       // Fokus ke field salah pertama, urutan tampil formulir.
       const firstId = errors.fullName
@@ -586,9 +572,7 @@ function RegisterForm({
             ? "email"
             : errors.password
               ? "password"
-              : errors.confirmPassword
-                ? "confirm-password"
-                : "access-code";
+              : "confirm-password";
       requestAnimationFrame(() => document.getElementById(firstId)?.focus());
     }
     return ok;
@@ -611,7 +595,6 @@ function RegisterForm({
         password,
         passwordConfirmation: confirmPassword,
         preferredLanguage: "id",
-        accessCode: accessCode.trim(),
       });
       if (user.emailVerified === false) {
         setVerifyNotice(user.email);
@@ -621,16 +604,12 @@ function RegisterForm({
       router.refresh();
     } catch (err) {
       // Error server tampil jelas: pesan backend apa adanya
-      // ditempel ke field penyebabnya (termasuk kode akses),
-      // sisanya jadi banner. Key kamus hanya cadangan bila
-      // server tidak mengirim pesan.
+      // ditempel ke field penyebabnya, sisanya jadi banner.
+      // Key kamus hanya cadangan bila server tidak mengirim pesan.
       const key = authErrorKey(err);
       const field = authErrorField(err);
       const message = serverMessage(err);
-      if (field === "accessCode") {
-        setAccessCodeError(message ?? t[key]);
-        requestAnimationFrame(() => document.getElementById("access-code")?.focus());
-      } else if (
+      if (
         field === "fullName" ||
         field === "username" ||
         field === "email" ||
@@ -781,44 +760,6 @@ function RegisterForm({
             />
             <FieldError id="confirm-password-error" errorKey={fieldErrors.confirmPassword} />
           </div>
-          <div>
-            <label htmlFor="access-code" className="aks-label">
-              {t.accessCode}
-            </label>
-            <input
-              id="access-code"
-              name="access_code"
-              autoComplete="off"
-              autoCapitalize="characters"
-              spellCheck={false}
-              maxLength={64}
-              placeholder="Kode dari admin grup"
-              value={accessCode}
-              onChange={(e) => {
-                setAccessCode(e.target.value);
-                setAccessCodeError(null);
-              }}
-              className="aks-input font-mono tracking-wide"
-              aria-invalid={Boolean(accessCodeError)}
-              aria-describedby={
-                accessCodeError ? "access-code-error" : "access-code-hint"
-              }
-              required
-            />
-            {accessCodeError ? (
-              <p
-                id="access-code-error"
-                role="alert"
-                className="aks-alert mt-1.5 text-sm font-medium text-danger dark:text-danger-bright"
-              >
-                {accessCodeError}
-              </p>
-            ) : (
-              <p id="access-code-hint" className="aks-meta mt-1.5 leading-6">
-                {t.accessCodeHint}
-              </p>
-            )}
-          </div>
           <ErrorBanner errorKey={error} message={serverError} />
           <button
             type="submit"
@@ -869,17 +810,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
   if (mode === "login") {
     return <LoginForm next={next} />;
   }
-  // Tautan undangan grup WA boleh membawa kode akses:
-  // /register?kode=AKSPEN-XXXX (access_code/code juga diterima).
-  const initialAccessCode = (
-    searchParams.get("kode") ??
-    searchParams.get("access_code") ??
-    searchParams.get("code") ??
-    ""
-  )
-    .trim()
-    .slice(0, 64);
-  return <RegisterForm next={next} initialAccessCode={initialAccessCode} />;
+  return <RegisterForm next={next} />;
 }
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {

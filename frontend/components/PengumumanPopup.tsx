@@ -169,7 +169,7 @@ export function PengumumanPopup() {
     // Reserve aspect-ratio sebelum gambar termuat: panel tidak
     // melompat (layout shift) saat gambar datang; gambar utuh
     // object-contain di dalam kotak yang sudah dipesan.
-    <span className="block aspect-[4/5] max-h-[82dvh] w-[min(92vw,560px)] overflow-hidden rounded-[24px] shadow-lift">
+    <span className="block aspect-[4/5] w-[min(92vw,560px,65.6dvh)] overflow-hidden rounded-[24px] shadow-lift">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={gambarVarian ?? gambarAsli}
@@ -214,6 +214,24 @@ export function PengumumanPopup() {
       backdropClassName={bergambar ? "bg-ink/25 backdrop-blur-[2px] dark:bg-black/35" : undefined}
       closeOnBack
     >
+      {/* key per pengumuman: isi berganti = animasi masuk
+          jalan lagi, popup berikutnya tidak numpuk. */}
+      <div
+        key={kini.id}
+        className={`${bergambar ? "flex flex-col items-center" : ""} animate-[aks-modal-in_0.34s_cubic-bezier(0.32,0.72,0,1)_backwards] motion-reduce:animate-none`}
+      >
+      <div className={bergambar ? "relative w-fit" : undefined}>
+        {link ? (
+          <a
+            href={href}
+            {...(luar ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+            onClick={tutup}
+            className="block cursor-pointer select-none rounded-[24px] outline-none focus:outline-none focus-visible:outline-none"
+            aria-label={`${kini.title} — buka tautan`}
+          >
+            {isi}
+          </a>
+        ) : isi}
       {/* Silang selalu cakram gelap + X putih: kelihatan di atas
           gambar pengumuman terang maupun gelap, di tema terang
           maupun gelap (sebelumnya putih transparan di mode
@@ -228,23 +246,7 @@ export function PengumumanPopup() {
           <path d="M6 6l12 12M18 6L6 18" />
         </svg>
       </button>
-      {/* key per pengumuman: isi berganti = animasi masuk
-          jalan lagi, popup berikutnya tidak numpuk. */}
-      <div
-        key={kini.id}
-        className={`${bergambar ? "flex flex-col items-center" : ""} animate-[aks-modal-in_0.34s_cubic-bezier(0.32,0.72,0,1)_backwards] motion-reduce:animate-none`}
-      >
-      {link ? (
-        <a
-          href={href}
-          {...(luar ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-          onClick={tutup}
-          className="block cursor-pointer select-none rounded-[24px] outline-none focus:outline-none focus-visible:outline-none"
-          aria-label={`${kini.title} — buka tautan`}
-        >
-          {isi}
-        </a>
-      ) : isi}
+      </div>
       {/* Rizieq 2026-12-26: tulisan centang kecil saja,
           tanpa background pill. */}
       <label

@@ -4,7 +4,7 @@
 // (Rizieq, 2026-12-25 "panel admin di bikin sidebar aja biar rapih").
 // PC sidebar melayang blur kiri, klik item tampil section itu saja;
 // HP sidebar drawer melayang dari kiri (bukan navbar chip).
-// Semua 15 section dinamis dari server (audit 2026-12-25:
+// Semua 14 section dinamis dari server (audit 2026-12-25:
 // tidak ada lagi section contoh/statis).
 //
 // Tema simple elegan ala iPhone (Rizieq, 2026-12-25: panel lama
@@ -17,7 +17,6 @@
 // di globals.css; konten tetap tampil.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AdminAccessCodes } from "@/components/AdminAccessCodes";
 import { AdminCreateAccount } from "@/components/AdminCreateAccount";
 import { AdminAkspenMateri } from "@/components/AdminAkspen";
 import { AdminAntreanPraktik, AdminJalurBadge } from "@/components/AdminUjian";
@@ -711,7 +710,6 @@ type PanelId =
   | "ai"
   | "beranda"
   | "email"
-  | "kode-akses"
   | "member"
   | "pengajuan"
   | "pengumuman"
@@ -728,7 +726,6 @@ const NAV: { id: PanelId; label: string; icon: string }[] = [
   { id: "ai", label: "Konfigurasi AI", icon: "M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" },
   { id: "beranda", label: "Beranda", icon: "M4 11l8-7 8 7M6 9v11h12V9" },
   { id: "email", label: "Email", icon: "M4 6h16v12H4zM4 7l8 6 8-6" },
-  { id: "kode-akses", label: "Kode Akses", icon: "M14 10a4 4 0 1 0-4 4c.5 0 1-.1 1.4-.3L13 15h2v2h2v2h3v-3l-4.3-4.3c.2-.4.3-.9.3-1.4z" },
   { id: "member", label: "Member", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20c1.5-3.5 4-5 7-5s5.5 1.5 7 5" },
   { id: "pengajuan", label: "Pengajuan", icon: "M5 5h14v11H9l-4 4z" },
   { id: "pengumuman", label: "Pengumuman", icon: "M4 10v4h3l9 5V5l-9 5H4zM18 9a4 4 0 0 1 0 6" },
@@ -870,7 +867,7 @@ function SidebarIsi({
 
 export function AdminBankData() {
   // Section sensitif (Email/Bank/Ringkasan/Studio Materi/Ujian/
-  // Badge/Kode Akses) hanya tampil bila izin user panel memang
+  // Badge) hanya tampil bila izin user panel memang
   // ada: Super User + Admin Utama semua, Admin biasa sesuai set
   // kustomnya (lib/akspenAdminPermissions). Selama izin belum
   // terbaca nav tampil semua tapi isi section sensitif menunggu,
@@ -1121,7 +1118,6 @@ export function AdminBankData() {
             {izinSiap && panel === "ai" ? <AdminAiConfig /> : null}
             {izinSiap && panel === "beranda" ? <AdminBeranda /> : null}
             {izinSiap && panel === "email" ? <AdminEmail /> : null}
-            {izinSiap && panel === "kode-akses" ? <AdminAccessCodes /> : null}
 
             {izinSiap && seksiAktif ? (
               <div>

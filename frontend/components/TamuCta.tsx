@@ -54,8 +54,7 @@ export function TamuCta({
         </Link>
       </div>
       <p className="mt-3 text-[13px] leading-5 text-ink/55 dark:text-white/55">
-        Belum punya akun? Daftar memakai Kode Akses dari admin grup
-        WhatsApp AKSPEN RUSA.
+        Belum punya akun? Daftar dengan email dan kata sandi.
       </p>
     </div>
   );

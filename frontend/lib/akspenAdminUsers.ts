@@ -1,5 +1,5 @@
 // Bikin akun langsung oleh Super User (Panel Admin, section
-// Member/Kode Akses): POST /api/v1/admin/users, backend
+// Member): POST /api/v1/admin/users, backend
 // dibuat paralel. Role memakai nama AKSPEN RUSA
 // (member/admin/admin_utama/super_user); pemetaan ke role
 // internal (reader/admin/super_admin) urusan server. Bentuk
@@ -37,7 +37,7 @@ export const AKSPEN_ACCOUNT_ROLES: {
   {
     id: "super_admin",
     label: "Super User",
-    keterangan: "Akses penuh, termasuk membuat akun dan kode akses.",
+    keterangan: "Akses penuh, termasuk membuat akun.",
   },
 ];
 

@@ -28,11 +28,11 @@ test("rating badge reserve keeps author name clear", () => {
   assert.match(read("components/NovelCover.tsx"), /pr-14/);
 });
 
-test("register AKSPEN langsung form kode akses, tanpa pilihan tipe akun", () => {
+test("register AKSPEN langsung form daftar, tanpa pilihan tipe akun dan tanpa kode akses", () => {
   const auth = read("components/AuthForm.tsx");
   assert.doesNotMatch(auth, /chooserOpen|AccountTypeCards|setAccountType/);
-  assert.match(auth, /id="access-code"/);
-  assert.match(auth, /accessCode: accessCode\.trim\(\)/);
+  assert.doesNotMatch(auth, /access-code|accessCode|access_code|kode akses/i);
+  assert.doesNotMatch(auth, /searchParams\.get\("(?:kode|code)"\)/);
   assert.match(auth, /t\.registerTitle/);
 });
 

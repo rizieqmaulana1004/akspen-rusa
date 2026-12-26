@@ -269,8 +269,7 @@ func TestDynamicAdminPermissionsAndUsers(t *testing.T) {
 	}
 	createdID := res.body["user"].(map[string]any)["id"].(string)
 	// Only a Super User may create staff accounts; an Admin
-	// Utama creating an admin is refused 403 (AKSPEN panel
-	// account creation, akspen_access_codes_test.go).
+	// Utama creating an admin is refused 403.
 	if res := do(t, "POST", "/api/v1/admin/users", adminAccess, map[string]any{
 		"email":    "jahat-" + suffix + "@test.novelovia.dev",
 		"password": "password-uji-123", "display_name": "Jahat",

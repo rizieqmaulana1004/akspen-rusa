@@ -50,7 +50,6 @@ var permissionLabels = map[adminAction][2]string{
 	actionEmailManage:            {"Panel Email (kirim & inbox)", "Email panel (send & inbox)"},
 	actionBankManage:             {"Pengajuan & arsip", "Submissions & archive"},
 	actionDashboardRead:          {"Dashboard Ringkasan (member & copas)", "Summary dashboard (members & copy detection)"},
-	actionAccessCodesManage:      {"Kelola kode akses registrasi", "Manage registration access codes"},
 	actionAnalysisManage:         {"Analisis Admin (antrean penilaian tulisan)", "Admin analysis (writing review queue)"},
 	actionEditorCoverManage:      {"Editor cover materi", "Material cover editor"},
 	actionKamusManage:            {"Kelola kamus", "Manage dictionaries"},
@@ -506,7 +505,7 @@ func akspenCreateRole(raw string) (akspenRole, storedRole string,
 // Body: full_name (atau display_name), username, email, password,
 // role member|admin|admin_utama|super_admin, permissions hanya
 // untuk role admin (Admin biasa). Email langsung terverifikasi
-// (admin yang membuatkan akunnya), tanpa kode akses.
+// (admin yang membuatkan akunnya).
 //
 // Guard: membuat member butuh izin users_manage (pola lama:
 // Super User + Admin Utama, Admin biasa hanya bila diberi izin).

@@ -1,11 +1,11 @@
 "use client";
 
-// Bikin akun langsung (Panel Admin, section Member dan Kode
-// Akses): hanya tampil untuk Super User (role super_admin);
+// Bikin akun langsung (Panel Admin, section Member):
+// hanya tampil untuk Super User (role super_admin);
 // Admin/Admin Utama/Member tidak melihat form ini sama sekali,
 // dan server tetap menolak role lain di
 // POST /api/v1/admin/users. Jalur ini untuk member yang
-// dibantu dibuatkan akunnya oleh Super User, tanpa kode akses.
+// dibantu dibuatkan akunnya oleh Super User.
 
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, checkUsernameAvailable } from "@/lib/api";
@@ -212,7 +212,7 @@ export function AdminCreateAccount({ onCreated }: { onCreated?: () => void }) {
         closeDisabled={membuat}
         onClose={() => { setOpen(false); setRingkasan(""); setTersalin(false); }}>
         <p className="text-sm leading-6 text-ink/65 dark:text-white/65">
-          Buatkan akun member tanpa kode akses. Khusus Super User.
+          Buatkan akun member. Khusus Super User.
         </p>
       <form onSubmit={onSubmit} className="mt-4 space-y-5" noValidate>
         <div className="grid gap-4 sm:grid-cols-2">

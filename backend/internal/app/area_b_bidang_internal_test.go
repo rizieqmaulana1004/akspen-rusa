@@ -11,7 +11,7 @@ func TestBidangPermissionsTerpisah(t *testing.T) {
 		actionKamusManage, actionToolsManage, actionDatasetManage,
 		actionAnnouncementsManage, actionBankManage,
 		actionExamsManage, actionBadgesManage, actionEmailManage,
-		actionAccessCodesManage, actionAnalysisManage,
+		actionAnalysisManage,
 		actionDashboardRead, actionUsersList, actionUsersManage,
 		actionSuspendUser, actionHeroManage,
 	}

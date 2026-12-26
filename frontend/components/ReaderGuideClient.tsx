@@ -22,7 +22,7 @@ const CONTENT: GuideContent = {
       intro:
         "Perjalanan belajar dimulai dari materi. Bacalah dengan tenang, lalu uji pemahaman Anda.",
       bullets: [
-        "**Masuk dengan kode akses.** Pendaftaran memerlukan Kode Akses dari admin grup WhatsApp AKSPEN RUSA. Apabila Anda sudah memiliki akun, masuklah dan bukalah halaman Materi.",
+        "**Daftar atau masuk.** Buat akun dengan email dan kata sandi. Apabila Anda sudah memiliki akun, masuklah dan bukalah halaman Materi.",
         "**Saring dan urutkan materi.** Gunakan tombol Filter untuk menyaring berdasarkan tipe materi, lalu urutkan sesuai kebutuhan Anda. Ketuk kartu materi untuk membaca artikelnya secara utuh.",
         "**Temukan materi terbaru.** Materi terbaru tampil di Beranda. Anda juga dapat mencarinya melalui ikon pencarian di bar atas, berdasarkan judul, tema, dan kata kunci.",
         "**Berbincang di kolom komentar.** Di bawah artikel terdapat Klasifikasi dan komentar. Anggota yang telah masuk dapat berkomentar, membalas, dan menghapus komentarnya sendiri.",

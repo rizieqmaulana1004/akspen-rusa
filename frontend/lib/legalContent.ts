@@ -43,11 +43,11 @@ const termsId: LegalDocument = {
     "Selamat datang di AKSPEN RUSA, ruang belajar menulis dan bahasa bagi komunitas kami. Di sini Anda dapat membaca materi, mengerjakan tes dan praktik, mengikuti jalur badge, memakai Tools Belajar, serta menulis secara pribadi di Studio Sastra. Dengan membuat akun, Anda menyetujui syarat berikut.",
   sections: [
     {
-      heading: "1. Akun dan kode akses",
+      heading: "1. Akun",
       paragraphs: [
-        "Pendaftaran dibuka bagi anggota komunitas dan memerlukan Kode Akses dari admin grup WhatsApp AKSPEN RUSA. Kode itu bersifat pribadi: jangan dibagikan, diperjualbelikan, atau dipakai untuk membuatkan akun bagi orang lain.",
+        "Pendaftaran dibuka bagi anggota komunitas AKSPEN RUSA, dan akun bersifat pribadi: jangan dipinjamkan, diperjualbelikan, atau dipakai untuk membuatkan akun bagi orang lain.",
         "Satu orang hanya boleh memiliki satu akun, dan akun tidak boleh dipinjamkan. Berikan data yang benar, jaga kerahasiaan kata sandi Anda, dan segera laporkan kepada admin apabila Anda mencurigai akses yang tidak sah.",
-        "Admin berhak menangguhkan atau menghapus akun yang melanggar syarat ini, Pedoman Komunitas, atau hukum yang berlaku — termasuk plagiarisme, penyebaran kode akses, dan penipuan. Keberatan atas tindakan tersebut dapat disampaikan kepada admin komunitas.",
+        "Admin berhak menangguhkan atau menghapus akun yang melanggar syarat ini, Pedoman Komunitas, atau hukum yang berlaku — termasuk plagiarisme dan penipuan. Keberatan atas tindakan tersebut dapat disampaikan kepada admin komunitas.",
       ],
     },
     {
@@ -92,7 +92,7 @@ const termsId: LegalDocument = {
     {
       heading: "7. Larangan",
       paragraphs: [
-        "Dilarang mengambil isi web secara massal, membobol atau mengganggu layanan, menyamar sebagai orang lain, menyebarkan kode akses, serta melakukan perbuatan yang melanggar Pedoman Komunitas.",
+        "Dilarang mengambil isi web secara massal, membobol atau mengganggu layanan, menyamar sebagai orang lain, serta melakukan perbuatan yang melanggar Pedoman Komunitas.",
       ],
     },
     {
@@ -120,7 +120,7 @@ const privacyId: LegalDocument = {
     {
       heading: "1. Data yang kami kumpulkan",
       paragraphs: [
-        "Data akun meliputi nama, nama pengguna, alamat email, kata sandi yang tersimpan terenkripsi, peran (anggota atau admin), dan kode akses yang digunakan saat mendaftar. Kami tidak mengumpulkan data pembayaran, karena web ini tidak memproses pembayaran.",
+        "Data akun meliputi nama, nama pengguna, alamat email, kata sandi yang tersimpan terenkripsi, peran (anggota atau admin). Kami tidak mengumpulkan data pembayaran, karena web ini tidak memproses pembayaran.",
         "Data belajar meliputi materi yang Anda baca, hasil tes pemahaman, jawaban dan nilai ujian praktik, kemajuan jalur badge, komentar, serta riwayat pemakaian Tools Belajar, termasuk pertanyaan pada Tanya AI.",
         "Data tulisan adalah naskah pribadi yang Anda simpan di Studio Sastra. Data teknis meliputi alamat IP, jenis perangkat dan peramban, serta catatan keamanan untuk mencegah penyalahgunaan.",
       ],
@@ -225,7 +225,7 @@ const communityId: LegalDocument = {
     {
       heading: "3. Kejujuran dalam belajar",
       paragraphs: [
-        "Jangan melakukan plagiarisme: jawaban praktik dan tulisan Anda harus merupakan karya sendiri. Jangan menyebarkan kode akses, jangan membuat akun ganda untuk memanipulasi tes atau badge, dan jangan menyebarluaskan materi komunitas ke luar tanpa izin admin.",
+        "Jangan melakukan plagiarisme: jawaban praktik dan tulisan Anda harus merupakan karya sendiri. Jangan membuat akun ganda untuk memanipulasi tes atau badge, dan jangan menyebarluaskan materi komunitas ke luar tanpa izin admin.",
       ],
     },
     {

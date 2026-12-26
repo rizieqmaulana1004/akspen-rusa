@@ -143,12 +143,6 @@ test("email tab keyboard + inbox ringkas sublabel", () => {
   assert.ok(e.includes("sublabel"));
 });
 
-test("kode akses sublabel status/pemakaian", () => {
-  const a = read("components/AdminAccessCodes.tsx");
-  assert.ok(a.includes("sublabel"));
-  assert.ok(a.includes("Dipakai"));
-});
-
 test("buat akun ringkasan salin + konfirmasi role admin", () => {
   const c = read("components/AdminCreateAccount.tsx");
   assert.ok(c.includes("Salin Ringkasan"));
