@@ -39,6 +39,11 @@ type kbbiDataset struct {
 	Baku         map[string]string        `json:"baku"`
 	keys         []string                 `json:"-"`
 	tesaurusKeys []string                 `json:"-"`
+	// classLabels: label kelas kata ternormalisasi per lemma,
+	// dihitung sekali saat dataset dimuat. Tanpa ini tiap
+	// request /kbbi/list menjalankan belasan strings.Contains
+	// untuk puluhan ribu kata yang cocok (pencarian tools lambat).
+	classLabels map[string]string `json:"-"`
 }
 
 // kbbiEntryData: [suku_kata, kelas_kata, [makna...]]
@@ -101,6 +106,12 @@ func loadKbbi() (*kbbiDataset, error) {
 		for _, k := range ds.keys {
 			if len(ds.Synonyms[k]) > 0 || len(ds.Antonyms[k]) > 0 {
 				ds.tesaurusKeys = append(ds.tesaurusKeys, k)
+			}
+		}
+		ds.classLabels = make(map[string]string, len(ds.keys))
+		for _, k := range ds.keys {
+			if label := normalizeKbbiWordClass(ds.Entries[k].WordClass); label != "" {
+				ds.classLabels[k] = label
 			}
 		}
 		kbbiData = &ds
@@ -256,6 +267,36 @@ func (s *server) autocompleteKbbi(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"suggestions": out})
 }
 
+// normalizeKbbiWordClass: dataset kelas kata berantakan;
+// normalisasi ke label baku (dipakai cache classLabels +
+// entri custom admin yang tidak ada di dataset).
+func normalizeKbbiWordClass(raw string) string {
+	lower := strings.ToLower(raw)
+	switch {
+	case strings.Contains(lower, "nomina") || lower == "n":
+		return "Nomina"
+	case strings.Contains(lower, "verba") || lower == "v":
+		return "Verba"
+	case strings.Contains(lower, "adjektiva") || lower == "a":
+		return "Adjektiva"
+	case strings.Contains(lower, "adverbia") || lower == "adv":
+		return "Adverbia"
+	case strings.Contains(lower, "pronomina"):
+		return "Pronomina"
+	case strings.Contains(lower, "preposisi"):
+		return "Preposisi"
+	case strings.Contains(lower, "konjungsi"):
+		return "Konjungsi"
+	case strings.Contains(lower, "interjeksi"):
+		return "Interjeksi"
+	case strings.Contains(lower, "numeralia"):
+		return "Numeralia"
+	case strings.Contains(lower, "partikel"):
+		return "Partikel"
+	}
+	return ""
+}
+
 // GET /kbbi/list?kind=kbbi|tesaurus&q=&page=&per_page=&class=&sort=az|za|pendek|panjang
 // Daftar kata buat dijelajahi, bukan cuma cari (Rizieq
 // 2026-12-25). Tesaurus hanya kata yang punya sinonim/antonim.
@@ -329,39 +370,17 @@ func (s *server) listKbbi(w http.ResponseWriter, r *http.Request) {
 		}
 		matched = append(matched, word)
 	}
-	sort.Strings(matched)
+	// ds.keys/tesaurusKeys sudah terurut dan matched dibangun
+	// mengikuti urutan itu; sort ulang puluhan ribu kata tiap
+	// request hanya perlu bila entri custom ikut tercampur.
+	if len(custom) > 0 {
+		sort.Strings(matched)
+	}
 	wordClassOf := func(k string) string {
-		raw := ""
 		if e, ok := custom[k]; ok && e.WordClass != "" {
-			raw = e.WordClass
-		} else if e, ok := ds.Entries[k]; ok {
-			raw = e.WordClass
+			return normalizeKbbiWordClass(e.WordClass)
 		}
-		// Dataset kelas kata berantakan; normalisasi ke label baku.
-		lower := strings.ToLower(raw)
-		switch {
-		case strings.Contains(lower, "nomina") || lower == "n":
-			return "Nomina"
-		case strings.Contains(lower, "verba") || lower == "v":
-			return "Verba"
-		case strings.Contains(lower, "adjektiva") || lower == "a":
-			return "Adjektiva"
-		case strings.Contains(lower, "adverbia") || lower == "adv":
-			return "Adverbia"
-		case strings.Contains(lower, "pronomina"):
-			return "Pronomina"
-		case strings.Contains(lower, "preposisi"):
-			return "Preposisi"
-		case strings.Contains(lower, "konjungsi"):
-			return "Konjungsi"
-		case strings.Contains(lower, "interjeksi"):
-			return "Interjeksi"
-		case strings.Contains(lower, "numeralia"):
-			return "Numeralia"
-		case strings.Contains(lower, "partikel"):
-			return "Partikel"
-		}
-		return ""
+		return ds.classLabels[k]
 	}
 	classSet := map[string]bool{}
 	for _, k := range matched {

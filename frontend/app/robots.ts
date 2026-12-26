@@ -1,30 +1,36 @@
 // Robots AKSPEN RUSA: Beranda/Materi/Tools/panduan/legal publik
-// boleh dirayapi. Akun/studio/admin/auth/misi/praktik tidak —
-// isinya data per pengguna.
+// boleh dirayapi Google. Akun/studio/admin/auth/misi/praktik,
+// API, dan route warisan fitur terhapus (410) tidak.
 
 import type { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/site";
 
-// Page URLs carry no language prefix (satu bahasa saja,
-// 2026-12-25); legacy /id/... and /en/... only redirect here.
 const PRIVATE_PATHS = [
+  "/api/",
   "/admin",
   "/studio",
-  "/library",
-  "/contracts",
   "/pengaturan",
   "/login",
   "/register",
   "/forgot-password",
   "/reset-password",
   "/verify-email",
-  "/marketplace",
   "/misi",
   "/praktik",
-  "/chat",
-  "/coins",
   "/users",
   "/offline",
+  // Warisan fitur terhapus: 410 di middleware, jangan rayapi.
+  "/jelajahi",
+  "/library",
+  "/novel",
+  "/acara",
+  "/komunitas",
+  "/marketplace",
+  "/coins",
+  "/chat",
+  "/contracts",
+  "/lists",
+  "/adaptasi",
 ];
 
 export default function robots(): MetadataRoute.Robots {
@@ -37,5 +43,6 @@ export default function robots(): MetadataRoute.Robots {
       },
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,
+    host: SITE_URL,
   };
 }

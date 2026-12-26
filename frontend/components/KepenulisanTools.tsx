@@ -17,6 +17,7 @@
 import Link from "@/components/LocaleLink";
 import { useMemo, useState, type ReactNode } from "react";
 import { runAkspenAiTool } from "@/lib/akspenAi";
+import { formatToolDecimal } from "@/lib/toolDisplay";
 import {
   analysisErrorMessage,
   createAnalysisRequest,
@@ -30,6 +31,7 @@ import {
 } from "@/components/AnalysisAdminUi";
 import { AiAnalysisCard, AiResultPopup, CleanAiText } from "@/components/AiResultCard";
 import { ModalShell } from "@/components/ModalShell";
+import { ToolPicker } from "@/components/ToolFilter";
 import { useAuth } from "@/lib/auth";
 import {
   fetchMyNovels,
@@ -233,37 +235,23 @@ function StudioPicker({ onPick, pickLabel }: {
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/[0.06] text-lg font-bold text-ink/70 dark:bg-white/[0.08] dark:text-white/70">×</button>
         </div>
         <div className="mt-4 grid gap-3">
-          <div>
-            <label className="aks-label" htmlFor="kep-pick-karya">Karya</label>
-            <select
-              id="kep-pick-karya" value={slug} disabled={busy}
-              onChange={(e) => void pickNovel(e.target.value)}
-              className="aks-input"
-            >
-              <option value="">
-                {novels === null ? "Memuat karya…" : novels.length ? "Pilih karya" : "Belum ada karya"}
-              </option>
-              {(novels ?? []).map((n) => (
-                <option key={n.slug} value={n.slug}>{n.title}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="aks-label" htmlFor="kep-pick-bab">Bab</label>
-            <select
-              id="kep-pick-bab" value={chapterNumber}
-              disabled={busy || !slug}
-              onChange={(e) => setChapterNumber(e.target.value)}
-              className="aks-input"
-            >
-              <option value="">{slug ? "Pilih bab" : "Pilih karya dulu"}</option>
-              {chapters.map((c) => (
-                <option key={c.number} value={c.number}>
-                  {`${c.chapterLabel} ${c.number}${c.title ? ` — ${c.title}` : ""}`}
-                </option>
-              ))}
-            </select>
-          </div>
+          <ToolPicker label="Karya" title="Pilih Karya"
+            options={(novels ?? []).map((n) => ({ value: n.slug, label: n.title }))}
+            value={slug}
+            onChange={(v) => { if (!busy) void pickNovel(v); }} />
+          {novels !== null && novels.length === 0 ? (
+            <p className="text-sm text-ink/60 dark:text-white/60">Belum ada karya di Studio Sastra.</p>
+          ) : null}
+          <ToolPicker label="Bab" title="Pilih Bab"
+            options={chapters.map((c) => ({
+              value: String(c.number),
+              label: `${c.chapterLabel} ${c.number}${c.title ? ` — ${c.title}` : ""}`,
+            }))}
+            value={chapterNumber}
+            onChange={(v) => { if (!busy && slug) setChapterNumber(v); }} />
+          {!slug ? (
+            <p className="text-sm text-ink/60 dark:text-white/60">Pilih karya dulu, baru babnya.</p>
+          ) : null}
           <button
             type="button" disabled={busy || !slug || !chapterNumber}
             onClick={() => void apply()}
@@ -680,8 +668,8 @@ export function KemiripanTeksSection() {
   const localNode = (
     <div className="space-y-3">
       <StatGrid stats={[
-        ["Kemiripan (Jaccard)", `${result.jaccardPct}%`],
-        ["Frasa teks pendek di teks lain", `${result.containmentPct}%`],
+        ["Kemiripan kata", `${Math.floor(result.jaccardPct)}%`],
+        ["Frasa teks pendek di teks lain", `${Math.floor(result.containmentPct)}%`],
         ["Frasa sama", `${result.sharedShingles}`],
         ["Kata A / B", `${result.wordsA} / ${result.wordsB}`],
       ]} />
@@ -729,7 +717,7 @@ export function KemiripanTeksSection() {
       onPick={(p) => setTextB(p.text)}
       buildRun={() => {
         const localSummary =
-          `Jaccard ${result.jaccardPct}%, containment ${result.containmentPct}%, ` +
+          `Kemiripan kata ${Math.floor(result.jaccardPct)}%, frasa teks pendek di teks lain ${Math.floor(result.containmentPct)}%, ` +
           `${result.sharedShingles} frasa ${result.shingleSize} kata sama. ${result.verdict} ` +
           (result.phrases.length
             ? `Frasa terpanjang: ${result.phrases.slice(0, 3).map((p) => `"${p.phrase}"`).join("; ")}.`
@@ -911,7 +899,7 @@ export function ShowDontTellSection() {
         ["Label emosi (telling)", `${result.tellingTotal}x`],
         ["Kata lemah", `${result.weakTotal}x`],
         ["Pasif di-", `${result.passiveTotal}x (${result.passivePct}%)`],
-        ["Rata-rata kalimat", `${result.avgSentenceWords} kata`],
+        ["Rata-rata kalimat", `${formatToolDecimal(result.avgSentenceWords)} kata`],
       ]} />
       <p className="text-sm leading-6 text-ink/80 dark:text-white/80">
         <strong className="text-ink dark:text-white">{`Ritme: `}</strong>
@@ -919,7 +907,7 @@ export function ShowDontTellSection() {
       </p>
       <p className="text-sm leading-6 text-ink/80 dark:text-white/80">
         <strong className="text-ink dark:text-white">{`Keterbacaan: `}</strong>
-        {`${result.readabilityLabel} Rata-rata ${result.avgSyllables} suku kata/kata, kata panjang ${result.longWordPct}%.`}
+        {`${result.readabilityLabel} Rata-rata ${formatToolDecimal(result.avgSyllables, 2)} suku kata/kata, kata panjang ${result.longWordPct}%.`}
       </p>
       <Findings items={result.findings} />
       {hitWords.length && text.trim() ? (
@@ -941,7 +929,7 @@ export function ShowDontTellSection() {
         const localSummary =
           `Telling ${result.tellingTotal}x, kata lemah ${result.weakTotal}x, ` +
           `pasif ${result.passiveTotal}x (${result.passivePct}%), rata-rata ` +
-          `${result.avgSentenceWords} kata/kalimat. ${result.rhythmLabel} ` +
+          `${formatToolDecimal(result.avgSentenceWords)} kata/kalimat. ${result.rhythmLabel} ` +
           `${result.readabilityLabel} ${result.findings.join(" ")}`;
         return {
           valid: result.words >= 30,

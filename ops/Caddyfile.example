@@ -15,6 +15,22 @@ www.akspenrusa.my.id {
 akspenrusa.my.id {
 	encode zstd gzip
 
+	# Header keamanan di tepi (backend Go + Next.js juga
+	# memasangnya; ini jaring pengaman kalau salah satu lupa).
+	# Tanpa Server/X-Powered-By bocor.
+	header {
+		-Server
+		-X-Powered-By
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000"
+	}
+
+	# Aset build ber-hash Next.js: cache immutable setahun.
+	@static path /_next/static/*
+	header @static Cache-Control "public, max-age=31536000, immutable"
+
 	# API + unggahan dilayani backend Go.
 	handle /api/* {
 		reverse_proxy 127.0.0.1:8080

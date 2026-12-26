@@ -339,28 +339,32 @@ test("navbar: Beranda/Materi/Tools/Studio Sastra, tanpa Event", () => {
   assert.ok(!navModel.includes('"/marketplace"'), "Pekerjaan out of main nav");
   // Studio host: menu yang sama, link kembali ke root domain.
   assert.ok(navModel.includes("onStudioHost ? rootHref"), "studio host links to root");
-  // Phone bottom bar variant A (Rizieq, 2026-12-20): floating
-  // pill, active menu icon + label in a filled ice pill, the
-  // rest icon-only with 44px targets.
+  // Phone bottom bar: floating pill, SEMUA tab ikon + label
+  // bertumpuk (audit 2026-12-27, label cuma di tab aktif bikin
+  // pengguna baru menebak ikon), tab aktif pill ice terisi.
   assert.ok(
     shell.includes("inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))]"),
     "bottom nav floating pill inset",
   );
   assert.ok(
-    shell.includes("max-w-xl rounded-full max-[360px]:inset-x-2 border border-ink/10 bg-white/70 shadow-lift backdrop-blur-xl"),
+    shell.includes("max-w-xl rounded-full max-[360px]:inset-x-2 border border-ink/10 bg-white/70 aks-glass-chrome shadow-lift backdrop-blur-xl"),
     "bottom nav pill surface",
   );
   assert.ok(
-    shell.includes('"shrink-0 bg-ice-calm px-2.5 text-white dark:bg-ice-calmDark min-[361px]:px-3.5"'),
+    shell.includes('"bg-ice-calm text-white dark:bg-ice-calmDark"'),
     "active menu filled ice pill with label",
   );
   assert.ok(
-    shell.includes('"min-w-0 flex-1 basis-0'),
-    "inactive menus icon-only, 44px target",
+    shell.includes("min-h-[52px] min-w-0 flex-1 basis-0 flex-col"),
+    "all tabs equal width, stacked icon + label, 52px target",
   );
   assert.ok(
-    shell.includes("{item.active && ("),
-    "label renders only for the active menu",
+    !shell.includes("{item.active && ("),
+    "label renders for every tab, not only the active menu",
+  );
+  assert.ok(
+    shell.includes("{item.shortLabel}"),
+    "short label text under every icon",
   );
   // Profile card variant B (Rizieq, 2026-12-20): dark
   // ice-blurred header, framed avatar, white name, and the

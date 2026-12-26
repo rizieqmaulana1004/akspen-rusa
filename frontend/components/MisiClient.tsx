@@ -15,6 +15,7 @@ import {
   type BadgePath,
 } from "@/lib/akspenUjian";
 import { useAuth } from "@/lib/auth";
+import { TamuCta } from "@/components/TamuCta";
 import {
   FRAME_LABELS_ID,
   type MyAchievements,
@@ -256,14 +257,20 @@ export function MisiClient() {
 
   if (!user) {
     return (
-      <div className="aks-empty mx-auto my-16 max-w-lg">
-        <h1 className="aks-page-title">Misi</h1>
-        <p className="aks-page-sub">
-          Masuk dulu buat lihat misi dan pencapaianmu.
-        </p>
-        <Link href="/login?next=/misi" className="aks-btn-primary mt-7">
-          Masuk
-        </Link>
+      <div className="mx-auto my-10 w-full max-w-3xl sm:my-14">
+        <h1 className="aks-page-title text-center">Misi &amp; Pencapaian</h1>
+        <div className="mt-6">
+          <TamuCta
+            next="/misi"
+            judul="Misi dan badge untuk member"
+            teks="Masuk atau daftar dulu untuk melihat misi, jalur badge, dan pencapaianmu. Sesudahnya kamu kembali ke halaman ini."
+            pratinjau={[
+              "Ikuti jalur badge per bidang",
+              "Lulus tes dan praktik tiap materi",
+              "Badge tertinggi tampil di profilmu",
+            ]}
+          />
+        </div>
       </div>
     );
   }

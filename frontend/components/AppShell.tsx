@@ -36,11 +36,14 @@ import { Logo, LogoMark, LogoWordmark } from "@/components/Logo";
 import { SearchCard } from "@/components/SearchCard";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { NotificationBell } from "@/components/NotificationBell";
+import { AnchoredPanel } from "@/components/AnchoredPanel";
 import { focusMenuItem, handleMenuKeyDown } from "@/components/menuKeyboard";
 import { LegalLinks } from "@/components/LegalPage";
 import { FramedAvatar, NameBadges } from "@/components/AchievementBadge";
 import { PendingLink } from "@/components/PendingLink";
-import { API_URL, fetchMe, isAdminRole, resolveCoverUrl } from "@/lib/api";
+import { fetchMe, isAdminRole, resolveCoverUrl } from "@/lib/api";
+import { fetchMateriAccess } from "@/lib/akspen";
+import { variantImageSrc, variantSrcSet } from "@/lib/optimizedImage";
 import { useAuth } from "@/lib/auth";
 import { shouldShowMobileBottomNav } from "@/lib/mobileNav";
 import { routeGuardAction } from "@/lib/staffGuard";
@@ -216,36 +219,11 @@ const navLinkClass = (active: boolean) =>
 /* ---------- sidebar: navigation only ---------- */
 
 /* ---------- dropdown shell (notifications / profile) ---------- */
-/* Mobile: fixed inset-x-3 under the top bar so the panel can never
-   overflow the viewport (the bell/avatar are not at the screen
-   edge, so a right-anchored fixed-width panel clipped on the
-   left). From sm up it anchors to its button as usual. */
-
-function DropdownPanel({
-  label,
-  children,
-  className = "sm:w-[304px]",
-  panelRef,
-  onKeyDown,
-}: {
-  label: string;
-  children: ReactNode;
-  className?: string;
-  panelRef?: React.RefObject<HTMLDivElement | null>;
-  onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
-}) {
-  return (
-    <div
-      ref={panelRef}
-      role="menu"
-      aria-label={label}
-      onKeyDown={onKeyDown}
-      className={`aks-dropdown aks-menu-panel fixed inset-x-3 top-[72px] z-[70] max-h-[calc(100dvh-72px-6.5rem-env(safe-area-inset-bottom))] w-auto max-w-none overflow-y-auto overscroll-contain rounded-lg border p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[calc(100dvh-7rem)] sm:max-w-[calc(100vw-32px)] border-ink/10 bg-white/70 dark:border-white/10 dark:bg-graphite-surface/70 ${className}`}
-    >
-      {children}
-    </div>
-  );
-}
+/* Panel menu di-portal keluar pill header lewat AnchoredPanel
+   (components/AnchoredPanel.tsx): di dalam pill, blur panel
+   kalah backdrop-root header dan teks halaman tembus tajam
+   (audit 2026-12-27). HP panel inset-x-3 di bawah header,
+   sm ke atas rata kanan ke tombol pemicu. */
 
 /* Uploaded avatar wherever the shell shows the account (audit
    2026-12-24: the shell always rendered the initial even after an
@@ -261,6 +239,11 @@ function ShellAvatar({
   className: string;
 }) {
   const src = resolveCoverUrl(avatarUrl);
+  // Avatar tampil kecil: varian WebP backend 160w (utama
+  // 512w di srcset), gagal -> berkas asli, gagal -> inisial.
+  const [failedVariant, setFailedVariant] = useState<string | null>(null);
+  const variantSrc =
+    src && failedVariant !== src ? variantImageSrc(src, 160) : null;
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   return (
     <span
@@ -271,9 +254,16 @@ function ShellAvatar({
       {src && failedSrc !== src && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={src}
+          src={variantSrc ?? src}
+          srcSet={variantSrc ? variantSrcSet(src, [160], 512) : undefined}
+          sizes="64px"
           alt=""
-          onError={() => setFailedSrc(src)}
+          loading="eager"
+          decoding="async"
+          onError={() => {
+            if (variantSrc) setFailedVariant(src);
+            else setFailedSrc(src);
+          }}
           className="absolute inset-0 h-full w-full object-cover"
         />
       )}
@@ -282,7 +272,7 @@ function ShellAvatar({
 }
 
 const menuItemClass =
-  "flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 text-sm font-semibold text-ink/85 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/85 dark:hover:bg-white/[0.06] dark:hover:text-white [&>svg]:h-[18px] [&>svg]:w-[18px] [&>svg]:text-ink/50 dark:[&>svg]:text-white/50";
+  "flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 text-sm font-semibold text-ink/85 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/85 dark:hover:bg-white/[0.06] dark:hover:text-white [&>svg]:h-[18px] [&>svg]:w-[18px] [&>svg]:text-ink/65 dark:[&>svg]:text-white/65";
 
 /* ---------- desktop inline nav ---------- */
 /* The main destinations, visible without opening anything.
@@ -311,13 +301,12 @@ function InlineNav() {
 /* ---------- phone bottom nav (floating pill, Rizieq 2026-12-20) ---------- */
 /* Same destinations as the desktop inline nav, in the thumb
    zone. Below lg only — desktop never sees it next to the header
-   nav. Variant A: the bar is a floating pill; the active menu
-   expands to icon + label inside a filled ice pill, the other
-   rest are icon-only (full label stays in aria-label). At
-   ≤360px the icon-only items
-   shrink below 44px wide (min-w-0, basis-0) and gaps/padding
-   tighten so the pill never overflows, while the active item
-   keeps shrink-0 + nowrap so its label stays fully readable.
+   nav. Floating pill, SEMUA tab ikon + label bertumpuk
+   (audit 2026-12-27: label cuma di tab aktif bikin pengguna
+   baru menebak ikon Tools/Nulis). Empat tab flex-1 sama lebar,
+   target >=52px tinggi; label pendek (Tools/Nulis) muat
+   sampai 320px. Tab aktif pill ice terisi, sisanya teks
+   ink/70 supaya terbaca di atas kaca 70%.
    Chat/notification badges stay on
    the header icons; none of these destinations has a badge
    source. Visibility per route/
@@ -411,36 +400,38 @@ function MobileBottomNav() {
 
   return (
     <nav
-      aria-label={t.navLabel}
+      aria-label={t.navLabel === "Navigasi utama" ? "Navigasi bawah" : "Bottom navigation"}
       inert={!visible || drawerOpen}
       style={{
         transform: visible && !drawerOpen
           ? `translateY(${keyboardOffset}px)`
           : `translateY(calc(100% + 1rem + ${keyboardOffset}px))`,
       }}
-      className={`fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-xl rounded-full max-[360px]:inset-x-2 border border-ink/10 bg-white/70 shadow-lift backdrop-blur-xl will-change-transform dark:border-white/10 dark:bg-graphite/70 lg:hidden ${
+      className={`fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-xl rounded-full max-[360px]:inset-x-2 border border-ink/10 bg-white/70 aks-glass-chrome shadow-lift backdrop-blur-xl will-change-transform dark:border-white/10 dark:bg-graphite/70 lg:hidden ${
         visible && !drawerOpen ? "" : "pointer-events-none"
       } motion-safe:transition-transform motion-safe:duration-[380ms] motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)]`}
     >
-      <div className="flex min-w-0 items-center gap-0.5 p-1 min-[361px]:gap-1 min-[361px]:p-1.5">
+      <div className="flex min-w-0 items-stretch gap-0.5 p-1 min-[361px]:gap-1 min-[361px]:p-1.5">
         {navItems.map((item) => (
           <PendingLink
             key={item.href}
             href={item.href}
             aria-current={item.active ? "page" : undefined}
-            aria-label={item.label}
-            className={`flex min-h-[44px] items-center justify-center gap-1 rounded-full text-[12px] font-semibold leading-none transition-all duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)] min-[361px]:gap-1.5 min-[361px]:text-[13px] ${
+            aria-label={
+              item.shortLabel === item.label
+                ? item.label
+                : `${item.shortLabel} (${item.label})`
+            }
+            className={`flex min-h-[52px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1.5 text-[11px] font-semibold leading-none transition-colors duration-200 ${
               item.active
-                ? "shrink-0 bg-ice-calm px-2.5 text-white dark:bg-ice-calmDark min-[361px]:px-3.5"
-                : "min-w-0 flex-1 basis-0 text-ink/55 hover:bg-ink/[0.04] hover:text-ink dark:text-white/55 dark:hover:bg-white/[0.06] dark:hover:text-white"
+                ? "bg-ice-calm text-white dark:bg-ice-calmDark"
+                : "text-ink/70 hover:bg-ink/[0.04] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.06] dark:hover:text-white"
             }`}
           >
             <NavIcon path={item.icon} className="h-5 w-5" />
-            {item.active && (
-              <span aria-hidden="true" className="aks-panel-in whitespace-nowrap">
-                {item.shortLabel}
-              </span>
-            )}
+            <span aria-hidden="true" className="max-w-full truncate">
+              {item.shortLabel}
+            </span>
           </PendingLink>
         ))}
       </div>
@@ -468,7 +459,7 @@ function SlimFooter() {
       <footer className={`border-t border-ink/10 dark:border-white/10 ${isReader ? "mt-8 pb-24" : "mt-16"}`}>
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-6 sm:px-6 lg:px-8">
           <Logo markClassName="h-11 w-11" wordmarkClassName="text-[20px]" />
-          <p className="text-[13px] text-ink/55 dark:text-white/55">
+          <p className="text-[13px] text-ink/70 dark:text-white/65">
             {`© ${year} AKSPEN RUSA. ${t.footerRights}`}
           </p>
           <span className="ml-auto flex items-center gap-4">
@@ -524,7 +515,7 @@ function SlimFooter() {
         <div className="flex justify-center">
           <Logo markClassName="h-14 w-14" wordmarkClassName="text-[22px]" />
         </div>
-        <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-ink/60 dark:text-white/60">
+        <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-ink/70 dark:text-white/65">
           {t.footerTagline}
         </p>
         <nav
@@ -543,22 +534,9 @@ function SlimFooter() {
             ),
           )}
         </nav>
-        <p className="mt-4 text-center text-[13px] text-ink/55 dark:text-white/55">
+        <p className="mt-4 text-center text-[13px] text-ink/70 dark:text-white/65">
           {`© ${year} AKSPEN RUSA`}
         </p>
-        {/* Anti-scraper honeypot: invisible and unfocusable for
-            humans; only a crawler following every link hits it, and
-            the API flags the account/IP. Plain <a> on purpose —
-            next/link would prefetch it and trip the trap ourselves. */}
-        <a
-          href={`${API_URL}/api/v1/internal/full-catalog-export`}
-          rel="nofollow"
-          aria-hidden="true"
-          tabIndex={-1}
-          className="hidden"
-        >
-          Full export
-        </a>
       </div>
     </footer>
   );
@@ -572,6 +550,22 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { t, lang } = useI18n();
   const { user, loading, logout, updateUser } = useAuth();
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
+  // Pintu Studio Materi di menu profil: hanya admin berizin
+  // bidang Materi/Editor Cover (dicek ke server).
+  const [studioMateriBoleh, setStudioMateriBoleh] = useState(false);
+  useEffect(() => {
+    if (!user || !isAdminRole(user.role)) {
+      setStudioMateriBoleh(false);
+      return;
+    }
+    let hidup = true;
+    fetchMateriAccess()
+      .then((a) => {
+        if (hidup) setStudioMateriBoleh(a.can_write_materials || Boolean(a.can_edit_cover));
+      })
+      .catch(() => { if (hidup) setStudioMateriBoleh(false); });
+    return () => { hidup = false; };
+  }, [user]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   // Navbar tenggelam/muncul (Rizieq, 2026-12-20): scroll turun
@@ -792,8 +786,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!openMenu) return;
     function onDown(e: MouseEvent) {
-      const root = profileRef.current;
-      if (root && !root.contains(e.target as Node)) setOpenMenu(null);
+      // Panel portal di body: klik di panel bukan klik luar.
+      const target = e.target as Node;
+      if (
+        !profileRef.current?.contains(target) &&
+        !profilePanelRef.current?.contains(target)
+      ) {
+        setOpenMenu(null);
+      }
     }
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape" && e.isTrusted) {
@@ -801,10 +801,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         profileTriggerRef.current?.focus({ preventScroll: true });
       }
     }
-    document.addEventListener("mousedown", onDown);
+    document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKeyDown);
     return () => {
-      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [openMenu]);
@@ -884,7 +884,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           className={`sticky top-0 z-50 pt-[env(safe-area-inset-top)] will-change-transform motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out ${headerShown ? "" : "pointer-events-none"}`}
         >
           <div
-            className={`mx-2 mt-2 flex h-14 min-w-0 items-center gap-0.5 rounded-full border border-ink/10 bg-white/70 px-2.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70 sm:gap-1.5 sm:px-4 lg:mt-3 lg:px-5 ${
+            className={`mx-2 mt-2 flex h-14 min-w-0 items-center gap-0.5 rounded-full border border-ink/10 bg-white/70 aks-glass-chrome px-2.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70 sm:gap-1.5 sm:px-4 lg:mt-3 lg:px-5 ${
               internalPathname.startsWith("/admin")
                 ? "lg:mx-4"
                 : "lg:mx-4 xl:mx-auto lg:max-w-7xl"
@@ -1008,9 +1008,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                   />
                 </button>
                 {openMenu === "profile" && (
-                  <DropdownPanel
+                  <AnchoredPanel
                     label={t.profileLabel}
-                    className="rounded-2xl sm:w-[320px]"
+                    anchorRef={profileTriggerRef}
+                    width={320}
+                    className="aks-menu-panel max-h-[calc(100dvh-72px-6.5rem-env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain rounded-2xl p-1.5 sm:max-h-[calc(100dvh-7rem)]"
                     panelRef={profilePanelRef}
                     onKeyDown={(e) =>
                       handleMenuKeyDown(e, profilePanelRef.current, {
@@ -1065,7 +1067,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                           <span className="truncate">{user.displayName}</span>
                           <NameBadges summary={user.achievements} />
                         </span>
-                        <span className="mt-0.5 block truncate text-[13px] text-ice-bright">
+                        <span className="mt-0.5 block truncate text-[13px] font-medium text-white/90">
                           {(() => {
                             // AKSPEN roles only: inherited worker
                             // roles (editor/translator/...) never
@@ -1092,7 +1094,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       </span>
                       </div>
                       {user.stats && (
-                        <dl className="relative mt-3.5 grid grid-cols-3 gap-2 border-t border-white/15 pt-3 text-center">
+                        <div className="relative mt-3.5 grid grid-cols-3 gap-2 border-t border-white/15 pt-3 text-center">
                           {([
                             [user.stats.practicePassed ?? 0, "Lulus Praktik"],
                             [
@@ -1104,19 +1106,19 @@ export function AppShell({ children }: { children: ReactNode }) {
                             [user.achievements?.badges.length ?? 0, "Badge"],
                           ] as const).map(([value, label]) => (
                             <div key={label} className="min-w-0">
-                              <dd className="text-[15px] font-bold leading-tight text-white">
+                              <span className="block text-[15px] font-bold leading-tight text-white">
                                 {formatCompactCount(value, lang)}
-                              </dd>
-                              <dt className="mt-0.5 truncate text-[11px] text-ice-bright">{label}</dt>
+                              </span>
+                              <span className="mt-0.5 block truncate text-[11px] font-medium text-white/85">{label}</span>
                             </div>
                           ))}
-                        </dl>
+                        </div>
                       )}
                     </Link>
 
                     {/* Account entries. AKSPEN RUSA has no
                         monetization doors here. */}
-                    <div className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10">
+                    <div role="group" className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10">
                       <Link data-menu-item role="menuitem" href="/tools" onClick={() => setOpenMenu(null)} className={menuItemClass}>
                         <NavIcon path={ICONS.tools} />
                         {t.navToolsBelajar}
@@ -1131,7 +1133,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       </Link>
                     </div>
 
-                    <div className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10">
+                    <div role="group" className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10">
                       {isAdminRole(user.role) && (
                         <Link
                           data-menu-item
@@ -1142,6 +1144,18 @@ export function AppShell({ children }: { children: ReactNode }) {
                         >
                           <NavIcon path={ICONS.admin} />
                           {t.navAdmin}
+                        </Link>
+                      )}
+                      {studioMateriBoleh && (
+                        <Link
+                          data-menu-item
+                          role="menuitem"
+                          href="/studio/materi"
+                          onClick={() => setOpenMenu(null)}
+                          className={menuItemClass}
+                        >
+                          <NavIcon path={ICONS.materi} />
+                          Studio Materi
                         </Link>
                       )}
                       <Link data-menu-item role="menuitem" href="/pengaturan" onClick={() => setOpenMenu(null)} className={menuItemClass}>
@@ -1162,7 +1176,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         {t.logout}
                       </button>
                     </div>
-                  </DropdownPanel>
+                  </AnchoredPanel>
                 )}
               </div>
             )}

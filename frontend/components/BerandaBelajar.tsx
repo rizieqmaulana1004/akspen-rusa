@@ -16,7 +16,7 @@ import {
   type AkspenMaterial,
 } from "@/lib/akspen";
 import { TOOL_OPTIONS } from "@/lib/toolsList";
-import { fetchBadgePaths, type BadgePath } from "@/lib/akspenUjian";
+import type { BadgePath } from "@/lib/akspenUjian";
 import { useAuth } from "@/lib/auth";
 import { fetchHomeSections, type HomeSectionConfig } from "@/lib/api";
 
@@ -56,7 +56,7 @@ function HeroBelajar() {
           navy di kedua tema, jadi warnanya ice blue keputihan. */}
       <WatermarkLogo
         onNavy
-        className="aks-hero-emblem pointer-events-none absolute left-1/2 top-1/2 h-[230px] w-[212px] sm:h-[340px] sm:w-[313px]"
+        className="aks-hero-emblem pointer-events-none will-change-transform absolute left-1/2 top-1/2 h-[230px] w-[212px] sm:h-[340px] sm:w-[313px]"
       />
       <div className="relative">
         <div className="min-w-0">
@@ -76,18 +76,23 @@ function HeroBelajar() {
           </p>
         </div>
       </div>
-      <div className="relative mt-6 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap">
-        <Link href="/materi" className="aks-btn-primary !bg-white px-3 !text-ice-deep hover:!bg-ice-soft sm:px-5">
+      {/* Satu CTA utama; jalan lain cukup tautan teks supaya
+          hero tidak berebut perhatian. */}
+      <div className="relative mt-6 flex flex-wrap items-center gap-x-5 gap-y-2">
+        <Link href="/materi" className="aks-btn-primary !bg-white px-5 !text-ice-deep hover:!bg-ice-soft">
           Mulai dari Materi
         </Link>
-        <Link href="/studio/writer" className="aks-btn-secondary !border-white/50 !bg-transparent px-3 text-white hover:!bg-white/10 sm:px-5">
+        <Link
+          href="/studio/writer"
+          className="inline-flex min-h-[44px] items-center text-sm font-semibold text-white/90 underline-offset-4 transition hover:text-white hover:underline"
+        >
           Studio Sastra
         </Link>
         <Link
           href="/tools"
-          className="aks-btn-ghost col-span-2 text-white hover:!bg-white/10 sm:col-span-1"
+          className="inline-flex min-h-[44px] items-center text-sm font-semibold text-white/90 underline-offset-4 transition hover:text-white hover:underline"
         >
-          Buka Tools Belajar
+          Tools Belajar
         </Link>
       </div>
     </section>
@@ -140,7 +145,15 @@ function MateriTerbaru({ title = "Materi Terbaru", limit = 8, slugs = [] }: { ti
     body = (
       <div role="status" aria-label="Memuat materi terbaru" className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
-          <span key={i} aria-hidden="true" className="aks-skeleton aspect-[2/3] rounded-2xl" />
+          <span key={i} aria-hidden="true" className="block overflow-hidden rounded-2xl border border-ink/10 bg-white dark:border-white/10 dark:bg-graphite-surface">
+            <span className="aks-skeleton block aspect-[2/3] w-full rounded-none" />
+            <span className="block px-3 pb-3 pt-2.5">
+              <span className="aks-skeleton block h-[42px] w-full" />
+              <span className="aks-skeleton mt-1.5 block h-[18px] w-2/3" />
+              <span className="aks-skeleton mt-3 block h-[20px] w-1/2" />
+              <span className="aks-skeleton mt-1.5 block h-[20px] w-3/5" />
+            </span>
+          </span>
         ))}
       </div>
     );
@@ -179,7 +192,11 @@ function JalurBadge({ title = "Jalur Badge", limit = 4 }: { title?: string; limi
   useEffect(() => {
     if (authLoading || !user) return;
     let cancelled = false;
-    fetchBadgePaths()
+    // Dynamic import: guest (mayoritas kunjungan pertama)
+    // tidak mengunduh/parse chunk ujian hanya untuk section
+    // badge yang isinya ajakan masuk.
+    import("@/lib/akspenUjian")
+      .then(({ fetchBadgePaths }) => fetchBadgePaths())
       .then((data) => {
         if (!cancelled) setPaths(data.slice(0, limit));
       })
@@ -199,9 +216,14 @@ function JalurBadge({ title = "Jalur Badge", limit = 4 }: { title?: string; limi
         <p className="max-w-xl text-sm leading-6 text-ink/75 dark:text-white/75">
           Baca materi, lulus tes, kerjakan praktik, dapat badge.
         </p>
-        <Link href="/login?next=/misi" className="aks-btn-primary shrink-0">
-          Masuk
-        </Link>
+        <span className="flex shrink-0 flex-wrap gap-2">
+          <Link href="/login?next=/misi" className="aks-btn-primary">
+            Masuk
+          </Link>
+          <Link href="/register?next=/misi" className="aks-btn-secondary">
+            Daftar
+          </Link>
+        </span>
       </div>
     );
   } else if (error) {
@@ -213,7 +235,7 @@ function JalurBadge({ title = "Jalur Badge", limit = 4 }: { title?: string; limi
     );
   } else if (paths === null) {
     body = (
-      <p role="status" className="mt-4 text-sm font-semibold text-ink/60 dark:text-white/60">
+      <p role="status" className="mt-4 text-sm font-semibold text-ink/70 dark:text-white/65">
         Memuat jalur badge…
       </p>
     );
@@ -356,25 +378,35 @@ export function BerandaBelajar() {
   const [sections, setSections] = useState<HomeSectionConfig[] | null>(null);
   useEffect(() => {
     let cancelled = false;
-    fetchHomeSections().then((data) => { if (!cancelled) setSections(data); }).catch(() => { /* konfigurasi gagal: pakai susunan bawaan */ });
+    fetchHomeSections().then((data) => { if (!cancelled && data.length > 0) setSections(data); }).catch(() => { /* konfigurasi gagal: pakai susunan bawaan */ });
     return () => { cancelled = true; };
   }, []);
-  const render = (section: HomeSectionConfig) => {
+  const render = (section: HomeSectionConfig, key: string) => {
     const title = section.titleId || undefined;
     switch (section.kind) {
-      case "pengumuman": return <Pengumuman key={section.id} title={title} />;
-      case "materi": return <MateriTerbaru key={section.id} title={title} limit={section.itemLimit || 8} slugs={section.sourceType === "manual" ? section.novelSlugs : []} />;
-      case "badge": return <JalurBadge key={section.id} title={title} limit={section.itemLimit || 4} />;
-      case "tanya_ai": return <TanyaAi key={section.id} title={title} />;
-      case "praktik": return <Praktik key={section.id} title={title} />;
-      case "tools": return <ToolsBelajar key={section.id} title={title} slugs={section.sourceType === "manual" ? section.novelSlugs : []} />;
+      case "pengumuman": return <Pengumuman key={key} title={title} />;
+      case "materi": return <MateriTerbaru key={key} title={title} limit={section.itemLimit || 8} slugs={section.sourceType === "manual" ? section.novelSlugs : []} />;
+      case "badge": return <JalurBadge key={key} title={title} limit={section.itemLimit || 4} />;
+      case "tanya_ai": return <TanyaAi key={key} title={title} />;
+      case "praktik": return <Praktik key={key} title={title} />;
+      case "tools": return <ToolsBelajar key={key} title={title} slugs={section.sourceType === "manual" ? section.novelSlugs : []} />;
       default: return null;
     }
   };
   return (
     <div className="w-full space-y-12 py-6 sm:py-10">
       <HeroBelajar />
-      {sections === null ? <><MateriTerbaru /><JalurBadge /><TanyaAi /><Praktik /><ToolsBelajar /></> : sections.map(render)}
+      {sections === null ? <><MateriTerbaru key="materi" /><JalurBadge key="badge" /><TanyaAi key="tanya_ai" /><Praktik key="praktik" /><ToolsBelajar key="tools" /></> : (() => {
+          // Key stabil per kind (kemunculan pertama = key
+          // susunan bawaan, jadi tidak remount); kind ganda
+          // dari konfigurasi admin tetap unik.
+          const seen = new Map<string, number>();
+          return sections.map((section) => {
+            const n = seen.get(section.kind) ?? 0;
+            seen.set(section.kind, n + 1);
+            return render(section, n === 0 ? section.kind : `${section.kind}-${n}`);
+          });
+        })()}
     </div>
   );
 }

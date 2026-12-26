@@ -54,7 +54,7 @@ const termsId: LegalDocument = {
       heading: "2. Materi belajar",
       paragraphs: [
         "Materi, soal tes, rubrik praktik, dan isi Tools Belajar disediakan semata-mata untuk belajar di dalam komunitas. Hak atas materi tetap berada pada penulisnya atau pemegang hak yang sah.",
-        "Materi dilindungi dari penyalinan. Dilarang menyalin, mengambil data secara massal (scraping), mengunduh dalam jumlah besar, atau menyebarluaskan isi materi ke luar komunitas tanpa izin admin.",
+        "Materi dilindungi dari penyalinan. Dilarang menyalin, mengambil isi secara massal, atau menyebarluaskan materi ke luar komunitas tanpa izin admin.",
         "Komentar pada materi adalah pendapat penulisnya. Admin dapat menyembunyikan atau menghapus komentar yang melanggar Pedoman Komunitas.",
       ],
     },
@@ -120,7 +120,7 @@ const privacyId: LegalDocument = {
     {
       heading: "1. Data yang kami kumpulkan",
       paragraphs: [
-        "Data akun meliputi nama, nama pengguna, alamat email, kata sandi yang tersimpan dalam bentuk hash, peran (anggota atau admin), dan kode akses yang digunakan saat mendaftar. Kami tidak mengumpulkan data pembayaran, karena web ini tidak memproses pembayaran.",
+        "Data akun meliputi nama, nama pengguna, alamat email, kata sandi yang tersimpan terenkripsi, peran (anggota atau admin), dan kode akses yang digunakan saat mendaftar. Kami tidak mengumpulkan data pembayaran, karena web ini tidak memproses pembayaran.",
         "Data belajar meliputi materi yang Anda baca, hasil tes pemahaman, jawaban dan nilai ujian praktik, kemajuan jalur badge, komentar, serta riwayat pemakaian Tools Belajar, termasuk pertanyaan pada Tanya AI.",
         "Data tulisan adalah naskah pribadi yang Anda simpan di Studio Sastra. Data teknis meliputi alamat IP, jenis perangkat dan peramban, serta catatan keamanan untuk mencegah penyalahgunaan.",
       ],
@@ -136,7 +136,7 @@ const privacyId: LegalDocument = {
     {
       heading: "3. Cookie dan penyimpanan lokal",
       paragraphs: [
-        "Kami menggunakan cookie dan penyimpanan lokal untuk sesi masuk, pilihan tema terang atau gelap, dan keamanan akun. Penanda perangkat yang bersifat acak membantu mendeteksi akun ganda; server hanya menyimpan hash-nya.",
+        "Kami menggunakan cookie dan penyimpanan lokal untuk sesi masuk, pilihan tema terang atau gelap, dan keamanan akun. Penanda perangkat acak membantu mendeteksi akun ganda.",
       ],
     },
     {
@@ -149,7 +149,7 @@ const privacyId: LegalDocument = {
     {
       heading: "5. Keamanan dan masa simpan",
       paragraphs: [
-        "Kata sandi disimpan dalam bentuk hash, dan akses admin dibatasi menurut peran. Data akun dan tulisan disimpan selama akun Anda aktif.",
+        "Kata sandi disimpan terenkripsi, dan akses admin dibatasi menurut peran. Data akun dan tulisan disimpan selama akun Anda aktif.",
         "Setelah akun dihapus, data pribadi akan dianonimkan atau dihapus, kecuali data yang wajib disimpan menurut hukum.",
       ],
     },

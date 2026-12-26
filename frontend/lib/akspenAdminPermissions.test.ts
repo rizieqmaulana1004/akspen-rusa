@@ -80,3 +80,66 @@ test("section sensitif sembunyi untuk Admin biasa tanpa izin", () => {
   assert.equal(canAccessAdminPanel(null, "admin", "ai"), false);
   assert.equal(canAccessAdminPanel(null, "super_admin", "ai"), true);
 });
+
+import {
+  AKSPEN_ADMIN_BIDANG,
+  bidangChecked,
+  hasAnyAdminPermission,
+  matchAdminPreset,
+  permissionsForBidang,
+  toggleBidang,
+} from "./akspenAdminPermissions.ts";
+
+test("bidang terpisah: materi tidak membuka kamus/tools/dataset", () => {
+  const materiSaja = ["can_write_materials"];
+  assert.equal(canAccessAdminPanel(materiSaja, "admin", "materi"), true);
+  assert.equal(canAccessAdminPanel(materiSaja, "admin", "kamus"), false);
+  assert.equal(canAccessAdminPanel(materiSaja, "admin", "tools"), false);
+  assert.equal(canAccessAdminPanel(["kamus_manage"], "admin", "kamus"), true);
+  assert.equal(canAccessAdminPanel(["dataset_manage"], "admin", "kamus"), true);
+  assert.equal(canAccessAdminPanel(["dataset_manage"], "admin", "tools"), true);
+  assert.equal(canAccessAdminPanel(["editor_cover_manage"], "admin", "materi"), true);
+  assert.equal(canAccessAdminPanel(["announcements_manage"], "admin", "pengumuman"), true);
+  assert.equal(canAccessAdminPanel(["announcements_manage"], "admin", "pengajuan"), false);
+  assert.equal(canAccessAdminPanel(["bank_manage"], "admin", "pengumuman"), false);
+  assert.equal(canAccessAdminPanel([], "admin", "beranda"), false);
+  assert.equal(canAccessAdminPanel(["hero_manage"], "admin", "beranda"), true);
+  assert.equal(hasAnyAdminPermission([], ["users_manage"]), false);
+  assert.equal(hasAnyAdminPermission(null, ["users_manage"]), true);
+});
+
+test("permissions_custom membedakan utama vs biasa kosong", () => {
+  assert.equal(
+    resolveAdminPermissions({ role: "admin", permissionsCustom: false }),
+    null,
+  );
+  assert.deepEqual(
+    resolveAdminPermissions({ role: "admin", permissionsCustom: true }),
+    [],
+  );
+  assert.deepEqual(
+    resolveAdminPermissions({
+      role: "admin",
+      permissionsCustom: true,
+      permissions: ["kamus_manage"],
+    }),
+    ["kamus_manage"],
+  );
+});
+
+test("preset + centang bidang", () => {
+  assert.equal(matchAdminPreset([]), "tanpa-izin");
+  assert.equal(
+    matchAdminPreset(permissionsForBidang(["materi", "editor-cover"])),
+    "penulis-materi",
+  );
+  assert.equal(matchAdminPreset(["kamus_manage"]), null);
+  const keamanan = AKSPEN_ADMIN_BIDANG.find((b) => b.id === "keamanan")!;
+  let perms = toggleBidang(["overview"], keamanan, true);
+  assert.equal(bidangChecked(perms, keamanan), true);
+  assert.ok(perms.includes("suspend_user"));
+  perms = toggleBidang(perms, keamanan, false);
+  assert.deepEqual(perms, ["overview"]);
+  const ai = AKSPEN_ADMIN_BIDANG.find((b) => b.id === "ai")!;
+  assert.deepEqual(ai.keys, []);
+});

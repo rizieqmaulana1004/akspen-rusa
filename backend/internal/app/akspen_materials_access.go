@@ -13,7 +13,10 @@ import "net/http"
 // /uploads/banners/...
 func (s *server) uploadAkspenMaterialImage(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	// Unggah gambar dipakai editor materi, editor cover, dan
+	// pengumuman: satu izin bidang itu cukup.
+	if !requireAnyStaffAction(w, u, actionMaterialsWrite,
+		actionEditorCoverManage, actionAnnouncementsManage) {
 		return
 	}
 	path, ok := s.saveImageUpload(w, r, "image", "banners")
@@ -35,5 +38,8 @@ func (s *server) getAkspenMaterialsAccess(w http.ResponseWriter, r *http.Request
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"can_write_materials": userCan(u, actionMaterialsWrite),
+		"can_edit_cover":      userCan(u, actionEditorCoverManage),
+		"permissions_custom":  u.Permissions != nil,
+		"role":                u.Role,
 	})
 }

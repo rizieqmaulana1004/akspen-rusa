@@ -55,9 +55,10 @@ function effectiveType(m: AkspenMaterial): string {
   return materiTypeLabel(m) || m.theme;
 }
 
-/** Durasi sort dari jumlah kata body (fallback teks admin). */
+/** Durasi sort dari jumlah kata isi (fallback teks admin). */
 function durationMinutes(m: AkspenMaterial): number | null {
-  return materiDurationMinutes(materiBodyWordCount(m.body), m.duration);
+  const words = materiBodyWordCount(m.body) || m.word_count || 0;
+  return materiDurationMinutes(words, m.duration);
 }
 
 function sortMaterials(list: AkspenMaterial[], sort: MateriSort): AkspenMaterial[] {
@@ -194,15 +195,17 @@ export function AkspenMateri() {
     () => [...new Set(materials.map((m) => m.level).filter(Boolean))],
     [materials],
   );
-  // Pilihan tipe: daftar dinamis admin dulu, ditambah tipe yang
-  // masih nempel di materi (mis. tipe baru dihapus admin) supaya
-  // tidak ada materi yang tak terjangkau filter. Tanpa daftar
-  // admin sama sekali, pakai tipe efektif materi (tema).
+  // Pilihan tipe hanya yang benar-benar ada materinya: tipe
+  // dinamis admin yang masih kosong (belum ada materi) tidak
+  // ditawarkan, urutan mengikuti daftar admin lalu tipe
+  // efektif materi lain yang belum terdaftar.
   const typeOptions = useMemo(() => {
-    const names = types.map((t) => t.name);
-    for (const m of materials) {
-      const label = effectiveType(m);
-      if (label && !names.includes(label)) names.push(label);
+    const present = new Set(
+      materials.map((m) => effectiveType(m)).filter(Boolean),
+    );
+    const names = types.map((t) => t.name).filter((n) => present.has(n));
+    for (const label of present) {
+      if (!names.includes(label)) names.push(label);
     }
     return names;
   }, [types, materials]);
@@ -339,30 +342,36 @@ export function AkspenMateri() {
       </div>
 
       <div className="mt-3 gap-x-8 sm:mt-5 sm:columns-2 lg:columns-3">
-        {radioSection(
-          "filter-tipe",
-          "Tipe Materi",
-          "Semua Tipe",
-          typeOptions.map((name) => ({ value: name, label: name })),
-          draft.tipe,
-          (tipe) => setDraft({ ...draft, tipe }),
-        )}
-        {radioSection(
-          "filter-tema",
-          "Tema",
-          "Semua Tema",
-          themes.map((name) => ({ value: name, label: name })),
-          draft.tema,
-          (tema) => setDraft({ ...draft, tema }),
-        )}
-        {radioSection(
-          "filter-level",
-          "Level",
-          "Semua Level",
-          levels.map((name) => ({ value: name, label: name })),
-          draft.level,
-          (level) => setDraft({ ...draft, level }),
-        )}
+        {/* Facet dengan kurang dari dua pilihan yang ada tidak
+            ditampilkan (kecuali sedang aktif dari chip detail,
+            supaya tetap bisa dicabut dari panel). */}
+        {(typeOptions.length > 1 || draft.tipe) &&
+          radioSection(
+            "filter-tipe",
+            "Tipe Materi",
+            "Semua Tipe",
+            typeOptions.map((name) => ({ value: name, label: name })),
+            draft.tipe,
+            (tipe) => setDraft({ ...draft, tipe }),
+          )}
+        {(themes.length > 1 || draft.tema) &&
+          radioSection(
+            "filter-tema",
+            "Tema",
+            "Semua Tema",
+            themes.map((name) => ({ value: name, label: name })),
+            draft.tema,
+            (tema) => setDraft({ ...draft, tema }),
+          )}
+        {(levels.length > 1 || draft.level) &&
+          radioSection(
+            "filter-level",
+            "Level",
+            "Semua Level",
+            levels.map((name) => ({ value: name, label: name })),
+            draft.level,
+            (level) => setDraft({ ...draft, level }),
+          )}
       </div>
 
       <div className="sticky -bottom-5 -mx-5 mt-2 border-t border-ink/10 bg-white/70 px-5 pb-5 pt-4 backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/70 sm:-bottom-6 sm:-mx-6 sm:px-6 sm:pb-6 [@media(max-height:600px)]:-bottom-4 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pb-4">
@@ -522,7 +531,7 @@ export function AkspenMateri() {
       ) : loading ? (
         <div
           aria-busy="true"
-          className="mt-6 grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-5 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"
+          className="mt-6 grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-[repeat(auto-fit,minmax(185px,1fr))] [&>*]:max-w-[340px]"
         >
           <span className="sr-only" role="status">Memuat materi…</span>
           {Array.from({ length: 10 }, (_, i) => (
@@ -563,7 +572,7 @@ export function AkspenMateri() {
       ) : (
         <div
           key={`${JSON.stringify(filters)}|${sort}`}
-          className="aks-stagger mt-6 grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-5 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"
+          className="aks-stagger mt-6 grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-[repeat(auto-fit,minmax(185px,1fr))] [&>*]:max-w-[340px]"
         >
           {visible.map((m) => (
             <MateriCard key={m.id} materi={m} />

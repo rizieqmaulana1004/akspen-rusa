@@ -585,7 +585,7 @@ export function AdminAntreanAnalisis() {
           </p>
         ) : null}
 
-        <div className="sticky bottom-0 z-10 -mx-1 mt-5 flex flex-wrap gap-2.5 border-t border-ink/10 bg-white/70 px-1 py-3 backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/70">
+        <div className="mt-5 flex flex-wrap gap-2.5 border-t border-ink/10 pt-4 dark:border-white/10">
           <button
             type="button"
             disabled={terkunci}
@@ -620,16 +620,9 @@ export function AdminAntreanAnalisis() {
   };
 
   return (
-    <section aria-labelledby="bank-antrean-analisis" className={CARD}>
+    <section aria-label="Antrean analisis" className={CARD}>
       <div>
-        <h2
-          id="bank-antrean-analisis"
-          className="font-reader text-[22px] font-bold leading-tight text-ink dark:text-white"
-        >
-          Antrean Analisis
-        </h2>
-        <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
-        <p className="mt-2.5 line-clamp-2 text-sm leading-6 text-ink/65 dark:text-white/65">
+        <p className="line-clamp-2 text-sm leading-6 text-ink/65 dark:text-white/65">
           Nilai permintaan Analisis Bab, Dialog, dan Narasi dari member per
           rubrik, lalu terbitkan hasilnya atau tolak dengan alasan.
         </p>

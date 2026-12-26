@@ -72,8 +72,8 @@ config/status. Base URL wajib host publik http/https
 2. Opsional tapi disarankan: isi env `API_TOKEN` di panel dengan
    nilai acak panjang buatan sendiri.
 3. Di panel admin AKSPEN (Super User/Admin Utama): isi base URL
-   panel (mis. `http://id2.lexdigitalhost.web.id:25569`), token
-   yang sama, aktifkan. Cek status sampai `reachable: true`.
+   panel, token yang sama, aktifkan. Cek status sampai
+   `reachable: true`.
 4. Sebelum panel diperbarui/dikonfigurasi, web utama tetap jalan
    dari fallback lokal + endpoint lama (`/api/v1/kbbi`,
    `/api/v1/akspen-glossary`, `/api/v1/english-dict`,
@@ -129,3 +129,30 @@ baru menyajikannya setelah zip v2.1.0 di-upload/restart di
 panel (sebelum itu total live bisa masih kecil/fallback).
 URL audit admin per sumber ada di registry (tidak tampil di
 UI member).
+
+
+## HTTPS panel + health (audit 2026-12-27)
+
+- **Target: base URL panel wajib https.** Token panel dikirim
+  backend utama sebagai `Authorization: Bearer …`; lewat http
+  polos (panel Pterodactyl di port khusus) token melintas teks
+  terang dan bisa dibaca siapa pun di jalur jaringan. Backend
+  tetap menerima http supaya panel live tidak putus, tapi
+  config/status admin menandai `transport_secure: false` +
+  `transport_warning` selama masih http.
+- Cara https tanpa mengubah panel: taruh reverse proxy/tunnel
+  TLS di depan panel (mis. Cloudflare Tunnel / Caddy di host
+  yang bisa menjangkau panel), lalu isi base URL `https://…`
+  hasil proxy itu di admin. Backend sudah mendukung https
+  penuh (validasi sertifikat bawaan Go, anti-SSRF tetap jalan).
+- **Setelah pindah ke https, ganti token panel** (`API_TOKEN`
+  di panel + token di admin) karena token lama pernah melintas
+  http; jangan kirim token baru lewat chat.
+- Health panel (`/health`, `/v1/health`) publik di panel itu
+  sendiri: idealnya hanya `{ok:true}` tanpa versi/hitungan
+  dataset/path. Dari sisi web utama, detail health (versi,
+  datasets, latency, base_url) hanya keluar lewat
+  `/api/v1/admin/tools-api/status|test` (Super User/Admin
+  Utama); respons publik `/api/v1/tools/entries*` disaring
+  allowlist field kontrak, field internal panel tidak
+  diteruskan ke publik.

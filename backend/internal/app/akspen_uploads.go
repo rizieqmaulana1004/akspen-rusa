@@ -140,7 +140,17 @@ func (s *server) cleanupOrphanUploads(ctx context.Context) {
 	}
 	rows.Close()
 	for _, o := range orphans {
-		_ = os.Remove(filepath.Join(s.uploadsSubdir(o.subdir), o.name))
+		dir := s.uploadsSubdir(o.subdir)
+		_ = os.Remove(filepath.Join(dir, o.name))
+		// Varian WebP + saudara .webp mengikuti nasib berkas
+		// utamanya (tidak terdaftar sendiri di registry).
+		base := o.name[:32]
+		if spec, ok := webpSpecs[o.subdir]; ok {
+			for _, width := range spec.widths {
+				_ = os.Remove(variantPath(dir, base, width))
+			}
+			_ = os.Remove(filepath.Join(dir, base+".webp"))
+		}
 		_, _ = s.pool.Exec(ctx,
 			`DELETE FROM akspen_uploads WHERE id = $1`, o.id)
 	}

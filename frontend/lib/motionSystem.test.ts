@@ -119,10 +119,16 @@ test("profile menu surface is 70% + blur, no darker variant", () => {
   const shell = read("components/AppShell.tsx");
   assert.ok(!shell.includes("aks-dropdown-darker"));
   assert.ok(!shell.includes("bg-white/95 dark:border-white/15 dark:bg-graphite/95"));
-  assert.ok(shell.includes("border-ink/10 bg-white/70 dark:border-white/10 dark:bg-graphite-surface/70"));
+  assert.ok(shell.includes("<AnchoredPanel"));
+  const panel = read("components/AnchoredPanel.tsx");
+  assert.ok(panel.includes("border-ink/10 bg-white/70"));
+  assert.ok(panel.includes("dark:border-white/10 dark:bg-graphite-surface/70"));
+  assert.ok(panel.includes("createPortal"));
   assert.ok(shell.includes("bg-ice-calmHover/70"));
-  // Aturan pusat tetap mengunci semua permukaan bersama di 70%.
+  // Aturan pusat tetap mengunci semua permukaan bersama di 70%,
+  // blur 64px + wash (audit 2026-12-27: 20px masih tembus bentuk).
   assert.ok(css.includes("background-color: rgb(255 255 255 / 0.7) !important"));
   assert.ok(css.includes("background-color: rgb(24 28 36 / 0.7) !important"));
-  assert.ok(css.includes("backdrop-filter: blur(20px) saturate(1.4) !important"));
+  assert.ok(css.includes("backdrop-filter: blur(64px) saturate(1.6) brightness(1.12) !important"));
+  assert.ok(css.includes("backdrop-filter: blur(64px) saturate(1.3) brightness(0.58) !important"));
 });

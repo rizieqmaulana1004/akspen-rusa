@@ -20,6 +20,7 @@ import { useStudioHost } from "@/components/useStudioHost";
 import { relativeTime, useI18n } from "@/lib/i18n";
 import { notificationHref } from "@/lib/notificationHref";
 import { focusMenuItem, handleMenuKeyDown } from "@/components/menuKeyboard";
+import { AnchoredPanel } from "@/components/AnchoredPanel";
 
 // AKSPEN saja: komentar materi, praktik, + info sistem
 // (kategori backend "materi"/"praktik"/"system"). Kategori
@@ -40,7 +41,7 @@ function notifIcon(kind: string): { path: React.ReactNode; tone: string } {
     const check = (<><path d="M5 4h14v16H5z"/><path d="m9 13 2 2 4-4"/></>);
     return { path: check, tone: "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright" };
   }
-  return { path: bell, tone: "bg-ink/[0.06] text-ink/60 dark:bg-white/10 dark:text-white/65" };
+  return { path: bell, tone: "bg-ink/[0.06] text-ink/70 dark:bg-white/10 dark:text-white/70" };
 }
 
 export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode; onOpenChange?: (open: boolean) => void }) {
@@ -97,8 +98,15 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
 
   useEffect(() => {
     if (!open) return;
-    const onClick = (event: MouseEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    const onClick = (event: PointerEvent) => {
+      // Panel portal di body: klik di panel bukan klik luar.
+      const target = event.target as Node;
+      if (
+        !rootRef.current?.contains(target) &&
+        !panelRef.current?.contains(target)
+      ) {
+        setOpen(false);
+      }
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" && event.isTrusted) {
@@ -106,10 +114,10 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
         triggerRef.current?.focus({ preventScroll: true });
       }
     };
-    document.addEventListener("mousedown", onClick);
+    document.addEventListener("pointerdown", onClick);
     document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("mousedown", onClick);
+      document.removeEventListener("pointerdown", onClick);
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
@@ -208,7 +216,7 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
             ? `${t.notifications} — ${t.notifUnreadLabel.replace("{count}", String(unread))}`
             : t.notifications
         }
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         aria-expanded={open}
         className="aks-icon-btn relative h-11 w-11 rounded-full lg:rounded-lg"
       >
@@ -220,17 +228,19 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
         )}
       </button>
       {open && (
-        <div
-          ref={panelRef}
-          role="menu"
-          aria-label={t.notifications}
+        <AnchoredPanel
+          role="dialog"
+          anchorRef={triggerRef}
+          panelRef={panelRef}
+          label={t.notifications}
+          width={360}
           onKeyDown={(e) =>
             handleMenuKeyDown(e, panelRef.current, {
               onClose: () => setOpen(false),
               trigger: triggerRef.current,
             })
           }
-          className="aks-dropdown fixed inset-x-3 top-[72px] z-popover flex max-h-[calc(100dvh-84px)] w-auto flex-col overflow-hidden rounded-[18px] border border-ink/10 bg-white/70 shadow-[0_14px_36px_rgba(15,44,66,0.14)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/70 sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[calc(100dvh-80px)] sm:w-[360px] sm:max-w-[calc(100vw-32px)]"
+          className="flex max-h-[calc(100dvh-84px)] flex-col overflow-hidden rounded-[18px] shadow-[0_14px_36px_rgba(15,44,66,0.14)] sm:max-h-[calc(100dvh-80px)]"
         >
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-ink/[0.08] px-4 py-2 dark:border-white/10">
             <p className="text-[15px] font-bold text-ink dark:text-white">
@@ -241,7 +251,6 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
                 <button
                   type="button"
                   data-menu-item
-                  role="menuitem"
                   className="min-h-[44px] rounded-md px-2.5 text-[13px] font-semibold text-ice-deep transition-colors hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
                   onClick={async () => {
                     setActionError(false);
@@ -283,15 +292,14 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
                   <button
                     type="button"
                     data-menu-item
-                    role="menuitem"
-                    onClick={() => void loadPrefs()}
+                      onClick={() => void loadPrefs()}
                     className="min-h-[44px] rounded-md px-2.5 font-semibold text-ice-deep hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
                   >
                     {t.retry}
                   </button>
                 </p>
               ) : (
-                <p role="status" className="text-[13px] text-ink/55 dark:text-white/55">
+                <p role="status" className="text-[13px] text-ink/70 dark:text-white/65">
                   {t.mpLoading}
                 </p>
               )}
@@ -323,7 +331,7 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
                           setActionError(true);
                         }
                       }}
-                      className="h-[18px] w-[18px] shrink-0 accent-ice-deep"
+                      className="h-6 w-6 shrink-0 accent-ice-deep"
                     />
                   </label>
                 </li>
@@ -336,7 +344,7 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
               <p className="font-reader text-[17px] font-semibold text-ink dark:text-white">
                 {t.notifEmpty}
               </p>
-              <p className="mt-1 max-w-[32ch] text-[13px] leading-5 text-ink/55 dark:text-white/55">
+              <p className="mt-1 max-w-[32ch] text-[13px] leading-5 text-ink/70 dark:text-white/65">
                 {t.notifEmptyHint}
               </p>
             </div>
@@ -346,8 +354,7 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
                 <li key={n.id}>
                   <Link
                     data-menu-item
-                    role="menuitem"
-                    href={creatorHref(notificationHref(n))}
+                      href={creatorHref(notificationHref(n))}
                     onClick={async () => {
                       setOpen(false);
                       if (!n.read) {
@@ -378,7 +385,7 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
                     <span className="min-w-0 flex-1 break-words">
                       {`${labelFor(n)} `}
                       <span
-                        className="mt-0.5 block text-xs font-normal text-ink/50 dark:text-white/50"
+                        className="mt-0.5 block text-xs font-normal text-ink/70 dark:text-white/65"
                         title={new Intl.DateTimeFormat(
                           lang === "id" ? "id-ID" : "en-US",
                           { dateStyle: "medium", timeStyle: "short" },
@@ -396,14 +403,13 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
           <button
             type="button"
             data-menu-item
-            role="menuitem"
             aria-expanded={showPrefs}
             onClick={() => void togglePrefs()}
-            className="min-h-[44px] shrink-0 border-t border-ink/[0.08] px-4 text-center text-[13px] font-medium text-ink/55 transition-colors hover:text-ice-deep dark:border-white/10 dark:text-white/55 dark:hover:text-ice-bright"
+            className="min-h-[44px] shrink-0 border-t border-ink/[0.08] px-4 text-center text-[13px] font-medium text-ink/70 transition-colors hover:text-ice-deep dark:border-white/10 dark:text-white/65 dark:hover:text-ice-bright"
           >
             {t.notifPreferences}
           </button>
-        </div>
+        </AnchoredPanel>
       )}
     </div>
   );

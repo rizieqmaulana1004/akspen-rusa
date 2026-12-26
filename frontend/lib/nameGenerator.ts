@@ -86,7 +86,10 @@ const PAST_BARAT = {
 const FUTURE_ID = w("Arka Nara Kai Kei Ken Kian Kiara Kiana Kiani Keira Keisha Keenan Keanu Keisha Keisha");
 const FUTURE_BARAT_MALE = w("Nova Orion Atlas Cosmo Vega Astra Zenith Onyx Jett Kai Renzo Elio");
 const FUTURE_BARAT_FEMALE = w("Nova Luna Stella Aurora Lyra Vega Astra Celeste Seren Astraea Elora");
-const NEUTRAL_ID = w("Arka Bintang Cahaya Damar Embun Fajar Galang Lintang Nara Rembulan Senja Tirta Angin Bara Dewata Guntur Hujan Kilat Langit Mendung Ombak Petir Bayang Gerimis Kabut Malam Rahasia Asmara Cinta Harum Kasih Mega Rindu");
+// Nama netral Indonesia modern yang wajar dipakai orang,
+// bukan kata alam dirangkai ("Hujan Wahyu", "Malam Rahasia").
+const NEUTRAL_ID = w("Arka Nara Damar Fajar Galang Tirta Bayu Candra Dika Eka Gita Hana Indra Kirana Mega Nadia Raka Rani Rian Rina Rizky Sari Satria Sekar Tania Tari Tia Vina Wulan Yoga Yuda Yudi Ayu Bagus Bima Citra Dedi Deni Desi Dewi Diah Dian Dimas Dina Dini Dita Dodi Dwi Eko Ela Eli Elin Elisa Ema Emi Ena Eni Era Eri Erna Erni Ester Eti Eva Evi Fani Fari Fatin Feri Fika Fiki Fina Fini Fira Firda Firman Firna");
+const ID_BAD_FIRST = new Set(w("Lie Bang Lim Moch Muh Cak Lalu Ong Raden Teuku Gusti Dewa Made Ketut Nyoman Wayan Putu Kadek Komang Ngurah Gede"));
 
 /** Ejaan lama Indonesia: Djoko, Tjahjo, Soesilo, Boedi, Agoes, Joesuf. */
 function pastSpellingID(name: string, rng: Rng): string {
@@ -118,6 +121,10 @@ function cap(s: string): string { return s.charAt(0).toUpperCase() + s.slice(1);
 function givenPool(origin: string, gender: NameGender): string[] {
   const c = COUNTRY_NAMES[origin];
   if (!c) return gender === "male" ? FANTASY_MALE : gender === "female" ? FANTASY_FEMALE : FANTASY_NEUTRAL;
+  if (origin === "indonesian") {
+    if (gender === "male") return c.male.filter((n) => !ID_BAD_FIRST.has(n));
+    if (gender === "female") return c.female.filter((n) => !ID_BAD_FIRST.has(n));
+  }
   if (gender === "male") return c.male;
   if (gender === "female") return c.female;
   return origin === "indonesian" ? NEUTRAL_ID : [...c.male.slice(0, 60), ...c.female.slice(0, 60)];
@@ -174,6 +181,7 @@ function pickSurname(rng: Rng, origin: string, gender: NameGender, genre: NameGe
   let pool = c.surnames;
   if (origin === "korean") pool = w("Kim Lee Park Choi Jung Kang Cho Yoon Jang Lim Han Shin Seo Kwon Hwang Ahn Yang Song Hong Jeon Ko Moon Bae Baek Heo Nam Shim Ha Sung Cha Ju Woo Ku Na Jin Ji Chae Won Bang Gong Ham Yeom Byun Yeo No Do Seok Sun Son Seong");
   if (origin === "saudi") pool = pool.filter((n) => !/^(Khan|Mondal|Jaan|Kumar|Singh|Ali|Ahmed|Ahmad|Sharma|Molla|Shekh|Sheikh|Hossain|Islam|Rahman|Uddin)$/.test(n));
+  if (origin === "indonesian") pool = pool.filter((n) => n.length >= 3 && !ID_BAD_FIRST.has(n));
   if (origin === "indonesian" && gender === "male") pool = pool.filter((n) => !/(wati|dari|yani|ningsih|astuti|sari|ningrum|ningtyas|rahayu)$/i.test(n));
   if (origin === "indonesian" && gender === "female") pool = pool.filter((n) => !/(wan|man|nto|rno|ono|anto|arto|arto)$/i.test(n) || /^(Setiawan|Kurniawan|Gunawan|Hartawan|Dermawan|Budiwan)$/.test(n) === false);
   let last = pick(rng, pool.length > 10 ? pool : c.surnames);

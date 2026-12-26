@@ -167,6 +167,8 @@ export interface User {
    *  default set (Admin Utama) or an empty custom set; the
    *  materials-access endpoint tells them apart. */
   permissions?: string[];
+  /** Admin biasa (set izin kustom) vs Admin Utama (default). */
+  permissionsCustom?: boolean;
   /** Activity-derived roles from /me (author/translator/editor/...). */
   roles?: string[];
   preferredLanguage: Language;
@@ -298,6 +300,7 @@ interface ApiUser {
   email: string;
   role: string;
   permissions?: string[] | null;
+  permissions_custom?: boolean;
   roles?: string[];
   preferred_language: string;
   email_verified?: boolean;
@@ -468,6 +471,7 @@ function toUser(api: ApiUser, emailVerifiedFallback?: boolean): User {
     permissions: Array.isArray(api.permissions)
       ? api.permissions.filter((p) => typeof p === "string")
       : undefined,
+    permissionsCustom: api.permissions_custom,
     roles: api.roles,
     preferredLanguage: api.preferred_language === "en" ? "en" : "id",
     emailVerified: api.email_verified ?? emailVerifiedFallback,

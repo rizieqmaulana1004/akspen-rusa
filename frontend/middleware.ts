@@ -17,7 +17,8 @@ import {
 } from "./lib/studioHost";
 
 // Pivot belajar AKSPEN (2026-12-25): katalog novel publik
-// dihapus — route novel/jelajahi/library redirect ke /materi.
+// dihapus — route warisannya 410 Gone (audit 2026-12-27),
+// bukan redirect/soft-404.
 // Studio Sastra pribadi dibuka lagi (2026-12-25): /studio,
 // /studio/writer, /studio/novels, /studio/write adalah ruang
 // karya pribadi member (tidak bisa publish ke publik), bukan
@@ -83,7 +84,7 @@ function serveRewrite(
 ) {
   const url = request.nextUrl.clone();
   url.pathname = internalPath;
-  if (status === 404) url.search = "";
+  if (status === 404 || status === 410) url.search = "";
   const headers = new Headers(request.headers);
   headers.set(LOCALE_HEADER, "id");
   return NextResponse.rewrite(url, {
@@ -94,6 +95,20 @@ function serveRewrite(
 
 function notFoundRewrite(request: NextRequest) {
   return serveRewrite(request, "/404", 404);
+}
+
+/** Route warisan fitur yang dihapus total: 410 Gone beneran
+ * (bukan redirect ke Materi / soft-404 200 dari notFound() di
+ * page setelah shell streaming), konsisten dengan backend
+ * featureGone 410. UI-nya halaman 404 bermerek yang sama. */
+function goneRewrite(request: NextRequest) {
+  // Rewrite ke /404 dipaksa Next jadi 404, status 410 hilang.
+  // Balas langsung HTML bermerek ringkas dengan 410 beneran.
+  void request;
+  return new NextResponse(
+    '<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Halaman sudah tidak ada — AKSPEN RUSA</title><meta name="robots" content="noindex"></head><body style="font-family:system-ui,sans-serif;text-align:center;padding:4rem 1rem;color:#0a1f44"><h1>Halaman sudah tidak ada</h1><p>Fitur ini sudah dihapus dari AKSPEN RUSA.</p><p><a href="/">Kembali ke Beranda</a></p></body></html>',
+    { status: 410, headers: { "content-type": "text/html; charset=utf-8" } },
+  );
 }
 
 // Redirects must land on the host the user actually used, without
@@ -197,6 +212,19 @@ export async function middleware(request: NextRequest) {
   }
   const hostname = hostnameOf(request);
 
+  // www -> apex 308 di kode frontend juga (bukan hanya contoh
+  // Caddy): satu host kanonis buat cookie/sesi/sitemap/SEO.
+  // Path + query utuh, satu hop.
+  if (hostname.startsWith("www.") && hostname.length > 4) {
+    const apex = hostname.slice(4);
+    if (apex !== "localhost" && !apex.endsWith(".localhost")) {
+      return absoluteRedirect(
+        redirectUrl(request, apex, pathname),
+        308,
+      );
+    }
+  }
+
   // Legacy language prefix (/id/..., /en/..., /ID/..., /en-US/...)
   // is stripped; everything below reasons about the bare path.
   const prefixed = parseLocalePrefix(pathname);
@@ -204,19 +232,18 @@ export async function middleware(request: NextRequest) {
   const hasLegacyPrefix = prefixed !== null || verdict !== null;
   const rest = prefixed?.rest ?? verdict?.rest ?? pathname;
 
-  // Route novel lama -> Materi (pivot belajar, lihat header).
-  // Dicek sebelum exempt/studio supaya /novel/<id>/opengraph-image
-  // dan ejaan pendek host studio ikut mendarat di Materi, dan
-  // tidak ada lagi cek keberadaan novel ke API.
-  const deadNovelRoute =
-    /^\/(jelajahi|library|novel|acara|komunitas)(\/|$)/.test(rest);
-  if (deadNovelRoute) {
-    const targetHost = isStudioHostname(hostname)
-      ? rootHostname(hostname)
-      : hostname;
-    const url = redirectUrl(request, targetHost, "/materi");
-    url.search = "";
-    return absoluteRedirect(url, 307);
+  // Route warisan fitur yang dihapus total di AKSPEN RUSA
+  // (katalog novel, komunitas, acara, marketplace, koin,
+  // pesan, kontrak, daftar baca, adaptasi, studio role lama):
+  // 410 Gone konsisten, bukan redirect/soft-404. Dicek sebelum
+  // exempt/studio supaya ejaan prefix bahasa lama ikut 410.
+  const deadLegacyRoute =
+    /^\/(jelajahi|library|novel|acara|komunitas|marketplace|coins|chat|contracts|lists|adaptasi)(\/|$)/.test(
+      rest,
+    ) ||
+    /^\/studio\/(editor|translator|illustrator|voice)(\/|$)/.test(rest);
+  if (deadLegacyRoute) {
+    return goneRewrite(request);
   }
 
   // Konsol admin lama warisan Novelovia dimatikan (2026-12-26):

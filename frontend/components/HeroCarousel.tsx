@@ -29,6 +29,7 @@ import { useStudioHost } from "@/components/useStudioHost";
 import { useLibrary } from "@/lib/library";
 import { isUsableHeroPromoSlide, type PromoSlide } from "@/lib/heroSlides";
 import { heroCoverUrl } from "@/lib/coverArt";
+import { variantImageSrc, variantSrcSet } from "@/lib/optimizedImage";
 import { isAdultNovel, type Genre, type Novel } from "@/lib/mock";
 
 export type HeroSlide =
@@ -302,16 +303,35 @@ function SlideCtas({ slide, dark = false }: { slide: PromoSlide; dark?: boolean 
 function BannerSlideView({ slide }: { slide: PromoSlide }) {
   const { lang } = useI18n();
   const [imgFailed, setImgFailed] = useState(false);
+  const [variantFailed, setVariantFailed] = useState(false);
+  // Hero = LCP beranda: eager, varian WebP backend
+  // 480/960/1600w sesuai lebar layar, bukan asli MB-an.
+  const variantSrc =
+    slide.imageUrl && !variantFailed
+      ? variantImageSrc(slide.imageUrl, 960)
+      : null;
   return (
     <div className="relative h-full w-full flex-1 overflow-hidden bg-graphite">
       {!imgFailed && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={slide.imageUrl ?? ""}
+          src={variantSrc ?? slide.imageUrl ?? ""}
+          srcSet={
+            variantSrc && slide.imageUrl
+              ? variantSrcSet(slide.imageUrl, [480, 960], 1600)
+              : undefined
+          }
+          sizes="100vw"
           alt=""
+          loading="eager"
+          fetchPriority="high"
+          decoding="async"
           className="absolute inset-0 h-full w-full object-cover"
           draggable={false}
-          onError={() => setImgFailed(true)}
+          onError={() => {
+            if (variantSrc) setVariantFailed(true);
+            else setImgFailed(true);
+          }}
         />
       )}
       <div className="relative flex h-full items-end p-4 sm:items-center sm:px-8 sm:py-6 lg:px-10 lg:py-7">

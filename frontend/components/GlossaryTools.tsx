@@ -7,7 +7,8 @@
 // mati = glossary admin tampil utuh.
 
 import { useEffect, useMemo, useState } from "react";
-import { CategoryFilter } from "@/components/CategoryFilter";
+import { ToolFilterBar } from "@/components/ToolFilter";
+import { formatToolCount, isCleanTerm, isWritingCategory } from "@/lib/toolDisplay";
 import {
   EntryList,
   EntryPopup,
@@ -59,9 +60,14 @@ export function GlossarySection() {
       query,
       category,
     );
+    // Panel bisa berisi dump kamus umum: tampilkan hanya
+    // istilah berkategori kepenulisan yang bersih. Istilah
+    // admin selalu tampil.
     const fromPanel = panel.entries
       .map((e) => panelToDisplay(e, "Umum"))
-      .filter((e) => !category || e.category === category);
+      .filter((e) => isCleanTerm(e.term) && e.category !== "Umum" &&
+        isWritingCategory(e.category) &&
+        (!category || e.category === category));
     const out = mergeDisplayEntries([admin, fromPanel]);
     if (sort === "za") out.sort((a, b) => b.term.localeCompare(a.term, "id"));
     else if (sort === "kategori") {
@@ -73,8 +79,10 @@ export function GlossarySection() {
   const categories = useMemo(
     () => [...new Set([
       ...(terms ?? []).map((t) => t.category),
-      ...panel.entries.map((e) => e.category || "Umum"),
-    ])].sort(),
+      ...panel.entries
+        .map((e) => e.category || "Umum")
+        .filter((c) => c !== "Umum" && isWritingCategory(c)),
+    ])].sort((a, b) => a.localeCompare(b, "id")),
     [terms, panel.entries],
   );
   const glossaryLoading = terms === null && !error;
@@ -107,17 +115,16 @@ export function GlossarySection() {
           className="aks-input mt-0 min-w-0 flex-1"
         />
         </div>
-        <CategoryFilter
+        <ToolFilterBar
           title="Filter Kamus Istilah"
-          categories={categories}
-          value={category}
-          onChange={setCategory}
-          countLabel={panel.panelActive
-            ? `${panel.total} istilah`
-            : showLoading ? "Memuat…" : `${visible.length} istilah`}
-          sortOptions={SORT_OPTIONS}
-          sortValue={sort}
-          onSortChange={setSort}
+          groups={[{
+            id: "kategori", label: "Kategori",
+            options: (categories).map((c) => ({ value: c, label: c })),
+            value: category, onChange: setCategory,
+          }]}
+          countLabel={showLoading ? "Memuat…"
+            : `${formatToolCount(visible.length)} istilah`}
+          sort={{ options: SORT_OPTIONS, value: sort, onChange: setSort }}
         />
 
         {showLoading ? (

@@ -30,6 +30,23 @@ function Head({ children, sub }: { children: string; sub: string }) {
   );
 }
 
+/** Kartu config: label + keterangan + aksi Buka; isi config
+ *  tampil sebagai popup, bukan bertumpuk ke bawah. */
+function ConfigCard({ label, keterangan, onClick }: {
+  label: string; keterangan: string; onClick: () => void;
+}) {
+  return (
+    <button type="button" onClick={onClick}
+      className="aks-admin-glass aks-admin-card flex min-h-[76px] w-full items-center gap-3 rounded-[20px] p-4 text-left transition-transform active:scale-[0.99]">
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-bold text-ink dark:text-white">{label}</span>
+        <span className="mt-0.5 block text-[13px] leading-5 text-ink/55 dark:text-white/55">{keterangan}</span>
+      </span>
+      <span className="aks-btn-secondary aks-btn-sm shrink-0">Buka</span>
+    </button>
+  );
+}
+
 interface KamusEntry {
   id: string;
   word: string;
@@ -208,7 +225,7 @@ export function AdminKamus() {
         <div className="mt-6">
           <AdminList
             labelHeader="Kata"
-            searchPlaceholder="Cari entri kustom\u2026"
+            searchPlaceholder="Cari entri kustom…"
             filterLabel="Semua kelas kata"
             countLabel="entri kustom"
             loading={loadState === "loading"}
@@ -269,6 +286,7 @@ export function AdminToolsConfig() {
   // Reorder hanya aman di tampilan urutan tanpa filter/cari:
   // naik/turun memindah tetangga global, bukan tetangga terlihat.
   const [view, setView] = useState({ filtered: false, sort: "urutan" });
+  const [configOpen, setConfigOpen] = useState<null | "tools" | "panel" | "sumber" | "sakelar">(null);
   const reorderAman = !view.filtered && view.sort === "urutan";
   const onViewChange = useCallback((v: { filtered: boolean; sort: string }) => {
     setView((prev) => (prev.filtered === v.filtered && prev.sort === v.sort ? prev : v));
@@ -301,38 +319,36 @@ export function AdminToolsConfig() {
       setMsg("Tools tersimpan. Halaman /tools mengikuti urutan ini.");
     } catch { setMsg("Gagal menyimpan tools."); } finally { setBusy(false); }
   };
-  return (
-    <div className="space-y-5">
-    <section className={card}>
-      <Head sub="Tampil/sembunyi dan urutan Tools Belajar di halaman /tools.">
-        Atur Tools
-      </Head>
+  const isiTools = (
+    <div>
+      <p className="text-sm leading-6 text-ink/65 dark:text-white/65">
+        Tampil/sembunyi dan urutan Tools Belajar di halaman /tools.
+      </p>
       {msg ? <p role="status" className="mt-3 text-sm font-semibold">{msg}</p> : null}
       <div className="mt-5">
         <AdminList
           labelHeader="Nama Tools"
-          searchPlaceholder="Cari tools\u2026"
+          searchPlaceholder="Cari tools…"
           filterLabel="Semua status"
           countLabel="tools"
           countText={tools === null
             ? msg
               ? "Jumlah tools belum diketahui"
-              : "Memuat tools\u2026"
+              : "Memuat tools…"
             : undefined}
           loading={tools === null}
-          loadingText={msg || "Memuat tools\u2026"}
+          loadingText={msg || "Memuat tools…"}
           emptyText="Belum ada tools terdaftar."
           defaultSort="urutan"
           onViewChange={onViewChange}
           items={(tools ?? []).map((t, i) => ({
             id: t.slug,
-            label: TOOL_NAMES[t.slug] ?? t.slug,
+            label: TOOL_NAMES[t.slug] ?? "Tools",
             search: t.slug,
             filter: t.visible ? "Tampil" : "Sembunyi",
             order: t.sort,
             detail: [
-              ["Nama tools", TOOL_NAMES[t.slug] ?? t.slug],
-              ["Slug", t.slug],
+              ["Nama tools", TOOL_NAMES[t.slug] ?? "Tools"],
               ["Status", t.visible ? "Tampil" : "Sembunyi"],
               ["Urutan", String(i + 1)],
             ] as [string, string][],
@@ -346,10 +362,10 @@ export function AdminToolsConfig() {
                 </label>
                 <button type="button" disabled={i === 0 || !reorderAman}
                   title={!reorderAman ? "Kosongkan pencarian/filter dan pakai urutan Urutan untuk menggeser" : undefined}
-                  className="aks-btn-ghost aks-btn-sm disabled:opacity-40" aria-label={`Naikkan ${TOOL_NAMES[t.slug] ?? t.slug}`} onClick={() => move(i, -1)}>{"\u2191"}</button>
+                  className="aks-btn-ghost aks-btn-sm disabled:opacity-40" aria-label={`Naikkan ${TOOL_NAMES[t.slug] ?? "tools"}`} onClick={() => move(i, -1)}>{"\u2191"}</button>
                 <button type="button" disabled={i === (tools?.length ?? 0) - 1 || !reorderAman}
                   title={!reorderAman ? "Kosongkan pencarian/filter dan pakai urutan Urutan untuk menggeser" : undefined}
-                  className="aks-btn-ghost aks-btn-sm disabled:opacity-40" aria-label={`Turunkan ${TOOL_NAMES[t.slug] ?? t.slug}`} onClick={() => move(i, 1)}>{"\u2193"}</button>
+                  className="aks-btn-ghost aks-btn-sm disabled:opacity-40" aria-label={`Turunkan ${TOOL_NAMES[t.slug] ?? "tools"}`} onClick={() => move(i, 1)}>{"\u2193"}</button>
               </>
             ),
           }))}
@@ -370,12 +386,40 @@ export function AdminToolsConfig() {
         {busy ? "Menyimpan…" : "Simpan tools"}
       </button>
       </div>
-    </section>
-    <AdminToolsApiConfig />
-    <section className={card}>
-      <SourceRegistryAdmin />
-    </section>
-    <FeatureFlagsAdmin />
+    </div>
+  );
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <ConfigCard label="Tampil & Urutan Tools"
+        keterangan="Tools mana yang tampil di halaman Tools Belajar, dan urutannya."
+        onClick={() => setConfigOpen("tools")} />
+      <ConfigCard label="API Panel Dataset"
+        keterangan="Panel dataset kamus eksternal: URL, token, dan status koneksi."
+        onClick={() => setConfigOpen("panel")} />
+      <ConfigCard label="Sumber Data & Kill Switch"
+        keterangan="Lisensi sumber data dan sakelar mematikan sumber per dataset."
+        onClick={() => setConfigOpen("sumber")} />
+      <ConfigCard label="Sakelar Fitur"
+        keterangan="Nyalakan/matikan fitur tools tanpa deploy."
+        onClick={() => setConfigOpen("sakelar")} />
+      <AdminSheet open={configOpen === "tools"} title="Tampil & Urutan Tools"
+        dirty={tools !== null && toolsAwal !== null && JSON.stringify(tools) !== toolsAwal}
+        closeDisabled={busy}
+        onClose={() => setConfigOpen(null)}>
+        {configOpen === "tools" ? isiTools : null}
+      </AdminSheet>
+      <AdminSheet open={configOpen === "panel"} title="API Panel Dataset"
+        onClose={() => setConfigOpen(null)}>
+        {configOpen === "panel" ? <AdminToolsApiConfig tanpaJudul /> : null}
+      </AdminSheet>
+      <AdminSheet open={configOpen === "sumber"} title="Sumber Data & Kill Switch"
+        onClose={() => setConfigOpen(null)}>
+        {configOpen === "sumber" ? <SourceRegistryAdmin tanpaJudul /> : null}
+      </AdminSheet>
+      <AdminSheet open={configOpen === "sakelar"} title="Sakelar Fitur"
+        onClose={() => setConfigOpen(null)}>
+        {configOpen === "sakelar" ? <FeatureFlagsAdmin tanpaJudul /> : null}
+      </AdminSheet>
     </div>
   );
 }
@@ -391,7 +435,7 @@ interface ToolsApiStatus {
   error?: string;
 }
 
-function AdminToolsApiConfig() {
+function AdminToolsApiConfig({ tanpaJudul = false }: { tanpaJudul?: boolean }) {
   const [enabled, setEnabled] = useState(false);
   const [baseUrl, setBaseUrl] = useState("");
   const [token, setToken] = useState("");
@@ -542,11 +586,13 @@ function AdminToolsApiConfig() {
   };
 
   return (
-    <section className={card} aria-labelledby="api-panel-title">
+    <section className={tanpaJudul ? undefined : card} aria-labelledby={tanpaJudul ? undefined : "api-panel-title"} aria-label={tanpaJudul ? "API panel dataset" : undefined}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 id="api-panel-title" className={title}>API Panel Tools</h2>
-          <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
+          {tanpaJudul ? null : (<>
+            <h2 id="api-panel-title" className={title}>API Panel Dataset</h2>
+            <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
+          </>)}
           <p className={desc}>
             Kamus, dataset, indeks, cache non-sensitif saja. AI, auth, data member tetap di VPS utama.
           </p>
@@ -692,6 +738,7 @@ export function AdminAiConfig() {
   // (jangan simpan default menimpa konfigurasi asli), ada retry.
   const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [aiOpen, setAiOpen] = useState<null | "utama" | "cadangan" | "cadangan2">(null);
   const loadConfig = useCallback(() => {
     setLoadError(false);
     authFetch<{ provider: string; model: string; base_url: string;
@@ -790,40 +837,37 @@ export function AdminAiConfig() {
       ) : (<>
       {loaded ? (
         <div className="mt-5 grid gap-3 sm:grid-cols-3">
-          <div className="rounded-[18px] border border-ink/10 bg-white/50 px-4 py-3 dark:border-white/10 dark:bg-black/20">
-            <p className="text-xs font-bold uppercase tracking-wide text-ink/55 dark:text-white/55">Utama</p>
+          <button type="button" onClick={() => setAiOpen("utama")} className="rounded-[18px] border border-ink/10 bg-white/50 px-4 py-3 text-left transition-transform active:scale-[0.99] dark:border-white/10 dark:bg-black/20">
+            <p className="text-xs font-bold uppercase tracking-wide text-ink/55 dark:text-white/55">Utama · Ketuk buat edit</p>
             <p className="mt-1 font-bold">{aiProviderName(form.provider, form.base_url)} · {form.model || "-"}</p>
             <p className="text-sm text-ink/65 dark:text-white/65">Key {keySet ? "sudah terisi" : "belum terisi"} · {form.daily_limit === 0 ? "tanpa batas harian" : `batas ${form.daily_limit}/member/hari`}</p>
-          </div>
-          <div className="rounded-[18px] border border-ink/10 bg-white/50 px-4 py-3 dark:border-white/10 dark:bg-black/20">
-            <p className="text-xs font-bold uppercase tracking-wide text-ink/55 dark:text-white/55">Cadangan</p>
+          </button>
+          <button type="button" onClick={() => setAiOpen("cadangan")} className="rounded-[18px] border border-ink/10 bg-white/50 px-4 py-3 text-left transition-transform active:scale-[0.99] dark:border-white/10 dark:bg-black/20">
+            <p className="text-xs font-bold uppercase tracking-wide text-ink/55 dark:text-white/55">Cadangan · Ketuk buat edit</p>
             <p className="mt-1 font-bold">{form.fallback_provider
               ? `${aiProviderName(form.fallback_provider, form.fallback_base_url)} · ${form.fallback_model || "-"}`
               : "Tidak ada"}</p>
             <p className="text-sm text-ink/65 dark:text-white/65">{form.fallback_provider
               ? `Key ${fallbackKeySet ? "sudah terisi" : "belum terisi"} · dipakai otomatis bila utama gagal`
-              : "Tambahkan di bawah bila perlu"}</p>
-          </div>
-          <div className="rounded-[18px] border border-ink/10 bg-white/50 px-4 py-3 dark:border-white/10 dark:bg-black/20">
-            <p className="text-xs font-bold uppercase tracking-wide text-ink/55 dark:text-white/55">Cadangan 2</p>
+              : "Ketuk buat menambahkan"}</p>
+          </button>
+          <button type="button" onClick={() => setAiOpen("cadangan2")} className="rounded-[18px] border border-ink/10 bg-white/50 px-4 py-3 text-left transition-transform active:scale-[0.99] dark:border-white/10 dark:bg-black/20">
+            <p className="text-xs font-bold uppercase tracking-wide text-ink/55 dark:text-white/55">Cadangan 2 · Ketuk buat edit</p>
             <p className="mt-1 font-bold">{form.fallback2_provider
-              ? `${aiProviderName(form.fallback2_provider, form.fallback2_base_url)} \u00b7 ${form.fallback2_model || "-"}`
+              ? `${aiProviderName(form.fallback2_provider, form.fallback2_base_url)} · ${form.fallback2_model || "-"}`
               : "Tidak ada"}</p>
             <p className="text-sm text-ink/65 dark:text-white/65">{form.fallback2_provider
-              ? `Key ${fallback2KeySet ? "sudah terisi" : "belum terisi"} \u00b7 dipakai bila utama + cadangan gagal`
-              : "Tambahkan di bawah bila perlu"}</p>
-          </div>
+              ? `Key ${fallback2KeySet ? "sudah terisi" : "belum terisi"} · dipakai bila utama + cadangan gagal`
+              : "Ketuk buat menambahkan"}</p>
+          </button>
         </div>
       ) : null}
-      <div className="mt-5 flex flex-wrap items-center gap-2">
-        <span className="text-sm font-bold">Preset:</span>
-        <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => { setForm({ ...form, provider: "openai", base_url: "https://api.zephrouter.com/v1", model: "glm-4.7-flash" }); setMsg("Preset Zephrouter utama terisi. Tinggal tempel API key sk-zeph-… lalu simpan."); }}>Zephrouter sebagai utama</button>
-        <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => { setForm({ ...form, fallback_provider: "openai", fallback_base_url: "https://api.zephrouter.com/v1", fallback_model: "glm-4.7-flash" }); setMsg("Preset Zephrouter cadangan terisi. Tinggal tempel API key sk-zeph-… lalu simpan."); }}>Zephrouter sebagai cadangan</button>
-        <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => { setForm({ ...form, fallback2_provider: "openai", fallback2_base_url: "https://api.groq.com/openai/v1", fallback2_model: "openai/gpt-oss-20b" }); setMsg("Preset Groq cadangan 2 terisi. Tinggal tempel API key Groq lalu simpan."); }}>Groq sebagai cadangan 2</button>
-        <span className="text-[13px] text-ink/55 dark:text-white/55">Model paket Unlimited, base URL terisi otomatis.</span>
-      </div>
-      <h3 className="mt-6 font-bold">Provider utama</h3>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <AdminSheet open={aiOpen === "utama"} title="Provider AI Utama" closeDisabled={busy} onClose={() => setAiOpen(null)}>
+        {aiOpen === "utama" ? (<>        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <span className="text-sm font-bold">Preset:</span>
+          <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => { setForm({ ...form, provider: "openai", base_url: "https://api.zephrouter.com/v1", model: "glm-4.7-flash" }); setMsg("Preset Zephrouter utama terisi. Tinggal tempel API key lalu simpan."); }}>Zephrouter sebagai utama</button>
+        </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div><span className="aks-label">Provider utama</span>
           <AdminSelect ariaLabel="Provider utama" className="mt-1.5" value={form.provider}
             onChange={(v) => setForm({ ...form, provider: v })}
@@ -844,8 +888,20 @@ export function AdminAiConfig() {
           <input className="aks-input" type="number" min={0} max={1000} value={form.daily_limit}
             onChange={(e) => setForm({ ...form, daily_limit: Number(e.target.value) })} /></label>
       </div>
-      <h3 className="mt-6 font-bold">Provider cadangan</h3>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button type="button" disabled={busy || !loaded} onClick={() => void save()} className="aks-btn-primary shadow-lift disabled:opacity-60">
+          {busy ? "Menyimpan…" : "Simpan konfigurasi AI"}
+        </button>
+        <button type="button" className="aks-btn-ghost" onClick={() => setAiOpen(null)}>Tutup</button>
+      </div>
+</>) : null}
+      </AdminSheet>
+      <AdminSheet open={aiOpen === "cadangan"} title="Provider AI Cadangan" closeDisabled={busy} onClose={() => setAiOpen(null)}>
+        {aiOpen === "cadangan" ? (<>        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <span className="text-sm font-bold">Preset:</span>
+          <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => { setForm({ ...form, fallback_provider: "openai", fallback_base_url: "https://api.zephrouter.com/v1", fallback_model: "glm-4.7-flash" }); setMsg("Preset Zephrouter cadangan terisi. Tinggal tempel API key lalu simpan."); }}>Zephrouter sebagai cadangan</button>
+        </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div><span className="aks-label">Provider cadangan</span>
           <AdminSelect ariaLabel="Provider cadangan" className="mt-1.5" value={form.fallback_provider}
             onChange={(v) => setForm({ ...form, fallback_provider: v })}
@@ -863,8 +919,20 @@ export function AdminAiConfig() {
           <input className="aks-input" placeholder="https://ai.sumopod.com/v1" value={form.fallback_base_url}
             onChange={(e) => setForm({ ...form, fallback_base_url: e.target.value })} /></label>
       </div>
-      <h3 className="mt-6 font-bold">Provider cadangan 2</h3>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button type="button" disabled={busy || !loaded} onClick={() => void save()} className="aks-btn-primary shadow-lift disabled:opacity-60">
+          {busy ? "Menyimpan…" : "Simpan konfigurasi AI"}
+        </button>
+        <button type="button" className="aks-btn-ghost" onClick={() => setAiOpen(null)}>Tutup</button>
+      </div>
+</>) : null}
+      </AdminSheet>
+      <AdminSheet open={aiOpen === "cadangan2"} title="Provider AI Cadangan 2" closeDisabled={busy} onClose={() => setAiOpen(null)}>
+        {aiOpen === "cadangan2" ? (<>        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <span className="text-sm font-bold">Preset:</span>
+          <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => { setForm({ ...form, fallback2_provider: "openai", fallback2_base_url: "https://api.groq.com/openai/v1", fallback2_model: "openai/gpt-oss-20b" }); setMsg("Preset Groq cadangan 2 terisi. Tinggal tempel API key Groq lalu simpan."); }}>Groq sebagai cadangan 2</button>
+        </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div><span className="aks-label">Provider cadangan 2</span>
           <AdminSelect ariaLabel="Provider cadangan 2" className="mt-1.5" value={form.fallback2_provider}
             onChange={(v) => setForm({ ...form, fallback2_provider: v })}
@@ -882,9 +950,14 @@ export function AdminAiConfig() {
           <input className="aks-input" placeholder="https://api.groq.com/openai/v1" value={form.fallback2_base_url}
             onChange={(e) => setForm({ ...form, fallback2_base_url: e.target.value })} /></label>
       </div>
-      <button type="button" disabled={busy || !loaded} onClick={() => void save()} className="aks-btn-primary mt-4 shadow-lift disabled:opacity-60">
-        {busy ? "Menyimpan…" : "Simpan konfigurasi AI"}
-      </button>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button type="button" disabled={busy || !loaded} onClick={() => void save()} className="aks-btn-primary shadow-lift disabled:opacity-60">
+          {busy ? "Menyimpan…" : "Simpan konfigurasi AI"}
+        </button>
+        <button type="button" className="aks-btn-ghost" onClick={() => setAiOpen(null)}>Tutup</button>
+      </div>
+</>) : null}
+      </AdminSheet>
       </>)}
     </section>
   );

@@ -45,7 +45,7 @@ export function normalizeDictionaryEntry(
     category: str(r.category),
     synonyms: list(r.synonyms),
     antonyms: list(r.antonyms),
-    source: str(r.source) || "Dataset subset AKSPEN RUSA.",
+    source: str(r.source) || "Kredit dan lisensi di halaman Kredit dan Lisensi.",
     license: str(r.license) || "Ringkasan sendiri AKSPEN RUSA",
   };
 }

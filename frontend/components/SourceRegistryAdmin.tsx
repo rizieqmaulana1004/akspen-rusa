@@ -25,7 +25,7 @@ const STATUS_LABEL: Record<OpenSource["status"], string> = {
   "jangan-pakai": "Jangan pakai",
 };
 
-export function SourceRegistryAdmin() {
+export function SourceRegistryAdmin({ tanpaJudul = false }: { tanpaJudul?: boolean }) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [status, setStatus] = useState("");
@@ -69,10 +69,12 @@ export function SourceRegistryAdmin() {
   }, [query, category, status]);
 
   return (
-    <section aria-labelledby="source-registry-title">
-      <h2 id="source-registry-title" className="aks-section-title">
-        Registry Sumber Data Terbuka
-      </h2>
+    <section aria-labelledby={tanpaJudul ? undefined : "source-registry-title"} aria-label={tanpaJudul ? "Sumber data dan kill switch" : undefined}>
+      {tanpaJudul ? null : (
+        <h2 id="source-registry-title" className="aks-section-title">
+          Sumber Data &amp; Kill Switch
+        </h2>
+      )}
       <p className="mt-2 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">
         Lisensi dan atribusi semua dataset bahasa dan kepenulisan/sastra.
         URL hanya untuk audit admin; member hanya melihat teks atribusi,
@@ -208,14 +210,26 @@ export function SourceRegistryAdmin() {
 }
 
 // Feature flag dinamis admin (000123): nyala/mati tanpa deploy.
-export function FeatureFlagsAdmin() {
+const FLAG_LABEL: Record<string, string> = {
+  tools_fuzzy_search: "Pencarian lentur tools & kamus",
+  srs_cloze: "Kartu isian rumpang Flashcard",
+  dataset_import: "Impor data kamus",
+  tool_saves: "Simpan hasil & favorit tools",
+};
+
+function flagLabel(key: string): string {
+  return FLAG_LABEL[key] ??
+    key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+}
+
+export function FeatureFlagsAdmin({ tanpaJudul = false }: { tanpaJudul?: boolean }) {
   const [flags, setFlags] = useState<
     { key: string; enabled: boolean; description: string }[]>([]);
   const [notice, setNotice] = useState("");
   useEffect(() => {
     authFetch<{ flags: typeof flags }>("/api/v1/admin/akspen-feature-flags")
       .then((d) => setFlags(d.flags ?? []))
-      .catch(() => setFlags([]));
+      .catch(() => { setFlags([]); setNotice("Sakelar fitur belum bisa dimuat. Tutup lalu buka lagi."); });
   }, []);
   async function toggle(flag: { key: string; enabled: boolean }) {
     try {
@@ -225,27 +239,33 @@ export function FeatureFlagsAdmin() {
       });
       setFlags((prev) => prev.map((f) =>
         f.key === flag.key ? { ...f, enabled: !f.enabled } : f));
-      setNotice(`Flag ${flag.key} ${flag.enabled ? "dimatikan" : "dinyalakan"}.`);
+      setNotice(`${flagLabel(flag.key)} ${flag.enabled ? "dimatikan" : "dinyalakan"}.`);
     } catch {
-      setNotice("Flag gagal diubah.");
+      setNotice("Sakelar gagal diubah.");
     }
   }
-  if (flags.length === 0) return null;
   return (
-    <section aria-labelledby="feature-flags-title" className="mt-8">
-      <h2 id="feature-flags-title" className="aks-section-title">
-        Feature Flag
-      </h2>
+    <section aria-labelledby={tanpaJudul ? undefined : "feature-flags-title"} aria-label={tanpaJudul ? "Sakelar fitur" : undefined} className={tanpaJudul ? undefined : "mt-8"}>
+      {tanpaJudul ? null : (
+        <h2 id="feature-flags-title" className="aks-section-title">
+          Sakelar Fitur
+        </h2>
+      )}
       {notice ? (
         <p role="status" className="mt-2 text-sm font-semibold">{notice}</p>
+      ) : null}
+      {flags.length === 0 ? (
+        <p className="mt-3 text-sm text-ink/55 dark:text-white/55">
+          {notice || "Memuat sakelar fitur…"}
+        </p>
       ) : null}
       <ul className="mt-3 grid gap-2">
         {flags.filter((f) => !f.key.startsWith("kill_")).map((flag) => (
           <li key={flag.key}
             className="aks-card flex flex-wrap items-center gap-3 p-3">
             <span className="min-w-0 flex-1">
-              <span className="block font-mono text-sm font-bold">
-                {flag.key}
+              <span className="block text-sm font-bold">
+                {flagLabel(flag.key)}
               </span>
               <span className="block text-[13px] text-ink/55 dark:text-white/55">
                 {flag.description}
