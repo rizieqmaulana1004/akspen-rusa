@@ -1571,7 +1571,7 @@ export const ENGLISH_KINDS: EnglishSetKind[] = [
   "Phrasal Verbs",
   "Irregular Verbs",
 ];
-export const ENGLISH_LEVELS = [...new Set(ENGLISH_SET.map((e) => e.level))];
+export const ENGLISH_LEVELS = [...new Set(ENGLISH_SET.map((e) => e.level))].sort();
 
 export function filterEnglishSet(
   query: string,

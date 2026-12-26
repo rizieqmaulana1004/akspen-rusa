@@ -409,7 +409,7 @@ export function FlashcardSrsSection() {
   if (!authLoading && !user) {
     return (
       <section aria-labelledby="flashcard-srs-title">
-        <Title id="flashcard-srs-title" sub="Flashcard dan catatan kosakata tersimpan di akunmu, jadwal ulasannya diatur otomatis (SM-2) supaya kata yang sulit muncul lebih sering.">
+        <Title id="flashcard-srs-title" sub="Flashcard dan catatan kosakata tersimpan di akunmu, jadwal ulasannya diatur otomatis (SM-2) supaya.">
           Flashcard SRS &amp; Catatan Kosakata
         </Title>
         <div className="aks-card aks-card-pad mt-4">
@@ -432,7 +432,7 @@ export function FlashcardSrsSection() {
 
   return (
     <section aria-labelledby="flashcard-srs-title">
-      <Title id="flashcard-srs-title" sub="Ulas kata yang jatuh tempo, kelola kartumu, dan simpan catatan kosakata pribadi. Semua tersimpan di akunmu; jadwal SM-2 dihitung server.">
+      <Title id="flashcard-srs-title" sub="Ulas kata yang jatuh tempo, kelola kartumu, dan simpan catatan kosakata pribadi.">
         Flashcard SRS &amp; Catatan Kosakata
       </Title>
       <div className="aks-card aks-card-pad mt-4">

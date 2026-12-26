@@ -61,7 +61,7 @@ export function TesaurusSection() {
 
   return (
     <section aria-labelledby="tesaurus-title">
-      <Title id="tesaurus-title" sub="Sinonim dan antonim dari dataset lokal. Klik padanan buat lanjut mencari.">
+      <Title id="tesaurus-title" sub="Sinonim dan antonim. Klik padanan buat lanjut mencari.">
         Tesaurus Sinonim &amp; Antonim
       </Title>
       <div className="aks-card aks-card-pad mt-4">
@@ -72,7 +72,7 @@ export function TesaurusSection() {
           <input value={word} onChange={(e) => setWord(e.target.value)}
             placeholder="Coba: senang, besar, cepat…"
             className="aks-input mt-0 min-w-[160px] flex-1" aria-label="Kata yang dicari padanannya" />
-          <button type="submit" className="aks-btn-primary shrink-0" disabled={state === "loading"}>
+          <button type="submit" className="aks-btn-primary shrink-0" disabled={state === "loading" || !word.trim()}>
             {state === "loading" ? "Mencari…" : "Cari"}
           </button>
         </form>
@@ -383,6 +383,8 @@ export function KamusBahasaSection() {
   const [popupOpen, setPopupOpen] = useState(false);
   const [popupWord, setPopupWord] = useState("");
   const [langSort, setLangSort] = useState("az");
+  const [langPopupOpen, setLangPopupOpen] = useState(false);
+  const [langQuery, setLangQuery] = useState("");
   
   const [listSort, setListSort] = useState("az");
   const [listCategory, setListCategory] = useState("");
@@ -484,9 +486,7 @@ export function KamusBahasaSection() {
             {state === "loading" ? "Mencari…" : "Cari di Kamus"}
           </button>
         </form>
-        <p className="mt-2 text-[13px] text-ink/55 dark:text-white/55" aria-live="polite">
-          Satu pencarian di atas juga memfilter daftar kata di bawah.
-        </p>
+        
         {popupOpen ? (
           <DictionaryPopup
             eyebrow={`Kamus Bahasa ${fromName}`}
@@ -593,47 +593,55 @@ export function KamusBahasaSection() {
               ) : null}
             </ul>
           </div>
-          <h3 className="mt-5 text-sm font-bold">Kata Umum</h3>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {COMMON_WORDS.id.map((w) => (
-              <button key={w} type="button" className={chip}
-                onClick={() => void search(w)}>
-                {w}
-              </button>
-            ))}
-          </div>
-          <details className="mt-5">
-            <summary className="flex min-h-[44px] cursor-pointer items-center text-sm font-bold">
-              {`Daftar Bahasa (${LANGUAGES.length})`}
-            </summary>
-            <p className="mt-1 text-[13px] text-ink/55 dark:text-white/55">
-              Klik buat memilih bahasa kata.
-            </p>
-            <CategoryFilter
-              title="Filter Daftar Bahasa"
-              categories={[]}
-              value=""
-              onChange={() => {}}
-              countLabel={`${LANGUAGES.length} bahasa`}
-              sortOptions={[
-                { value: "az", label: "A–Z" },
-                { value: "za", label: "Z–A" },
-              ]}
-              sortValue={langSort}
-              onSortChange={setLangSort}
-            />
-            <div className="mt-3 flex max-h-64 flex-wrap gap-2 overflow-y-auto overscroll-contain rounded-2xl border border-ink/10 p-2 dark:border-white/10">
-              {[...LANGUAGES].sort((a, b) => langSort === "za" ? b[1].localeCompare(a[1], "id") : a[1].localeCompare(b[1], "id")).map(([code, name]) => (
-                <button key={code} type="button" onClick={() => changeLang(code)}
-                  aria-pressed={from === code}
-                  className={from === code
-                    ? "inline-flex min-h-[44px] items-center rounded-full bg-ice-calm px-3.5 py-1.5 text-sm font-semibold text-white"
-                    : chip}>
-                  {name}
-                </button>
-              ))}
-            </div>
-          </details>
+          <button type="button" onClick={() => setLangPopupOpen(true)}
+            className="aks-btn-secondary mt-5 w-full sm:w-auto">
+            {`Pilih Bahasa (${LANGUAGES.length})`}
+          </button>
+          {langPopupOpen ? (
+            <DictionaryPopup eyebrow="Kamus Bahasa Dunia" title="Pilih Bahasa"
+              onClose={() => setLangPopupOpen(false)}>
+              <label className="block">
+                <span className="aks-label mb-1.5">Cari bahasa</span>
+                <input value={langQuery} onChange={(e) => setLangQuery(e.target.value)}
+                  placeholder="Contoh: Jepang, Arab, Bengali…"
+                  className="aks-input mt-0 w-full" aria-label="Cari bahasa" />
+              </label>
+              <CategoryFilter
+                title="Filter Daftar Bahasa"
+                categories={[]}
+                value=""
+                onChange={() => {}}
+                countLabel={`${LANGUAGES.filter(([, name]) => name.toLowerCase().includes(langQuery.trim().toLowerCase())).length} bahasa`}
+                sortOptions={[
+                  { value: "az", label: "A–Z" },
+                  { value: "za", label: "Z–A" },
+                ]}
+                sortValue={langSort}
+                onSortChange={setLangSort}
+              />
+              <div className="mt-3 grid max-h-[46vh] gap-2 overflow-y-auto overscroll-contain pr-1 sm:grid-cols-2">
+                {[...LANGUAGES]
+                  .filter(([, name]) => name.toLowerCase().includes(langQuery.trim().toLowerCase()))
+                  .sort((a, b) => langSort === "za" ? b[1].localeCompare(a[1], "id") : a[1].localeCompare(b[1], "id"))
+                  .map(([code, name]) => (
+                    <button key={code} type="button"
+                      onClick={() => { changeLang(code); setLangPopupOpen(false); }}
+                      aria-pressed={from === code}
+                      className={`flex min-h-[48px] items-center justify-between gap-2 rounded-2xl border px-3.5 py-2 text-left text-sm font-semibold transition ${from === code
+                        ? "border-ice bg-ice-soft/80 text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                        : "border-ink/10 text-ink hover:border-ice/50 hover:bg-ice-soft/50 dark:border-white/10 dark:text-white dark:hover:bg-white/[0.04]"}`}>
+                      <span className="min-w-0 truncate">{name}</span>
+                      <span aria-hidden="true" className="shrink-0 text-ink/35 dark:text-white/35">›</span>
+                    </button>
+                  ))}
+                {LANGUAGES.filter(([, name]) => name.toLowerCase().includes(langQuery.trim().toLowerCase())).length === 0 ? (
+                  <p role="status" className="py-6 text-center text-sm text-ink/60 dark:text-white/60 sm:col-span-2">
+                    Bahasa tidak ketemu. Coba nama lain.
+                  </p>
+                ) : null}
+              </div>
+            </DictionaryPopup>
+          ) : null}
         </div>
       </div>
     </section>
@@ -792,7 +800,7 @@ export function KosakataSastraSection() {
           categories={categories}
           value={category}
           onChange={setCategory}
-          countLabel={!loading && !error ? `${shown.length} kata` : undefined}
+          countLabel={loading ? "Memuat…" : error ? "Gagal dimuat" : `${shown.length} kata`}
           sortOptions={SORT_OPTIONS}
           sortValue={sort}
           onSortChange={setSort}
@@ -894,7 +902,7 @@ export function NamaTokohSection() {
   const selectCls = "aks-input mt-0 w-full min-w-0";
   return (
     <section aria-labelledby="nama-tokoh-title">
-      <Title id="nama-tokoh-title" sub="Nama asli per negara, bisa diatur era lampau, modern, atau masa depan. Klik nama buat menyalin, bintang buat favorit.">
+      <Title id="nama-tokoh-title" sub="Nama asli per negara, bisa diatur era lampau, modern, atau masa depan.">
         Generator Nama Tokoh
       </Title>
       <div className="aks-card aks-card-pad mt-4">
@@ -947,24 +955,6 @@ export function NamaTokohSection() {
           </label>
         </div>
 
-        <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {names.map((n) => (
-            <li key={n.full} className="flex min-w-0 items-center gap-1 rounded-2xl border border-ink/[0.08] px-3 py-2 dark:border-white/10">
-              <button type="button" onClick={() => copy(n.full)}
-                className="flex min-h-[44px] min-w-0 flex-1 items-center break-words text-left font-reader text-[16px] font-semibold leading-snug text-ink dark:text-white"
-                aria-label={`Salin ${n.full}`}>
-                {n.full}
-              </button>
-              <button type="button" onClick={() => toggleFavorite(n.full)}
-                aria-label={favorites.includes(n.full) ? `Hapus favorit ${n.full}` : `Favoritkan ${n.full}`}
-                aria-pressed={favorites.includes(n.full)}
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg leading-none transition ${favorites.includes(n.full) ? "text-amber-500" : "text-ink/30 hover:text-amber-500 dark:text-white/30"}`}>
-                {favorites.includes(n.full) ? "★" : "☆"}
-              </button>
-            </li>
-          ))}
-        </ul>
-
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <button type="button" className="aks-btn-primary" onClick={() => generate()}>
             Buat Nama Lagi
@@ -979,6 +969,24 @@ export function NamaTokohSection() {
             </p>
           ) : null}
         </div>
+
+        <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {names.map((n) => (
+            <li key={n.full} className="flex min-w-0 items-center gap-1 rounded-2xl border border-ink/[0.08] px-3 py-2 dark:border-white/10">
+              <button type="button" onClick={() => copy(n.full)}
+                className="flex min-h-[44px] min-w-0 flex-1 items-center break-words text-left font-reader text-[16px] font-semibold leading-snug text-ink dark:text-white"
+                aria-label={`Salin ${n.full}`}>
+                {n.full}
+              </button>
+              <button type="button" onClick={() => toggleFavorite(n.full)}
+                aria-label={favorites.includes(n.full) ? `Hapus favorit ${n.full}` : `Favoritkan ${n.full}`}
+                aria-pressed={favorites.includes(n.full)}
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg leading-none transition ${favorites.includes(n.full) ? "text-amber-500" : "text-ink/50 hover:text-amber-500 dark:text-white/50"}`}>
+                {favorites.includes(n.full) ? "★" : "☆"}
+              </button>
+            </li>
+          ))}
+        </ul>
 
         {favorites.length > 0 ? (
           <div className="mt-6 border-t border-ink/[0.08] pt-4 dark:border-white/10">

@@ -15,6 +15,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { authFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { ModalShell } from "@/components/ModalShell";
+import { DictionaryPopup } from "@/components/DictionaryPopup";
+import { CategoryFilter } from "@/components/CategoryFilter";
 import { SaveToFlashcardButton } from "@/components/FlashcardTools";
 import {
   CEFR_QUESTIONS,
@@ -49,6 +51,7 @@ export function FonetikIpaSection() {
   const [word, setWord] = useState("");
   const [submitted, setSubmitted] = useState("");
   const [popupOpen, setPopupOpen] = useState(false);
+  const [symbol, setSymbol] = useState<(typeof IPA_PHONEMES)[number] | null>(null);
   const entry = submitted ? lookupIpa(submitted) : null;
   const list = useMemo(() => searchIpa(word), [word]);
 
@@ -76,14 +79,12 @@ export function FonetikIpaSection() {
               className="aks-input mt-0 w-full min-w-0"
               aria-label="Kata Bahasa Inggris yang dicari fonetiknya" />
           </label>
-          <button type="submit" className="aks-btn-primary shrink-0 self-end">
+          <button type="submit" className="aks-btn-primary w-full shrink-0 self-end sm:w-auto">
             Cek Fonetik
           </button>
         </form>
         <p className="mt-2 text-[13px] text-ink/55 dark:text-white/55">
-          Dataset lokal berisi kata populer dan kata yang ejaannya menipu.
-          Kata di luar dataset tetap bisa didengar audionya, tapi IPA-nya
-          tidak kami karang.
+Dataset lokal kata populer dan yang ejaannya menipu.
         </p>
 
         {popupOpen ? (
@@ -161,8 +162,7 @@ export function FonetikIpaSection() {
             ))}
             {list.length === 0 ? (
               <li className="py-6 text-center text-sm text-ink/60 dark:text-white/60">
-                Tidak ada kata yang cocok di dataset. Tekan Cek Fonetik
-                buat tetap mendengar audionya.
+Tidak ada kata yang cocok di dataset.
               </li>
             ) : null}
           </ul>
@@ -173,21 +173,26 @@ export function FonetikIpaSection() {
           Simbol yang paling sering muncul, dijelaskan pakai bunyi
           Bahasa Indonesia terdekat.
         </p>
-        <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+        <ul className="mt-3 grid max-h-[420px] gap-2 overflow-y-auto overscroll-contain pr-1 sm:grid-cols-2">
           {IPA_PHONEMES.map((p) => (
-            <li key={p.symbol} className="rounded-2xl border border-ink/10 p-3 dark:border-white/10">
-              <p className="flex flex-wrap items-baseline gap-x-2">
-                <span className="font-reader text-[20px] font-bold text-ice-deep dark:text-ice-bright">
-                  {`${p.symbol} `}
-                </span>
-                <span className="text-[13px] font-semibold text-ink/55 dark:text-white/55">
-                  {p.contoh}
-                </span>
-              </p>
-              <p className="mt-1 text-sm leading-6 text-ink/75 dark:text-white/75">{p.cara}</p>
+            <li key={p.symbol}>
+              <button type="button" onClick={() => setSymbol(p)}
+                aria-label={`Lihat simbol IPA ${p.symbol}`}
+                className="flex min-h-[56px] w-full items-center gap-3 rounded-2xl border border-ink/10 px-3.5 py-2.5 text-left transition hover:border-ice/50 hover:bg-ice-soft/50 dark:border-white/10 dark:hover:bg-white/[0.04]">
+                <span className="shrink-0 font-reader text-[20px] font-bold text-ice-deep dark:text-ice-bright">{p.symbol}</span>
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink/70 dark:text-white/70">{p.contoh}</span>
+                <span aria-hidden="true" className="shrink-0 text-ink/35 dark:text-white/35">›</span>
+              </button>
             </li>
           ))}
         </ul>
+        {symbol ? (
+          <DictionaryPopup eyebrow="Panduan Simbol IPA" title={symbol.symbol}
+            onClose={() => setSymbol(null)}>
+            <p className="text-sm font-semibold text-ink/65 dark:text-white/65">{symbol.contoh}</p>
+            <p className="mt-2 text-sm leading-6 text-ink/80 dark:text-white/80">{symbol.cara}</p>
+          </DictionaryPopup>
+        ) : null}
       </div>
     </section>
   );
@@ -198,13 +203,20 @@ export function FonetikIpaSection() {
 export function KonjugasiSection() {
   const [code, setCode] = useState("en");
   const [query, setQuery] = useState("");
-  const [openVerb, setOpenVerb] = useState<string | null>(null);
+  const [selectedVerb, setSelectedVerb] = useState<(typeof KONJUGASI)[number]["verbs"][number] | null>(null);
   const lang = konjugasiLanguage(code);
-  const verbs = useMemo(() => searchKonjugasi(lang, query), [lang, query]);
+  const [sort, setSort] = useState("az");
+  const verbs = useMemo(() => {
+    const rows = [...searchKonjugasi(lang, query)];
+    rows.sort((a, b) => sort === "za"
+      ? b.dasar.localeCompare(a.dasar, "id")
+      : a.dasar.localeCompare(b.dasar, "id"));
+    return rows;
+  }, [lang, query, sort]);
 
   return (
     <section aria-labelledby="konjugasi-title">
-      <Title id="konjugasi-title" sub="Tabel perubahan bentuk kata kerja bahasa populer, dijelaskan Bahasa Indonesia. Subset terkurasi: pola beraturan plus kata kerja penting yang tidak beraturan.">
+      <Title id="konjugasi-title" sub="Klik kartu kata kerja buat tabel bentuknya.">
         Konjugasi Kata Kerja
       </Title>
       <div className="aks-card aks-card-pad mt-4">
@@ -212,7 +224,7 @@ export function KonjugasiSection() {
           {KONJUGASI.map((l) => (
             <button key={l.code} type="button"
               aria-pressed={code === l.code}
-              onClick={() => { setCode(l.code); setOpenVerb(null); }}
+              onClick={() => { setCode(l.code); setSelectedVerb(null); }}
               className={code === l.code
                 ? "inline-flex min-h-[44px] items-center rounded-full bg-ice-calm px-4 py-1.5 text-sm font-semibold text-white"
                 : chip}>
@@ -220,80 +232,68 @@ export function KonjugasiSection() {
             </button>
           ))}
         </div>
-        <p className="mt-4 text-sm leading-6 text-ink/75 dark:text-white/75">{lang.intro}</p>
         <label className="mt-4 block">
           <span className="aks-label mb-1.5">Cari kata kerja</span>
           <input value={query} onChange={(e) => setQuery(e.target.value)}
-            placeholder="Kata dasar atau artinya dalam Bahasa Indonesia…"
+            placeholder="Kata dasar atau artinya…"
             className="aks-input mt-0 w-full"
             aria-label="Cari kata kerja konjugasi" />
         </label>
 
-        <ul className="mt-4 space-y-2">
-          {verbs.map((verb) => {
-            const open = openVerb === verb.dasar;
-            return (
-              <li key={verb.dasar} className="rounded-2xl border border-ink/10 dark:border-white/10">
-                <button type="button"
-                  aria-expanded={open}
-                  onClick={() => setOpenVerb(open ? null : verb.dasar)}
-                  className="flex min-h-[52px] w-full flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2.5 text-left">
-                  <span className="font-reader text-[17px] font-bold text-ink dark:text-white">
-                    {verb.dasar}
-                  </span>
-                  <span className="text-sm text-ink/60 dark:text-white/60">{verb.arti}</span>
-                  <span className="rounded-md bg-ice-soft px-2 py-0.5 text-[12px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                    {verb.pola}
-                  </span>
-                  <span aria-hidden="true" className="ml-auto shrink-0 text-ink/35 dark:text-white/35">
-                    {open ? "▾" : "›"}
-                  </span>
-                </button>
-                {open ? (
-                  <div className="border-t border-ink/[0.07] px-3.5 py-3 dark:border-white/[0.07]">
-                    <div className="overflow-x-auto">
-                      <table className="w-full min-w-[280px] text-left text-sm">
-                        <thead>
-                          <tr className="text-ink/55 dark:text-white/55">
-                            <th scope="col" className="py-1.5 pr-3 font-semibold">Bentuk</th>
-                            <th scope="col" className="py-1.5 font-semibold">Kata</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-ink/[0.06] dark:divide-white/[0.06]">
-                          {verb.forms.map((f) => (
-                            <tr key={f.label}>
-                              <td className="py-2 pr-3 text-ink/65 dark:text-white/65">{f.label}</td>
-                              <td className="py-2 font-reader text-[16px] font-bold text-ink dark:text-white">
-                                {f.form}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                    <p className="mt-3 text-sm leading-6 text-ink/75 dark:text-white/75">
-                      {verb.catatan}
-                    </p>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <SaveToFlashcardButton
-                        language={lang.code}
-                        word={verb.dasar.replace(/\s*\(.*\)$/, "")}
-                        meaning={verb.arti}
-                        source="konjugasi"
-                      />
-                    </div>
-                  </div>
-                ) : null}
-              </li>
-            );
-          })}
+        <CategoryFilter title="Urutkan Konjugasi" categories={[]} value=""
+          onChange={() => undefined}
+          countLabel={`${verbs.length} kata kerja`}
+          sortOptions={[{ value: "az", label: "A–Z" }, { value: "za", label: "Z–A" }]}
+          sortValue={sort} onSortChange={setSort} />
+        <ul className="mt-3 grid max-h-[520px] gap-2 overflow-y-auto overscroll-contain pr-1 sm:grid-cols-2">
+          {verbs.map((verb) => (
+            <li key={verb.dasar}>
+              <button type="button" onClick={() => setSelectedVerb(verb)}
+                aria-label={`Lihat konjugasi ${verb.dasar}`}
+                className="flex min-h-[64px] w-full items-center gap-3 rounded-2xl border border-ink/10 px-3.5 py-2.5 text-left transition hover:border-ice/50 hover:bg-ice-soft/50 dark:border-white/10 dark:hover:bg-white/[0.04]">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-reader text-[17px] font-bold text-ink dark:text-white">{verb.dasar}</span>
+                  <span className="block truncate text-sm text-ink/60 dark:text-white/60">{verb.arti}</span>
+                </span>
+                <span className="shrink-0 rounded-md bg-ice-soft px-2 py-0.5 text-[12px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">{verb.pola}</span>
+                <span aria-hidden="true" className="shrink-0 text-ink/35 dark:text-white/35">›</span>
+              </button>
+            </li>
+          ))}
           {verbs.length === 0 ? (
-            <li className="py-6 text-center text-sm text-ink/60 dark:text-white/60">
-              Kata kerja itu belum ada di subset {lang.name}. Coba kata
-              dasar lain atau arti Indonesianya.
+            <li className="py-6 text-center text-sm text-ink/60 dark:text-white/60 sm:col-span-2">
+              Kata kerja itu belum ada di subset {lang.name}. Coba kata dasar lain atau arti Indonesianya.
             </li>
           ) : null}
         </ul>
+        {selectedVerb ? (
+          <DictionaryPopup eyebrow={`Konjugasi · ${lang.name} · ${selectedVerb.pola}`}
+            title={selectedVerb.dasar} onClose={() => setSelectedVerb(null)}>
+            <p className="text-sm font-semibold text-ink/65 dark:text-white/65">{selectedVerb.arti}</p>
+            <div className="mt-3 max-h-[46vh] overflow-y-auto overscroll-contain">
+              <table className="w-full text-left text-sm">
+                <thead><tr className="text-ink/55 dark:text-white/55">
+                  <th scope="col" className="py-1.5 pr-3 font-semibold">Bentuk</th>
+                  <th scope="col" className="py-1.5 font-semibold">Kata</th>
+                </tr></thead>
+                <tbody className="divide-y divide-ink/[0.06] dark:divide-white/[0.06]">
+                  {selectedVerb.forms.map((f) => (
+                    <tr key={f.label}>
+                      <td className="py-2 pr-3 text-ink/65 dark:text-white/65">{f.label}</td>
+                      <td className="py-2 font-reader text-[16px] font-bold text-ink dark:text-white">{f.form}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-3 text-sm leading-6 text-ink/75 dark:text-white/75">{selectedVerb.catatan}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <SaveToFlashcardButton language={lang.code}
+                word={selectedVerb.dasar.replace(/\s*\(.*\)$/, "")}
+                meaning={selectedVerb.arti} source="konjugasi" />
+            </div>
+          </DictionaryPopup>
+        ) : null}
       </div>
     </section>
   );
@@ -321,18 +321,20 @@ export function TesCefrSection() {
 
   return (
     <section aria-labelledby="tes-cefr-title">
-      <Title id="tes-cefr-title" sub="25 soal Bahasa Inggris bertingkat A1 sampai C1. Jawab semua, lalu lihat level dan rekomendasi belajarnya. Penjelasan tiap soal Bahasa Indonesia.">
+      <Title id="tes-cefr-title" sub="25 soal A1 sampai C1. Jawab semua, lihat levelmu.">
         Tes Level CEFR
       </Title>
       <div className="aks-card aks-card-pad mt-4">
+        <div className="sticky top-[76px] z-20 -mx-1 rounded-2xl bg-white/80 px-3 py-2.5 shadow-card backdrop-blur-xl dark:bg-graphite-surface/80">
         <p className="text-sm font-semibold text-ink/70 dark:text-white/70" aria-live="polite">
-          {`Terjawab ${answered} dari ${CEFR_QUESTIONS.length} soal. Soal makin sulit ke bawah; tidak tahu pun tetap pilih tebakan terbaikmu.`}
+          {`Terjawab ${answered} dari ${CEFR_QUESTIONS.length} soal.`}
         </p>
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-ink/[0.07] dark:bg-white/[0.08]" aria-hidden="true">
           <div
             className="h-full rounded-full bg-ice-calm transition-all"
             style={{ width: `${(answered / CEFR_QUESTIONS.length) * 100}%` }}
           />
+        </div>
         </div>
 
         <ol className="mt-5 space-y-5">
@@ -534,7 +536,7 @@ export function KoreksiKalimatSection() {
 
   return (
     <section aria-labelledby="koreksi-kalimat-title">
-      <Title id="koreksi-kalimat-title" sub="Tulis satu kalimat bahasa asing, AI mengoreksi dan menjelaskan alasannya dalam Bahasa Indonesia. AI tidak bisa dipakai? Pemeriksaan lokal tetap jalan.">
+      <Title id="koreksi-kalimat-title" sub="Koreksi kalimat plus penjelasan Bahasa Indonesia.">
         Koreksi Kalimat
       </Title>
       <div className="aks-card aks-card-pad mt-4">
@@ -564,17 +566,19 @@ export function KoreksiKalimatSection() {
           <button type="button" className="aks-btn-primary"
             disabled={busy || text.trim().length < 3 || authLoading}
             onClick={() => void runAi()}>
-            {busy ? "Mengoreksi…" : user ? "Koreksi dengan AI" : "Koreksi (Lokal)"}
+            {busy ? "Mengoreksi…" : user ? "Koreksi dengan AI" : "Koreksi Kalimat"}
           </button>
+          {user ? (
           <button type="button" className="aks-btn-secondary"
             disabled={busy || text.trim().length < 3}
             onClick={() => runLocal("Pemeriksaan lokal: pola kesalahan umum saja, tanpa AI dan tanpa kuota.")}>
-            Pemeriksaan Lokal
+            Cek Lokal Saja
           </button>
+          ) : null}
           {!user && !authLoading ? (
             <Link
               href={`/login?next=${encodeURIComponent("/tools/koreksi-kalimat")}`}
-              className="aks-btn-ghost">
+              className="aks-btn-secondary">
               Masuk buat AI
             </Link>
           ) : null}

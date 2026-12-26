@@ -146,6 +146,7 @@ function AnalysisDetail({
   const canReassess =
     item.mode !== "ai" &&
     (item.status === "done" || item.status === "rejected");
+  const [textOpen, setTextOpen] = useState(false);
   return (
     <article className="aks-card aks-card-pad" aria-label={`Detail ${itemTitle(item)}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -196,16 +197,29 @@ function AnalysisDetail({
       </div>
 
       {item.text ? (
-        <details className="mt-4 rounded-[16px] border border-ink/[0.08] dark:border-white/[0.09]">
-          <summary className="flex min-h-[44px] cursor-pointer list-none items-center px-4 text-sm font-bold text-ink/80 dark:text-white/80 [&::-webkit-details-marker]:hidden">
-            Teks yang dinilai
-          </summary>
-          <div className="max-h-72 overflow-y-auto overscroll-contain border-t border-ink/[0.08] px-4 py-3 dark:border-white/[0.09]">
-            <p className="whitespace-pre-wrap font-reader text-[15px] leading-7 text-ink/80 dark:text-white/80">
-              {item.text}
-            </p>
-          </div>
-        </details>
+        <>
+          <button type="button" onClick={() => setTextOpen(true)}
+            className="aks-btn-secondary mt-4 w-full sm:w-auto">
+            Lihat Teks yang Dinilai
+          </button>
+          {textOpen ? (
+            <ModalShell label={`Teks yang dinilai: ${itemTitle(item)}`}
+              onClose={() => setTextOpen(false)} closeOnBack frosted panelClassName="max-w-2xl">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">Teks yang Dinilai</p>
+                  <h3 className="mt-1 break-words font-reader text-[24px] font-bold leading-tight text-ink dark:text-white">{itemTitle(item)}</h3>
+                </div>
+                <button type="button" onClick={() => setTextOpen(false)} aria-label="Tutup"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/[0.06] text-lg font-bold text-ink/70 dark:bg-white/[0.08] dark:text-white/70">×</button>
+              </div>
+              <div className="mt-4 max-h-[58vh] overflow-y-auto overscroll-contain rounded-2xl border border-ink/10 px-4 py-3 dark:border-white/10">
+                <p className="whitespace-pre-wrap font-reader text-[15px] leading-7 text-ink/80 dark:text-white/80">{item.text}</p>
+              </div>
+              <button type="button" onClick={() => setTextOpen(false)} className="aks-btn-secondary mt-5 w-full">Tutup</button>
+            </ModalShell>
+          ) : null}
+        </>
       ) : null}
 
       <div className="mt-4 flex flex-wrap gap-2">

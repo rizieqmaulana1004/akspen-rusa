@@ -103,7 +103,7 @@ export function GlossarySection() {
           categories={categories}
           value={category}
           onChange={setCategory}
-          countLabel={terms ? `${visible.length} istilah` : undefined}
+          countLabel={terms ? `${visible.length} istilah` : "Memuat…"}
           sortOptions={SORT_OPTIONS}
           sortValue={sort}
           onSortChange={setSort}

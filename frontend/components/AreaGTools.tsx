@@ -187,7 +187,7 @@ export function EtimologiKeluargaKataSection() {
       <Header
         id="etimologi-title"
         title="Etimologi & Keluarga Kata"
-        sub="Asal-usul kata Indonesia dan serapan: bahasa sumber, bentuk asal, perjalanan makna, dan keluarga katanya. Ringkasan etimologi umum; sebagian jalur serapan bisa diperdebatkan."
+        sub="Asal-usul kata Indonesia dan serapan: bahasa sumber, bentuk asal, perjalanan makna, dan keluarga katanya."
       />
       <SearchInput id="etimologi-search" label="Cari kata etimologi" value={query} onChange={setQuery} placeholder="Cari kata, asal, atau keluarga kata…" />
       <CategoryFilter
@@ -250,7 +250,7 @@ export function ContohKalimatSection() {
       <Header
         id="contoh-title"
         title="Contoh Kalimat"
-        sub="Contoh kalimat per kata, pola kalimat, kata penghubung, dan imbuhan. Semua kalimat ditulis AKSPEN untuk belajar."
+        sub="Contoh kalimat per kata, pola kalimat, kata penghubung, dan imbuhan."
       />
       <SearchInput id="contoh-search" label="Cari contoh kalimat" value={query} onChange={setQuery} placeholder="Cari kata atau pola, mis. meskipun…" />
       <CategoryFilter
@@ -319,7 +319,7 @@ export function KolokasiFrekuensiSection() {
       <Header
         id="kolokasi-title"
         title="Kolokasi & Frekuensi"
-        sub="Pasangan kata yang lazim berdampingan, plus frekuensi relatifnya dalam subset korpus lokal AKSPEN (contoh kalimat, cuplikan klasik, dan kutipan di aplikasi ini). Bukan korpus nasional."
+        sub="Pasangan kata yang lazim berdampingan, plus frekuensi relatifnya dalam subset korpus lokal AKSPEN."
       />
       <SearchInput id="kolokasi-search" label="Cari kolokasi" value={query} onChange={setQuery} placeholder="Cari frasa, mis. mengambil keputusan…" />
       <CategoryFilter
@@ -348,10 +348,13 @@ export function KolokasiFrekuensiSection() {
               <span className="min-w-0">
                 <span className="block truncate text-sm font-bold text-ink dark:text-white">{k.phrase}</span>
                 <span className="mt-0.5 block truncate text-[12px] font-medium text-ink/55 dark:text-white/55">
-                  {`${k.type} · muncul ${k.count} kali di subset lokal`}
+                  {`${k.type} · ${k.count}×`}
                 </span>
               </span>
-              <FreqBar relative={k.relative} />
+              <span className="flex shrink-0 items-center gap-2">
+                <FreqBar relative={k.relative} />
+                <span aria-hidden="true" className="text-ink/35 dark:text-white/35">›</span>
+              </span>
             </button>
           </li>
         ))}
@@ -410,7 +413,7 @@ export function KonkordansiKlasikSection() {
       <Header
         id="konkordansi-title"
         title="Konkordansi Klasik"
-        sub="Cari kata dalam cuplikan pendek sastra klasik domain publik, tampil sebagai baris konteks kiri–kanan (KWIC). Ketuk hasil untuk membaca cuplikan karyanya."
+        sub="Cari kata dalam cuplikan pendek sastra klasik domain publik, tampil sebagai baris konteks kiri–kanan."
       />
       <SearchInput id="konkordansi-search" label="Cari kata dalam teks klasik" value={query} onChange={setQuery} placeholder="Kata yang dicari, mis. hati, laut, hidup…" />
       <CategoryFilter
@@ -437,7 +440,7 @@ export function KonkordansiKlasikSection() {
                 onClick={() => setSelected(KLASIK.find((w) => w.id === h.workId) ?? null)}
                 className="block min-h-[52px] w-full px-4 py-2.5 text-left transition hover:bg-ice-soft/60 dark:hover:bg-ice/10"
               >
-                <span className="block truncate font-reader text-[15px] text-ink/75 dark:text-white/75">
+                <span className="block break-words font-reader text-[15px] leading-6 text-ink/75 dark:text-white/75">
                   {h.left ? `…${h.left} ` : ""}
                   <mark className="rounded bg-ice-soft px-0.5 font-bold text-ice-deep dark:bg-ice/25 dark:text-ice-bright">{h.match}</mark>
                   {h.right ? ` ${h.right}…` : ""}
@@ -486,7 +489,7 @@ export function PerpustakaanKlasikSection() {
       <Header
         id="perpustakaan-title"
         title="Perpustakaan Klasik"
-        sub="Daftar karya sastra klasik domain publik (penulis wafat lebih dari 70 tahun lalu, atau anonim/tradisional lama). Ketuk karya untuk membaca cuplikan pendeknya di sini."
+        sub="Daftar karya sastra klasik domain publik (penulis wafat lebih dari 70 tahun lalu, atau."
       />
       <SearchInput id="perpustakaan-search" label="Cari karya klasik" value={query} onChange={setQuery} placeholder="Cari judul, penulis, atau bahasa…" />
       <CategoryFilter
@@ -585,6 +588,8 @@ export function GayaPenulisKlasikSection() {
   const [selected, setSelected] = useState<AuthorStyle>(AUTHOR_STYLES[0]);
   const [draft, setDraft] = useState("");
   const [mine, setMine] = useState<StyleStats | null>(null);
+  const [popupOpen, setPopupOpen] = useState(false);
+  const [error, setError] = useState("");
   const rows = useMemo(() => filterAuthorStyles(query, sort), [query, sort]);
 
   return (
@@ -592,7 +597,7 @@ export function GayaPenulisKlasikSection() {
       <Header
         id="gaya-title"
         title="Gaya Penulis Klasik"
-        sub="Statistik gaya dari cuplikan pendek penulis klasik: panjang kalimat dan kata, porsi dialog, kata unik, dan tanda baca. Tempel teksmu untuk membandingkan; hitungan lokal di perangkatmu, teks tidak dikirim ke mana pun."
+        sub="Statistik gaya dari cuplikan pendek penulis klasik: panjang kalimat dan kata, porsi dialog, kata."
       />
       <SearchInput id="gaya-search" label="Cari penulis klasik" value={query} onChange={setQuery} placeholder="Cari penulis atau karya…" />
       <CategoryFilter
@@ -616,11 +621,12 @@ export function GayaPenulisKlasikSection() {
             label={a.author}
             meta={`${a.workTitle} · ${a.stats.avgSentenceWords} kata/kalimat · sampel ${a.stats.words} kata`}
             pressed={selected.author === a.author}
-            onClick={() => setSelected(a)}
+            onClick={() => { setSelected(a); setPopupOpen(true); }}
           />
         ))}
       </RowList>
 
+      {rows.length > 0 ? (
       <div className="aks-card aks-card-pad mt-4">
         <h2 className="text-base font-bold text-ink dark:text-white">{selected.author}</h2>
         <p className="mt-1 text-sm leading-6 text-ink/65 dark:text-white/65">
@@ -643,6 +649,22 @@ export function GayaPenulisKlasikSection() {
           </div>
         ) : null}
       </div>
+      ) : null}
+      {popupOpen ? (
+        <DictionaryPopup eyebrow="Gaya Penulis Klasik" title={selected.author}
+          onClose={() => setPopupOpen(false)}>
+          <p className="text-sm leading-6 text-ink/70 dark:text-white/70">
+            {`${selected.workTitle} · ${selected.language}. ${selected.note}`}
+          </p>
+          <CompareBars author={selected.stats} mine={mine} />
+          {selected.stats.topWords.length ? (
+            <div className="mt-3">
+              <p className="text-[13px] font-semibold text-ink/75 dark:text-white/75">Kata khas sampel</p>
+              <Chips items={selected.stats.topWords.map((w) => `${w.word} (${w.count})`)} />
+            </div>
+          ) : null}
+        </DictionaryPopup>
+      ) : null}
 
       <div className="aks-card aks-card-pad mt-4">
         <label className="aks-label" htmlFor="gaya-draft">Teks kamu</label>
@@ -656,11 +678,18 @@ export function GayaPenulisKlasikSection() {
         <button
           type="button"
           className="aks-btn-primary mt-3 w-full sm:w-auto"
-          disabled={!draft.trim()}
-          onClick={() => setMine(analyzeStyle(draft))}
+          onClick={() => {
+            if (draft.trim().split(/\s+/).filter(Boolean).length < 20) {
+              setError("Tempel minimal 20 kata dulu buat dibandingkan.");
+              return;
+            }
+            setError("");
+            setMine(analyzeStyle(draft));
+          }}
         >
           Analisis &amp; Bandingkan
         </button>
+        {error ? <p role="alert" className="mt-3 text-sm font-semibold text-red-700 dark:text-red-300">{error}</p> : null}
         {mine ? (
           <p role="status" className="mt-3 text-sm font-semibold text-ink/65 dark:text-white/65">
             {`Teksmu: ${mine.words} kata, ${mine.sentences} kalimat, ${mine.avgSentenceWords} kata/kalimat, dialog ${mine.dialoguePct}%.`}
@@ -688,7 +717,7 @@ export function BankKutipanSection() {
       <Header
         id="kutipan-title"
         title="Bank Kutipan"
-        sub="Kutipan domain publik bertema, siap salin untuk epigraf atau latihan menulis. Kutipan asing adalah terjemahan bebas AKSPEN."
+        sub="Kutipan domain publik bertema, siap salin untuk epigraf atau latihan menulis."
       />
       <SearchInput id="kutipan-search" label="Cari kutipan" value={query} onChange={setQuery} placeholder="Cari isi, penulis, atau tema…" />
       <CategoryFilter

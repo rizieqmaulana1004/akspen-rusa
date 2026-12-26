@@ -247,10 +247,13 @@ function RowButton({
         onClick={onClick}
         className="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition hover:bg-ice-soft/60 dark:hover:bg-ice/10"
       >
-        <span className="min-w-0 truncate text-sm font-bold text-ink dark:text-white">{title}</span>
-        {meta ? (
-          <span className="shrink-0 text-[12px] font-semibold text-ink/50 dark:text-white/50">{meta}</span>
-        ) : null}
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-bold text-ink dark:text-white">{title}</span>
+          {meta ? (
+            <span className="mt-0.5 block truncate text-[12px] font-medium text-ink/55 dark:text-white/55">{meta}</span>
+          ) : null}
+        </span>
+        <span aria-hidden="true" className="shrink-0 text-ink/35 dark:text-white/35">›</span>
       </button>
     </li>
   );
@@ -374,7 +377,7 @@ function AiAdminActions({
         <button
           type="button" disabled={busy || loading}
           onClick={() => void run(true)}
-          className="aks-btn-primary disabled:opacity-50"
+          className="aks-btn-primary w-full disabled:opacity-50 sm:w-auto"
         >
           {busy ? "Memproses…" : loading ? "Memuat…" : label}
         </button>
@@ -396,7 +399,7 @@ function AiAdminActions({
       <p className="mt-2 text-[13px] leading-5 text-ink/55 dark:text-white/55">
         {user
           ? "Hitungan lokal selalu tampil. AI memakai kuota harian yang sama dengan Tanya AI; admin menilai lewat antrean Riwayat Analisis. Teksmu tidak diubah."
-          : "Hitungan lokal bisa dipakai tanpa masuk. Buat diagnosis AI/admin, masuk dulu."}
+          : "Tanpa masuk: hasil lokal saja."}
       </p>
       {error ? (
         <p role="alert" className="mt-3 rounded-[16px] bg-red-500/10 px-4 py-3 text-sm font-semibold leading-6 text-red-800 dark:text-red-200">
@@ -453,7 +456,7 @@ export function PacingCliffhangerSection() {
       <SectionHeader
         id="pacing-cliffhanger-title"
         title="Pacing & Cliffhanger"
-        sub="Ukur ritme babmu: tempo per segmen, porsi dialog, dan seberapa kuat gantungan di akhir. Hitungan lokal, bisa dilanjut diagnosis AI/admin."
+        sub="Ukur ritme babmu: tempo per segmen, porsi dialog, dan seberapa kuat gantungan di akhir."
       />
       <div className="aks-card aks-card-pad mt-4">
         <TextField
@@ -614,7 +617,7 @@ export function SuaraTokohDialogSection() {
       <SectionHeader
         id="suara-tokoh-dialog-title"
         title="Suara Tokoh & Dialog Tag"
-        sub="Periksa apakah tiap tokoh terdengar beda: ritme baris, ragam formal-santai, kata khas, dan frasa berulang. Semua dihitung lokal di perangkatmu."
+        sub="Periksa apakah tiap tokoh terdengar beda: ritme baris, ragam formal-santai, kata khas, dan frasa."
       />
       <div className="aks-card aks-card-pad mt-4">
         <TextField
@@ -761,7 +764,7 @@ export function SinopsisPitchQuerySection() {
       <SectionHeader
         id="sinopsis-pitch-query-title"
         title="Sinopsis, Pitch & Query Letter"
-        sub="Isi bahan ceritamu, dapatkan logline, sinopsis pendek dan tiga babak, pitch 30 detik, serta draf query letter. Generator lokal, bisa dirapikan AI/admin."
+        sub="Isi bahan ceritamu, dapatkan logline, sinopsis pendek dan tiga babak, pitch 30 detik, serta draf."
       />
       <div className="aks-card aks-card-pad mt-4">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -772,6 +775,21 @@ export function SinopsisPitchQuerySection() {
               placeholder={field.placeholder}
             />
           ))}
+        </div>
+        <div className="mt-3">
+          <button type="button" className="aks-btn-ghost aks-btn-sm"
+            onClick={() => setInput({
+              title: "Surat dari Senja", genre: "Drama keluarga",
+              protagonist: "Rani, guru muda di kota kecil",
+              desire: "menemukan ayahnya yang hilang sejak ia kecil",
+              obstacle: "keluarganya menyembunyikan masa lalu sang ayah",
+              stakes: "hubungannya dengan ibu bisa hancur",
+              setting: "kota pesisir, masa kini",
+              twist: "surat terakhir ayahnya ternyata ditulis ibunya",
+              wordCount: "65000", authorName: "", target: "", comparable: "",
+            })}>
+            Pakai Contoh Isian
+          </button>
         </div>
         <AiAdminActions
           slug="sinopsis-pitch-query" aiKind="blurb" adminKind="bab" generative
@@ -797,7 +815,7 @@ export function SinopsisPitchQuerySection() {
                   key={output.key} type="button"
                   aria-pressed={outputKey === output.key}
                   onClick={() => setOutputKey(output.key)}
-                  className={outputKey === output.key ? "aks-btn-primary aks-btn-sm" : "aks-btn-secondary aks-btn-sm"}
+                  className={outputKey === output.key ? "aks-btn-secondary aks-btn-sm !border-ice !bg-ice-soft font-extrabold text-ice-deep dark:!bg-ice/20 dark:text-ice-bright" : "aks-btn-secondary aks-btn-sm"}
                 >
                   {output.label}
                 </button>
@@ -955,7 +973,7 @@ export function RisetSitasiPustakaSection() {
       <SectionHeader
         id="riset-sitasi-pustaka-title"
         title="Riset, Sitasi & Daftar Pustaka"
-        sub="Format sitasi APA 7, MLA 9, dan Chicago (author-date & notes-bibliography) dari satu isian. DOI/alamat ditulis sebagai teks saja."
+        sub="Format sitasi APA 7, MLA 9, dan Chicago (author-date & notes-bibliography) dari satu isian."
       />
       <div className="aks-card aks-card-pad mt-4">
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Jenis sumber">
@@ -964,7 +982,7 @@ export function RisetSitasiPustakaSection() {
               key={type.value} type="button"
               aria-pressed={input.type === type.value}
               onClick={() => setInput((prev) => ({ ...prev, type: type.value }))}
-              className={input.type === type.value ? "aks-btn-primary aks-btn-sm" : "aks-btn-secondary aks-btn-sm"}
+              className={input.type === type.value ? "aks-btn-secondary aks-btn-sm !border-ice !bg-ice-soft font-extrabold text-ice-deep dark:!bg-ice/20 dark:text-ice-bright" : "aks-btn-secondary aks-btn-sm"}
             >
               {type.label}
             </button>
@@ -989,15 +1007,15 @@ export function RisetSitasiPustakaSection() {
             label={input.type === "jurnal" ? "Nama jurnal" : input.type === "bab-buku" ? "Judul buku induk" : input.type === "skripsi" ? "Universitas" : "Nama situs / sumber"}
             value={input.source} onChange={set("source")}
           />
-          <InputField id="sitasi-publisher" label="Penerbit (buku/bab)" value={input.publisher} onChange={set("publisher")} />
-          <InputField id="sitasi-city" label="Kota terbit (Chicago)" value={input.city} onChange={set("city")} placeholder="Jakarta" />
-          <InputField id="sitasi-editor" label="Editor buku induk (bab)" value={input.editor} onChange={set("editor")} placeholder="Nama editor" />
-          <InputField id="sitasi-volume" label="Volume (jurnal)" value={input.volume} onChange={set("volume")} placeholder="12" />
-          <InputField id="sitasi-issue" label="Nomor terbitan (jurnal)" value={input.issue} onChange={set("issue")} placeholder="2" />
-          <InputField id="sitasi-pages" label="Halaman" value={input.pages} onChange={set("pages")} placeholder="101-118" />
-          <InputField id="sitasi-edition" label="Edisi (buku, opsional)" value={input.edition} onChange={set("edition")} placeholder="edisi ke-2" />
+          {input.type === "buku" || input.type === "bab-buku" ? <InputField id="sitasi-publisher" label="Penerbit" value={input.publisher} onChange={set("publisher")} /> : null}
+          {input.type === "buku" || input.type === "bab-buku" || input.type === "skripsi" ? <InputField id="sitasi-city" label="Kota terbit" value={input.city} onChange={set("city")} placeholder="Jakarta" /> : null}
+          {input.type === "bab-buku" ? <InputField id="sitasi-editor" label="Editor buku induk" value={input.editor} onChange={set("editor")} placeholder="Nama editor" /> : null}
+          {input.type === "jurnal" ? <InputField id="sitasi-volume" label="Volume" value={input.volume} onChange={set("volume")} placeholder="12" /> : null}
+          {input.type === "jurnal" ? <InputField id="sitasi-issue" label="Nomor terbitan" value={input.issue} onChange={set("issue")} placeholder="2" /> : null}
+          {input.type === "jurnal" || input.type === "bab-buku" ? <InputField id="sitasi-pages" label="Halaman" value={input.pages} onChange={set("pages")} placeholder="101-118" /> : null}
+          {input.type === "buku" ? <InputField id="sitasi-edition" label="Edisi (opsional)" value={input.edition} onChange={set("edition")} placeholder="edisi ke-2" /> : null}
           <InputField id="sitasi-identifier" label="DOI / alamat (teks saja)" value={input.identifier} onChange={set("identifier")} placeholder="10.xxxx/xxxxx" />
-          <InputField id="sitasi-accessed" label="Tanggal akses (situs)" value={input.accessed} onChange={set("accessed")} placeholder="27 Desember 2026" />
+          {input.type === "situs" ? <InputField id="sitasi-accessed" label="Tanggal akses" value={input.accessed} onChange={set("accessed")} placeholder="27 Desember 2026" /> : null}
         </div>
 
         <div className="mt-5 flex flex-wrap gap-2">
@@ -1175,7 +1193,7 @@ export function KosakataBacaanFlashcardSection() {
       <SectionHeader
         id="kosakata-bacaan-flashcard-title"
         title="Kosakata dari Bacaan ke Flashcard"
-        sub="Tempel teks bacaan, ekstrak kata yang layak dipelajari, pilih kata, isi artinya, lalu simpan ke Flashcard SRS akunmu."
+        sub="Tempel teks bacaan, ekstrak kata yang layak dipelajari, pilih kata, isi artinya, lalu simpan ke."
       />
       <div className="aks-card aks-card-pad mt-4">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -1411,7 +1429,7 @@ export function KuisPemahamanTeksSection() {
       <SectionHeader
         id="kuis-pemahaman-teks-title"
         title="Kuis Pemahaman Teks"
-        sub="Ubah teks bacaanmu atau cuplikan klasik menjadi kuis: rumpang, detail, benar-salah, sebab-akibat, tokoh, dan urutan. Dibuat lokal, bisa ditambah soal AI."
+        sub="Ubah teks bacaanmu atau cuplikan klasik menjadi kuis: rumpang, detail, benar-salah, sebab-akibat,."
       />
       <div className="aks-card aks-card-pad mt-4">
         <div>
@@ -1573,7 +1591,7 @@ export function FalseFriendsPhrasalIrregularSection() {
       <SectionHeader
         id="false-friends-phrasal-irregular-title"
         title="False Friends, Phrasal & Irregular Verbs"
-        sub="Kata Inggris yang menipu pembaca Indonesia, frasa kerja yang artinya tak bisa ditebak, dan kata kerja tak beraturan. Klik buat arti, jebakan, dan contoh; simpan ke flashcard."
+        sub="Kata Inggris yang menipu pembaca Indonesia, frasa kerja yang artinya tak bisa ditebak, dan kata kerja."
       />
       <div className="aks-card aks-card-pad mt-4">
         <SearchInput
@@ -1597,7 +1615,7 @@ export function FalseFriendsPhrasalIrregularSection() {
               key={value || "semua"} type="button"
               aria-pressed={level === value}
               onClick={() => setLevel(value)}
-              className={level === value ? "aks-btn-primary aks-btn-sm" : "aks-btn-secondary aks-btn-sm"}
+              className={level === value ? "aks-btn-secondary aks-btn-sm !border-ice !bg-ice-soft font-extrabold text-ice-deep dark:!bg-ice/20 dark:text-ice-bright" : "aks-btn-secondary aks-btn-sm"}
             >
               {value || "Semua Level"}
             </button>
@@ -1658,7 +1676,7 @@ const TRANSLITERATION_MODES: { value: TransliterationMode; label: string; placeh
 
 export function AlfabetAksaraTransliterasiSection() {
   const [query, setQuery] = useState("");
-  const [script, setScript] = useState("Kiril");
+  const [script, setScript] = useState("Latin Berdiakritik");
   const [picked, setPicked] = useState<ScriptEntry | null>(null);
   const [mode, setMode] = useState<TransliterationMode>("ke-latin");
   const [source, setSource] = useState("");
@@ -1673,7 +1691,7 @@ export function AlfabetAksaraTransliterasiSection() {
       <SectionHeader
         id="alfabet-aksara-transliterasi-title"
         title="Alfabet, Aksara & Transliterasi"
-        sub="Subset huruf dasar sepuluh aksara dalam teks: Latin berdiakritik, Kiril, Yunani, Arab, Ibrani, hiragana, katakana, hangul, Devanagari, dan aksara Jawa. Klik huruf buat bunyinya."
+        sub="Subset huruf dasar sepuluh aksara dalam teks: Latin berdiakritik, Kiril, Yunani, Arab, Ibrani,."
       />
       <div className="aks-card aks-card-pad mt-4">
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Pilihan aksara">
@@ -1682,7 +1700,7 @@ export function AlfabetAksaraTransliterasiSection() {
               key={info.name} type="button"
               aria-pressed={script === info.name}
               onClick={() => setScript(info.name)}
-              className={script === info.name ? "aks-btn-primary aks-btn-sm" : "aks-btn-secondary aks-btn-sm"}
+              className={script === info.name ? "aks-btn-secondary aks-btn-sm !border-ice !bg-ice-soft font-extrabold text-ice-deep dark:!bg-ice/20 dark:text-ice-bright" : "aks-btn-secondary aks-btn-sm"}
             >
               {info.name}
             </button>
@@ -1745,7 +1763,7 @@ export function AlfabetAksaraTransliterasiSection() {
                 key={item.value} type="button"
                 aria-pressed={mode === item.value}
                 onClick={() => setMode(item.value)}
-                className={mode === item.value ? "aks-btn-primary aks-btn-sm" : "aks-btn-secondary aks-btn-sm"}
+                className={mode === item.value ? "aks-btn-secondary aks-btn-sm !border-ice !bg-ice-soft font-extrabold text-ice-deep dark:!bg-ice/20 dark:text-ice-bright" : "aks-btn-secondary aks-btn-sm"}
               >
                 {item.label}
               </button>
@@ -1826,7 +1844,7 @@ export function LinimasaSastraSection() {
       <SectionHeader
         id="linimasa-sastra-title"
         title="Linimasa Sastra"
-        sub="Peristiwa sastra Indonesia dan dunia dalam urutan waktu: karya, penulis, gerakan sastra, dan lembaga bahasa/penerbitan. Fakta ringkas, klik buat detail."
+        sub="Peristiwa sastra Indonesia dan dunia dalam urutan waktu: karya, penulis, gerakan sastra, dan lembaga."
       />
       <div className="aks-card aks-card-pad mt-4">
         <SearchInput
@@ -1839,7 +1857,7 @@ export function LinimasaSastraSection() {
               key={value || "semua"} type="button"
               aria-pressed={region === value}
               onClick={() => setRegion(value)}
-              className={region === value ? "aks-btn-primary aks-btn-sm" : "aks-btn-secondary aks-btn-sm"}
+              className={region === value ? "aks-btn-secondary aks-btn-sm !border-ice !bg-ice-soft font-extrabold text-ice-deep dark:!bg-ice/20 dark:text-ice-bright" : "aks-btn-secondary aks-btn-sm"}
             >
               {value || "Indonesia + Dunia"}
             </button>
@@ -1865,17 +1883,17 @@ export function LinimasaSastraSection() {
             className="relative mt-4 max-h-[560px] space-y-1 overflow-y-auto overscroll-contain pr-1"
           >
             {rows.map((entry) => (
-              <li key={`${entry.year}-${entry.title}`} className="relative pl-24 sm:pl-32">
+              <li key={`${entry.year}-${entry.title}`} className="relative pl-[108px] sm:pl-32">
                 <span
                   aria-hidden="true"
-                  className="absolute left-[86px] top-0 h-full w-px bg-ink/10 dark:bg-white/10 sm:left-[118px]"
+                  className="absolute left-[98px] top-0 h-full w-px bg-ink/10 dark:bg-white/10 sm:left-[118px]"
                 />
-                <span className="absolute left-0 top-3 w-20 text-right text-[13px] font-extrabold tabular-nums text-ice-deep dark:text-ice-bright sm:w-28">
+                <span className="absolute left-0 top-3 w-[92px] text-right text-[12px] font-extrabold leading-4 tabular-nums text-ice-deep dark:text-ice-bright sm:w-28 sm:text-[13px]">
                   {entry.yearLabel}
                 </span>
                 <span
                   aria-hidden="true"
-                  className="absolute left-[82px] top-[18px] h-2.5 w-2.5 rounded-full bg-ice ring-4 ring-ice-soft dark:ring-ice/15 sm:left-[114px]"
+                  className="absolute left-[94px] top-[18px] h-2.5 w-2.5 rounded-full bg-ice ring-4 ring-ice-soft dark:ring-ice/15 sm:left-[114px]"
                 />
                 <button
                   type="button"
@@ -1931,6 +1949,7 @@ const CLOSE_STORAGE = "akspen-area-h-close-reading";
 export function CloseReadingKlasikSection() {
   const [query, setQuery] = useState("");
   const [genre, setGenre] = useState("");
+  const [sort, setSort] = useState("az");
   const [work, setWork] = useState<KlasikWork | null>(null);
   const [annotations, setAnnotations] = useState<CloseAnnotation[]>([]);
   const [activeSentence, setActiveSentence] = useState<number | null>(null);
@@ -1947,7 +1966,7 @@ export function CloseReadingKlasikSection() {
     }
   }, []);
 
-  const works = useMemo(() => filterKlasik(query, genre, "az"), [query, genre]);
+  const works = useMemo(() => filterKlasik(query, genre, sort as "az" | "penulis" | "tahun"), [query, genre, sort]);
   const fullText = work ? [work.excerpt, ...work.lines].join(" ") : "";
   const sentences = useMemo(() => splitSentences(fullText), [fullText]);
   const stats = useMemo(() => closeReadingStats(fullText), [fullText]);
@@ -2005,7 +2024,7 @@ export function CloseReadingKlasikSection() {
       <SectionHeader
         id="close-reading-klasik-title"
         title="Close Reading Teks Klasik"
-        sub="Baca cuplikan pendek karya domain publik kalimat demi kalimat, tandai diksi, citraan, majas, struktur, dan tema. Catatan tersimpan di browser ini."
+        sub="Baca cuplikan pendek karya domain publik kalimat demi kalimat, tandai diksi, citraan, majas,."
       />
       <div className="aks-card aks-card-pad mt-4">
         <SearchInput
@@ -2016,6 +2035,12 @@ export function CloseReadingKlasikSection() {
           title="Filter Karya Klasik" categories={KLASIK_GENRES}
           value={genre} onChange={setGenre}
           countLabel={`${works.length} karya`}
+          sortOptions={[
+            { value: "az", label: "Judul A–Z" },
+            { value: "penulis", label: "Penulis A–Z" },
+            { value: "tahun", label: "Tahun Terbit" },
+          ]}
+          sortValue={sort} onSortChange={setSort}
           filterLabel="Genre" allLabel="Semua Genre"
         />
         <RowList label="Daftar karya klasik" emptyText="Karya tidak ditemukan. Coba kata lain atau genre Semua.">
@@ -2091,7 +2116,7 @@ export function CloseReadingKlasikSection() {
                       key={value} type="button"
                       aria-pressed={kind === value}
                       onClick={() => setKind(value)}
-                      className={kind === value ? "aks-btn-primary aks-btn-sm" : "aks-btn-secondary aks-btn-sm"}
+                      className={kind === value ? "aks-btn-secondary aks-btn-sm !border-ice !bg-ice-soft font-extrabold text-ice-deep dark:!bg-ice/20 dark:text-ice-bright" : "aks-btn-secondary aks-btn-sm"}
                     >
                       {value}
                     </button>

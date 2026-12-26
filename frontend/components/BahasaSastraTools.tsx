@@ -61,7 +61,7 @@ function ExampleChips({
           key={ex}
           type="button"
           onClick={() => onPick(ex)}
-          className="min-h-[36px] rounded-full bg-ink/[0.05] px-3 py-1.5 text-[13px] font-semibold text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:bg-white/[0.07] dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright"
+          className="min-h-[44px] rounded-full bg-ink/[0.05] px-3 py-1.5 text-[13px] font-semibold text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:bg-white/[0.07] dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright"
         >
           {ex.length > 42 ? `${ex.slice(0, 42)}…` : ex}
         </button>
@@ -98,6 +98,8 @@ function NoteList({ items }: { items: string[] }) {
 
 export function TataBahasaSection() {
   const [input, setInput] = useState("");
+  const [error, setError] = useState("");
+  const [picked, setPicked] = useState<(typeof AFFIX_REFERENCE)[number] | null>(null);
   const [result, setResult] = useState<ImbuhanResult | null>(null);
 
   function run(value: string) {
@@ -107,6 +109,8 @@ export function TataBahasaSection() {
   }
   function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!input.trim()) { setError("Tulis satu kata berimbuhan dulu."); return; }
+    setError("");
     run(input);
   }
 
@@ -115,7 +119,7 @@ export function TataBahasaSection() {
       <SectionHeader
         id="tata-bahasa-title"
         title="Tata Bahasa & Imbuhan"
-        sub="Bedah awalan, akhiran, sisipan, dan konfiks satu kata, lengkap dengan kata dasar dugaan dan penjelasan maknanya."
+        sub="Bedah awalan, akhiran, sisipan, dan konfiks satu kata, lengkap dengan kata dasar dugaan dan."
       />
       <div className="aks-card aks-card-pad mt-4">
         <form onSubmit={onSubmit} className="flex gap-2">
@@ -133,8 +137,9 @@ export function TataBahasaSection() {
         </form>
         <ExampleChips
           examples={["membacakan", "keindahan", "pembangunan", "menyapu", "sebaiknya", "gemuruh"]}
-          onPick={run}
+          onPick={(v) => { setError(""); run(v); }}
         />
+        {error ? <p role="alert" className="mt-3 text-sm font-semibold text-red-700 dark:text-red-300">{error}</p> : null}
 
         {result ? (
           <div className="mt-5 border-t border-ink/10 pt-4 dark:border-white/10" aria-live="polite">
@@ -193,19 +198,26 @@ export function TataBahasaSection() {
 
       <div className="aks-card aks-card-pad mt-4">
         <h2 className="text-base font-bold text-ink dark:text-white">Imbuhan yang Sering Dipakai</h2>
-        <div className="mt-3 max-h-[380px] overflow-y-auto overscroll-contain rounded-2xl border border-ink/10 px-3 dark:border-white/10 sm:max-h-[440px]">
-          <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
-            {AFFIX_REFERENCE.map((ref) => (
-              <li key={ref.form} className="py-3">
-                <p className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="font-reader text-[16px] font-bold text-ice-deep dark:text-ice-bright">{`${ref.form} `}</span>
-                  <span className="text-[13px] italic text-ink/55 dark:text-white/55">{ref.example}</span>
-                </p>
-                <p className="mt-0.5 text-sm leading-6 text-ink/70 dark:text-white/70">{ref.meaning}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <ul className="mt-3 grid max-h-[420px] gap-2 overflow-y-auto overscroll-contain pr-1 sm:grid-cols-2">
+          {AFFIX_REFERENCE.map((ref) => (
+            <li key={ref.form}>
+              <button type="button" onClick={() => setPicked(ref)}
+                aria-label={`Lihat imbuhan ${ref.form}`}
+                className="flex min-h-[56px] w-full items-center gap-3 rounded-2xl border border-ink/10 px-3.5 py-2.5 text-left transition hover:border-ice/50 hover:bg-ice-soft/50 dark:border-white/10 dark:hover:bg-white/[0.04]">
+                <span className="shrink-0 font-reader text-[16px] font-bold text-ice-deep dark:text-ice-bright">{ref.form}</span>
+                <span className="min-w-0 flex-1 truncate text-sm italic text-ink/60 dark:text-white/60">{ref.example}</span>
+                <span aria-hidden="true" className="shrink-0 text-ink/35 dark:text-white/35">›</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {picked ? (
+          <DictionaryPopup eyebrow="Imbuhan" title={picked.form}
+            onClose={() => setPicked(null)}>
+            <p className="text-sm italic text-ink/65 dark:text-white/65">{picked.example}</p>
+            <p className="mt-2 text-sm leading-6 text-ink/80 dark:text-white/80">{picked.meaning}</p>
+          </DictionaryPopup>
+        ) : null}
       </div>
     </section>
   );
@@ -229,6 +241,7 @@ const ROLE_CLASS: Record<SpokRole, string> = {
 
 export function StrukturKalimatSection() {
   const [input, setInput] = useState("");
+  const [error, setError] = useState("");
   const [result, setResult] = useState<SpokResult | null>(null);
 
   function run(value: string) {
@@ -237,6 +250,8 @@ export function StrukturKalimatSection() {
   }
   function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!input.trim()) { setError("Tulis satu kalimat dulu."); return; }
+    setError("");
     run(input);
   }
 
@@ -245,7 +260,7 @@ export function StrukturKalimatSection() {
       <SectionHeader
         id="struktur-kalimat-title"
         title="Struktur Kalimat SPOK"
-        sub="Tandai Subjek, Predikat, Objek, dan Keterangan dalam satu kalimat, plus saran perbaikan. Analisis heuristik lokal: pola umum bahasa Indonesia, bukan vonis guru bahasa."
+        sub="Tandai Subjek, Predikat, Objek, dan Keterangan dalam satu kalimat, plus saran perbaikan."
       />
       <div className="aks-card aks-card-pad mt-4">
         <form onSubmit={onSubmit}>
@@ -269,8 +284,9 @@ export function StrukturKalimatSection() {
             "Buku itu dibaca oleh Rani.",
             "Dia sangat rajin.",
           ]}
-          onPick={run}
+          onPick={(v) => { setError(""); run(v); }}
         />
+        {error ? <p role="alert" className="mt-3 text-sm font-semibold text-red-700 dark:text-red-300">{error}</p> : null}
 
         {result ? (
           <div className="mt-5 border-t border-ink/10 pt-4 dark:border-white/10" aria-live="polite">
@@ -478,7 +494,8 @@ function CheckList({ checks }: { checks: BentukCheck[] }) {
 }
 
 export function PuisiSection() {
-  const [mode, setMode] = useState<PuisiMode>("pantun");
+  const [mode, setMode] = useState<PuisiMode>("bebas");
+  const [error, setError] = useState("");
   const [input, setInput] = useState("");
   const [submitted, setSubmitted] = useState<{ mode: PuisiMode; text: string } | null>(null);
 
@@ -495,6 +512,8 @@ export function PuisiSection() {
   }
   function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!input.trim()) { setError("Tulis puisimu dulu, satu baris per larik."); return; }
+    setError("");
     run(input);
   }
 
@@ -541,6 +560,7 @@ export function PuisiSection() {
             rows={mode === "haiku" ? 3 : 5}
             className="aks-input mt-0 resize-y font-reader leading-7"
           />
+          {error ? <p role="alert" className="mt-3 text-sm font-semibold text-red-700 dark:text-red-300">{error}</p> : null}
           <button type="submit" className="aks-btn-primary mt-3 w-full sm:w-auto">
             Cek Puisi
           </button>

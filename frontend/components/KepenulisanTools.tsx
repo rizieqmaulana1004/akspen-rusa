@@ -29,6 +29,7 @@ import {
   RIWAYAT_ANALISIS_HREF,
 } from "@/components/AnalysisAdminUi";
 import { AiAnalysisCard, AiResultPopup, CleanAiText } from "@/components/AiResultCard";
+import { ModalShell } from "@/components/ModalShell";
 import { useAuth } from "@/lib/auth";
 import {
   fetchMyNovels,
@@ -215,13 +216,23 @@ function StudioPicker({ onPick, pickLabel }: {
   return (
     <div className="mt-4">
       <button
-        type="button" onClick={() => void toggle()} aria-expanded={open}
+        type="button" onClick={() => void toggle()}
         className="aks-btn-secondary w-full min-[480px]:w-auto"
       >
-        {open ? "Tutup Pemilih Studio" : "Ambil dari Studio Sastra"}
+        Ambil dari Studio Sastra
       </button>
       {open ? (
-        <div className="mt-3 grid gap-3 rounded-[16px] border border-ink/10 bg-white/70 p-3.5 backdrop-blur dark:border-white/10 dark:bg-white/[0.04] min-[640px]:grid-cols-[1fr_1fr_auto] min-[640px]:items-end">
+        <ModalShell label="Ambil dari Studio Sastra" onClose={() => setOpen(false)}
+          closeOnBack frosted closeDisabled={busy} panelClassName="max-w-lg">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">Studio Sastra</p>
+            <h3 className="mt-1 font-reader text-[24px] font-bold leading-tight text-ink dark:text-white">Pilih Karya &amp; Bab</h3>
+          </div>
+          <button type="button" onClick={() => setOpen(false)} aria-label="Tutup"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/[0.06] text-lg font-bold text-ink/70 dark:bg-white/[0.08] dark:text-white/70">×</button>
+        </div>
+        <div className="mt-4 grid gap-3">
           <div>
             <label className="aks-label" htmlFor="kep-pick-karya">Karya</label>
             <select
@@ -261,14 +272,15 @@ function StudioPicker({ onPick, pickLabel }: {
             {busy ? "Memuat…" : pickLabel}
           </button>
           {error ? (
-            <p role="alert" className="text-sm font-semibold text-red-700 dark:text-red-300 min-[640px]:col-span-3">
+            <p role="alert" className="text-sm font-semibold text-red-700 dark:text-red-300">
               {error}
             </p>
           ) : null}
-          <p className="text-[13px] leading-5 text-ink/55 dark:text-white/55 min-[640px]:col-span-3">
+          <p className="text-[13px] leading-5 text-ink/55 dark:text-white/55">
             Teks bab disalin ke tool buat dianalisis. Naskah aslinya tidak diubah.
           </p>
         </div>
+        </ModalShell>
       ) : null}
     </div>
   );
@@ -540,7 +552,7 @@ function KepenulisanShell({ toolId, children, preview, buildRun, onPick, pickLab
           ) : (
             <Link
               href={`/login?next=${encodeURIComponent(`/tools/${tool.slug}`)}`}
-              className="aks-btn-ghost"
+              className="aks-btn-secondary"
             >
               Masuk buat Diagnosis AI/Admin
             </Link>
@@ -551,7 +563,7 @@ function KepenulisanShell({ toolId, children, preview, buildRun, onPick, pickLab
             ? adminAvailable
               ? "Hitungan lokal selalu tampil. AI memakai kuota harian yang sama dengan Tanya AI; admin menilai lewat antrean. Hasil hanya penilaian, teksmu tidak diubah."
               : "Hitungan lokal selalu tampil. Diagnosis AI memakai kuota harian yang sama dengan Tanya AI dan tersimpan di Riwayat Analisis. Teksmu tidak diubah."
-            : "Hitungan lokal bisa dipakai tanpa masuk. Buat diagnosis AI/admin dan ambil teks dari Studio Sastra, masuk dulu."}
+            : "Tanpa masuk: hitungan lokal saja."}
         </p>
         {error ? (
           <p role="alert" className="mt-3 rounded-[16px] bg-red-500/10 px-4 py-3 text-sm font-semibold leading-6 text-red-800 dark:text-red-200">

@@ -73,7 +73,7 @@ export function CategoryFilter({
         </button>
         ) : null}
         {countLabel ? (
-          <p aria-live="polite" className="aks-meta min-w-0 shrink truncate tabular-nums">
+          <p aria-live="polite" className="aks-meta shrink-0 whitespace-nowrap tabular-nums">
             {countLabel}
           </p>
         ) : null}
@@ -122,7 +122,7 @@ export function CategoryFilter({
           panelClassName="max-w-lg"
         >
           <div>
-            <div className="sticky -top-5 z-10 -mx-5 -mt-5 flex items-center justify-between gap-3 bg-white/70 px-5 pb-3 pt-5 backdrop-blur-xl dark:bg-graphite-surface/70 sm:-top-6 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6">
+            <div className="sticky -top-5 z-10 -mx-5 -mt-5 flex items-center justify-between gap-3 bg-transparent px-5 pb-3 pt-5 sm:-top-6 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6">
               <h3 className="aks-h2">{title}</h3>
               <button
                 type="button"
@@ -162,7 +162,7 @@ export function CategoryFilter({
               />
             </div>
 
-            <div className="sticky -bottom-5 -mx-5 mt-2 border-t border-ink/10 bg-white/70 px-5 pb-5 pt-4 backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/70 sm:-bottom-6 sm:-mx-6 sm:px-6 sm:pb-6">
+            <div className="sticky bottom-0 -mx-5 -mb-5 mt-4 flex gap-2 bg-transparent px-5 pb-5 pt-3 sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6">
               <p className="aks-meta" aria-live="polite">
                 {draft ? `1 filter aktif: ${draft}` : "Belum ada filter aktif."}
               </p>

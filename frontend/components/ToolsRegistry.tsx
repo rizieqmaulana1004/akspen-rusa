@@ -163,7 +163,7 @@ function ToolCard({ tool, favorite, onToggleFavorite }: {
             : `Favoritkan ${tool.name}`}
           aria-pressed={Boolean(favorite)}
           onClick={() => onToggleFavorite(tool.slug)}
-          className="absolute right-1 top-1 z-10 flex h-9 w-9 items-center justify-center rounded-full text-base text-ink/40 transition hover:text-ice-deep dark:text-white/40 dark:hover:text-ice-bright">
+          className="absolute right-1 top-1 z-10 flex h-11 w-11 items-center justify-center rounded-full text-base text-ink/40 transition hover:text-ice-deep dark:text-white/40 dark:hover:text-ice-bright">
           <span aria-hidden="true">{favorite ? "★" : "☆"}</span>
         </button>
       ) : null}
@@ -252,7 +252,7 @@ export function ToolsIndex() {
           {["Semua", ...TOOL_CATEGORIES].map((category) => (
             <button key={category} type="button" aria-pressed={categoryFilter === category}
               onClick={() => setCategoryFilter(category)}
-              className={categoryFilter === category ? "aks-btn-primary aks-btn-sm" : "aks-btn-secondary aks-btn-sm"}>
+              className={categoryFilter === category ? "aks-btn-secondary aks-btn-sm !border-ice !bg-ice-soft font-extrabold text-ice-deep dark:!bg-ice/20 dark:text-ice-bright" : "aks-btn-secondary aks-btn-sm"}>
               {category}
             </button>
           ))}
@@ -270,7 +270,7 @@ export function ToolsIndex() {
       {!query && favoriteTools.length > 0 ? (
         <section aria-labelledby="tools-favorit" className="mt-8">
           <h2 id="tools-favorit" className="text-base font-bold">Favorit</h2>
-          <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 lg:grid-cols-5">
+          <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6">
             {favoriteTools.map((tool) => (
               <ToolCard key={tool.slug} tool={tool} favorite
                 onToggleFavorite={onToggleFavorite} />
@@ -283,7 +283,7 @@ export function ToolsIndex() {
           <h2 id="tools-riwayat" className="text-base font-bold">
             Terakhir Dibuka
           </h2>
-          <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 lg:grid-cols-5">
+          <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6">
             {historyTools.slice(0, 5).map((tool) => (
               <ToolCard key={tool.slug} tool={tool}
                 favorite={favorites.includes(tool.slug)}
@@ -298,7 +298,7 @@ export function ToolsIndex() {
         return (
           <section key={category} aria-labelledby={`tools-${category}`} className="mt-8">
             <h2 id={`tools-${category}`} className="text-base font-bold">{category}</h2>
-            <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 lg:grid-cols-5">
+            <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6">
               {inCategory.map((tool) => (
                 <ToolCard key={tool.slug} tool={tool}
                   favorite={favorites.includes(tool.slug)}
@@ -345,7 +345,7 @@ export function ToolPage({ slug }: { slug: string }) {
       {others.length > 0 && (
         <nav aria-label="Tools lain" className="mt-12 border-t border-ink/10 pt-6 dark:border-white/10">
           <h2 className="text-sm font-bold">Tools Lain</h2>
-          <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 lg:grid-cols-5">
+          <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6">
             {others.map((t) => (
               <ToolCard key={t.slug} tool={t} />
             ))}

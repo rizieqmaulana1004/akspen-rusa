@@ -19,6 +19,12 @@ export interface IpaEntry {
 // [kata, IPA, arti] — kata populer + kata yang ejaannya
 // sering menipu (busy, island, Wednesday, ...).
 const IPA_ROWS: [string, string, string][] = [
+  ["hello", "həˈloʊ", "halo"], ["hi", "haɪ", "hai"],
+  ["please", "pliːz", "tolong/silakan"], ["thank", "θæŋk", "berterima kasih"],
+  ["thanks", "θæŋks", "terima kasih"], ["yes", "jes", "ya"],
+  ["morning", "ˈmɔːrnɪŋ", "pagi"], ["night", "naɪt", "malam"],
+  ["today", "təˈdeɪ", "hari ini"], ["tomorrow", "təˈmɑːroʊ", "besok"],
+  ["yesterday", "ˈjestərdeɪ", "kemarin"], ["welcome", "ˈwelkəm", "selamat datang"],
   ["the", "ðə", "kata sandang (yang itu)"], ["a", "ə", "sebuah/seorang"],
   ["and", "ənd", "dan"], ["to", "tuː", "ke/untuk"],
   ["of", "əv", "dari/milik"], ["in", "ɪn", "di dalam"],

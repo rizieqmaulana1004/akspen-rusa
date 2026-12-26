@@ -338,7 +338,7 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
           </div>
           <div>
             <label className="aks-label" htmlFor={`${kind}-work-title`}>
-              Judul karya
+              Judul karya (opsional)
             </label>
             <input id={`${kind}-work-title`} value={workTitle}
               onChange={(e) => setWorkTitle(e.target.value)} maxLength={200}
@@ -346,7 +346,7 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
           </div>
           <div>
             <label className="aks-label" htmlFor={`${kind}-chapter-title`}>
-              {CHAPTER_FIELD_LABEL[kind]}
+              {`${CHAPTER_FIELD_LABEL[kind]} (opsional)`}
             </label>
             <input id={`${kind}-chapter-title`} value={chapterTitle}
               onChange={(e) => setChapterTitle(e.target.value)} maxLength={200}
@@ -513,7 +513,7 @@ export function AnalisisBabSection() {
 
 export function AnalisisDialogAiSection() {
   return <AnalysisSection kind="dialog" title="Analisis Dialog"
-    sub="Porsi dialog dihitung lokal; kealamian dialog dan penanda aksinya dinilai AI, admin, atau dua-duanya. Narasi utuh dinilai di Analisis Narasi."
+    sub="Porsi dialog dihitung lokal; kealamian dialog dan penanda aksinya dinilai AI, admin, atau dua-duanya."
     placeholder="Tempel adeganmu di sini…" />;
 }
 
