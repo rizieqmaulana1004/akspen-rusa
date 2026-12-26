@@ -1463,10 +1463,9 @@
   }
 
   /* Hero Beranda (2026-12-26): emblem samar di tengah berdenyut
-     pelan, 5 cover materi carousel 3D muter rapat di kanan.
-     Cover diganti otomatis dari pool materi (JS), ring-nya
-     berputar terus. Reduced motion: semua diam (lihat daftar
-     animation:none di bawah), cover depan tetap kelihatan. */
+     pelan. Cover carousel dihapus atas permintaan Rizieq.
+     Reduced motion: emblem diam (lihat daftar animation:none
+     di bawah). */
   .aks-hero-emblem {
     transform: translate(-50%, -50%);
     opacity: 0.09;
@@ -1483,57 +1482,6 @@
       opacity: 0.13;
     }
   }
-  .aks-hero-stage {
-    position: relative;
-    width: 120px;
-    height: 112px;
-    perspective: 800px;
-  }
-  .aks-hero-orbit {
-    position: absolute;
-    inset: 0;
-    transform-style: preserve-3d;
-    animation: aks-hero-orbit 9s linear infinite;
-  }
-  @keyframes aks-hero-orbit {
-    from {
-      transform: rotateY(0deg);
-    }
-    to {
-      transform: rotateY(360deg);
-    }
-  }
-  .aks-hero-cover {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 60px;
-    height: 90px;
-    margin: -45px 0 0 -30px;
-    backface-visibility: hidden;
-    -webkit-backface-visibility: hidden;
-    transform: rotateY(var(--aks-ry, 0deg)) translateZ(37px);
-  }
-  .aks-hero-cover * {
-    backface-visibility: hidden;
-    -webkit-backface-visibility: hidden;
-  }
-  .aks-hero-cover-swap {
-    animation: aks-fade-in 0.6s ease-out both;
-  }
-  @media (min-width: 640px) {
-    .aks-hero-stage {
-      width: 204px;
-      height: 168px;
-    }
-    .aks-hero-cover {
-      width: 84px;
-      height: 126px;
-      margin: -63px 0 0 -42px;
-      transform: rotateY(var(--aks-ry, 0deg)) translateZ(52px);
-    }
-  }
-
   /* Skeleton shimmer: one narrow, low-opacity flat band drifting
      across (no gradient fills). The old full-width white block at
      45% flashed harshly, especially on large cover skeletons. */
@@ -1955,8 +1903,6 @@
     .aks-shake,
     .aks-pop,
     .aks-hero-emblem,
-    .aks-hero-orbit,
-    .aks-hero-cover-swap,
     .aks-skeleton::after,
     .aks-sheet-in,
     .aks-slide-left-in,

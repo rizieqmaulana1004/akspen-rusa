@@ -7,12 +7,10 @@
 // admin satu panel Beranda: isi, urutan, tampil/sembunyi.
 
 import Link from "@/components/LocaleLink";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { MateriCard } from "@/components/MateriCard";
-import { MateriCover } from "@/components/MateriCover";
 import { LOGO_DATA_URI } from "@/lib/logoImage";
 import {
-  akspenImageUrl,
   fetchAkspenHome,
   fetchAkspenMaterials,
   type AkspenMaterial,
@@ -48,47 +46,6 @@ function Title({
 
 function HeroBelajar() {
   const { user } = useAuth();
-  // Pool cover carousel: materi yang ada (terbaru dulu), 5 cover
-  // tampil muter 3D di kanan, isinya ganti-ganti otomatis dari
-  // pool (satu slot diganti tiap 3,2 detik, fade halus).
-  const [pool, setPool] = useState<AkspenMaterial[]>([]);
-  const [tick, setTick] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchAkspenMaterials()
-      .then((data) => {
-        if (cancelled) return;
-        const terbaru = [...data.materials]
-          .sort((a, b) =>
-            (b.published_at ?? b.created_at).localeCompare(
-              a.published_at ?? a.created_at,
-            ),
-          )
-          .slice(0, 12);
-        setPool(terbaru);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (pool.length <= 1) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const id = window.setInterval(() => setTick((t) => t + 1), 3200);
-    return () => window.clearInterval(id);
-  }, [pool.length]);
-
-  // Slot i awalnya pool[i]; tiap tick satu slot bergiliran diganti
-  // materi berikutnya dari pool, jadi cover selalu berganti tanpa
-  // semuanya berkedip bersamaan.
-  const slots = Array.from({ length: 5 }, (_, i) => {
-    if (pool.length === 0) return null;
-    const raw = i + 5 * Math.max(0, Math.ceil((tick - i) / 5));
-    return { materi: pool[raw % pool.length], raw };
-  });
 
   return (
     <section
@@ -105,8 +62,8 @@ function HeroBelajar() {
         draggable={false}
         className="aks-hero-emblem pointer-events-none absolute left-1/2 top-1/2 h-[230px] w-auto select-none brightness-0 invert sm:h-[340px]"
       />
-      <div className="relative flex items-center gap-3 sm:gap-8">
-        <div className="min-w-0 flex-1">
+      <div className="relative">
+        <div className="min-w-0">
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ice-bright sm:text-[13px]">
             AKSPEN RUSA<span className="hidden sm:inline"> · Komunitas Menulis &amp; Bahasa</span>
           </p>
@@ -121,42 +78,6 @@ function HeroBelajar() {
           <p className="mt-3 max-w-2xl text-[15px] leading-7 text-white/85 sm:text-base">
             Materi, jalur badge, dan praktik buat belajar menulis.
           </p>
-        </div>
-        {/* Carousel 5 cover materi muter 3D, rapat di kanan.
-            Dekoratif: link materi ada di section Materi Terbaru. */}
-        <div aria-hidden="true" className="aks-hero-stage shrink-0">
-          <div className="aks-hero-orbit">
-            {slots.map((slot, i) => (
-              <span
-                key={i}
-                className="aks-hero-cover"
-                style={{ "--aks-ry": `${i * 72}deg` } as CSSProperties}
-              >
-                {slot ? (
-                  <span key={slot.raw} className="aks-hero-cover-swap block h-full w-full">
-                    {slot.materi.image_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={akspenImageUrl(slot.materi.image_url)}
-                        alt=""
-                        draggable={false}
-                        loading="eager"
-                        className="h-full w-full rounded-r-md rounded-l-[3px] bg-navy object-cover shadow-lift ring-1 ring-black/10"
-                      />
-                    ) : (
-                      <MateriCover
-                        materi={slot.materi}
-                        alt=""
-                        className="h-full w-full shadow-lift"
-                      />
-                    )}
-                  </span>
-                ) : (
-                  <span className="block h-full w-full rounded-r-md rounded-l-[3px] bg-navy ring-1 ring-white/20" />
-                )}
-              </span>
-            ))}
-          </div>
         </div>
       </div>
       <div className="relative mt-6 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap">
