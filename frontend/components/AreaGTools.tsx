@@ -13,6 +13,12 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { CategoryFilter } from "@/components/CategoryFilter";
 import { DictionaryPopup } from "@/components/DictionaryPopup";
+import { EntryList, EntryPopup, usePanelEntries } from "@/components/PanelEntries";
+import {
+  mergeDisplayEntries,
+  panelToDisplay,
+  type DisplayEntry,
+} from "@/lib/toolsEntries";
 import {
   AREA_G_ATTRIBUTION,
   AUTHOR_STYLES,
@@ -46,7 +52,7 @@ import {
 export const AREA_G_TOOL_META = [
   { slug: "etimologi-keluarga-kata", name: "Etimologi & Keluarga Kata", desc: "Asal serapan dan keluarga kata Indonesia.", category: "Bahasa Indonesia" },
   { slug: "contoh-kalimat", name: "Contoh Kalimat", desc: "Contoh kalimat per kata dan pola.", category: "Bahasa Indonesia" },
-  { slug: "kolokasi-frekuensi", name: "Kolokasi & Frekuensi", desc: "Pasangan kata lazim dan frekuensi relatif lokal.", category: "Bahasa Indonesia" },
+  { slug: "kolokasi-frekuensi", name: "Kolokasi & Frekuensi", desc: "Pasangan kata lazim dan seberapa sering muncul.", category: "Bahasa Indonesia" },
   { slug: "konkordansi-klasik", name: "Konkordansi Klasik", desc: "Cari kata dalam cuplikan sastra klasik.", category: "Sastra" },
   { slug: "perpustakaan-klasik", name: "Perpustakaan Klasik", desc: "Karya domain publik dan cuplikan bacanya.", category: "Sastra" },
   { slug: "gaya-penulis-klasik", name: "Gaya Penulis Klasik", desc: "Statistik gaya penulis klasik vs teksmu.", category: "Sastra" },
@@ -310,24 +316,62 @@ export function KolokasiFrekuensiSection() {
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
   const [sort, setSort] = useState<"frekuensi" | "az">("frekuensi");
-  const [selected, setSelected] = useState<KolokasiFreq | null>(null);
-  const rows = useMemo(() => filterKolokasi(query, type, sort), [query, type, sort]);
+  const [selected, setSelected] = useState<DisplayEntry | null>(null);
+  // Dataset panel type "kolokasi" digabung subset lokal
+  // (lokal menimpa frasa sama, frekuensi lokal tetap tampil);
+  // panel mati = lokal tampil utuh.
+  const panel = usePanelEntries(["kolokasi"], query);
+  const localRows = useMemo(() => filterKolokasi(query, type, sort), [query, type, sort]);
+  const localByPhrase = useMemo(
+    () => new Map(localRows.map((k) => [k.phrase.toLowerCase(), k])),
+    [localRows],
+  );
   const words = useMemo(() => wordFrequency(24), []);
+
+  const categories = useMemo(
+    () => [...new Set([
+      ...KOLOKASI_TYPES,
+      ...panel.entries.map((e) => e.category).filter(Boolean),
+    ])],
+    [panel.entries],
+  );
+  const rows = useMemo(() => {
+    const lokal: DisplayEntry[] = localRows.map((k) => ({
+      key: `lokal-${k.phrase.toLowerCase()}`,
+      term: k.phrase,
+      category: k.type,
+      meaning: k.meaning,
+      example: k.examples[0] ?? "",
+      detail: "",
+      source: "",
+      license: "",
+      origin: "lokal",
+    }));
+    const fromPanel = panel.entries
+      .map((e) => panelToDisplay(e, "Kolokasi"))
+      .filter((e) => !type || e.category === type);
+    const out = mergeDisplayEntries([lokal, fromPanel]);
+    if (sort === "az") out.sort((a, b) => a.term.localeCompare(b.term, "id"));
+    return out;
+  }, [localRows, panel.entries, type, sort]);
+  const selectedLocal = selected
+    ? localByPhrase.get(selected.term.toLowerCase())
+    : undefined;
 
   return (
     <section aria-labelledby="kolokasi-title" className="scroll-mt-24">
       <Header
         id="kolokasi-title"
         title="Kolokasi & Frekuensi"
-        sub="Pasangan kata yang lazim berdampingan, plus frekuensi relatifnya dalam subset korpus lokal AKSPEN."
+        sub="Pasangan kata yang lazim berdampingan, plus seberapa sering pasangan itu muncul di contoh teks AKSPEN."
       />
       <SearchInput id="kolokasi-search" label="Cari kolokasi" value={query} onChange={setQuery} placeholder="Cari frasa, mis. mengambil keputusan…" />
       <CategoryFilter
         title="Filter Kolokasi"
-        categories={KOLOKASI_TYPES}
+        categories={categories}
         value={type}
         onChange={setType}
-        countLabel={`${rows.length} frasa`}
+        countLabel={panel.panelActive ? `${panel.total} frasa` : `${rows.length} frasa`}
         filterLabel="Jenis Kolokasi"
         allLabel="Semua Jenis"
         sortOptions={[
@@ -337,35 +381,32 @@ export function KolokasiFrekuensiSection() {
         sortValue={sort}
         onSortChange={(v) => setSort(v as "frekuensi" | "az")}
       />
-      <RowList empty="Coba frasa lain atau lepas filter jenis.">
-        {rows.map((k) => (
-          <li key={k.phrase}>
-            <button
-              type="button"
-              onClick={() => setSelected(k)}
-              className="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition hover:bg-ice-soft/60 dark:hover:bg-ice/10"
-            >
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-bold text-ink dark:text-white">{k.phrase}</span>
-                <span className="mt-0.5 block truncate text-[12px] font-medium text-ink/55 dark:text-white/55">
-                  {`${k.type} · ${k.count}×`}
-                </span>
-              </span>
-              <span className="flex shrink-0 items-center gap-2">
-                <FreqBar relative={k.relative} />
-                <span aria-hidden="true" className="text-ink/35 dark:text-white/35">›</span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </RowList>
+      <EntryList
+        entries={rows}
+        emptyText="Coba frasa lain atau lepas filter jenis."
+        hasMore={panel.hasMore}
+        loadingMore={panel.loadingMore}
+        onLoadMore={panel.loadMore}
+        resetKey={`${query}|${type}|${sort}`}
+        metaOf={(e) => {
+          const local = localByPhrase.get(e.term.toLowerCase());
+          return local ? `${local.type} · ${local.count}×` : e.category;
+        }}
+        rightOf={(e) => {
+          const local = localByPhrase.get(e.term.toLowerCase());
+          return local ? <FreqBar relative={local.relative} /> : null;
+        }}
+        onPick={setSelected}
+      />
 
       <div className="aks-card aks-card-pad mt-4">
         <h2 className="text-sm font-bold text-ink dark:text-white">Kata Tersering di Subset Korpus Lokal</h2>
         <p className="mt-1 text-[12px] leading-5 text-ink/55 dark:text-white/55">
           Dihitung langsung dari kalimat contoh, cuplikan klasik, dan kutipan AKSPEN. Kata tugas umum disisihkan.
         </p>
-        <ul className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+        {/* Daftar kata tersering tetap di halaman (daftar, bukan
+            detail); scroll di kotaknya sendiri. */}
+        <ul className="mt-3 grid max-h-[320px] gap-x-6 gap-y-2 overflow-y-auto overscroll-contain pr-1 sm:grid-cols-2">
           {words.map((w) => (
             <li key={w.word} className="flex items-center justify-between gap-3">
               <span className="min-w-0 truncate text-sm font-semibold text-ink/80 dark:text-white/80">{w.word}</span>
@@ -379,19 +420,29 @@ export function KolokasiFrekuensiSection() {
       </div>
       <Attribution />
       {selected ? (
-        <DictionaryPopup eyebrow={`Kolokasi · ${selected.type}`} title={selected.phrase} onClose={() => setSelected(null)}>
-          <Body>
-            <p><strong>Makna:</strong> {selected.meaning}</p>
-            <p><strong>Hindari:</strong> {selected.avoid}</p>
-            <p>{`Frekuensi subset lokal: ${selected.count} kemunculan (relatif ${selected.relative} dari 100).`}</p>
-            <ul className="space-y-2">
-              {selected.examples.map((s) => (
-                <li key={s} className="rounded-2xl bg-ink/[0.04] px-3.5 py-2.5 font-reader text-[15px] dark:bg-white/[0.06]">{s}</li>
-              ))}
-            </ul>
-          </Body>
-          <CopyButton text={selected.examples.join("\n")} label="Salin Contoh" />
-        </DictionaryPopup>
+        <EntryPopup
+          eyebrow={`Kolokasi · ${selected.category}`}
+          entry={selectedLocal ? { ...selected, example: "" } : selected}
+          onClose={() => setSelected(null)}
+        >
+          {selectedLocal ? (
+            <Body>
+              <p><strong>Hindari:</strong> {selectedLocal.avoid}</p>
+              <p>{`Frekuensi di contoh teks: ${selectedLocal.count} kemunculan (relatif ${selectedLocal.relative} dari 100).`}</p>
+              <ul className="space-y-2">
+                {selectedLocal.examples.map((ex) => (
+                  <li key={ex} className="rounded-2xl bg-ink/[0.04] px-3.5 py-2.5 font-reader text-[15px] dark:bg-white/[0.06]">{ex}</li>
+                ))}
+              </ul>
+            </Body>
+          ) : null}
+          {selectedLocal || selected.example ? (
+            <CopyButton
+              text={selectedLocal ? selectedLocal.examples.join("\n") : selected.example}
+              label="Salin Contoh"
+            />
+          ) : null}
+        </EntryPopup>
       ) : null}
     </section>
   );
@@ -432,7 +483,7 @@ export function KonkordansiKlasikSection() {
         onSortChange={(v) => setSort(v as "karya" | "penulis")}
       />
       {query.trim() ? (
-        <RowList empty="Kata itu belum muncul di cuplikan subset ini. Coba kata lain.">
+        <RowList empty="Kata itu belum muncul di cuplikan teks ini. Coba kata lain.">
           {hits.map((h, i) => (
             <li key={`${h.workId}-${i}`}>
               <button
@@ -626,41 +677,33 @@ export function GayaPenulisKlasikSection() {
         ))}
       </RowList>
 
-      {rows.length > 0 ? (
-      <div className="aks-card aks-card-pad mt-4">
-        <h2 className="text-base font-bold text-ink dark:text-white">{selected.author}</h2>
-        <p className="mt-1 text-sm leading-6 text-ink/65 dark:text-white/65">
-          {`${selected.workTitle} · ${selected.language}. ${selected.note}`}
-        </p>
-        <p className="mt-2 text-[12px] leading-5 text-ink/50 dark:text-white/50">
-          {`Sampel cuplikan pendek: ${selected.stats.words} kata, ${selected.stats.sentences} kalimat, ${selected.stats.questions} pertanyaan, ${selected.stats.exclamations} seruan. Gambaran kasar, bukan vonis gaya. Batang pertama penulis klasik, batang kedua teksmu.`}
-        </p>
-        <CompareBars author={selected.stats} mine={mine} />
-        {selected.stats.topWords.length ? (
-          <div className="mt-3">
-            <p className="text-[13px] font-semibold text-ink/75 dark:text-white/75">Kata khas sampel</p>
-            <Chips items={selected.stats.topWords.map((w) => `${w.word} (${w.count})`)} />
-          </div>
-        ) : null}
-        {mine?.topWords.length ? (
-          <div className="mt-3">
-            <p className="text-[13px] font-semibold text-ink/75 dark:text-white/75">Kata khas teksmu</p>
-            <Chips items={mine.topWords.map((w) => `${w.word} (${w.count})`)} />
-          </div>
-        ) : null}
-      </div>
-      ) : null}
+      {/* Detail penulis + hasil banding teksmu: popup tengah
+          (klik luar/silang buat tutup), bukan kartu nempel bawah. */}
       {popupOpen ? (
         <DictionaryPopup eyebrow="Gaya Penulis Klasik" title={selected.author}
           onClose={() => setPopupOpen(false)}>
           <p className="text-sm leading-6 text-ink/70 dark:text-white/70">
             {`${selected.workTitle} · ${selected.language}. ${selected.note}`}
           </p>
+          <p className="mt-2 text-[12px] leading-5 text-ink/50 dark:text-white/50">
+            {`Sampel cuplikan pendek: ${selected.stats.words} kata, ${selected.stats.sentences} kalimat, ${selected.stats.questions} pertanyaan, ${selected.stats.exclamations} seruan. Gambaran kasar, bukan vonis gaya. Batang pertama penulis klasik, batang kedua teksmu.`}
+          </p>
+          {mine ? (
+            <p role="status" className="mt-2 text-sm font-semibold text-ink/70 dark:text-white/70">
+              {`Teksmu: ${mine.words} kata, ${mine.sentences} kalimat, ${mine.avgSentenceWords} kata/kalimat, dialog ${mine.dialoguePct}%.`}
+            </p>
+          ) : null}
           <CompareBars author={selected.stats} mine={mine} />
           {selected.stats.topWords.length ? (
             <div className="mt-3">
               <p className="text-[13px] font-semibold text-ink/75 dark:text-white/75">Kata khas sampel</p>
               <Chips items={selected.stats.topWords.map((w) => `${w.word} (${w.count})`)} />
+            </div>
+          ) : null}
+          {mine?.topWords.length ? (
+            <div className="mt-3">
+              <p className="text-[13px] font-semibold text-ink/75 dark:text-white/75">Kata khas teksmu</p>
+              <Chips items={mine.topWords.map((w) => `${w.word} (${w.count})`)} />
             </div>
           ) : null}
         </DictionaryPopup>
@@ -685,15 +728,16 @@ export function GayaPenulisKlasikSection() {
             }
             setError("");
             setMine(analyzeStyle(draft));
+            setPopupOpen(true);
           }}
         >
           Analisis &amp; Bandingkan
         </button>
         {error ? <p role="alert" className="mt-3 text-sm font-semibold text-red-700 dark:text-red-300">{error}</p> : null}
-        {mine ? (
-          <p role="status" className="mt-3 text-sm font-semibold text-ink/65 dark:text-white/65">
-            {`Teksmu: ${mine.words} kata, ${mine.sentences} kalimat, ${mine.avgSentenceWords} kata/kalimat, dialog ${mine.dialoguePct}%.`}
-          </p>
+        {mine && !popupOpen ? (
+          <button type="button" className="aks-btn-ghost mt-3" onClick={() => setPopupOpen(true)}>
+            Lihat Hasil Banding
+          </button>
         ) : null}
       </div>
       <Attribution />

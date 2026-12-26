@@ -8,7 +8,7 @@
 // existing (kind dipetakan bab/narasi, nama tool di judul).
 // Member bisa ambil teks karya/bab Studio Sastra dari tool;
 // hasil bisa disimpan jadi catatan revisi dokumen notes karya
-// tanpa menimpa naskah. Tamu: hitungan lokal tetap jalan.
+// tanpa menimpa naskah. Tamu: hitungan otomatis tetap jalan.
 // Batas arsitektur: semua panggilan di sini ke backend utama
 // existing (authFetch /api/v1/... di VPS utama). Panel dataset
 // non-sensitif tidak disentuh; naskah member tidak dikirim ke
@@ -321,10 +321,9 @@ const SUBMIT_LABEL: Record<AnalysisMode, string> = {
   both: "Diagnosis AI + Kirim ke Admin",
 };
 
-function KepenulisanShell({ toolId, children, preview, buildRun, onPick, pickLabel }: {
+function KepenulisanShell({ toolId, children, buildRun, onPick, pickLabel }: {
   toolId: KepenulisanToolId;
   children: ReactNode;
-  preview: ReactNode;
   buildRun: () => ToolRun;
   onPick?: (pick: StudioPick) => void;
   pickLabel?: string;
@@ -362,13 +361,13 @@ function KepenulisanShell({ toolId, children, preview, buildRun, onPick, pickLab
       setError(input.hint);
       return;
     }
-    // Tamu: hasil lokal saja, jujur tanpa AI/admin.
+    // Tamu: hasil cepat saja, jujur tanpa AI/admin.
     if (!user) {
       setResult({
         aiReply: "", aiFailed: false, localOnly: true,
         localSummary: input.localSummary, localNode: input.localNode,
       });
-      setNote("Ini hasil hitungan lokal. Masuk buat diagnosis AI/admin.");
+      setNote("Ini hitungan otomatis. Masuk buat diagnosis AI/admin.");
       setPopupOpen(true);
       return;
     }
@@ -400,10 +399,10 @@ function KepenulisanShell({ toolId, children, preview, buildRun, onPick, pickLab
       aiResult: aiReply,
     };
     const notes: string[] = [];
-    if (remaining !== null) notes.push(`Sisa kuota AI hari ini: ${remaining}.`);
+    if (remaining !== null) notes.push(`Sisa jatah AI hari ini: ${remaining}.`);
     if (effectiveMode === "ai" && aiFailed) {
       notes.unshift(
-        "AI belum bisa dipakai (kuota habis / provider gagal), jadi belum tersimpan ke riwayat. Ini hasil lokalnya:",
+        "AI belum bisa dipakai (jatah habis atau layanan sedang gangguan), jadi belum tersimpan ke riwayat. Ini hasil cepatnya:",
       );
       setResult({
         aiReply: "", aiFailed, localOnly: true,
@@ -420,9 +419,9 @@ function KepenulisanShell({ toolId, children, preview, buildRun, onPick, pickLab
       setSavedItem(item);
       notes.unshift(
         aiFailed
-          ? "AI belum bisa dipakai, tapi kirimanmu tetap masuk antrean admin (status Menunggu). Ini hasil lokalnya:"
+          ? "AI belum bisa dipakai, tapi kirimanmu tetap masuk antrean admin (status Menunggu). Ini hasil cepatnya:"
           : effectiveMode === "admin"
-            ? "Kiriman masuk antrean admin (status Menunggu). Ini hasil lokalnya sambil menunggu:"
+            ? "Kiriman masuk antrean admin (status Menunggu). Ini hasil cepatnya sambil menunggu:"
             : effectiveMode === "both"
               ? "Hasil AI tersimpan dan kiriman masuk antrean admin (status Menunggu)."
               : "Hasil AI tersimpan di Riwayat Analisis.",
@@ -439,7 +438,9 @@ function KepenulisanShell({ toolId, children, preview, buildRun, onPick, pickLab
         aiReply, aiFailed, localOnly: !aiReply,
         localSummary: input.localSummary, localNode: input.localNode,
       });
-      if (aiReply) setPopupOpen(true);
+      // Hasil cepat (dan AI bila sempat keluar) tetap tampil
+      // sebagai popup walau penyimpanan ke riwayat gagal.
+      setPopupOpen(true);
       setError(
         `${analysisErrorMessage(err)} Hasil dan isianmu tetap di sini, tidak hilang.`,
       );
@@ -503,7 +504,6 @@ function KepenulisanShell({ toolId, children, preview, buildRun, onPick, pickLab
           </p>
         ) : null}
         <div className="mt-4 space-y-4">{children}</div>
-        {preview}
 
         {user && adminAvailable ? (
           <div className="mt-5">
@@ -526,7 +526,7 @@ function KepenulisanShell({ toolId, children, preview, buildRun, onPick, pickLab
             >
               {busy
                 ? busyLabel
-                : user ? SUBMIT_LABEL[effectiveMode] : "Lihat Hasil Lokal"}
+                : user ? SUBMIT_LABEL[effectiveMode] : "Lihat Hasil Cepat"}
             </button>
           )}
           {pendingPayload && user ? (
@@ -561,11 +561,11 @@ function KepenulisanShell({ toolId, children, preview, buildRun, onPick, pickLab
         <p className="mt-2 text-[13px] leading-5 text-ink/55 dark:text-white/55">
           {user
             ? adminAvailable
-              ? "Hitungan lokal selalu tampil. AI memakai kuota harian yang sama dengan Tanya AI; admin menilai lewat antrean. Hasil hanya penilaian, teksmu tidak diubah."
-              : "Hitungan lokal selalu tampil. Diagnosis AI memakai kuota harian yang sama dengan Tanya AI dan tersimpan di Riwayat Analisis. Teksmu tidak diubah."
-            : "Tanpa masuk: hitungan lokal saja."}
+              ? "Hasil hitungan otomatis dan diagnosis tampil sebagai popup. AI memakai batas harian yang sama dengan Tanya AI; admin menilai lewat antrean. Hasil hanya penilaian, teksmu tidak diubah."
+              : "Hasil hitungan otomatis dan diagnosis tampil sebagai popup. Diagnosis AI memakai batas harian yang sama dengan Tanya AI dan tersimpan di Riwayat Analisis. Teksmu tidak diubah."
+            : "Tanpa masuk: Analisis Cepat saja, hitungan otomatis tanpa AI."}
         </p>
-        {error ? (
+        {error && !popupOpen ? (
           <p role="alert" className="mt-3 rounded-[16px] bg-red-500/10 px-4 py-3 text-sm font-semibold leading-6 text-red-800 dark:text-red-200">
             {error}
           </p>
@@ -578,12 +578,17 @@ function KepenulisanShell({ toolId, children, preview, buildRun, onPick, pickLab
 
         {result && popupOpen ? (
           <AiResultPopup
-            eyebrow={result.aiReply ? "Hasil Diagnosis AI" : "Hasil Lokal"}
+            eyebrow={result.aiReply ? "Hasil Diagnosis AI" : "Hasil Cepat"}
             title={tool.name}
             note={note}
             onClose={() => setPopupOpen(false)}
           >
             <div className="space-y-4">
+              {error ? (
+                <p role="alert" className="rounded-[16px] bg-red-500/10 px-4 py-3 text-sm font-semibold leading-6 text-red-800 dark:text-red-200">
+                  {error}
+                </p>
+              ) : null}
               {result.localNode}
               {result.aiReply ? (
                 tool.generative ? (
@@ -712,7 +717,7 @@ export function KemiripanTeksSection() {
         </>
       ) : null}
       <p className="text-[13px] leading-5 text-ink/55 dark:text-white/55">
-        {`Dihitung lokal dari frasa ${result.shingleSize} kata yang sama persis. Ini alat banding, bukan vonis plagiarisme.`}
+        {`Dihitung otomatis dari frasa ${result.shingleSize} kata yang sama persis. Ini alat banding, bukan vonis plagiarisme.`}
       </p>
     </div>
   );
@@ -722,13 +727,6 @@ export function KemiripanTeksSection() {
       toolId="kemiripan"
       pickLabel="Pakai sebagai Teks B"
       onPick={(p) => setTextB(p.text)}
-      preview={
-        result.wordsA >= 5 && result.wordsB >= 5 ? (
-          <p className="mt-4 text-sm font-semibold text-ink/70 dark:text-white/70">
-            {`Mirip ${result.jaccardPct}% (Jaccard) · ${result.sharedShingles} frasa sama persis.`}
-          </p>
-        ) : null
-      }
       buildRun={() => {
         const localSummary =
           `Jaccard ${result.jaccardPct}%, containment ${result.containmentPct}%, ` +
@@ -805,13 +803,6 @@ export function KonsistensiTokohSection() {
     <KepenulisanShell
       toolId="konsistensi"
       onPick={(p) => setText(p.text)}
-      preview={
-        result.words ? (
-          <p className="mt-4 text-sm font-semibold text-ink/70 dark:text-white/70">
-            {`${result.words} kata · ${result.characters.length} tokoh terbaca · ${result.timeline.length} penanda waktu.`}
-          </p>
-        ) : null
-      }
       buildRun={() => {
         const localSummary = [
           ...result.characters.map(
@@ -864,7 +855,7 @@ export function PlotHoleSection() {
       ]} />
       <Findings items={result.findings} />
       <p className="text-[13px] leading-5 text-ink/55 dark:text-white/55">
-        Sinyal lokal hanya penanda awal. Lubang sebab-akibat dinilai dari
+        Sinyal awal ini hanya penanda. Lubang sebab-akibat dinilai dari
         bacaan utuh oleh AI/admin.
       </p>
     </div>
@@ -874,13 +865,6 @@ export function PlotHoleSection() {
     <KepenulisanShell
       toolId="plothole"
       onPick={(p) => setText(p.text)}
-      preview={
-        result.words ? (
-          <p className="mt-4 text-sm font-semibold text-ink/70 dark:text-white/70">
-            {`${result.words} kata · kebetulan ${result.coincidence}x · mendadak ${result.sudden}x.`}
-          </p>
-        ) : null
-      }
       buildRun={() => {
         const localSummary =
           `Kebetulan ${result.coincidence}x, mendadak ${result.sudden}x, ` +
@@ -953,13 +937,6 @@ export function ShowDontTellSection() {
     <KepenulisanShell
       toolId="showtell"
       onPick={(p) => setText(p.text)}
-      preview={
-        result.words ? (
-          <p className="mt-4 text-sm font-semibold text-ink/70 dark:text-white/70">
-            {`${result.words} kata · telling ${result.tellingTotal}x · kata lemah ${result.weakTotal}x · pasif ${result.passivePct}%.`}
-          </p>
-        ) : null
-      }
       buildRun={() => {
         const localSummary =
           `Telling ${result.tellingTotal}x, kata lemah ${result.weakTotal}x, ` +
@@ -1014,13 +991,6 @@ export function CekPovSection() {
     <KepenulisanShell
       toolId="pov"
       onPick={(p) => setText(p.text)}
-      preview={
-        result.words ? (
-          <p className="mt-4 text-sm font-semibold text-ink/70 dark:text-white/70">
-            {`${result.words} kata · POV terbaca: ${result.dominant} (${result.dominantPct}%).`}
-          </p>
-        ) : null
-      }
       buildRun={() => {
         const localSummary =
           `POV dominan ${result.dominant} (${result.dominantPct}%). ` +
@@ -1059,7 +1029,7 @@ export function JudulBlurbSection() {
   const localNode = (
     <div className="space-y-3">
       <StatGrid stats={[
-        ["Skor cek lokal", `${result.score}/100`],
+        ["Skor cek cepat", `${result.score}/100`],
         ["Judul", `${result.judulWords} kata`],
         ["Logline", `${result.loglineWords} kata`],
         ["Blurb", `${result.blurbWords} kata`],
@@ -1076,16 +1046,9 @@ export function JudulBlurbSection() {
         setHook((prev) => prev || p.text.split("\n").find((l) => l.trim())?.slice(0, 300) || prev);
       }}
       pickLabel="Ambil Judul & Hook dari Bab"
-      preview={
-        judul || logline || blurb || hook ? (
-          <p className="mt-4 text-sm font-semibold text-ink/70 dark:text-white/70">
-            {`Skor cek lokal ${result.score}/100 · blurb ${result.blurbWords} kata.`}
-          </p>
-        ) : null
-      }
       buildRun={() => {
         const localSummary =
-          `Skor lokal ${result.score}/100. ` +
+          `Skor cepat ${result.score}/100. ` +
           result.checks.map((c) => `${c.label}: ${c.note}`).join(" ");
         return {
           valid: countWords(`${judul} ${logline} ${blurb}`) >= 8,
@@ -1143,7 +1106,7 @@ export function OutlineBeatSection() {
   const localNode = (
     <div className="space-y-3">
       <StatGrid stats={[
-        ["Skor cek lokal", `${result.score}/100`],
+        ["Skor cek cepat", `${result.score}/100`],
         ["Beat tertulis", `${result.beatCount}`],
         ["Premis", `${countWords(premis)} kata`],
         ["Tokoh", tokoh.trim() || "Belum diisi"],
@@ -1157,16 +1120,9 @@ export function OutlineBeatSection() {
       toolId="outline"
       onPick={(p) => setOutline((prev) => prev || p.text.slice(0, 6000))}
       pickLabel="Ambil Teks Bab jadi Bahan Outline"
-      preview={
-        premis || outline ? (
-          <p className="mt-4 text-sm font-semibold text-ink/70 dark:text-white/70">
-            {`Skor cek lokal ${result.score}/100 · ${result.beatCount} beat tertulis.`}
-          </p>
-        ) : null
-      }
       buildRun={() => {
         const localSummary =
-          `Skor lokal ${result.score}/100, ${result.beatCount} beat. ` +
+          `Skor cepat ${result.score}/100, ${result.beatCount} beat. ` +
           result.checks.filter((c) => !c.ok)
             .map((c) => `${c.label}: ${c.note}`).join(" ");
         return {

@@ -6,14 +6,23 @@
 //
 // Semua analisis lokal (lib/bahasaSastra.ts) tanpa AI: kata
 // dasar dan SPOK adalah dugaan heuristik, ditampilkan jujur
-// sebagai dugaan. Dataset ungkapan lokal (lib/ungkapanData.ts)
-// digabung entri admin dari glossary server kind "ungkapan";
-// entri admin menimpa entri lokal beristilah sama.
+// sebagai dugaan. Ungkapan: dataset panel type "idiom"
+// (jelajah/cari server, muat bertahap) digabung dataset lokal
+// (lib/ungkapanData.ts) dan entri admin glossary kind
+// "ungkapan"; admin menimpa istilah sama, panel mati =
+// lokal+admin tampil utuh.
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { CategoryFilter } from "@/components/CategoryFilter";
 import { DictionaryPopup } from "@/components/DictionaryPopup";
 import { fetchGlossaryTerms } from "@/lib/glossary";
+import { EntryList, EntryPopup, usePanelEntries } from "@/components/PanelEntries";
+import {
+  filterDisplayEntries,
+  mergeDisplayEntries,
+  panelToDisplay,
+  type DisplayEntry,
+} from "@/lib/toolsEntries";
 import {
   AFFIX_REFERENCE,
   analyzeHaiku,
@@ -21,15 +30,12 @@ import {
   analyzePantun,
   analyzePuisi,
   analyzeSpok,
-  filterUngkapan,
-  mergeUngkapan,
   type BentukCheck,
   type ImbuhanResult,
   type SpokResult,
   type SpokRole,
-  type UngkapanEntry,
 } from "@/lib/bahasaSastra";
-import { UNGKAPAN_LOKAL } from "@/lib/ungkapanData";
+import { UNGKAPAN_CATEGORIES, UNGKAPAN_LOKAL } from "@/lib/ungkapanData";
 
 function SectionHeader({
   id, title, sub,
@@ -142,14 +148,10 @@ export function TataBahasaSection() {
         {error ? <p role="alert" className="mt-3 text-sm font-semibold text-red-700 dark:text-red-300">{error}</p> : null}
 
         {result ? (
-          <div className="mt-5 border-t border-ink/10 pt-4 dark:border-white/10" aria-live="polite">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="font-reader text-[22px] font-bold leading-tight text-ink dark:text-white">
-                {result.word}
-              </p>
-              <ConfidenceBadge level={result.confidence} />
-            </div>
-            <p className="mt-1.5 text-sm font-semibold text-ice-deep dark:text-ice-bright">
+          <DictionaryPopup eyebrow="Hasil Analisis Imbuhan" title={result.word}
+            onClose={() => setResult(null)}>
+            <ConfidenceBadge level={result.confidence} />
+            <p className="mt-2.5 text-sm font-semibold text-ice-deep dark:text-ice-bright">
               Pola: {result.pattern}
             </p>
             <p className="mt-1 text-sm leading-6 text-ink/70 dark:text-white/70">
@@ -185,10 +187,12 @@ export function TataBahasaSection() {
             </ol>
 
             <NoteList items={result.explanation} />
-            <div className="mt-4 rounded-2xl bg-ink/[0.04] px-4 py-3 dark:bg-white/[0.05]">
-              <NoteList items={result.notes} />
-            </div>
-          </div>
+            {result.notes.length > 0 ? (
+              <div className="mt-4 rounded-2xl bg-ink/[0.04] px-4 py-3 dark:bg-white/[0.05]">
+                <NoteList items={result.notes} />
+              </div>
+            ) : null}
+          </DictionaryPopup>
         ) : (
           <p className="py-6 text-center text-sm leading-6 text-ink/60 dark:text-white/60">
             Tulis satu kata berimbuhan, lalu tekan Analisis.
@@ -289,13 +293,15 @@ export function StrukturKalimatSection() {
         {error ? <p role="alert" className="mt-3 text-sm font-semibold text-red-700 dark:text-red-300">{error}</p> : null}
 
         {result ? (
-          <div className="mt-5 border-t border-ink/10 pt-4 dark:border-white/10" aria-live="polite">
+          <DictionaryPopup eyebrow="Hasil Analisis Kalimat"
+            title={`Pola ${result.pattern || "-"}`}
+            onClose={() => setResult(null)}>
             <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-bold text-ink dark:text-white">
-                Pola: <span className="text-ice-deep dark:text-ice-bright">{result.pattern || "-"}</span>
-              </p>
               <ConfidenceBadge level={result.confidence} />
             </div>
+            <p className="mt-2.5 break-words font-reader text-[15px] italic leading-6 text-ink/70 dark:text-white/70">
+              {result.sentence}
+            </p>
             <ol className="mt-3 flex flex-wrap gap-1.5" aria-label="Pecahan struktur kalimat">
               {result.segments.map((seg, idx) => (
                 <li key={idx} className={`rounded-2xl px-3.5 py-2 ${ROLE_CLASS[seg.role]}`}>
@@ -314,10 +320,10 @@ export function StrukturKalimatSection() {
               </div>
             ) : null}
             <p className="mt-3 text-[13px] leading-5 text-ink/55 dark:text-white/55">
-              Heuristik lokal bisa keliru pada kalimat majemuk, inversi, dan kata kerja langka.
+              Perkiraan otomatis ini bisa keliru pada kalimat majemuk, inversi, dan kata kerja langka.
               Pakai hasilnya sebagai bahan periksa, bukan jawaban mutlak.
             </p>
-          </div>
+          </DictionaryPopup>
         ) : (
           <p className="py-6 text-center text-sm leading-6 text-ink/60 dark:text-white/60">
             Tulis satu kalimat, lalu tekan Analisis Kalimat.
@@ -339,19 +345,33 @@ const SORT_OPTIONS = [
 ];
 
 export function UngkapanSection() {
-  const [entries, setEntries] = useState<UngkapanEntry[]>(UNGKAPAN_LOKAL);
+  const [admin, setAdmin] = useState<DisplayEntry[]>([]);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [sort, setSort] = useState("az");
-  const [selected, setSelected] = useState<UngkapanEntry | null>(null);
+  const [selected, setSelected] = useState<DisplayEntry | null>(null);
+  const panel = usePanelEntries(["idiom"], query);
 
   useEffect(() => {
     let cancelled = false;
     fetchGlossaryTerms("", "ungkapan")
       .then((terms) => {
-        if (!cancelled && terms.length > 0) {
-          setEntries(mergeUngkapan(UNGKAPAN_LOKAL, terms));
-        }
+        if (cancelled) return;
+        setAdmin(
+          terms
+            .filter((t) => t.kind === "ungkapan")
+            .map((t) => ({
+              key: `admin-${t.id || t.term.toLowerCase()}`,
+              term: t.term,
+              category: t.category || "Idiom",
+              meaning: t.definition,
+              example: t.example,
+              detail: "",
+              source: t.source ?? "",
+              license: t.license ?? "",
+              origin: "admin" as const,
+            })),
+        );
       })
       .catch(() => {
         // Server belum siap/kosong: dataset lokal tetap tampil.
@@ -359,19 +379,38 @@ export function UngkapanSection() {
     return () => { cancelled = true; };
   }, []);
 
-  const categories = useMemo(
-    () => [...new Set(entries.map((e) => e.category))].sort((a, b) => a.localeCompare(b, "id")),
-    [entries],
-  );
   const visible = useMemo(() => {
-    const list = filterUngkapan(entries, query, category);
-    const out = [...list];
+    const lokal: DisplayEntry[] = UNGKAPAN_LOKAL.map((e) => ({
+      key: `lokal-${e.term.toLowerCase()}`,
+      term: e.term,
+      category: e.category,
+      meaning: e.definition,
+      example: e.example,
+      detail: "",
+      source: "",
+      license: "",
+      origin: "lokal",
+    }));
+    // Admin > lokal > panel untuk istilah yang sama. Panel
+    // sudah disaring q di server; kategori dari detail panel
+    // disaring di sini sambil muat halaman berikutnya.
+    const extras = filterDisplayEntries([...admin, ...lokal], query, category);
+    const fromPanel = panel.entries
+      .map((e) => panelToDisplay(e, "Idiom"))
+      .filter((e) => !category || e.category === category);
+    const out = mergeDisplayEntries([extras, fromPanel]);
     if (sort === "za") out.sort((a, b) => b.term.localeCompare(a.term, "id"));
     else if (sort === "kategori") {
       out.sort((a, b) => a.category.localeCompare(b.category, "id") || a.term.localeCompare(b.term, "id"));
     } else out.sort((a, b) => a.term.localeCompare(b.term, "id"));
     return out;
-  }, [entries, query, category, sort]);
+  }, [admin, panel.entries, query, category, sort]);
+
+  const categories = useMemo(() => {
+    const extra = visible.map((e) => e.category)
+      .filter((c) => !(UNGKAPAN_CATEGORIES as readonly string[]).includes(c));
+    return [...UNGKAPAN_CATEGORIES, ...new Set(extra)];
+  }, [visible]);
 
   return (
     <section aria-labelledby="ungkapan-title" className="scroll-mt-24">
@@ -396,56 +435,30 @@ export function UngkapanSection() {
           categories={categories}
           value={category}
           onChange={setCategory}
-          countLabel={`${visible.length} ungkapan`}
+          countLabel={panel.panelActive ? `${panel.total} ungkapan` : `${visible.length} ungkapan`}
           sortOptions={SORT_OPTIONS}
           sortValue={sort}
           onSortChange={setSort}
         />
-
-        {visible.length === 0 ? (
-          <p className="py-8 text-center text-sm leading-6 text-ink/65 dark:text-white/65">
-            {query.trim()
-              ? `Ungkapan “${query.trim()}” belum ada. Coba kata lain.`
-              : "Belum ada ungkapan di kategori ini."}
-          </p>
-        ) : (
-          <div className="mt-2 max-h-[460px] overflow-y-auto overscroll-contain rounded-2xl border border-ink/10 px-2 dark:border-white/10 sm:max-h-[560px]">
-            <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
-              {visible.map((entry) => (
-                <li key={`${entry.category}-${entry.term}`}>
-                  <button
-                    type="button"
-                    onClick={() => setSelected(entry)}
-                    aria-label={`Lihat detail ${entry.term}`}
-                    className="flex min-h-[48px] w-full items-center gap-3 px-1 py-2.5 text-left transition hover:bg-ice-soft/50 dark:hover:bg-white/[0.04]"
-                  >
-                    <span className="min-w-0 flex-1 truncate font-reader text-[16px] font-bold text-ink dark:text-white">
-                      {entry.term}
-                    </span>
-                    <span aria-hidden="true" className="shrink-0 text-ink/35 dark:text-white/35">›</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        <EntryList
+          entries={visible}
+          emptyText={query.trim()
+            ? `Ungkapan “${query.trim()}” belum ada. Coba kata lain.`
+            : "Belum ada ungkapan di kategori ini."}
+          hasMore={panel.hasMore}
+          loadingMore={panel.loadingMore}
+          onLoadMore={panel.loadMore}
+          resetKey={`${query}|${category}|${sort}`}
+          onPick={setSelected}
+        />
       </div>
 
       {selected ? (
-        <DictionaryPopup
+        <EntryPopup
           eyebrow={selected.category}
-          title={selected.term}
+          entry={selected}
           onClose={() => setSelected(null)}
-        >
-          <p className="break-words text-[15px] leading-7 text-ink/85 dark:text-white/85">
-            {selected.definition}
-          </p>
-          {selected.example ? (
-            <p className="mt-3 break-words border-l-2 border-ice/50 pl-3 font-reader text-[15px] italic leading-7 text-ink/70 dark:text-white/70">
-              {selected.example}
-            </p>
-          ) : null}
-        </DictionaryPopup>
+        />
       ) : null}
     </section>
   );
@@ -571,13 +584,12 @@ export function PuisiSection() {
         />
 
         {result ? (
-          <div className="mt-5 border-t border-ink/10 pt-4 dark:border-white/10" aria-live="polite">
-            <p className="text-sm font-bold text-ink dark:text-white">
-              {`Pola rima akhir: `}
-              <span className="text-ice-deep dark:text-ice-bright">{result.data.pattern || "-"}</span>
-              <span className="ml-2 font-semibold text-ink/55 dark:text-white/55">
-                {`${result.data.totalSyllables} suku kata`}
-              </span>
+          <DictionaryPopup
+            eyebrow={`Hasil Cek ${result.kind === "pantun" ? "Pantun" : result.kind === "haiku" ? "Haiku" : "Puisi Bebas"}`}
+            title={`Rima ${result.data.pattern || "-"}`}
+            onClose={() => setSubmitted(null)}>
+            <p className="text-sm font-semibold text-ink/65 dark:text-white/65">
+              {`Pola rima akhir ${result.data.pattern || "-"} · ${result.data.totalSyllables} suku kata`}
             </p>
             <div className="mt-3 overflow-hidden rounded-2xl border border-ink/10 dark:border-white/10">
               <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
@@ -623,7 +635,7 @@ export function PuisiSection() {
               Hitungan suku kata mengikuti gugus vokal dan diftong bahasa Indonesia;
               kata serapan atau nama asing bisa terbaca beda dari pelafalanmu.
             </p>
-          </div>
+          </DictionaryPopup>
         ) : (
           <p className="py-6 text-center text-sm leading-6 text-ink/60 dark:text-white/60">
             Tulis puisimu per baris, lalu tekan Cek Puisi.

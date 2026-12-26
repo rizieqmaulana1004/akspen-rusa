@@ -14,8 +14,8 @@ import {
 } from "@/lib/sourceRegistry";
 
 const STATUS_LABEL: Record<string, string> = {
-  "subset-aktif": "Dipakai (subset)",
-  "cache-panel": "Dipakai (cache)",
+  "subset-aktif": "Dipakai",
+  "cache-panel": "Dipakai",
   "siap-ingest": "Siap dipakai",
   "referensi-admin": "Referensi internal",
   "izin-perlu": "Dipakai, izin menyusul",
@@ -43,11 +43,10 @@ export function KreditLisensi() {
         <span aria-hidden="true"
           className="mt-2.5 block h-[2px] w-14 rounded-full bg-ice" />
         <p className="mt-3 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">
-          Tools belajar AKSPEN RUSA memakai dataset bahasa dan
-          sastra dari sumber-sumber di bawah. Data disajikan
-          langsung dari server AKSPEN dengan atribusi teks;
-          halaman ini tidak menautkan atau menyematkan sumber
-          aslinya.
+          Tools belajar AKSPEN RUSA memakai data bahasa dan
+          sastra dari sumber-sumber di bawah, dengan atribusi
+          teks. Halaman ini tidak menautkan atau menyematkan
+          sumber aslinya.
         </p>
       </header>
 
@@ -57,18 +56,18 @@ export function KreditLisensi() {
         </h2>
         <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-6 text-ink/75 dark:text-white/75">
           <li>
-            Setiap record dataset membawa provenance: nama sumber
-            (source) dan lisensinya, supaya asal data selalu bisa
-            ditelusur dan dicabut per sumber bila perlu.
+            Setiap data dicatat asal sumber dan lisensinya,
+            supaya selalu bisa ditelusur dan dicabut per sumber
+            bila perlu.
           </li>
           <li>
-            Dataset turunan ShareAlike (CC BY-SA) dipisah dari
-            data non-ShareAlike dan tetap berlisensi sama.
+            Data turunan ShareAlike (CC BY-SA) dipisah dari data
+            lain dan tetap berlisensi sama.
           </li>
           <li>
             Lisensi NonCommercial (NC) dihindari: kamus Kateglo
             di Sastrawi, korpus Leipzig yang lisensinya ambigu,
-            dan treebank berlisensi NC tidak di-ingest.
+            dan data berlisensi NC tidak dipakai.
           </li>
           <li>
             Karya sastra klasik hanya yang domain publik menurut
@@ -88,11 +87,10 @@ export function KreditLisensi() {
         </h2>
         <p className="mt-2 text-sm leading-6 text-ink/75 dark:text-white/75">
           Data kamus © Badan Pengembangan dan Pembinaan Bahasa.
-          Dataset lokal yang sudah berjalan dipertahankan untuk
+          Data kamus yang sudah berjalan dipertahankan untuk
           komunitas belajar ini; kami tidak menambah isi KBBI
-          baru dengan scraping. Bila Badan Bahasa meminta data
-          ini dicopot, kill switch admin menghentikan
-          penyajiannya dari server.
+          baru. Bila Badan Bahasa meminta data ini dicopot,
+          admin menghentikan penyajiannya.
         </p>
       </section>
 
@@ -104,28 +102,27 @@ export function KreditLisensi() {
           <li>
             Pemilik hak atau perwakilannya menghubungi admin AKSPEN RUSA
             lewat halaman <Link href="/panduan" className="font-semibold underline">Panduan</Link> dengan
-            menyebut dataset/sumber dan dasar haknya.
+            menyebut sumber data dan dasar haknya.
           </li>
           <li>
-            Admin menyalakan kill switch sumber tersebut di panel
-            admin. Backend dan panel dataset berhenti menyajikan
-            record ber-provenance sumber itu seketika (kamus,
-            glossary, dan entri tools terkait).
+            Admin mematikan sumber tersebut. Data dari sumber
+            itu berhenti ditampilkan seketika di kamus dan
+            tools terkait.
           </li>
           <li>
-            Dataset kemudian dihapus dari server dan registry
-            ditandai tidak dipakai, supaya tidak ter-ingest lagi.
+            Data kemudian dihapus dan ditandai tidak dipakai,
+            supaya tidak tampil lagi.
           </li>
           <li>
             Batas jujurnya: salinan yang sudah terunduh pengguna
-            atau tersimpan di cache browser tidak bisa ditarik
-            kembali dari jauh; yang berhenti adalah penyajian
-            dari server kami.
+            atau tersimpan di perangkat pengguna tidak bisa
+            ditarik kembali dari jauh; yang berhenti adalah
+            penyajian dari kami.
           </li>
         </ol>
         {killed.length > 0 ? (
           <p role="status" className="mt-2 text-sm font-semibold">
-            {`Sumber yang sedang dimatikan kill switch: ${killed.join(", ")}.`}
+            {`Sumber yang sedang dimatikan: ${killed.join(", ")}.`}
           </p>
         ) : null}
       </section>

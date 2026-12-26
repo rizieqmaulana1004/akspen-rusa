@@ -7,10 +7,14 @@
 // Aturan: tanpa link/embed keluar di UI member (atribusi
 // teks saja), tanpa fitur suara. Popup memakai
 // DictionaryPopup existing (frosted 70% + blur kuat).
+// Hasil/detail/analisis selalu popup tengah DictionaryPopup/
+// AiResultPopup (scroll internal, klik luar/silang); daftar,
+// input, dan sesi belajar (kuis, anotasi, pilih kosakata)
+// tetap di halaman.
 // AI/admin memakai pola existing: kind AI lama
 // (bab/blurb), antrean analisis admin kind bab, mode
 // picker AnalysisModePicker, hasil AiResultPopup.
-// Tamu selalu dapat hasil lokal.
+// Tamu selalu dapat hasil cepat.
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AnalysisModePicker } from "@/components/AnalysisAdminUi";
@@ -18,6 +22,12 @@ import { AiAnalysisCard, AiResultPopup, CleanAiText } from "@/components/AiResul
 import { CategoryFilter } from "@/components/CategoryFilter";
 import { DictionaryPopup } from "@/components/DictionaryPopup";
 import { SaveToFlashcardButton } from "@/components/FlashcardTools";
+import { EntryList, EntryPopup, usePanelEntries } from "@/components/PanelEntries";
+import {
+  mergeDisplayEntries,
+  panelToDisplay,
+  type DisplayEntry,
+} from "@/lib/toolsEntries";
 import {
   analysisErrorMessage,
   createAnalysisRequest,
@@ -269,7 +279,7 @@ interface AiAdminBuild {
 }
 
 /**
- * Satu aksi utama pola existing: hasil lokal selalu tampil,
+ * Satu aksi utama pola existing: hasil cepat selalu tampil,
  * AI memakai kind lama, admin lewat antrean analisis.
  * Tamu: lokal saja.
  */
@@ -292,12 +302,12 @@ function AiAdminActions({
   const [popupOpen, setPopupOpen] = useState(false);
 
   const label = !user
-    ? "Lihat Hasil Lokal"
+    ? "Lihat Hasil Cepat"
     : mode === "admin"
-      ? "Hasil Lokal + Kirim ke Admin"
+      ? "Hasil Cepat + Kirim ke Admin"
       : mode === "both"
-        ? "Hasil Lokal + AI + Admin"
-        : "Hasil Lokal + Diagnosis AI";
+        ? "Hasil Cepat + AI + Admin"
+        : "Hasil Cepat + Diagnosis AI";
 
   async function run(withRemote: boolean) {
     if (busy) return;
@@ -310,7 +320,7 @@ function AiAdminActions({
     }
     onLocal();
     if (!withRemote || !user) {
-      if (!user) setNote("Ini hasil hitungan lokal. Masuk buat diagnosis AI/admin.");
+      if (!user) setNote("Ini hitungan otomatis. Masuk buat diagnosis AI/admin.");
       return;
     }
     setBusy(true);
@@ -328,9 +338,9 @@ function AiAdminActions({
       }
     }
     const notes: string[] = [];
-    if (remaining !== null) notes.push(`Sisa kuota AI hari ini: ${remaining}.`);
+    if (remaining !== null) notes.push(`Sisa jatah AI hari ini: ${remaining}.`);
     if (mode === "ai" && aiFailed) {
-      notes.unshift("AI belum bisa dipakai (kuota habis / provider gagal). Ini hasil lokalnya:");
+      notes.unshift("AI belum bisa dipakai (jatah habis atau layanan sedang gangguan). Ini hasil cepatnya:");
       setNote(notes.join(" "));
       setBusy(false);
       return;
@@ -356,7 +366,7 @@ function AiAdminActions({
               : "Hasil AI tersimpan di Riwayat Analisis.",
       );
     } catch (err) {
-      notes.unshift(`${analysisErrorMessage(err)} Hasil lokal dan isianmu tetap di sini.`);
+      notes.unshift(`${analysisErrorMessage(err)} Hasil cepat dan isianmu tetap di sini.`);
     }
     setNote(notes.join(" "));
     if (reply) {
@@ -387,7 +397,7 @@ function AiAdminActions({
             onClick={() => void run(false)}
             className="aks-btn-secondary disabled:opacity-50"
           >
-            Hasil Lokal Saja
+            Hasil Cepat Saja
           </button>
         ) : null}
         {aiReply && !popupOpen ? (
@@ -398,8 +408,8 @@ function AiAdminActions({
       </div>
       <p className="mt-2 text-[13px] leading-5 text-ink/55 dark:text-white/55">
         {user
-          ? "Hitungan lokal selalu tampil. AI memakai kuota harian yang sama dengan Tanya AI; admin menilai lewat antrean Riwayat Analisis. Teksmu tidak diubah."
-          : "Tanpa masuk: hasil lokal saja."}
+          ? "Hitungan otomatis selalu tampil. AI memakai batas harian yang sama dengan Tanya AI; admin menilai lewat antrean Riwayat Analisis. Teksmu tidak diubah."
+          : "Tanpa masuk: hasil cepat saja."}
       </p>
       {error ? (
         <p role="alert" className="mt-3 rounded-[16px] bg-red-500/10 px-4 py-3 text-sm font-semibold leading-6 text-red-800 dark:text-red-200">
@@ -446,6 +456,7 @@ Lalu dari kegelapan terdengar langkah pelan mendekati pintu. Gagang pintu mulai 
 export function PacingCliffhangerSection() {
   const [text, setText] = useState("");
   const [result, setResult] = useState<PacingResult | null>(null);
+  const [resultOpen, setResultOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
   const [picked, setPicked] = useState<CliffPattern | null>(null);
@@ -481,11 +492,16 @@ export function PacingCliffhangerSection() {
               title: "Pacing & Cliffhanger",
             };
           }}
-          onLocal={() => setResult(analyzePacing(text))}
+          onLocal={() => { setResult(analyzePacing(text)); setResultOpen(true); }}
         />
 
-        {result ? (
-          <div className="mt-6 border-t border-ink/10 pt-5 dark:border-white/10" aria-live="polite">
+        {result && !resultOpen ? (
+          <button type="button" className="aks-btn-ghost mt-3" onClick={() => setResultOpen(true)}>
+            Lihat Hasil Pacing
+          </button>
+        ) : null}
+        {result && resultOpen ? (
+          <DictionaryPopup eyebrow="Hasil Analisis Cepat" title="Pacing & Cliffhanger" onClose={() => setResultOpen(false)}>
             <StatGrid stats={[
               ["Kata", String(result.words)],
               ["Paragraf", String(result.paragraphs)],
@@ -531,7 +547,7 @@ export function PacingCliffhangerSection() {
               </p>
             ) : null}
             <NoteList items={result.notes} />
-          </div>
+          </DictionaryPopup>
         ) : null}
 
         <div className="mt-8 border-t border-ink/10 pt-5 dark:border-white/10">
@@ -595,6 +611,7 @@ Rani: "Ya udah, terserah. Aku nggak mau dengar lagi."
 export function SuaraTokohDialogSection() {
   const [text, setText] = useState("");
   const [result, setResult] = useState<VoiceResult | null>(null);
+  const [resultOpen, setResultOpen] = useState(false);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [emotion, setEmotion] = useState("");
@@ -610,6 +627,7 @@ export function SuaraTokohDialogSection() {
     }
     setError("");
     setResult(local);
+    setResultOpen(true);
   }
 
   return (
@@ -640,10 +658,15 @@ export function SuaraTokohDialogSection() {
           </p>
         ) : null}
 
-        {result ? (
-          <div className="mt-6 border-t border-ink/10 pt-5 dark:border-white/10" aria-live="polite">
+        {result && !resultOpen ? (
+          <button type="button" className="aks-btn-ghost mt-3" onClick={() => setResultOpen(true)}>
+            Lihat Hasil Suara Tokoh
+          </button>
+        ) : null}
+        {result && resultOpen ? (
+          <DictionaryPopup eyebrow="Hasil Analisis Cepat" title="Suara Tokoh" onClose={() => setResultOpen(false)}>
             <p className="text-sm font-bold">{result.summary}</p>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <div className="mt-3 grid gap-3">
               {result.profiles.map((profile) => (
                 <article key={profile.speaker} className="rounded-[16px] border border-ink/10 px-4 py-3.5 dark:border-white/10">
                   <h2 className="font-reader text-lg font-bold">{profile.speaker}</h2>
@@ -671,7 +694,7 @@ export function SuaraTokohDialogSection() {
               ))}
             </div>
             <NoteList items={result.notes} />
-          </div>
+          </DictionaryPopup>
         ) : null}
 
         <div className="mt-8 border-t border-ink/10 pt-5 dark:border-white/10">
@@ -753,6 +776,7 @@ export function SinopsisPitchQuerySection() {
     target: "", comparable: "",
   });
   const [result, setResult] = useState<PitchResult | null>(null);
+  const [resultOpen, setResultOpen] = useState(false);
   const [outputKey, setOutputKey] = useState<keyof PitchResult>("logline");
   const set = (key: keyof PitchInput) => (value: string) =>
     setInput((prev) => ({ ...prev, [key]: value }));
@@ -803,11 +827,16 @@ export function SinopsisPitchQuerySection() {
               title: `Sinopsis & Pitch: ${input.title || "Tanpa Judul"}`,
             };
           }}
-          onLocal={() => setResult(generatePitch(input))}
+          onLocal={() => { setResult(generatePitch(input)); setResultOpen(true); }}
         />
 
-        {result ? (
-          <div className="mt-6 border-t border-ink/10 pt-5 dark:border-white/10" aria-live="polite">
+        {result && !resultOpen ? (
+          <button type="button" className="aks-btn-ghost mt-3" onClick={() => setResultOpen(true)}>
+            Lihat Hasil Sinopsis &amp; Pitch
+          </button>
+        ) : null}
+        {result && resultOpen ? (
+          <DictionaryPopup eyebrow="Hasil Cepat" title="Sinopsis, Pitch & Query" onClose={() => setResultOpen(false)}>
             <p className="text-sm font-bold">{result.summary}</p>
             <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Pilihan hasil pitch">
               {PITCH_OUTPUTS.map((output) => (
@@ -835,7 +864,7 @@ export function SinopsisPitchQuerySection() {
               />
             </div>
             <h2 className="mt-5 text-sm font-bold">Kelengkapan Bahan</h2>
-            <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
+            <ul className="mt-2 grid gap-1.5">
               {result.checklist.map((item) => (
                 <li key={item.label} className="flex items-center gap-2 text-sm text-ink/75 dark:text-white/75">
                   <span aria-hidden="true" className={item.ok ? "font-bold text-emerald-600 dark:text-emerald-400" : "font-bold text-ink/35 dark:text-white/35"}>
@@ -850,7 +879,7 @@ export function SinopsisPitchQuerySection() {
               pengajuan (status naskah, aturan tujuan), dan jangan kirim sebelum
               sinopsisnya benar-benar mewakili naskah.
             </p>
-          </div>
+          </DictionaryPopup>
         ) : null}
         <Attribution />
       </div>
@@ -907,6 +936,7 @@ export function RisetSitasiPustakaSection() {
     pages: "", edition: "", identifier: "", accessed: "",
   });
   const [result, setResult] = useState<CitationResult | null>(null);
+  const [resultOpen, setResultOpen] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState<SavedCitation[]>([]);
   const [bibStyle, setBibStyle] = useState<CitationStyle>("APA");
@@ -941,6 +971,7 @@ export function RisetSitasiPustakaSection() {
     }
     setError("");
     setResult(formatCitation(input));
+    setResultOpen(true);
   }
 
   function saveEntry() {
@@ -954,6 +985,7 @@ export function RisetSitasiPustakaSection() {
     };
     persist([...saved, entry]);
     setResult(formatCitation(input));
+    setResultOpen(true);
     setError("");
   }
 
@@ -1036,8 +1068,14 @@ export function RisetSitasiPustakaSection() {
           </p>
         ) : null}
 
-        {result ? (
-          <div className="mt-6 space-y-3 border-t border-ink/10 pt-5 dark:border-white/10" aria-live="polite">
+        {result && !resultOpen ? (
+          <button type="button" className="aks-btn-ghost mt-3" onClick={() => setResultOpen(true)}>
+            Lihat Hasil Sitasi
+          </button>
+        ) : null}
+        {result && resultOpen ? (
+          <DictionaryPopup eyebrow="Hasil Sitasi" title={input.title || "Sitasi"} onClose={() => setResultOpen(false)}>
+          <div className="space-y-3">
             {CITATION_STYLES.map((style) => (
               <div key={style.key} className="rounded-[16px] bg-ink/[0.035] px-4 py-3.5 dark:bg-white/[0.05]">
                 <div className="flex items-start justify-between gap-3">
@@ -1053,6 +1091,7 @@ export function RisetSitasiPustakaSection() {
             </p>
             <NoteList items={result.notes} />
           </div>
+          </DictionaryPopup>
         ) : null}
 
         <div className="mt-8 border-t border-ink/10 pt-5 dark:border-white/10">
@@ -1087,7 +1126,7 @@ export function RisetSitasiPustakaSection() {
                 <h3 className="text-sm font-bold">{`Daftar Pustaka (${bibStyle}, urut abjad)`}</h3>
                 <CopyButton text={bibliography.join("\n")} label="Salin Daftar" />
               </div>
-              <ol className="mt-2 space-y-2">
+              <ol className="mt-2 max-h-[360px] space-y-2 overflow-y-auto overscroll-contain pr-1">
                 {bibliography.map((line) => (
                   <li key={line} className="text-sm leading-7 text-ink/80 dark:text-white/80" style={{ paddingLeft: "1.5rem", textIndent: "-1.5rem" }}>
                     {line}
@@ -1242,6 +1281,9 @@ export function KosakataBacaanFlashcardSection() {
           </p>
         ) : null}
 
+        {/* Alur kerja tetap di halaman: klik kata di teks, daftar
+            kandidat, isi arti, simpan flashcard (input/daftar/simpan,
+            bukan hasil akhir). */}
         {candidates.length ? (
           <div className="mt-6 border-t border-ink/10 pt-5 dark:border-white/10" aria-live="polite">
             <h2 className="text-sm font-bold">Klik Kata di Teks buat Memilih</h2>
@@ -1313,7 +1355,7 @@ export function KosakataBacaanFlashcardSection() {
                   Isi arti tiap kata, lalu simpan satu per satu. Arti kosong akan
                   dibuka form kecil oleh tombol simpan.
                 </p>
-                <ul className="mt-3 space-y-3">
+                <ul className="mt-3 max-h-[480px] space-y-3 overflow-y-auto overscroll-contain pr-1">
                   {[...selected].map((word) => {
                     const candidate = byWord.get(word);
                     return (
@@ -1367,6 +1409,7 @@ export function KuisPemahamanTeksSection() {
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [answers, setAnswers] = useState<(number | null)[]>([]);
   const [checked, setChecked] = useState(false);
+  const [resultOpen, setResultOpen] = useState(false);
   const [error, setError] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
   const [aiReply, setAiReply] = useState("");
@@ -1386,7 +1429,7 @@ export function KuisPemahamanTeksSection() {
     }
     const quiz = generateQuiz(text, 8);
     if (quiz.length < 3) {
-      setError("Teks ini belum cukup kaya buat kuis lokal. Tambah kalimat dengan nama, angka, atau kata sebab-akibat.");
+      setError("Teks ini belum cukup kaya buat kuis cepat. Tambah kalimat dengan nama, angka, atau kata sebab-akibat.");
       setQuestions([]);
       return;
     }
@@ -1394,6 +1437,7 @@ export function KuisPemahamanTeksSection() {
     setQuestions(quiz);
     setAnswers(quiz.map(() => null));
     setChecked(false);
+    setResultOpen(false);
   }
 
   async function askAi() {
@@ -1412,10 +1456,10 @@ export function KuisPemahamanTeksSection() {
       setAiReply(result.reply);
       setAiPopup(true);
       if (result.remaining !== null) {
-        setAiNote(`Sisa kuota AI hari ini: ${result.remaining}.`);
+        setAiNote(`Sisa jatah AI hari ini: ${result.remaining}.`);
       }
     } catch {
-      setAiNote("AI belum bisa dipakai (kuota habis / provider gagal). Kuis lokal tetap bisa dipakai.");
+      setAiNote("AI belum bisa dipakai (jatah habis atau layanan sedang gangguan). Kuis cepat tetap bisa dipakai.");
     } finally {
       setAiBusy(false);
     }
@@ -1470,8 +1514,8 @@ export function KuisPemahamanTeksSection() {
         </div>
         <p className="mt-2 text-[13px] leading-5 text-ink/55 dark:text-white/55">
           {user
-            ? "Kuis lokal gratis tanpa kuota. Soal AI memakai kuota harian yang sama dengan Tanya AI."
-            : "Kuis lokal bisa dipakai tanpa masuk. Soal tambahan AI perlu masuk dulu."}
+            ? "Kuis cepat gratis, tanpa memakai jatah AI. Soal AI memakai batas harian yang sama dengan Tanya AI."
+            : "Kuis cepat bisa dipakai tanpa masuk. Soal tambahan AI perlu masuk dulu."}
         </p>
         {error ? (
           <p role="alert" className="mt-3 rounded-[16px] bg-red-500/10 px-4 py-3 text-sm font-semibold leading-6 text-red-800 dark:text-red-200">
@@ -1496,16 +1540,11 @@ export function KuisPemahamanTeksSection() {
                   <div className="mt-2 grid gap-1.5" role="radiogroup" aria-label={`Pilihan soal ${qi + 1}`}>
                     {question.options.map((option, oi) => {
                       const active = answers[qi] === oi;
-                      const isAnswer = question.answerIndex === oi;
-                      const tone = checked
-                        ? isAnswer
-                          ? "border-emerald-500 bg-emerald-500/10"
-                          : active
-                            ? "border-red-500 bg-red-500/10"
-                            : "border-ink/10 dark:border-white/10"
-                        : active
-                          ? "border-ice bg-ice-soft dark:border-ice/60 dark:bg-ice/15"
-                          : "border-ink/10 hover:border-ink/30 dark:border-white/10 dark:hover:border-white/30";
+                      // Hasil benar/salah + penjelasan hanya di popup
+                      // hasil akhir; sesi soal di halaman netral.
+                      const tone = active
+                        ? "border-ice bg-ice-soft dark:border-ice/60 dark:bg-ice/15"
+                        : "border-ink/10 hover:border-ink/30 dark:border-white/10 dark:hover:border-white/30";
                       return (
                         <button
                           key={oi} type="button" role="radio" aria-checked={active}
@@ -1514,16 +1553,10 @@ export function KuisPemahamanTeksSection() {
                           className={`min-h-[44px] rounded-[14px] border px-3.5 py-2.5 text-left text-sm font-semibold leading-6 transition ${tone}`}
                         >
                           {`${"ABCD"[oi]}. ${option}`}
-                          {checked && isAnswer ? " ✓" : checked && active ? " ✗" : ""}
                         </button>
                       );
                     })}
                   </div>
-                  {checked ? (
-                    <p className="mt-2 text-[13px] leading-6 text-ink/65 dark:text-white/65">
-                      {question.explanation}
-                    </p>
-                  ) : null}
                 </li>
               ))}
             </ol>
@@ -1531,16 +1564,16 @@ export function KuisPemahamanTeksSection() {
               {!checked ? (
                 <button
                   type="button" disabled={!allAnswered}
-                  onClick={() => setChecked(true)}
+                  onClick={() => { setChecked(true); setResultOpen(true); }}
                   className="aks-btn-primary disabled:opacity-50"
                 >
                   {allAnswered ? "Periksa Jawaban" : `Jawab Semua Dulu (${answers.filter((a) => a !== null).length}/${questions.length})`}
                 </button>
               ) : (
                 <>
-                  <p role="status" className="text-base font-extrabold">
-                    {`Skor: ${score.correct}/${score.total} (${score.pct}%)`}
-                  </p>
+                  <button type="button" className="aks-btn-primary" onClick={() => setResultOpen(true)}>
+                    Lihat Hasil Kuis
+                  </button>
                   <button type="button" className="aks-btn-secondary" onClick={build}>
                     Buat Kuis Lagi
                   </button>
@@ -1551,6 +1584,45 @@ export function KuisPemahamanTeksSection() {
         ) : null}
         <Attribution />
       </div>
+
+      {checked && resultOpen ? (
+        <DictionaryPopup eyebrow="Hasil Akhir Kuis" title="Kuis Pemahaman Teks" onClose={() => setResultOpen(false)}>
+          <p role="status" className="text-[28px] font-extrabold leading-none tabular-nums text-ice-deep dark:text-ice-bright">
+            {`${score.correct}/${score.total}`}
+            <span className="ml-2 text-base font-bold text-ink/60 dark:text-white/60">{`(${score.pct}%)`}</span>
+          </p>
+          <ol className="mt-4 space-y-4">
+            {questions.map((question, qi) => {
+              const mine = answers[qi];
+              const benar = mine === question.answerIndex;
+              return (
+                <li key={question.id} className="rounded-[16px] bg-ink/[0.035] px-4 py-3.5 dark:bg-white/[0.05]">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-ice-deep dark:text-ice-bright">
+                    {`Soal ${qi + 1} · ${question.type} · ${benar ? "Benar ✓" : "Salah ✗"}`}
+                  </p>
+                  <p className="mt-1 whitespace-pre-wrap text-sm font-semibold leading-6 text-ink dark:text-white">
+                    {question.prompt}
+                  </p>
+                  <p className="mt-1.5 text-sm leading-6 text-ink/75 dark:text-white/75">
+                    {`Jawabanmu: ${mine === null ? "—" : `${"ABCD"[mine]}. ${question.options[mine]}`}`}
+                  </p>
+                  {!benar ? (
+                    <p className="text-sm font-semibold leading-6 text-emerald-700 dark:text-emerald-300">
+                      {`Kunci: ${"ABCD"[question.answerIndex]}. ${question.options[question.answerIndex]}`}
+                    </p>
+                  ) : null}
+                  <p className="mt-1 text-[13px] leading-6 text-ink/65 dark:text-white/65">
+                    {question.explanation}
+                  </p>
+                </li>
+              );
+            })}
+          </ol>
+          <button type="button" className="aks-btn-secondary mt-4 w-full" onClick={build}>
+            Buat Kuis Lagi
+          </button>
+        </DictionaryPopup>
+      ) : null}
 
       {aiReply && aiPopup ? (
         <AiResultPopup
@@ -1674,6 +1746,97 @@ const TRANSLITERATION_MODES: { value: TransliterationMode; label: string; placeh
   { value: "latin-ke-katakana", label: "Latin → Katakana", placeholder: "Tulis suku kata, mis. koohii" },
 ];
 
+
+/** Dataset panel aksara + bahasa daerah: jelajah/cari server,
+ *  muat bertahap, filter bahasa/kategori dari detail panel.
+ *  Panel mati = entri aksara lokal tampil sebagai fallback. */
+function BahasaDaerahAksaraPanel() {
+  const [query, setQuery] = useState("");
+  const [language, setLanguage] = useState("");
+  const [selected, setSelected] = useState<DisplayEntry | null>(null);
+  const panel = usePanelEntries(["aksara", "bahasa-daerah"], query);
+
+  const categories = useMemo(
+    () => [...new Set([
+      ...panel.entries.map((e) => e.language || e.category).filter(Boolean),
+      ...SCRIPTS.map((info) => info.name),
+    ])],
+    [panel.entries],
+  );
+  const visible = useMemo(() => {
+    const fromPanel = panel.entries
+      .map((e) => panelToDisplay(e, e.type === "aksara" ? "Aksara" : "Bahasa Daerah"))
+      .filter((e) => !language || e.category === language);
+    // Jelajah saat panel aktif: daftar panel saja biar
+    // pagination tidak tertimbun ratusan huruf lokal (grid
+    // aksara lokal tetap ada di atas). Cari/panel mati:
+    // entri lokal ikut tampil sebagai fallback.
+    const lokal: DisplayEntry[] = (panel.panelActive && !query.trim()
+      ? []
+      : filterScriptEntries(query, ""))
+      .filter((e) => !language || e.script === language)
+      .map((e) => ({
+        key: `lokal-${e.script}-${e.char}`,
+        term: e.char,
+        category: e.script,
+        meaning: `${e.name} · bunyi: ${e.sound}`,
+        example: e.example,
+        detail: "",
+        source: "",
+        license: "",
+        origin: "lokal",
+      }));
+    // Kata bahasa daerah sama boleh beda bahasa: dedupe
+    // istilah+kategori, bukan istilah saja.
+    return mergeDisplayEntries(
+      [fromPanel, lokal],
+      (e) => `${e.term.toLowerCase()}|${e.category.toLowerCase()}`,
+    );
+  }, [panel.entries, panel.panelActive, query, language]);
+
+  return (
+    <div className="aks-card aks-card-pad mt-4">
+      <h2 className="text-base font-bold">Bahasa Daerah & Aksara Nusantara</h2>
+      <p className="mt-1 text-sm leading-6 text-ink/65 dark:text-white/65">
+        Kata dan aksara bahasa daerah: makna, bahasa asal, dan contohnya.
+      </p>
+      <div className="mt-3">
+        <SearchInput
+          id="bahasa-daerah-search" label="Cari bahasa daerah dan aksara"
+          value={query} onChange={setQuery}
+          placeholder="Cari kata daerah, mis. mangan, wilujeng…"
+        />
+      </div>
+      <CategoryFilter
+        title="Filter Bahasa Daerah & Aksara"
+        categories={categories}
+        value={language}
+        onChange={setLanguage}
+        countLabel={panel.panelActive ? `${panel.total} entri` : `${visible.length} entri`}
+        filterLabel="Bahasa / Aksara"
+        allLabel="Semua Bahasa"
+      />
+      <EntryList
+        entries={visible}
+        emptyText="Entri tidak ditemukan. Coba kata lain atau lepas filter bahasa."
+        hasMore={panel.hasMore}
+        loadingMore={panel.loadingMore}
+        onLoadMore={panel.loadMore}
+        resetKey={`${query}|${language}`}
+        metaOf={(e) => e.category}
+        onPick={setSelected}
+      />
+      {selected ? (
+        <EntryPopup
+          eyebrow={selected.category}
+          entry={selected}
+          onClose={() => setSelected(null)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 export function AlfabetAksaraTransliterasiSection() {
   const [query, setQuery] = useState("");
   const [script, setScript] = useState("Latin Berdiakritik");
@@ -1681,6 +1844,7 @@ export function AlfabetAksaraTransliterasiSection() {
   const [mode, setMode] = useState<TransliterationMode>("ke-latin");
   const [source, setSource] = useState("");
   const [output, setOutput] = useState("");
+  const [outputOpen, setOutputOpen] = useState(false);
 
   const entries = useMemo(() => filterScriptEntries(query, script), [query, script]);
   const scriptInfo = SCRIPTS.find((s) => s.name === script);
@@ -1707,9 +1871,8 @@ export function AlfabetAksaraTransliterasiSection() {
           ))}
         </div>
         {scriptInfo ? (
-          <p className="mt-3 text-sm leading-6 text-ink/65 dark:text-white/65">
-            <strong className="text-ink dark:text-white">{scriptInfo.language}</strong>
-            {` · arah tulis ${scriptInfo.direction}. ${scriptInfo.note}`}
+          <p className="mt-3 text-[13px] font-semibold text-ink/55 dark:text-white/55">
+            {`${scriptInfo.language} · arah tulis ${scriptInfo.direction}`}
           </p>
         ) : null}
         <div className="mt-3">
@@ -1780,24 +1943,34 @@ export function AlfabetAksaraTransliterasiSection() {
           <div className="mt-3">
             <button
               type="button" className="aks-btn-primary"
-              onClick={() => setOutput(transliterate(source, mode))}
+              onClick={() => { setOutput(transliterate(source, mode)); setOutputOpen(true); }}
             >
               Transliterasikan
             </button>
           </div>
-          {output ? (
-            <div className="mt-4 rounded-[16px] bg-ink/[0.035] px-4 py-3.5 dark:bg-white/[0.05]" aria-live="polite">
+          {output && !outputOpen ? (
+            <button type="button" className="aks-btn-ghost mt-3" onClick={() => setOutputOpen(true)}>
+              Lihat Hasil Transliterasi
+            </button>
+          ) : null}
+          {output && outputOpen ? (
+            <DictionaryPopup
+              eyebrow={`Transliterasi · ${modeInfo?.label ?? ""}`}
+              title="Hasil Transliterasi"
+              onClose={() => setOutputOpen(false)}
+            >
               <p className="whitespace-pre-wrap break-words font-reader text-lg leading-8 text-ink dark:text-white">
                 {output}
               </p>
-              <div className="mt-3">
+              <div className="mt-4">
                 <CopyButton text={output} label="Salin Hasil" />
               </div>
-            </div>
+            </DictionaryPopup>
           ) : null}
         </div>
         <Attribution />
       </div>
+      <BahasaDaerahAksaraPanel />
 
       {picked ? (
         <DictionaryPopup
@@ -1813,7 +1986,9 @@ export function AlfabetAksaraTransliterasiSection() {
             <p className="mt-2 text-sm leading-6 text-ink/75 dark:text-white/75">{picked.example}</p>
           ) : null}
           {scriptInfo ? (
-            <p className="mt-2 text-sm leading-6 text-ink/65 dark:text-white/65">{scriptInfo.note}</p>
+            <p className="mt-2 text-sm leading-6 text-ink/65 dark:text-white/65">
+              {`Arah tulis ${scriptInfo.direction}. ${scriptInfo.note}`}
+            </p>
           ) : null}
           <div className="mt-4">
             <CopyButton text={picked.char} label="Salin Huruf" />
@@ -1957,6 +2132,7 @@ export function CloseReadingKlasikSection() {
   const [note, setNote] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const [detailOpen, setDetailOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -1985,6 +2161,7 @@ export function CloseReadingKlasikSection() {
 
   function pickWork(next: KlasikWork) {
     setWork(next);
+    setDetailOpen(true);
     setActiveSentence(null);
     setNote("");
     setEditingId(null);
@@ -2060,21 +2237,9 @@ export function CloseReadingKlasikSection() {
             <p className="mt-1 text-sm font-semibold text-ink/60 dark:text-white/60">
               {`${work.author} · ${work.year} · ${work.language} · ${work.genre}`}
             </p>
-            <p className="mt-2 text-sm leading-6 text-ink/75 dark:text-white/75">{work.synopsis}</p>
-            <div className="mt-4">
-              <StatGrid stats={[
-                ["Kalimat", String(stats.sentences)],
-                ["Kata", String(stats.words)],
-                ["Rata-rata Kalimat", `${stats.avgSentenceWords} kata`],
-                ["Anotasiku", String(ownAnnotations.length)],
-              ]} />
-            </div>
-            {stats.repeatedWords.length ? (
-              <p className="mt-3 text-sm leading-6 text-ink/70 dark:text-white/70">
-                <strong className="text-ink dark:text-white">{`Kata berulang: `}</strong>
-                {stats.repeatedWords.map((w) => `${w.word} (${w.count}×)`).join(", ")}
-              </p>
-            ) : null}
+            <button type="button" className="aks-btn-ghost aks-btn-sm mt-2" onClick={() => setDetailOpen(true)}>
+              Lihat Detail &amp; Statistik Karya
+            </button>
 
             <h3 className="mt-5 text-sm font-bold">Klik Kalimat buat Menganotasi</h3>
             <div className="mt-2 space-y-1.5">
@@ -2164,7 +2329,7 @@ export function CloseReadingKlasikSection() {
                     label="Salin Semua Catatan"
                   />
                 </div>
-                <ul className="mt-3 space-y-2.5">
+                <ul className="mt-3 max-h-[480px] space-y-2.5 overflow-y-auto overscroll-contain pr-1">
                   {ownAnnotations
                     .slice()
                     .sort((a, b) => a.sentenceIndex - b.sentenceIndex)
@@ -2215,6 +2380,35 @@ export function CloseReadingKlasikSection() {
         )}
         <Attribution />
       </div>
+
+      {work && detailOpen ? (
+        <DictionaryPopup eyebrow={`Close Reading · ${work.genre}`} title={work.title} onClose={() => setDetailOpen(false)}>
+          <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
+            {`${work.author} · ${work.year} · ${work.language} · ${work.genre}`}
+          </p>
+          <p className="mt-2 text-sm leading-6 text-ink/75 dark:text-white/75">{work.synopsis}</p>
+          <div className="mt-4">
+            <StatGrid stats={[
+              ["Kalimat", String(stats.sentences)],
+              ["Kata", String(stats.words)],
+              ["Rata-rata Kalimat", `${stats.avgSentenceWords} kata`],
+              ["Anotasiku", String(ownAnnotations.length)],
+            ]} />
+          </div>
+          {stats.repeatedWords.length ? (
+            <p className="mt-3 text-sm leading-6 text-ink/70 dark:text-white/70">
+              <strong className="text-ink dark:text-white">{`Kata berulang: `}</strong>
+              {stats.repeatedWords.map((w) => `${w.word} (${w.count}×)`).join(", ")}
+            </p>
+          ) : null}
+          <p className="mt-3 text-[12px] leading-5 text-ink/45 dark:text-white/45">
+            {work.attribution}
+          </p>
+          <p className="mt-2 text-[13px] leading-5 text-ink/55 dark:text-white/55">
+            Tutup popup ini buat lanjut klik kalimat dan menganotasi di halaman.
+          </p>
+        </DictionaryPopup>
+      ) : null}
     </section>
   );
 }

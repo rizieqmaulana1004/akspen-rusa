@@ -256,7 +256,7 @@ export function KbbiSection() {
               <div className="mt-4">
                 <p className="text-sm leading-6 text-ink/75 dark:text-white/75">
                   {state.result.kind === "unavailable"
-                    ? "Sambil menunggu server, bentuk bakunya:"
+                    ? "Bentuk bakunya:"
                     : baku
                       ? `“${checkedWord}” memang tidak ada di KBBI karena tidak baku.`
                       : `“${checkedWord}” tidak ditemukan sebagai entri KBBI. Mungkin salah eja, bentuk berimbuhan, atau kata serapan yang belum dibakukan.`}
@@ -375,6 +375,7 @@ export function KbbiSection() {
 export function EjaanSection() {
   const [text, setText] = useState("");
   const [checked, setChecked] = useState<string | null>(null);
+  const [popupOpen, setPopupOpen] = useState(false);
   const [rule, setRule] = useState("");
   const [sort, setSort] = useState("az");
   const [query, setQuery] = useState("");
@@ -396,6 +397,14 @@ export function EjaanSection() {
         : a.excerpt.localeCompare(b.excerpt, "id"));
   }, [allFindings, rule, sort, query]);
 
+  function runCheck() {
+    setChecked(text);
+    setSelected(null);
+    setQuery("");
+    setRule("");
+    setPopupOpen(true);
+  }
+
   return (
     <section id="cek-ejaan" aria-labelledby="cek-ejaan-title" className="scroll-mt-24">
       <Title
@@ -411,23 +420,55 @@ export function EjaanSection() {
         <textarea
           id="cek-ejaan-input"
           value={text}
-          onChange={(e) => { setText(e.target.value); setChecked(null); }}
+          onChange={(e) => { setText(e.target.value); setChecked(null); setPopupOpen(false); setSelected(null); }}
           rows={6}
           placeholder="Contoh: dia pergi kerumah temannya , lalu di tulis surat itu!!"
           className="aks-input resize-y leading-7"
         />
-        <button
-          type="button"
-          disabled={text.trim().length === 0}
-          onClick={() => setChecked(text)}
-          className="aks-btn-primary mt-3 w-full sm:w-auto"
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={text.trim().length === 0}
+            onClick={runCheck}
+            className="aks-btn-primary w-full sm:w-auto"
+          >
+            Periksa Ejaan
+          </button>
+          {checked !== null && !popupOpen ? (
+            <button type="button" className="aks-btn-secondary w-full sm:w-auto"
+              onClick={() => { setSelected(null); setPopupOpen(true); }}>
+              {allFindings.length === 0
+                ? "Lihat Hasil Terakhir"
+                : `Lihat Hasil Terakhir (${allFindings.length} temuan)`}
+            </button>
+          ) : null}
+        </div>
+        <p className="mt-4 border-t border-ink/10 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/10 dark:text-white/50">
+          Ringkasan kaidah PUEBI/EYD Badan Bahasa, bukan pengganti pedoman resmi.
+        </p>
+      </div>
+      {popupOpen && checked !== null ? (
+        <DictionaryPopup
+          eyebrow={selected ? `PUEBI/EYD · ${selected.rule}` : "Cek Ejaan PUEBI/EYD"}
+          title={selected ? selected.excerpt
+            : allFindings.length === 0 ? "Tidak Ada Temuan"
+            : `${allFindings.length} Temuan`}
+          onClose={() => { setPopupOpen(false); setSelected(null); }}
         >
-          Periksa Ejaan
-        </button>
-
-        {checked !== null ? (
-          allFindings.length === 0 ? (
-            <p role="status" className="mt-4 rounded-xl bg-success-soft px-4 py-3 text-sm leading-6 text-success dark:bg-success/10">
+          {selected ? (
+            <div>
+              <p className="text-[15px] leading-7 text-ink/85 dark:text-white/85">
+                <span className="font-semibold text-danger line-through decoration-danger/50">{selected.excerpt}</span>
+                {" → "}
+                <strong className="text-ice-deep dark:text-ice-bright">{selected.suggestion}</strong>
+              </p>
+              <p className="mt-3 break-words text-[15px] leading-7 text-ink/75 dark:text-white/75">{selected.note}</p>
+              <button type="button" className="aks-btn-secondary mt-4" onClick={() => setSelected(null)}>
+                ← Daftar Temuan
+              </button>
+            </div>
+          ) : allFindings.length === 0 ? (
+            <p role="status" className="rounded-xl bg-success-soft px-4 py-3 text-sm leading-6 text-success dark:bg-success/10">
               Tidak ada temuan kaidah dasar. Tetap baca ulang ya,
               cek ini hanya menangkap aturan yang bisa diperiksa
               mesin.
@@ -436,7 +477,7 @@ export function EjaanSection() {
             <>
               <input value={query} onChange={(e) => setQuery(e.target.value)}
                 placeholder="Cari temuan…"
-                className="aks-input mt-4 min-w-0 w-full" aria-label="Cari temuan ejaan" />
+                className="aks-input mt-0 min-w-0 w-full" aria-label="Cari temuan ejaan" />
               <CategoryFilter
                 title="Filter Temuan Ejaan"
                 categories={rules}
@@ -453,7 +494,7 @@ export function EjaanSection() {
                 filterLabel="Kaidah"
                 allLabel="Semua Kaidah"
               />
-              <div data-scroll-box className="mt-3 max-h-[420px] overflow-y-auto overscroll-contain rounded-2xl border border-ink/10 px-2 dark:border-white/10 sm:max-h-[520px]">
+              <div data-scroll-box className="mt-3 max-h-[46vh] overflow-y-auto overscroll-contain rounded-2xl border border-ink/10 px-2 dark:border-white/10">
               <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
                 {findings.map((finding, i) => (
                   <li key={`${finding.rule}-${finding.excerpt}-${i}`}>
@@ -462,6 +503,9 @@ export function EjaanSection() {
                       className="flex min-h-[48px] w-full items-center gap-3 px-1 py-2.5 text-left transition hover:bg-ice-soft/50 dark:hover:bg-white/[0.04]">
                       <span className="min-w-0 flex-1 truncate font-semibold text-danger line-through decoration-danger/50">
                         {finding.excerpt}
+                      </span>
+                      <span className="min-w-0 max-w-[45%] truncate text-[13px] font-semibold text-ink/55 dark:text-white/55">
+                        {finding.rule}
                       </span>
                       <span aria-hidden="true" className="shrink-0 text-ink/35 dark:text-white/35">›</span>
                     </button>
@@ -473,20 +517,7 @@ export function EjaanSection() {
               </ul>
               </div>
             </>
-          )
-        ) : null}
-        <p className="mt-4 border-t border-ink/10 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/10 dark:text-white/50">
-          Ringkasan kaidah PUEBI/EYD Badan Bahasa, bukan pengganti pedoman resmi.
-        </p>
-      </div>
-      {selected ? (
-        <DictionaryPopup eyebrow={`PUEBI/EYD · ${selected.rule}`} title={selected.excerpt} onClose={() => setSelected(null)}>
-          <p className="text-[15px] leading-7 text-ink/85 dark:text-white/85">
-            <span className="font-semibold text-danger line-through decoration-danger/50">{selected.excerpt}</span>
-            {" → "}
-            <strong className="text-ice-deep dark:text-ice-bright">{selected.suggestion}</strong>
-          </p>
-          <p className="mt-3 break-words text-[15px] leading-7 text-ink/75 dark:text-white/75">{selected.note}</p>
+          )}
         </DictionaryPopup>
       ) : null}
     </section>

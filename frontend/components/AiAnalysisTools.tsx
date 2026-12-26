@@ -61,8 +61,33 @@ function localVerdict(kind: AkspenAiToolKind, s: ReturnType<typeof localStats>):
   if (s.longSentences > 0) notes.push(`${s.longSentences} kalimat lebih dari 30 kata, coba pecah biar napasnya enak.`);
   if (s.avgSentence > 25) notes.push("Rata-rata kalimat panjang, ritme bisa terasa berat.");
   if (s.repeats.length) notes.push(`Kata berulang: ${s.repeats.map((r) => `${r.word} (${r.count}x)`).join(", ")}.`);
-  if (!notes.length) notes.push("Secara hitungan lokal tidak ada masalah mencolok.");
+  if (!notes.length) notes.push("Secara hitungan otomatis tidak ada masalah mencolok.");
   return notes.join(" ");
+}
+
+// Statistik lokal hanya tampil di popup hasil, bukan nempel di
+// bawah textarea. Di halaman cukup penghitung kata ringkas.
+function LocalStats({ stats }: { stats: ReturnType<typeof localStats> }) {
+  return (
+    <div className="space-y-3">
+      <div>
+        <div className="flex justify-between text-[13px] font-semibold">
+          <span>Dialog {stats.dialogPct}%</span><span>Narasi {100 - stats.dialogPct}%</span>
+        </div>
+        <div className="mt-1.5 flex h-3 overflow-hidden rounded-full bg-ink/10 dark:bg-white/10">
+          <div className="bg-ice transition-all" style={{ width: `${stats.dialogPct}%` }} />
+        </div>
+      </div>
+      <p className="text-sm leading-6 text-ink/70 dark:text-white/70">
+        {`${stats.words} kata · ${stats.sentences} kalimat · ${stats.paragraphs} paragraf · rata-rata ${stats.avgSentence} kata/kalimat · ${stats.longSentences} kalimat >30 kata.`}
+      </p>
+      {stats.repeats.length ? (
+        <p className="text-sm leading-6 text-ink/70 dark:text-white/70">
+          {`Kata berulang: ${stats.repeats.map((r) => `${r.word} (${r.count}x)`).join(", ")}.`}
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 const TOOL_SLUG: Record<Exclude<AkspenAiToolKind, "prompt">, string> = {
@@ -104,11 +129,14 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
   const [memberNote, setMemberNote] = useState("");
   const [reply, setReply] = useState("");
   const [replyLocal, setReplyLocal] = useState(false);
+  const [replyStats, setReplyStats] =
+    useState<ReturnType<typeof localStats> | null>(null);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState<"ai" | "queue" | null>(null);
   const [popupOpen, setPopupOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
   const [sentOpen, setSentOpen] = useState(false);
   const [savedItem, setSavedItem] = useState<AnalysisRequestItem | null>(null);
   const [pendingPayload, setPendingPayload] =
@@ -191,7 +219,8 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
   async function analyze() {
     if (busy || stats.words < 10 || alreadySent) return;
     setBusy(true); setNote(""); setError(""); setReply("");
-    setPopupOpen(false); setSentOpen(false); setSavedItem(null);
+    setReplyStats(stats);
+    setPopupOpen(false); setLocalOpen(false); setSentOpen(false); setSavedItem(null);
     setPendingPayload(null);
     try {
       const result = await submitAnalysis(buildInput(), setStage);
@@ -200,18 +229,18 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
         notes.push("Teks panjang: yang dinilai AI 12.000 karakter pertama.");
       }
       if (result.remaining !== null) {
-        notes.push(`Sisa kuota AI hari ini: ${result.remaining}.`);
+        notes.push(`Sisa jatah AI hari ini: ${result.remaining}.`);
       }
       if (result.aiFailed && mode === "ai") {
         notes.unshift(
-          "AI belum bisa dipakai (kuota habis / provider gagal), jadi belum tersimpan ke riwayat. Ini analisis lokalnya:",
+          "AI belum bisa dipakai (jatah habis atau layanan sedang gangguan), jadi belum tersimpan ke riwayat. Ini analisis cepatnya:",
         );
         setReply(localVerdict(kind, stats));
         setReplyLocal(true);
         setPopupOpen(true);
       } else if (result.aiFailed && mode === "both") {
         notes.unshift(
-          "AI belum bisa dipakai, tapi kirimanmu tetap masuk antrean admin (status Menunggu). Ini analisis lokalnya:",
+          "AI belum bisa dipakai, tapi kirimanmu tetap masuk antrean admin (status Menunggu). Ini analisis cepatnya:",
         );
         setReply(localVerdict(kind, stats));
         setReplyLocal(true);
@@ -302,21 +331,11 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
           maxLength={30000}
           placeholder={placeholder} className="aks-input w-full resize-y leading-7"
           aria-label={`Teks ${title}`} />
-        {stats.words > 0 && (
-          <div className="mt-4 space-y-3">
-            <div>
-              <div className="flex justify-between text-[13px] font-semibold">
-                <span>Dialog {stats.dialogPct}%</span><span>Narasi {100 - stats.dialogPct}%</span>
-              </div>
-              <div className="mt-1.5 flex h-3 overflow-hidden rounded-full bg-ink/10 dark:bg-white/10">
-                <div className="bg-ice transition-all" style={{ width: `${stats.dialogPct}%` }} />
-              </div>
-            </div>
-            <p className="text-sm text-ink/70 dark:text-white/70">
-              {`${stats.words} kata · ${stats.sentences} kalimat · ${stats.paragraphs} paragraf · rata-rata ${stats.avgSentence} kata/kalimat · ${stats.longSentences} kalimat >30 kata.`}
-            </p>
-          </div>
-        )}
+        {stats.words > 0 ? (
+          <p className="mt-1.5 text-[12px] font-semibold tabular-nums text-ink/45 dark:text-white/45">
+            {`${stats.words} kata`}
+          </p>
+        ) : null}
 
         <div className="mt-5">
           <AnalysisModePicker
@@ -383,6 +402,12 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
               Masuk buat Dinilai
             </Link>
           )}
+          {!authLoading && !user && stats.words > 0 ? (
+            <button type="button" className="aks-btn-secondary"
+              onClick={() => setLocalOpen(true)}>
+              Lihat Hasil Cepat
+            </button>
+          ) : null}
           {pendingPayload && user ? (
             <button type="button" disabled={busy}
               onClick={() => void retrySave()}
@@ -397,7 +422,7 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
             <button type="button" className="aks-btn-ghost" disabled={busy}
               onClick={() => {
                 setText(""); setReply(""); setNote(""); setError("");
-                setPopupOpen(false); setSentOpen(false);
+                setPopupOpen(false); setLocalOpen(false); setSentOpen(false);
                 setSavedItem(null); setPendingPayload(null);
                 setSubmittedSignature("");
               }}>Hapus Teks</button>
@@ -408,9 +433,9 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
             ? mode === "admin"
               ? "Kiriman masuk antrean admin dan tampil di Riwayat Analisis dengan status Menunggu. Hasil hanya penilaian, teksmu tidak diubah."
               : mode === "both"
-                ? "AI menilai sekarang (kuota harian yang sama dengan Tanya AI), admin menyusul lewat antrean. Dua hasilnya bisa dibandingkan di Riwayat Analisis. Teksmu tidak diubah."
-                : "Penilaian AI memakai kuota harian yang sama dengan Tanya AI dan tersimpan di Riwayat Analisis. Hasil hanya penilaian, teksmu tidak diubah."
-            : "Hitungan kata, kalimat, dan porsi dialog bisa dipakai tanpa masuk. Buat dinilai AI/admin, masuk dulu; teks, judul, dan catatan yang sudah kamu isi tersimpan di tab ini dan tetap ada setelah masuk."}
+                ? "AI menilai sekarang (batas harian yang sama dengan Tanya AI), admin menyusul lewat antrean. Dua hasilnya bisa dibandingkan di Riwayat Analisis. Teksmu tidak diubah."
+                : "Penilaian AI memakai batas harian yang sama dengan Tanya AI dan tersimpan di Riwayat Analisis. Hasil hanya penilaian, teksmu tidak diubah."
+            : "Hasil cepat (kata, kalimat, porsi dialog) tampil sebagai popup dan bisa dipakai tanpa masuk. Buat dinilai AI/admin, masuk dulu; teks, judul, dan catatan yang sudah kamu isi tersimpan di tab ini dan tetap ada setelah masuk."}
           {stats.words > 0 && stats.words < 10
             ? " Penilaian butuh minimal 10 kata."
             : ""}
@@ -418,7 +443,7 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
             ? " Ubah teks, mode, atau isian buat mengirim lagi."
             : ""}
         </p>
-        {error ? (
+        {error && !popupOpen ? (
           <p role="alert" className="mt-3 rounded-[16px] bg-red-500/10 px-4 py-3 text-sm font-semibold leading-6 text-red-800 dark:text-red-200">
             {error}
           </p>
@@ -436,17 +461,38 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
         ) : null}
         {reply && popupOpen ? (
           <AiResultPopup
-            eyebrow={replyLocal ? "Analisis Lokal" : "Hasil Analisis AI"}
+            eyebrow={replyLocal ? "Analisis Cepat" : "Hasil Analisis AI"}
             title={title}
             note={note}
             onClose={() => setPopupOpen(false)}
           >
-            <AiAnalysisCard reply={reply} local={replyLocal} />
-            {savedItem || mode !== "ai" ? (
-              <Link href={riwayatHref} className="aks-btn-secondary mt-3 w-full">
-                Lihat di Riwayat Analisis
-              </Link>
-            ) : null}
+            <div className="space-y-3">
+              {error ? (
+                <p role="alert" className="rounded-[16px] bg-red-500/10 px-4 py-3 text-sm font-semibold leading-6 text-red-800 dark:text-red-200">
+                  {error}
+                </p>
+              ) : null}
+              <LocalStats stats={replyStats ?? stats} />
+              <AiAnalysisCard reply={reply} local={replyLocal} />
+              {savedItem || mode !== "ai" ? (
+                <Link href={riwayatHref} className="aks-btn-secondary w-full">
+                  Lihat di Riwayat Analisis
+                </Link>
+              ) : null}
+            </div>
+          </AiResultPopup>
+        ) : null}
+        {localOpen ? (
+          <AiResultPopup
+            eyebrow="Analisis Cepat"
+            title={title}
+            note="Ini hitungan otomatis. Masuk buat dinilai AI/admin."
+            onClose={() => setLocalOpen(false)}
+          >
+            <div className="space-y-3">
+              <LocalStats stats={stats} />
+              <AiAnalysisCard reply={localVerdict(kind, stats)} local />
+            </div>
           </AiResultPopup>
         ) : null}
         {text ? (
@@ -465,22 +511,25 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
               rows={5} placeholder="Tempel revisi AI di sini…"
               className="aks-input mt-2 w-full" />
             {revision.trim() && revision.trim() !== text.trim() ? (
-              diffOpen ? (
-                <div className="mt-3">
-                  <AiDiffReview original={text} suggestion={revision}
-                    onApply={(result) => {
-                      setText(result);
-                      setRevision("");
-                      setDiffOpen(false);
-                      setNote("Perubahan yang diterima sudah diterapkan ke teksmu.");
-                    }} />
-                </div>
-              ) : (
-                <button type="button" className="aks-btn-secondary mt-2"
-                  onClick={() => setDiffOpen(true)}>
-                  Bandingkan Perubahan
-                </button>
-              )
+              <button type="button" className="aks-btn-secondary mt-2"
+                onClick={() => setDiffOpen(true)}>
+                Bandingkan Perubahan
+              </button>
+            ) : null}
+            {diffOpen ? (
+              <AiResultPopup
+                eyebrow="Tinjau Saran Revisi AI"
+                title={title}
+                onClose={() => setDiffOpen(false)}
+              >
+                <AiDiffReview original={text} suggestion={revision}
+                  onApply={(result) => {
+                    setText(result);
+                    setRevision("");
+                    setDiffOpen(false);
+                    setNote("Perubahan yang diterima sudah diterapkan ke teksmu.");
+                  }} />
+              </AiResultPopup>
             ) : null}
           </div>
         ) : null}
@@ -490,14 +539,17 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
             title={title}
             onClose={() => setSentOpen(false)}
           >
-            <p className="text-sm leading-6 text-ink/75 dark:text-white/75">
-              {"Kirimanmu masuk antrean dengan status "}
-              <strong className="text-ink dark:text-white">Menunggu</strong>
-              {". Pantau status dan hasil penilaiannya di Riwayat Analisis. Teks aslimu tidak diubah."}
-            </p>
-            <Link href={riwayatHref} className="aks-btn-primary mt-4 w-full">
-              Lihat Riwayat Analisis
-            </Link>
+            <div className="space-y-3">
+              <p className="text-sm leading-6 text-ink/75 dark:text-white/75">
+                {"Kirimanmu masuk antrean dengan status "}
+                <strong className="text-ink dark:text-white">Menunggu</strong>
+                {". Pantau status dan hasil penilaiannya di Riwayat Analisis. Teks aslimu tidak diubah."}
+              </p>
+              <LocalStats stats={replyStats ?? stats} />
+              <Link href={riwayatHref} className="aks-btn-primary w-full">
+                Lihat Riwayat Analisis
+              </Link>
+            </div>
           </AiResultPopup>
         ) : null}
       </div>
@@ -513,7 +565,7 @@ export function AnalisisBabSection() {
 
 export function AnalisisDialogAiSection() {
   return <AnalysisSection kind="dialog" title="Analisis Dialog"
-    sub="Porsi dialog dihitung lokal; kealamian dialog dan penanda aksinya dinilai AI, admin, atau dua-duanya."
+    sub="Porsi dialog dihitung otomatis; kealamian dialog dan penanda aksinya dinilai AI, admin, atau dua-duanya."
     placeholder="Tempel adeganmu di sini…" />;
 }
 
@@ -558,33 +610,23 @@ export function PromptLatihanAi() {
       const r = await runAkspenAiTool("prompt", "", tema.trim());
       if (!r.reply.trim()) throw new Error("empty_reply");
       setAiPrompt(r.reply); setPopupLocal(false); setPopupOpen(true); setGenerated(true);
-      if (r.remaining !== null) setNote(`Sisa kuota AI hari ini: ${r.remaining}.`);
+      if (r.remaining !== null) setNote(`Sisa jatah AI hari ini: ${r.remaining}.`);
     } catch {
       setAiPrompt("");
       setPrompt((prev) => randomPracticePrompt(prev));
       setPopupLocal(true); setPopupOpen(true); setGenerated(true);
-      setNote("AI belum bisa dipakai, ini prompt lokalnya:");
+      setNote("AI belum bisa dipakai, ini prompt cepatnya:");
     } finally { setBusy(false); }
   }
 
   return (
     <section aria-labelledby="prompt-latihan-title">
-      <Title id="prompt-latihan-title" sub="Prompt pendek buat pemanasan menulis, lokal atau dibuat AI.">Prompt Latihan</Title>
+      <Title id="prompt-latihan-title" sub="Prompt pendek buat pemanasan menulis, siap pakai atau dibuat AI.">Prompt Latihan</Title>
       <div className="aks-card aks-card-pad mt-4">
-        {aiPrompt ? (
-          <p className="text-sm font-semibold text-ink/70 dark:text-white/70">
-            Prompt AI sudah dibuat, tampil sebagai popup.
-          </p>
-        ) : (
-          <>
-            <p className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-ice-soft px-3 py-1 text-[12px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">{`${prompt.tema} `}</span>
-              <span className="text-[13px] font-semibold text-ink/55 dark:text-white/55">{`Target: ${prompt.target}`}</span>
-            </p>
-            <p className="mt-3 max-w-3xl font-reader text-[19px] leading-relaxed text-ink dark:text-white">{prompt.prompt}</p>
-          </>
-        )}
-        {note ? <p role="status" aria-live="polite" className="mt-3 text-sm font-semibold">{note}</p> : null}
+        <p className="text-sm leading-6 text-ink/70 dark:text-white/70">
+          Tekan Prompt Cepat atau Prompt AI, hasilnya tampil sebagai popup.
+        </p>
+        {note && !popupOpen ? <p role="status" aria-live="polite" className="mt-3 text-sm font-semibold">{note}</p> : null}
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <input value={tema} onChange={(e) => setTema(e.target.value)}
             placeholder="Tema/genre (opsional)" aria-label="Tema prompt AI"
@@ -598,12 +640,12 @@ export function PromptLatihanAi() {
           )}
           <button type="button" className="aks-btn-ghost"
             onClick={() => { setAiPrompt(""); setNote(""); setPrompt((prev) => randomPracticePrompt(prev)); setPopupLocal(true); setPopupOpen(true); setGenerated(true); }}>
-            Prompt Lokal Lain
+            Prompt Cepat
           </button>
           <Link href="/praktik" className="aks-btn-ghost">Lanjut ke Ujian Praktik</Link>
         </div>
         <p className="mt-2 text-[13px] text-ink/55 dark:text-white/55">
-          Prompt AI memakai kuota harian yang sama dengan Tanya AI. Prompt lokal gratis tanpa kuota dan tanpa masuk.
+          Prompt AI memakai batas harian yang sama dengan Tanya AI. Prompt cepat gratis, tanpa memakai jatah AI dan tanpa masuk.
         </p>
         {generated && !popupOpen ? (
           <button type="button" className="aks-btn-secondary mt-3"
@@ -613,7 +655,7 @@ export function PromptLatihanAi() {
         ) : null}
         {popupOpen ? (
           <AiResultPopup
-            eyebrow={popupLocal ? "Prompt Lokal" : "Prompt AI"}
+            eyebrow={popupLocal ? "Prompt Cepat" : "Prompt AI"}
             title="Prompt Latihan"
             note={note}
             onClose={() => setPopupOpen(false)}

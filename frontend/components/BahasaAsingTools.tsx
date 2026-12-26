@@ -4,7 +4,7 @@
 // (audio pengucapan ditunda), Konjugasi subset
 // bahasa populer, Tes Level CEFR lokal, dan Koreksi Kalimat
 // AI (kind koreksi di /akspen-ai/analyze, kuota bersama Tanya
-// AI) dengan fallback pemeriksaan lokal. Penjelasan selalu
+// AI) dengan fallback pemeriksaan cepat. Penjelasan selalu
 // Bahasa Indonesia. Dataset lokal di lib/bahasaAsing; data
 // pribadi member tidak dikirim ke mana pun dari tool ini
 // kecuali kalimat koreksi ke backend VPS utama saat member
@@ -16,6 +16,7 @@ import { authFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { ModalShell } from "@/components/ModalShell";
 import { DictionaryPopup } from "@/components/DictionaryPopup";
+import { AiResultPopup } from "@/components/AiResultCard";
 import { CategoryFilter } from "@/components/CategoryFilter";
 import { SaveToFlashcardButton } from "@/components/FlashcardTools";
 import {
@@ -84,7 +85,7 @@ export function FonetikIpaSection() {
           </button>
         </form>
         <p className="mt-2 text-[13px] text-ink/55 dark:text-white/55">
-Dataset lokal kata populer dan yang ejaannya menipu.
+Kata populer dan yang ejaannya menipu.
         </p>
 
         {popupOpen ? (
@@ -122,7 +123,7 @@ Dataset lokal kata populer dan yang ejaannya menipu.
               </div>
             ) : (
               <p className="mt-3 text-sm leading-6 text-ink/75 dark:text-white/75">
-                Kata ini belum ada di dataset IPA lokal, jadi transkripsinya
+                Kata ini belum ada di daftar IPA kami, jadi transkripsinya
                 tidak ditampilkan daripada mengarang. Kamu tetap bisa
                 menyimpannya ke flashcard buat dipelajari.
               </p>
@@ -162,7 +163,7 @@ Dataset lokal kata populer dan yang ejaannya menipu.
             ))}
             {list.length === 0 ? (
               <li className="py-6 text-center text-sm text-ink/60 dark:text-white/60">
-Tidak ada kata yang cocok di dataset.
+Tidak ada kata yang cocok.
               </li>
             ) : null}
           </ul>
@@ -262,7 +263,7 @@ export function KonjugasiSection() {
           ))}
           {verbs.length === 0 ? (
             <li className="py-6 text-center text-sm text-ink/60 dark:text-white/60 sm:col-span-2">
-              Kata kerja itu belum ada di subset {lang.name}. Coba kata dasar lain atau arti Indonesianya.
+              Kata kerja itu belum ada di daftar {lang.name}. Coba kata dasar lain atau arti Indonesianya.
             </li>
           ) : null}
         </ul>
@@ -410,12 +411,21 @@ export function TesCefrSection() {
             frosted
             panelClassName="max-w-lg"
           >
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
-              Hasil Tes Level CEFR
-            </p>
-            <h3 className="mt-1 font-reader text-[30px] font-bold leading-tight text-ink dark:text-white">
-              {result.label}
-            </h3>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
+                  Hasil Tes Level CEFR
+                </p>
+                <h3 className="mt-1 font-reader text-[30px] font-bold leading-tight text-ink dark:text-white">
+                  {result.label}
+                </h3>
+              </div>
+              <button type="button" onClick={() => setResult(null)}
+                aria-label="Tutup"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/[0.06] text-lg font-bold text-ink/70 transition hover:bg-ink/[0.1] dark:bg-white/[0.08] dark:text-white/70 dark:hover:bg-white/[0.14]">
+                ×
+              </button>
+            </div>
             <p className="mt-2 text-sm leading-6 text-ink/75 dark:text-white/75">
               {`Skor ${result.totalBenar} dari ${result.totalSoal} soal benar. Level naik selama kamu benar minimal 3 dari 5 soal di level itu.`}
             </p>
@@ -496,7 +506,7 @@ export function KoreksiKalimatSection() {
     const kalimat = text.trim();
     if (!kalimat || busy) return;
     if (!user) {
-      runLocal("Kamu belum masuk, jadi ini pemeriksaan lokal. Masuk untuk koreksi AI yang lebih dalam.");
+      runLocal("Kamu belum masuk, jadi ini pemeriksaan cepat. Masuk untuk koreksi AI yang lebih dalam.");
       return;
     }
     const req = ++reqRef.current;
@@ -521,14 +531,14 @@ export function KoreksiKalimatSection() {
         poin: parsed.poin,
         sumber: "ai",
         catatan: typeof remaining === "number"
-          ? `Dinilai AI. Sisa kuota AI hari ini: ${remaining}.`
+          ? `Dinilai AI. Sisa jatah AI hari ini: ${remaining}.`
           : "Dinilai AI.",
       });
     } catch {
       if (reqRef.current !== req) return;
       // AI gagal/kuota habis: fallback lokal tetap tampil,
       // jujur dilabeli lokal, bukan pura-pura AI.
-      runLocal("AI belum bisa dipakai (kuota habis / provider gagal), jadi ini pemeriksaan lokalnya.");
+      runLocal("AI belum bisa dipakai (jatah habis atau layanan sedang gangguan), jadi ini pemeriksaan cepatnya.");
     } finally {
       if (reqRef.current === req) setBusy(false);
     }
@@ -571,7 +581,7 @@ export function KoreksiKalimatSection() {
           {user ? (
           <button type="button" className="aks-btn-secondary"
             disabled={busy || text.trim().length < 3}
-            onClick={() => runLocal("Pemeriksaan lokal: pola kesalahan umum saja, tanpa AI dan tanpa kuota.")}>
+            onClick={() => runLocal("Pemeriksaan cepat: pola kesalahan umum saja, tanpa AI dan tanpa memakai jatah.")}>
             Cek Lokal Saja
           </button>
           ) : null}
@@ -588,26 +598,25 @@ export function KoreksiKalimatSection() {
         ) : null}
 
         {result ? (
-          <div className="mt-5 rounded-2xl border border-ink/10 p-4 dark:border-white/10" aria-live="polite">
-            <p className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md bg-ice-soft px-2 py-0.5 text-[12px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                {`${result.sumber === "ai" ? "Koreksi AI" : "Pemeriksaan Lokal"} `}
-              </span>
-              <span className="text-[13px] text-ink/55 dark:text-white/55">{result.catatan}</span>
-            </p>
-            <p className="mt-3 text-[13px] font-semibold text-ink/55 dark:text-white/55">
-              Hasil koreksi
-            </p>
-            <p className="mt-1 break-words font-reader text-[19px] font-bold leading-7 text-ink dark:text-white">
+          <AiResultPopup
+            eyebrow={result.sumber === "ai" ? "Koreksi AI" : "Pemeriksaan Cepat"}
+            title="Hasil Koreksi"
+            note={result.catatan}
+            onClose={() => setResult(null)}>
+            <p className="break-words font-reader text-[19px] font-bold leading-7 text-ink dark:text-white">
               {result.hasil}
             </p>
-            <p className="mt-4 text-[13px] font-semibold text-ink/55 dark:text-white/55">
-              Penjelasan
-            </p>
-            <ul className="mt-1.5 list-disc space-y-1.5 pl-5 text-sm leading-6 text-ink/80 dark:text-white/80">
-              {result.poin.map((poin, i) => <li key={i}>{poin}</li>)}
-            </ul>
-          </div>
+            {result.poin.length > 0 ? (
+              <>
+                <p className="mt-4 text-[13px] font-semibold text-ink/55 dark:text-white/55">
+                  Penjelasan
+                </p>
+                <ul className="mt-1.5 list-disc space-y-1.5 pl-5 text-sm leading-6 text-ink/80 dark:text-white/80">
+                  {result.poin.map((poin, i) => <li key={i}>{poin}</li>)}
+                </ul>
+              </>
+            ) : null}
+          </AiResultPopup>
         ) : null}
       </div>
     </section>

@@ -163,7 +163,7 @@ export function AiAnalysisCard({ reply, local = false }: {
         ) : null}
         <div className="min-w-0">
           <p className="text-[12px] font-extrabold uppercase tracking-wide text-ice-deep dark:text-ice-bright">
-            {local ? "Analisis Lokal" : "Hasil Analisis AI"}
+            {local ? "Analisis Cepat" : "Hasil Analisis AI"}
           </p>
           {parsed.summary ? (
             <p className="mt-1 text-sm font-semibold leading-6 text-ink dark:text-white">

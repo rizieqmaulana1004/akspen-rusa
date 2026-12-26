@@ -41,7 +41,7 @@ Pola error:
 | --- | --- | --- | --- |
 | GET | `/health` | publik | Alias cek panel. |
 | GET | `/v1/health` | publik | Health kanonis + jumlah dataset. |
-| GET | `/v1/entries?q=&type=&limit=&offset=` | token bila diset | Cari/jelajah entri (`idiom`/`kosakata`/`ipa`/`konjugasi`/`bahasa-daerah`/`aksara`). |
+| GET | `/v1/entries?q=&type=&limit=&offset=` | token bila diset | Cari/jelajah entri (`idiom`/`kosakata`/`istilah`/`kolokasi`/`aksara`/`bahasa-daerah`/`ipa`/`konjugasi`). |
 | GET | `/v1/sources?q=&category=&status=&limit=&offset=` | token bila diset | Registry sumber bahasa/sastra (lisensi/atribusi); URL audit admin saja, backend saring sebelum member. |
 | GET | `/v1/sources/{id}` | token bila diset | Satu sumber; tidak ketemu `404 source_not_found` + `suggestions`. |
 | GET | `/v1/entries/{type}/{term}` | token bila diset | Lookup persis; `404 entry_not_found` + `suggestions`. |
@@ -55,7 +55,7 @@ Route lama `/api/search`, `/api/kamus`, `/api/cache` tidak ada (404).
 
 | Method | Route | Guard | Keterangan |
 | --- | --- | --- | --- |
-| GET | `/api/v1/tools/entries?q=&type=&limit=&offset=` | publik, rate limit IP | Proxy `/v1/entries` panel (timeout 2,5 dtk) + fallback subset lokal. |
+| GET | `/api/v1/tools/entries?q=&type=&limit=&offset=` | publik, rate limit IP | Proxy `/v1/entries` panel (timeout 2,5 dtk, `limit` maks 100) + fallback subset lokal. |
 | GET | `/api/v1/tools/entries/{type}/{term}` | publik, rate limit IP | Proxy lookup panel + fallback lokal; miss total `404 entry_not_found`. |
 | GET | `/api/v1/admin/tools-api/config` | Super User / Admin Utama | `{enabled, base_url, token_configured, timeout_ms}` — token tidak tampil. |
 | PUT | `/api/v1/admin/tools-api/config` | Super User / Admin Utama | `{enabled, base_url, token?, clear_token?}`; token kosong = pertahankan. |
@@ -78,3 +78,54 @@ config/status. Base URL wajib host publik http/https
    dari fallback lokal + endpoint lama (`/api/v1/kbbi`,
    `/api/v1/akspen-glossary`, `/api/v1/english-dict`,
    `/api/v1/translate` tidak berubah).
+
+## Kontrak entri + wiring frontend
+
+Entri: `{type, term, meaning, example, detail, source, license,
+source_id}`; respons `{total, count, results, has_more,
+next_offset, source}`. `detail` memuat `kategori: …` dan/atau
+`bahasa: …` (segmen dipisah `;`), sisa segmen bebas tampil di
+popup. Frontend (`lib/toolsEntries.ts` +
+`components/PanelEntries.tsx`) memakai `q` server-side,
+pagination `offset` saat scroll, dan `total` panel sebagai
+count tool. Respons `source: "local_fallback"` (panel mati)
+diabaikan frontend: tiap tool menampilkan dataset
+lokal/admin-nya sendiri yang lebih kaya.
+
+| Type panel | Tool frontend | Fallback lokal/admin |
+| --- | --- | --- |
+| `idiom` | Idiom, Peribahasa & Majas | `ungkapanData.ts` (72) + glossary admin kind `ungkapan` |
+| `kosakata` | Kosakata Sastra | glossary admin kind `sastra` |
+| `istilah` | Kamus Istilah Kepenulisan | glossary admin kind `istilah` |
+| `kolokasi` | Kolokasi & Frekuensi | subset lokal `areaG.ts` + frekuensi korpus lokal |
+| `aksara` + `bahasa-daerah` | Alfabet, Aksara & Transliterasi (kartu Bahasa Daerah & Aksara Nusantara) | entri aksara lokal `areaH.ts` |
+
+Entri admin/lokal menimpa entri panel beristilah sama.
+Atribusi `source`/`license` per entri tampil sebagai teks di
+popup detail (tanpa link sumber asli di UI member).
+
+### Source_id dataset panel v2.1.0 (asli)
+
+Panel v2.1.0 (repo `rizieqmaulana1004/akspen-api-panel`
+commit `522bc48`) melaporkan source_id asli berikut; sama
+persis dengan `PANEL_SOURCE_ID_ASSUMPTIONS` di
+`lib/toolsEntries.ts` dan entry registry di
+`frontend/lib/sourceRegistry.ts` (halaman Kredit dan Lisensi
+otomatis memuatnya). Kill switch backend bekerja per
+`source_id` ini (plus `panel-dataset` untuk mematikan proxy
+panel seluruhnya).
+
+| Type | Source_id | Lisensi | Entri ingest lokal v2.1.0 |
+| --- | --- | --- | --- |
+| `idiom` | `kaikki-sastra`, `wikipedia-id-ungkapan` | CC BY-SA 4.0 | 4.174 |
+| `kosakata` | `kaikki-sastra`, `wikisumber-kosakata-klasik` | CC BY-SA 4.0; karya Wikisumber domain publik (penulis wafat <=1955), gloss CC BY-SA 4.0 | 3.964 |
+| `istilah` | `kaikki-sastra`, `wikipedia-id-ungkapan` | CC BY-SA 4.0 | 1.165 |
+| `kolokasi` | `korpus-kolokasi` | Tatoeba CC BY 2.0 FR + UD Indonesian GSD CC BY-SA 4.0 (per record) | 5.244 |
+| `aksara` | `unicode-aksara`, `kaikki-bahasa-daerah` | Unicode License v3; Kaikki CC BY-SA 4.0 | 782 |
+| `bahasa-daerah` | `kaikki-bahasa-daerah` | CC BY-SA 4.0 | 33.528 |
+
+Angka entri = hasil ingest lokal panel v2.1.0; panel live
+baru menyajikannya setelah zip v2.1.0 di-upload/restart di
+panel (sebelum itu total live bisa masih kecil/fallback).
+URL audit admin per sumber ada di registry (tidak tampil di
+UI member).

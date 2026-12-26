@@ -10,6 +10,7 @@ import Link from "@/components/LocaleLink";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { ModalShell } from "@/components/ModalShell";
+import { DictionaryPopup } from "@/components/DictionaryPopup";
 import { queueGuestFlashcard } from "@/lib/toolShell";
 import {
   clozeAnswer, clozePrompt, exportFlashcards, flashcardsToTsv,
@@ -41,6 +42,20 @@ export const FLASHCARD_LANGUAGES: [string, string][] = [
 
 export function flashcardLanguageName(code: string): string {
   return FLASHCARD_LANGUAGES.find(([c]) => c === code)?.[1] ?? code;
+}
+
+/** Silang tutup popup (selain klik luar/Batal). */
+function CloseX({ onClose }: { onClose: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClose}
+      aria-label="Tutup"
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/[0.06] text-lg font-bold text-ink/70 transition hover:bg-ink/[0.1] dark:bg-white/[0.08] dark:text-white/70 dark:hover:bg-white/[0.14]"
+    >
+      ×
+    </button>
+  );
 }
 
 /* ---------------- Tombol simpan reusable ---------------- */
@@ -163,9 +178,12 @@ export function SaveToFlashcardButton({
           frosted
           panelClassName="max-w-md"
         >
-          <h3 className="font-reader text-[22px] font-bold text-ink dark:text-white">
-            Simpan ke Flashcard
-          </h3>
+          <div className="flex items-start justify-between gap-3">
+            <h3 className="font-reader text-[22px] font-bold text-ink dark:text-white">
+              Simpan ke Flashcard
+            </h3>
+            <CloseX onClose={() => setFormOpen(false)} />
+          </div>
           <p className="mt-1.5 text-sm leading-6 text-ink/70 dark:text-white/70">
             Kata <strong>{word}</strong> ({flashcardLanguageName(language)})
             belum ada artinya di dataset. Isi artinya dalam Bahasa
@@ -262,6 +280,8 @@ export function FlashcardSrsSection() {
     kind: "card" | "note"; id: string; label: string;
   } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [detailCard, setDetailCard] = useState<Flashcard | null>(null);
+  const [detailNote, setDetailNote] = useState<VocabNote | null>(null);
 
   const reload = useCallback(async () => {
     if (!user) return;
@@ -698,6 +718,10 @@ export function FlashcardSrsSection() {
                       </span>
                     </span>
                     <button type="button" className="aks-btn-ghost aks-btn-sm"
+                      onClick={() => setDetailCard(card)}>
+                      Detail
+                    </button>
+                    <button type="button" className="aks-btn-ghost aks-btn-sm"
                       onClick={() => setCardForm({
                         id: card.id, language: card.language,
                         word: card.word, meaning: card.meaning,
@@ -722,23 +746,27 @@ export function FlashcardSrsSection() {
               </ul>
               </>
             ) : (
-              <ul className="mt-4 space-y-2">
+              <ul className="mt-4 max-h-[560px] divide-y divide-ink/[0.07] overflow-y-auto overscroll-contain rounded-2xl border border-ink/10 px-2 dark:divide-white/[0.07] dark:border-white/10">
                 {notes.map((note) => (
-                  <li key={note.id} className="rounded-2xl border border-ink/10 p-3.5 dark:border-white/10">
-                    <p className="flex flex-wrap items-baseline gap-x-2.5">
-                      <span className="font-reader text-[17px] font-bold text-ink dark:text-white">
-                        {`${note.title} `}
+                  <li key={note.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 py-2.5">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-reader text-[16px] font-bold text-ink dark:text-white">
+                        {note.title}
                       </span>
-                      <span className="rounded-md bg-ice-soft px-2 py-0.5 text-[12px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                      {note.body ? (
+                        <span className="block truncate text-sm text-ink/60 dark:text-white/60">
+                          {note.body}
+                        </span>
+                      ) : null}
+                      <span className="block text-[12px] font-semibold text-ink/45 dark:text-white/45">
                         {flashcardLanguageName(note.language)}
                       </span>
-                    </p>
-                    {note.body ? (
-                      <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-6 text-ink/75 dark:text-white/75">
-                        {note.body}
-                      </p>
-                    ) : null}
-                    <span className="mt-2 flex flex-wrap gap-2">
+                    </span>
+                    <span className="flex flex-wrap gap-2">
+                      <button type="button" className="aks-btn-ghost aks-btn-sm"
+                        onClick={() => setDetailNote(note)}>
+                        Detail
+                      </button>
                       <button type="button" className="aks-btn-ghost aks-btn-sm"
                         onClick={() => setNoteForm({
                           id: note.id, language: note.language,
@@ -767,6 +795,91 @@ export function FlashcardSrsSection() {
         ) : null}
       </div>
 
+      {/* Detail kartu/catatan: popup tengah; daftar + sesi ulasan
+          tetap di halaman. Ubah/Hapus tetap bisa dari popup. */}
+      {detailCard ? (
+        <DictionaryPopup
+          eyebrow={`Flashcard · ${flashcardLanguageName(detailCard.language)} · deck ${detailCard.deck}`}
+          title={detailCard.word}
+          onClose={() => setDetailCard(null)}
+        >
+          <p className="text-[17px] font-semibold leading-7 text-ink dark:text-white">
+            {detailCard.meaning}
+          </p>
+          {detailCard.example ? (
+            <p className="mt-2 font-reader italic leading-6 text-ink/65 dark:text-white/65">
+              {`“${detailCard.example}”`}
+            </p>
+          ) : null}
+          {detailCard.note ? (
+            <p className="mt-2 text-sm leading-6 text-ink/70 dark:text-white/70">
+              {`Catatan: ${detailCard.note}`}
+            </p>
+          ) : null}
+          <p className="mt-3 text-[13px] font-semibold text-ink/55 dark:text-white/55">
+            {`${detailCard.cardType === "cloze" ? "Cloze · " : ""}${dueLabel(detailCard)}${detailCard.lapses > 0 ? ` · lupa ${detailCard.lapses}x` : ""}`}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" className="aks-btn-secondary aks-btn-sm"
+              onClick={() => {
+                setCardForm({
+                  id: detailCard.id, language: detailCard.language,
+                  word: detailCard.word, meaning: detailCard.meaning,
+                  example: detailCard.example, note: detailCard.note,
+                  deck: detailCard.deck, cardType: detailCard.cardType,
+                });
+                setDetailCard(null);
+              }}>
+              Ubah
+            </button>
+            <button type="button" className="aks-btn-danger aks-btn-sm"
+              onClick={() => {
+                setConfirmDelete({ kind: "card", id: detailCard.id, label: detailCard.word });
+                setDetailCard(null);
+              }}>
+              Hapus
+            </button>
+          </div>
+        </DictionaryPopup>
+      ) : null}
+
+      {detailNote ? (
+        <DictionaryPopup
+          eyebrow={`Catatan Kosakata · ${flashcardLanguageName(detailNote.language)}`}
+          title={detailNote.title}
+          onClose={() => setDetailNote(null)}
+        >
+          {detailNote.body ? (
+            <p className="whitespace-pre-wrap break-words text-sm leading-7 text-ink/85 dark:text-white/85">
+              {detailNote.body}
+            </p>
+          ) : (
+            <p className="text-sm leading-6 text-ink/60 dark:text-white/60">
+              Catatan ini belum ada isinya.
+            </p>
+          )}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" className="aks-btn-secondary aks-btn-sm"
+              onClick={() => {
+                setNoteForm({
+                  id: detailNote.id, language: detailNote.language,
+                  title: detailNote.title, body: detailNote.body,
+                });
+                setDetailNote(null);
+              }}>
+              Ubah
+            </button>
+            <button type="button" className="aks-btn-danger aks-btn-sm"
+              onClick={() => {
+                setConfirmDelete({ kind: "note", id: detailNote.id, label: detailNote.title });
+                setDetailNote(null);
+              }}>
+              Hapus
+            </button>
+          </div>
+        </DictionaryPopup>
+      ) : null}
+
       {cardForm ? (
         <ModalShell
           label={cardForm.id ? "Ubah kartu" : "Tambah kartu"}
@@ -775,9 +888,12 @@ export function FlashcardSrsSection() {
           frosted
           panelClassName="max-w-lg"
         >
-          <h3 className="font-reader text-[22px] font-bold text-ink dark:text-white">
-            {cardForm.id ? "Ubah Kartu" : "Tambah Kartu"}
-          </h3>
+          <div className="flex items-start justify-between gap-3">
+            <h3 className="font-reader text-[22px] font-bold text-ink dark:text-white">
+              {cardForm.id ? "Ubah Kartu" : "Tambah Kartu"}
+            </h3>
+            <CloseX onClose={() => setCardForm(null)} />
+          </div>
           <div className="mt-3 space-y-3">
             <label className="block">
               <span className="aks-label mb-1.5">Bahasa kata</span>
@@ -866,9 +982,12 @@ export function FlashcardSrsSection() {
           frosted
           panelClassName="max-w-lg"
         >
-          <h3 className="font-reader text-[22px] font-bold text-ink dark:text-white">
-            {noteForm.id ? "Ubah Catatan" : "Tambah Catatan Kosakata"}
-          </h3>
+          <div className="flex items-start justify-between gap-3">
+            <h3 className="font-reader text-[22px] font-bold text-ink dark:text-white">
+              {noteForm.id ? "Ubah Catatan" : "Tambah Catatan Kosakata"}
+            </h3>
+            <CloseX onClose={() => setNoteForm(null)} />
+          </div>
           <div className="mt-3 space-y-3">
             <label className="block">
               <span className="aks-label mb-1.5">Bahasa</span>
@@ -920,9 +1039,12 @@ export function FlashcardSrsSection() {
           layer="confirm"
           panelClassName="max-w-md"
         >
-          <h3 className="font-reader text-[22px] font-bold text-ink dark:text-white">
-            Hapus {confirmDelete.kind === "card" ? "Kartu" : "Catatan"}?
-          </h3>
+          <div className="flex items-start justify-between gap-3">
+            <h3 className="font-reader text-[22px] font-bold text-ink dark:text-white">
+              Hapus {confirmDelete.kind === "card" ? "Kartu" : "Catatan"}?
+            </h3>
+            <CloseX onClose={() => setConfirmDelete(null)} />
+          </div>
           <p className="mt-1.5 text-sm leading-6 text-ink/70 dark:text-white/70">
             “{confirmDelete.label}” akan dihapus dari akunmu dan tidak
             bisa dikembalikan.

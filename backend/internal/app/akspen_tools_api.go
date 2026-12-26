@@ -1,8 +1,9 @@
 package app
 
 // API Tools eksternal AKSPEN (panel Node ringan di server
-// terpisah, mis. Pterodactyl): dataset idiom/kosakata/IPA/
-// konjugasi + cache. Web utama TIDAK bergantung padanya.
+// terpisah, mis. Pterodactyl): dataset idiom/kosakata/istilah/
+// kolokasi/aksara/bahasa-daerah/IPA/konjugasi + cache. Web
+// utama TIDAK bergantung padanya.
 //
 // ARSITEKTUR (wajib, keputusan Rizieq): API penting — AI, auth,
 // analisis admin, data member — tetap di VPS utama lokal.
@@ -332,7 +333,7 @@ func (s *server) fetchToolsAPI(ctx context.Context,
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("http_%d", resp.StatusCode)
 	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 256<<10))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 512<<10))
 	if err != nil {
 		return nil, errors.New("unreachable")
 	}
@@ -447,14 +448,14 @@ type akspenToolsEntry struct {
 }
 
 var akspenToolsLocalEntries = []akspenToolsEntry{
-	{"idiom", "besar kepala", "sombong, merasa dirinya paling hebat", "Baru sekali menang, ia sudah besar kepala.", "harfiah: kepala yang besar", "dataset-subset-akspen", "", ""},
-	{"idiom", "buah bibir", "bahan pembicaraan orang banyak", "Kemenangannya menjadi buah bibir di sekolah.", "harfiah: buah dari bibir", "dataset-subset-akspen", "", ""},
-	{"idiom", "kambing hitam", "orang yang dipersalahkan atas kesalahan orang lain", "Jangan jadikan dia kambing hitam kegagalan tim.", "harfiah: kambing berwarna hitam", "dataset-subset-akspen", "", ""},
-	{"idiom", "naik daun", "sedang terkenal atau digemari", "Novel barunya sedang naik daun.", "harfiah: daun yang naik", "dataset-subset-akspen", "", ""},
-	{"idiom", "banting tulang", "bekerja keras", "Ayah banting tulang demi biaya sekolah anaknya.", "harfiah: membanting tulang", "dataset-subset-akspen", "", ""},
-	{"idiom", "kepala batu", "keras kepala, sulit dinasihati", "Anak itu kepala batu, tidak mau mendengar.", "harfiah: kepala dari batu", "dataset-subset-akspen", "", ""},
-	{"idiom", "lapang dada", "sabar dan menerima dengan ikhlas", "Ia menerima kritik dengan lapang dada.", "harfiah: dada yang lapang", "dataset-subset-akspen", "", ""},
-	{"idiom", "kutu buku", "orang yang gemar membaca", "Sejak kecil ia dikenal sebagai kutu buku.", "harfiah: kutu di buku", "dataset-subset-akspen", "", ""},
+	{"idiom", "besar kepala", "sombong, merasa dirinya paling hebat", "Baru sekali menang, ia sudah besar kepala.", "kategori: Idiom; harfiah: kepala yang besar", "dataset-subset-akspen", "", ""},
+	{"idiom", "buah bibir", "bahan pembicaraan orang banyak", "Kemenangannya menjadi buah bibir di sekolah.", "kategori: Idiom; harfiah: buah dari bibir", "dataset-subset-akspen", "", ""},
+	{"idiom", "kambing hitam", "orang yang dipersalahkan atas kesalahan orang lain", "Jangan jadikan dia kambing hitam kegagalan tim.", "kategori: Idiom; harfiah: kambing berwarna hitam", "dataset-subset-akspen", "", ""},
+	{"idiom", "naik daun", "sedang terkenal atau digemari", "Novel barunya sedang naik daun.", "kategori: Idiom; harfiah: daun yang naik", "dataset-subset-akspen", "", ""},
+	{"idiom", "banting tulang", "bekerja keras", "Ayah banting tulang demi biaya sekolah anaknya.", "kategori: Idiom; harfiah: membanting tulang", "dataset-subset-akspen", "", ""},
+	{"idiom", "kepala batu", "keras kepala, sulit dinasihati", "Anak itu kepala batu, tidak mau mendengar.", "kategori: Idiom; harfiah: kepala dari batu", "dataset-subset-akspen", "", ""},
+	{"idiom", "lapang dada", "sabar dan menerima dengan ikhlas", "Ia menerima kritik dengan lapang dada.", "kategori: Idiom; harfiah: dada yang lapang", "dataset-subset-akspen", "", ""},
+	{"idiom", "kutu buku", "orang yang gemar membaca", "Sejak kecil ia dikenal sebagai kutu buku.", "kategori: Idiom; harfiah: kutu di buku", "dataset-subset-akspen", "", ""},
 	{"kosakata", "senja", "waktu menjelang matahari terbenam", "Senja turun perlahan di tepi danau.", "sinonim: petang, lembayung", "dataset-subset-akspen", "", ""},
 	{"kosakata", "rindu", "rasa ingin bertemu orang atau tempat yang jauh", "Rindu pada ibu tak pernah padam.", "sinonim: kangen, kerinduan", "dataset-subset-akspen", "", ""},
 	{"kosakata", "nestapa", "kesedihan yang mendalam", "Hidupnya diliputi nestapa.", "sinonim: lara, duka", "dataset-subset-akspen", "", ""},
@@ -479,9 +480,26 @@ var akspenToolsLocalEntries = []akspenToolsEntry{
 	{"konjugasi", "sapu", "alat untuk membersihkan lantai; membersihkan", "Ia menyapu halaman.", "menyapu, disapu, penyapu, tersapu", "dataset-subset-akspen", "", ""},
 	{"konjugasi", "go", "pergi (bahasa Inggris)", "I go to school every day.", "go, went, gone, going, goes", "dataset-subset-akspen", "", ""},
 	{"konjugasi", "write", "menulis (bahasa Inggris)", "He writes a novel.", "write, wrote, written, writing, writes", "dataset-subset-akspen", "", ""},
+	{"istilah", "POV", "sudut pandang penceritaan: siapa yang melihat dan menceritakan peristiwa", "POV orang pertama membuat pembaca dekat dengan tokoh.", "kategori: Narasi", "dataset-subset-akspen", "", ""},
+	{"istilah", "klimaks", "titik ketegangan tertinggi dalam cerita sebelum penyelesaian", "Klimaks bab itu membuat pembaca menahan napas.", "kategori: Struktur", "dataset-subset-akspen", "", ""},
+	{"istilah", "dialog tag", "penanda penutur sesudah atau sebelum dialog, mis. katanya", "Dialog tag yang hemat membuat percakapan mengalir.", "kategori: Dialog", "dataset-subset-akspen", "", ""},
+	{"istilah", "show don't tell", "menunjukkan lewat tindakan dan detail, bukan menyebut sifat tokoh langsung", "Prinsip show don't tell membuat adegan terasa hidup.", "kategori: Teknik", "dataset-subset-akspen", "", ""},
+	{"kolokasi", "mengambil keputusan", "menetapkan pilihan setelah mempertimbangkan", "Ia mengambil keputusan untuk pulang.", "kategori: Kata Kerja + Objek", "dataset-subset-akspen", "", ""},
+	{"kolokasi", "hujan deras", "hujan yang lebat", "Hujan deras mengguyur desa sejak sore.", "kategori: Nomina + Sifat", "dataset-subset-akspen", "", ""},
+	{"kolokasi", "tidur nyenyak", "tidur pulas tanpa gangguan", "Bayi itu tidur nyenyak dalam pelukan ibunya.", "kategori: Frasa Tetap", "dataset-subset-akspen", "", ""},
+	{"aksara", "ꦲ", "ha, huruf pertama aksara Jawa (hanacaraka)", "ꦲꦤꦕꦫꦏ dibaca hanacaraka.", "bahasa: Jawa; kategori: Aksara Jawa", "dataset-subset-akspen", "", ""},
+	{"aksara", "ᜀ", "a, huruf vokal aksara Baybayin", "ᜀ adalah huruf a dalam Baybayin.", "bahasa: Tagalog; kategori: Baybayin", "dataset-subset-akspen", "", ""},
+	{"bahasa-daerah", "mangan", "makan", "Wis mangan durung? (Sudah makan belum?)", "bahasa: Jawa", "dataset-subset-akspen", "", ""},
+	{"bahasa-daerah", "wilujeng", "selamat, sejahtera; dipakai dalam salam", "Wilujeng enjing, kumaha damang?", "bahasa: Sunda", "dataset-subset-akspen", "", ""},
+	{"bahasa-daerah", "matur nuwun", "terima kasih", "Matur nuwun sanget, sampun dibantu.", "bahasa: Jawa", "dataset-subset-akspen", "", ""},
 }
 
-var akspenToolsTypes = []string{"idiom", "kosakata", "ipa", "konjugasi"}
+// Type dataset panel yang boleh diminta frontend. Panel
+// menambah type baru = tambah di sini + wiring tool-nya.
+var akspenToolsTypes = []string{
+	"idiom", "kosakata", "istilah", "kolokasi",
+	"aksara", "bahasa-daerah", "ipa", "konjugasi",
+}
 
 func normalizeToolsQuery(q string) string {
 	return strings.Join(strings.Fields(strings.ToLower(strings.TrimSpace(q))), " ")
@@ -570,7 +588,7 @@ func parseToolsAPIQuery(w http.ResponseWriter, r *http.Request) (
 	}
 	limit = 20
 	if v, err := strconv.Atoi(params.Get("limit")); err == nil {
-		limit = min(max(v, 1), 50)
+		limit = min(max(v, 1), 100)
 	}
 	if v, err := strconv.Atoi(params.Get("offset")); err == nil {
 		offset = min(max(v, 0), 100000)

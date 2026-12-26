@@ -1,16 +1,18 @@
 "use client";
 
 // Riwayat Analisis member (/tools/riwayat-analisis): daftar
-// kiriman sendiri + filter status, detail hasil AI vs Admin
-// berdampingan, dan Penilaian Ulang. Tamu diajak masuk.
+// kiriman sendiri + filter status di halaman, detail hasil
+// AI vs Admin berdampingan di popup card tengah blur
+// (AiResultPopup), dan Penilaian Ulang. Tamu diajak masuk.
 
 import Link from "@/components/LocaleLink";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AnalysisCompare,
   AnalysisMetaChips,
   aiAssessmentOf,
 } from "@/components/AnalysisAdminUi";
+import { AiResultPopup } from "@/components/AiResultCard";
 import { ModalShell } from "@/components/ModalShell";
 import {
   ANALYSIS_STATUS_LABEL,
@@ -148,12 +150,10 @@ function AnalysisDetail({
     (item.status === "done" || item.status === "rejected");
   const [textOpen, setTextOpen] = useState(false);
   return (
-    <article className="aks-card aks-card-pad" aria-label={`Detail ${itemTitle(item)}`}>
+    <article aria-label={`Detail ${itemTitle(item)}`}>
+      <div className="max-h-[58vh] overflow-y-auto overscroll-contain pr-1">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="break-words font-reader text-[24px] font-bold leading-tight text-ink dark:text-white">
-            {itemTitle(item)}
-          </h2>
           {context ? (
             <p className="mt-1 break-words text-sm font-semibold text-ink/60 dark:text-white/60">
               {context}
@@ -221,6 +221,7 @@ function AnalysisDetail({
           ) : null}
         </>
       ) : null}
+      </div>
 
       <div className="mt-4 flex flex-wrap gap-2">
         {canReassess ? (
@@ -252,8 +253,8 @@ export function RiwayatAnalisisSection() {
   const [detail, setDetail] = useState<AnalysisRequestItem | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [reassessOpen, setReassessOpen] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
   const [notice, setNotice] = useState("");
-  const detailRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     setError("");
@@ -275,9 +276,13 @@ export function RiwayatAnalisisSection() {
       const list = await load();
       if (cancelled) return;
       const wanted = new URLSearchParams(window.location.search).get("id");
-      const first =
-        list.find((i) => i.id === wanted) ?? list[0] ?? null;
-      if (first) setSelectedId(first.id);
+      const target = list.find((i) => i.id === wanted) ?? null;
+      // Deep link ?id= langsung membuka popup detailnya;
+      // tanpa id daftar tampil dulu, detail dibuka dari baris.
+      if (target) {
+        setSelectedId(target.id);
+        setDetailOpen(true);
+      }
     })();
     return () => {
       cancelled = true;
@@ -336,17 +341,17 @@ export function RiwayatAnalisisSection() {
     setSelectedId(item.id);
     setDetail(null);
     setNotice("");
+    setDetailOpen(true);
     const url = new URL(window.location.href);
     url.searchParams.set("id", item.id);
     window.history.replaceState(window.history.state, "", url);
-    if (window.innerWidth < 1024) {
-      requestAnimationFrame(() =>
-        detailRef.current?.scrollIntoView({
-          behavior: "smooth",
-          block: "start",
-        }),
-      );
-    }
+  }
+
+  function closeDetail() {
+    setDetailOpen(false);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("id");
+    window.history.replaceState(window.history.state, "", url);
   }
 
   async function afterReassess(updated: AnalysisRequestItem | null) {
@@ -478,7 +483,7 @@ export function RiwayatAnalisisSection() {
                 })}
               </div>
 
-              <div className="mt-4 grid items-start gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
+              <div className="mt-4">
                 <div className="aks-card overflow-hidden">
                   <ul
                     className="max-h-[560px] divide-y divide-ink/[0.07] overflow-y-auto overscroll-contain dark:divide-white/[0.08]"
@@ -510,14 +515,17 @@ export function RiwayatAnalisisSection() {
                                 </span>
                                 <AnalysisMetaChips item={item} />
                               </span>
-                              <span className="mt-1 block truncate text-[13px] text-ink/55 dark:text-white/55">
-                                {[
-                                  itemContext(item),
-                                  scores ? `Skor ${scores}` : "",
-                                  formatAnalysisDate(item.createdAt),
-                                ]
-                                  .filter(Boolean)
-                                  .join(" · ")}
+                              <span className="mt-1 flex items-center gap-2 text-[13px] text-ink/55 dark:text-white/55">
+                                <span className="min-w-0 flex-1 truncate">
+                                  {[
+                                    itemContext(item),
+                                    scores ? `Skor ${scores}` : "",
+                                    formatAnalysisDate(item.createdAt),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </span>
+                                <span aria-hidden="true" className="shrink-0 text-ink/35 dark:text-white/35">›</span>
                               </span>
                             </button>
                           </li>
@@ -527,22 +535,20 @@ export function RiwayatAnalisisSection() {
                   </ul>
                 </div>
 
-                <div ref={detailRef} className="min-w-0 scroll-mt-24">
-                  {selected ? (
-                    <AnalysisDetail
-                      item={selected}
-                      detailLoading={detailLoading}
-                      onReassess={() => setReassessOpen(true)}
-                    />
-                  ) : (
-                    <div className="aks-card aks-card-pad">
-                      <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
-                        Pilih kiriman di daftar buat melihat hasilnya.
-                      </p>
-                    </div>
-                  )}
-                </div>
               </div>
+              {detailOpen && selected ? (
+                <AiResultPopup
+                  eyebrow="Riwayat Analisis"
+                  title={itemTitle(selected)}
+                  onClose={closeDetail}
+                >
+                  <AnalysisDetail
+                    item={selected}
+                    detailLoading={detailLoading}
+                    onReassess={() => setReassessOpen(true)}
+                  />
+                </AiResultPopup>
+              ) : null}
             </>
           )}
         </>

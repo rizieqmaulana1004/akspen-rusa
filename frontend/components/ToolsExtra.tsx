@@ -11,6 +11,18 @@ import { fetchGlossaryTerms, type GlossaryTerm } from "@/lib/glossary";
 import { lookupKbbi } from "@/lib/kbbi";
 import { API_URL } from "@/lib/apiUrl";
 import { CategoryFilter } from "@/components/CategoryFilter";
+import {
+  EntryList,
+  EntryPopup,
+  glossaryToDisplay,
+  usePanelEntries,
+} from "@/components/PanelEntries";
+import {
+  filterDisplayEntries,
+  mergeDisplayEntries,
+  panelToDisplay,
+  type DisplayEntry,
+} from "@/lib/toolsEntries";
 import { DictionaryList } from "@/components/DictionaryList";
 import { DictionaryPopup } from "@/components/DictionaryPopup";
 import { SaveToFlashcardButton } from "@/components/FlashcardTools";
@@ -653,7 +665,11 @@ export function TranslateSection() {
   const [to, setTo] = useState("en");
   const [text, setText] = useState("");
   const [result, setResult] = useState("");
+  // Label hasil dibekukan saat menerjemahkan: ganti bahasa di
+  // halaman sesudahnya tidak mengubah label hasil tersimpan.
+  const [resultMeta, setResultMeta] = useState<{ from: string; to: string; source: string } | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+  const [popupOpen, setPopupOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const reqRef = useRef(0);
 
@@ -663,7 +679,9 @@ export function TranslateSection() {
     const req = ++reqRef.current;
     setState("loading");
     setResult("");
+    setResultMeta({ from, to, source: q });
     setCopied(false);
+    setPopupOpen(true);
     try {
       const out = await translateText(q, from, to);
       if (reqRef.current !== req) return;
@@ -674,6 +692,7 @@ export function TranslateSection() {
     }
   }
 
+  const langName = (code: string) => LANGUAGES.find(([c]) => c === code)?.[1] ?? code;
   const selectCls = "aks-input mt-0 min-h-[44px] min-w-0 flex-1";
   return (
     <section aria-labelledby="translate-title">
@@ -687,7 +706,15 @@ export function TranslateSection() {
           </select>
           <button type="button" aria-label="Tukar bahasa"
             className="aks-btn-secondary shrink-0 px-3"
-            onClick={() => { reqRef.current += 1; setFrom(to); setTo(from); if (result) { setText(result); setResult(text); } setState("idle"); }}>⇄</button>
+            onClick={() => {
+              reqRef.current += 1;
+              setFrom(to); setTo(from); setState("idle"); setPopupOpen(false);
+              if (result && resultMeta) {
+                setText(result);
+                setResult(text);
+                setResultMeta({ from: resultMeta.to, to: resultMeta.from, source: result });
+              }
+            }}>⇄</button>
           <select value={to} onChange={(e) => setTo(e.target.value)} className={selectCls} aria-label="Bahasa tujuan">
             {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
           </select>
@@ -695,28 +722,54 @@ export function TranslateSection() {
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4}
           placeholder="Tulis teks yang mau diterjemahkan…"
           className="aks-input mt-3 w-full resize-y leading-7" aria-label="Teks yang diterjemahkan" />
-        <button type="button" className="aks-btn-primary mt-3"
-          disabled={state === "loading" || !text.trim()} onClick={() => void run()}>
-          {state === "loading" ? "Menerjemahkan…" : "Terjemahkan"}
-        </button>
-        {state === "error" && (
-          <p className="mt-4 text-sm font-semibold text-danger">
-            Penerjemah belum bisa dihubungi. Coba lagi sebentar.
-          </p>
-        )}
-        {result && (
-          <div className="mt-4 rounded-2xl bg-ink/[0.05] px-4 py-3 dark:bg-white/[0.07]">
-            <p className="whitespace-pre-wrap break-words font-reader text-xl font-bold leading-8">{result}</p>
-            <button type="button" className="aks-btn-secondary mt-3 px-4"
-              onClick={() => {
-                void navigator.clipboard?.writeText(result)
-                  .then(() => setCopied(true))
-                  .catch(() => setCopied(false));
-              }}>
-              {copied ? "Tersalin" : "Salin Hasil"}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" className="aks-btn-primary"
+            disabled={state === "loading" || !text.trim()} onClick={() => void run()}>
+            {state === "loading" ? "Menerjemahkan…" : "Terjemahkan"}
+          </button>
+          {result && !popupOpen ? (
+            <button type="button" className="aks-btn-secondary" onClick={() => setPopupOpen(true)}>
+              Lihat Hasil Terakhir
             </button>
-          </div>
-        )}
+          ) : null}
+        </div>
+        {popupOpen && resultMeta ? (
+          <DictionaryPopup
+            eyebrow="Penerjemah"
+            title={`${langName(resultMeta.from)} → ${langName(resultMeta.to)}`}
+            onClose={() => setPopupOpen(false)}
+          >
+            {state === "loading" ? (
+              <p role="status" className="py-6 text-center text-sm font-semibold text-ink/60 dark:text-white/60">
+                Menerjemahkan…
+              </p>
+            ) : state === "error" ? (
+              <div role="alert">
+                <p className="text-sm font-semibold text-danger">
+                  Penerjemah belum bisa dihubungi. Coba lagi sebentar.
+                </p>
+                <button type="button" className="aks-btn-secondary mt-3" onClick={() => void run()}>Coba Lagi</button>
+              </div>
+            ) : result ? (
+              <div>
+                <p className="whitespace-pre-wrap break-words text-sm leading-6 text-ink/60 dark:text-white/60">
+                  {resultMeta.source}
+                </p>
+                <div className="mt-3 max-h-[46vh] overflow-y-auto overscroll-contain rounded-2xl bg-ink/[0.05] px-4 py-3 dark:bg-white/[0.07]">
+                  <p className="whitespace-pre-wrap break-words font-reader text-xl font-bold leading-8">{result}</p>
+                </div>
+                <button type="button" className="aks-btn-secondary mt-3 px-4"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(result)
+                      .then(() => setCopied(true))
+                      .catch(() => setCopied(false));
+                  }}>
+                  {copied ? "Tersalin" : "Salin Hasil"}
+                </button>
+              </div>
+            ) : null}
+          </DictionaryPopup>
+        ) : null}
         <p className="mt-4 border-t border-ink/10 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/10 dark:text-white/50">
           Terjemahan otomatis gratis, hasil bisa kurang tepat untuk kalimat panjang.
         </p>
@@ -732,13 +785,6 @@ const SORT_OPTIONS = [
   { value: "za", label: "Z–A" },
   { value: "kategori", label: "Kategori" },
 ];
-function sortTerms(list: GlossaryTerm[], sort: string): GlossaryTerm[] {
-  const out = [...list];
-  if (sort === "za") out.sort((a, b) => b.term.localeCompare(a.term, "id"));
-  else if (sort === "kategori") out.sort((a, b) => a.category.localeCompare(b.category, "id") || a.term.localeCompare(b.term, "id"));
-  else out.sort((a, b) => a.term.localeCompare(b.term, "id"));
-  return out;
-}
 
 export function KosakataSastraSection() {
   const [terms, setTerms] = useState<GlossaryTerm[]>([]);
@@ -747,10 +793,12 @@ export function KosakataSastraSection() {
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
-  const [selected, setSelected] = useState<GlossaryTerm | null>(null);
+  const [selected, setSelected] = useState<DisplayEntry | null>(null);
   const [sort, setSort] = useState("az");
-  const [limit, setLimit] = useState(20);
-  const sentinelRef = useRef<HTMLLIElement | null>(null);
+  // Dataset panel type "kosakata" digabung glossary admin
+  // kind "sastra" (admin menimpa kata sama); panel mati =
+  // glossary tampil utuh.
+  const panel = usePanelEntries(["kosakata"], q);
 
   useEffect(() => {
     let cancelled = false;
@@ -764,25 +812,25 @@ export function KosakataSastraSection() {
   }, [reloadKey]);
 
   const categories = useMemo(
-    () => [...new Set(terms.map((t) => t.category))], [terms]);
-  const filtered = useMemo(() => terms.filter((t) => {
-    if (category && t.category !== category) return false;
-    const needle = q.trim().toLowerCase();
-    return !needle || [t.term, t.category, t.definition, t.example]
-      .join(" ").toLowerCase().includes(needle);
-  }), [terms, q, category]);
-  const shown = useMemo(() => sortTerms(filtered, sort), [filtered, sort]);
-  useEffect(() => { setLimit(20); }, [q, category, sort]);
-  useEffect(() => {
-    const el = sentinelRef.current;
-    if (!el) return;
-    const io = new IntersectionObserver(
-      (entries) => { if (entries[0]?.isIntersecting) setLimit((n) => n + 20); },
-      { root: el.closest("[data-scroll-box]"), rootMargin: "200px" },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [shown.length, limit]);
+    () => [...new Set([
+      ...terms.map((t) => t.category),
+      ...panel.entries.map((e) => e.category || "Umum"),
+    ])],
+    [terms, panel.entries]);
+  const shown = useMemo(() => {
+    const admin = filterDisplayEntries(terms.map(glossaryToDisplay), q, category);
+    const fromPanel = panel.entries
+      .map((e) => panelToDisplay(e, "Umum"))
+      .filter((e) => !category || e.category === category);
+    const out = mergeDisplayEntries([admin, fromPanel]);
+    if (sort === "za") out.sort((a, b) => b.term.localeCompare(a.term, "id"));
+    else if (sort === "kategori") {
+      out.sort((a, b) => a.category.localeCompare(b.category, "id") || a.term.localeCompare(b.term, "id"));
+    } else out.sort((a, b) => a.term.localeCompare(b.term, "id"));
+    return out;
+  }, [terms, panel.entries, q, category, sort]);
+  const showLoading = loading && panel.loading && !panel.panelActive;
+  const showError = error && !panel.panelActive && !panel.loading;
 
   return (
     <section aria-labelledby="kosakata-sastra-title">
@@ -800,64 +848,40 @@ export function KosakataSastraSection() {
           categories={categories}
           value={category}
           onChange={setCategory}
-          countLabel={loading ? "Memuat…" : error ? "Gagal dimuat" : `${shown.length} kata`}
+          countLabel={panel.panelActive
+            ? `${panel.total} kata`
+            : showLoading ? "Memuat…" : showError ? "Gagal dimuat" : `${shown.length} kata`}
           sortOptions={SORT_OPTIONS}
           sortValue={sort}
           onSortChange={setSort}
         />
-        {loading ? (
+        {showLoading ? (
           <p role="status" className="mt-4 text-sm font-semibold text-ink/60 dark:text-white/60">
             Memuat kosakata sastra…
           </p>
-        ) : error ? (
+        ) : showError ? (
           <div role="alert" className="mt-4 flex flex-wrap items-center gap-3">
             <p className="text-sm font-semibold text-danger">Kosakata sastra belum bisa dimuat.</p>
             <button type="button" className="aks-btn-secondary" onClick={() => setReloadKey((k) => k + 1)}>Coba Lagi</button>
           </div>
         ) : (
-          <>
-            <div data-scroll-box className="mt-2 max-h-[420px] overflow-y-auto overscroll-contain rounded-2xl border border-ink/10 px-2 dark:border-white/10 sm:max-h-[520px]">
-            <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
-              {shown.slice(0, limit).map((t) => (
-                <li key={t.id}>
-                  <button type="button" onClick={() => setSelected(t)}
-                    aria-label={`Lihat detail ${t.term}`}
-                    className="flex min-h-[48px] w-full items-center gap-3 px-1 py-2.5 text-left transition hover:bg-ice-soft/50 dark:hover:bg-white/[0.04]">
-                    <span className="min-w-0 flex-1 truncate font-reader text-[16px] font-bold text-ink dark:text-white">{t.term}</span>
-                    <span aria-hidden="true" className="shrink-0 text-ink/35 dark:text-white/35">›</span>
-                  </button>
-                </li>
-              ))}
-              {shown.length > limit ? (
-                <li ref={sentinelRef} aria-hidden="true" className="py-3 text-center text-[13px] font-semibold text-ink/45 dark:text-white/45">
-                  Memuat lagi…
-                </li>
-              ) : null}
-            </ul>
-            </div>
-            {shown.length === 0 && (
-              <p className="mt-4 text-sm text-ink/60 dark:text-white/60">
-                Tidak ada kata yang cocok. Coba kata lain.
-              </p>
-            )}
-          </>
+          <EntryList
+            entries={shown}
+            emptyText="Tidak ada kata yang cocok. Coba kata lain."
+            hasMore={panel.hasMore}
+            loadingMore={panel.loadingMore}
+            onLoadMore={panel.loadMore}
+            resetKey={`${q}|${category}|${sort}`}
+            onPick={setSelected}
+          />
         )}
       </div>
       {selected ? (
-        <DictionaryPopup
+        <EntryPopup
           eyebrow={`Kosakata Sastra · ${selected.category}`}
-          title={selected.term}
+          entry={selected}
           onClose={() => setSelected(null)}
-        >
-          <p className="break-words text-[15px] leading-7 text-ink/85 dark:text-white/85">
-            {selected.definition}
-          </p>
-          {selected.example ? (
-            <p className="mt-3 break-words border-l-2 border-ice/50 pl-3 font-reader text-[15px] italic leading-7 text-ink/70 dark:text-white/70">
-              {selected.example}
-            </p>
-          ) : null}
-        </DictionaryPopup>
+        />
       ) : null}
     </section>
   );
@@ -874,6 +898,8 @@ export function NamaTokohSection() {
   const [era, setEra] = useState<NameEra>("modern");
   const [count, setCount] = useState(12);
   const [names, setNames] = useState<GeneratedName[]>([]);
+  const [namesOrigin, setNamesOrigin] = useState(origin);
+  const [popupOpen, setPopupOpen] = useState(false);
   const [copied, setCopied] = useState("");
   const [favorites, setFavorites] = useState<string[]>(() => {
     try {
@@ -882,11 +908,15 @@ export function NamaTokohSection() {
     } catch { return []; }
   });
 
-  const generate = (o = origin, g = gender, gr = genre, e = era, c = count) => {
-    setNames(generateNames({ count: c, origin: o, gender: g, genre: gr, era: e, exclude: favorites }));
+  // Hasil generate tampil popup card (scroll internal), bukan
+  // nempel di bawah form. Ganti pilihan saja tidak membuka
+  // popup; hasil lama tetap tersimpan buat dibuka lagi.
+  const generate = () => {
+    setNames(generateNames({ count, origin, gender, genre, era, exclude: favorites }));
+    setNamesOrigin(origin);
     setCopied("");
+    setPopupOpen(true);
   };
-  useEffect(() => { generate(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const copy = (text: string) => {
     void navigator.clipboard?.writeText(text).then(() => setCopied(text)).catch(() => setCopied(""));
@@ -898,6 +928,11 @@ export function NamaTokohSection() {
       return next;
     });
   };
+  const copiedNote = copied ? (
+    <p role="status" className="text-sm font-semibold text-success dark:text-success-bright">
+      {`Tersalin${copied.includes("\n") ? ` ${copied.split("\n").length} nama` : `: ${copied}`}`}
+    </p>
+  ) : null;
 
   const selectCls = "aks-input mt-0 w-full min-w-0";
   return (
@@ -910,7 +945,7 @@ export function NamaTokohSection() {
           <label className="block min-w-0">
             <span className="aks-label">Negara</span>
             <select className={selectCls} value={origin} aria-label="Negara"
-              onChange={(e) => { setOrigin(e.target.value); generate(e.target.value); }}>
+              onChange={(e) => setOrigin(e.target.value)}>
               {NAME_ORIGINS.map((o) => (
                 <option key={o} value={o}>{NAME_ORIGIN_LABELS[o] ?? o}</option>
               ))}
@@ -919,7 +954,7 @@ export function NamaTokohSection() {
           <label className="block min-w-0">
             <span className="aks-label">Era</span>
             <select className={selectCls} value={era} aria-label="Era"
-              onChange={(e) => { const v = e.target.value as NameEra; setEra(v); generate(origin, gender, genre, v); }}>
+              onChange={(e) => setEra(e.target.value as NameEra)}>
               {NAME_ERAS.map((e) => (
                 <option key={e} value={e}>{NAME_ERA_LABELS[e]}</option>
               ))}
@@ -928,7 +963,7 @@ export function NamaTokohSection() {
           <label className="block min-w-0">
             <span className="aks-label">Jenis tokoh</span>
             <select className={selectCls} value={gender} aria-label="Jenis tokoh"
-              onChange={(e) => { const v = e.target.value as NameGender; setGender(v); generate(origin, v); }}>
+              onChange={(e) => setGender(e.target.value as NameGender)}>
               <option value="neutral">Netral</option>
               <option value="male">Laki-laki</option>
               <option value="female">Perempuan</option>
@@ -937,7 +972,7 @@ export function NamaTokohSection() {
           <label className="block min-w-0">
             <span className="aks-label">Genre</span>
             <select className={selectCls} value={genre} aria-label="Genre"
-              onChange={(e) => { const v = e.target.value as NameGenre; setGenre(v); generate(origin, gender, v); }}>
+              onChange={(e) => setGenre(e.target.value as NameGenre)}>
               <option value="modern">Modern</option>
               <option value="romance">Romansa</option>
               <option value="mystery">Misteri / Klasik</option>
@@ -947,7 +982,7 @@ export function NamaTokohSection() {
           <label className="block min-w-0">
             <span className="aks-label">Jumlah</span>
             <select className={selectCls} value={count} aria-label="Jumlah nama"
-              onChange={(e) => { const v = Number(e.target.value); setCount(v); generate(origin, gender, genre, era, v); }}>
+              onChange={(e) => setCount(Number(e.target.value))}>
               {[12, 24, 48, 96].map((c) => (
                 <option key={c} value={c}>{`${c} nama`}</option>
               ))}
@@ -956,37 +991,55 @@ export function NamaTokohSection() {
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <button type="button" className="aks-btn-primary" onClick={() => generate()}>
-            Buat Nama Lagi
+          <button type="button" className="aks-btn-primary" onClick={generate}>
+            Buat Nama
           </button>
-          <button type="button" className="aks-btn-secondary"
-            onClick={() => copy(names.map((n) => n.full).join("\n"))}>
-            Salin Semua
-          </button>
-          {copied ? (
-            <p role="status" className="text-sm font-semibold text-success dark:text-success-bright">
-              {`Tersalin${copied.includes("\n") ? ` ${copied.split("\n").length} nama` : `: ${copied}`}`}
-            </p>
+          {names.length > 0 && !popupOpen ? (
+            <button type="button" className="aks-btn-secondary" onClick={() => setPopupOpen(true)}>
+              {`Lihat Hasil Terakhir (${names.length})`}
+            </button>
           ) : null}
+          {!popupOpen ? copiedNote : null}
         </div>
 
-        <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {names.map((n) => (
-            <li key={n.full} className="flex min-w-0 items-center gap-1 rounded-2xl border border-ink/[0.08] px-3 py-2 dark:border-white/10">
-              <button type="button" onClick={() => copy(n.full)}
-                className="flex min-h-[44px] min-w-0 flex-1 items-center break-words text-left font-reader text-[16px] font-semibold leading-snug text-ink dark:text-white"
-                aria-label={`Salin ${n.full}`}>
-                {n.full}
+        {popupOpen ? (
+          <DictionaryPopup
+            eyebrow="Generator Nama Tokoh"
+            title={`${names.length} Nama ${NAME_ORIGIN_LABELS[namesOrigin] ?? namesOrigin}`}
+            onClose={() => setPopupOpen(false)}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className="aks-btn-primary" onClick={generate}>
+                Buat Nama Lagi
               </button>
-              <button type="button" onClick={() => toggleFavorite(n.full)}
-                aria-label={favorites.includes(n.full) ? `Hapus favorit ${n.full}` : `Favoritkan ${n.full}`}
-                aria-pressed={favorites.includes(n.full)}
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg leading-none transition ${favorites.includes(n.full) ? "text-amber-500" : "text-ink/50 hover:text-amber-500 dark:text-white/50"}`}>
-                {favorites.includes(n.full) ? "★" : "☆"}
+              <button type="button" className="aks-btn-secondary"
+                onClick={() => copy(names.map((n) => n.full).join("\n"))}>
+                Salin Semua
               </button>
-            </li>
-          ))}
-        </ul>
+              {copiedNote}
+            </div>
+            <ul className="mt-4 grid max-h-[50vh] gap-2 overflow-y-auto overscroll-contain pr-1 sm:grid-cols-2">
+              {names.map((n) => (
+                <li key={n.full} className="flex min-w-0 items-center gap-1 rounded-2xl border border-ink/[0.08] px-3 py-2 dark:border-white/10">
+                  <button type="button" onClick={() => copy(n.full)}
+                    className="flex min-h-[44px] min-w-0 flex-1 items-center break-words text-left font-reader text-[16px] font-semibold leading-snug text-ink dark:text-white"
+                    aria-label={`Salin ${n.full}`}>
+                    {n.full}
+                  </button>
+                  <button type="button" onClick={() => toggleFavorite(n.full)}
+                    aria-label={favorites.includes(n.full) ? `Hapus favorit ${n.full}` : `Favoritkan ${n.full}`}
+                    aria-pressed={favorites.includes(n.full)}
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg leading-none transition ${favorites.includes(n.full) ? "text-amber-500" : "text-ink/50 hover:text-amber-500 dark:text-white/50"}`}>
+                    {favorites.includes(n.full) ? "★" : "☆"}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 text-[13px] leading-5 text-ink/55 dark:text-white/55">
+              Ketuk nama buat menyalin, bintang buat favorit.
+            </p>
+          </DictionaryPopup>
+        ) : null}
 
         {favorites.length > 0 ? (
           <div className="mt-6 border-t border-ink/[0.08] pt-4 dark:border-white/10">
@@ -1011,4 +1064,3 @@ export function NamaTokohSection() {
     </section>
   );
 }
-

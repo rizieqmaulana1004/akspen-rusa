@@ -51,7 +51,7 @@ ulang sebelum ingest besar karena syarat bisa berubah.
 - `izin-perlu`: jangan perluas sebelum izin tertulis.
 - `jangan-pakai`: dilarang untuk pola yang dicatat di risiko.
 
-## Tabel registry (31 sumber)
+## Tabel registry (37 sumber)
 
 | Sumber | Kategori | Lisensi | Status | Atribusi teks |
 | --- | --- | --- | --- | --- |
@@ -86,6 +86,12 @@ ulang sebelum ingest besar karena syarat bisa berubah.
 | Sastrawi (stemmer Indonesia) | Konjugasi & Morfologi | Algoritma/kode MIT; kamus kata dasar bawaan dari Kateglo berlisensi NC | siap-ingest | Stemming: algoritma Sastrawi (MIT). |
 | CEFR-J Wordlist | Kamus & Leksikon | Bebas dipakai termasuk komersial dengan sitasi (Tono Laboratory, TUFS); bukan lisensi CC | siap-ingest | Level kata A1-B2: CEFR-J Wordlist (Tono Laboratory, TUFS). |
 | Octanove Vocabulary Profile | Kamus & Leksikon | CC BY-SA 4.0 | siap-ingest | Level kata C1-C2: Octanove Vocabulary Profile (Octanove Labs), CC BY-SA 4.0. |
+| Kaikki/Wiktextract ungkapan, kosakata sastra & istilah (id/ms) (`kaikki-sastra`) | Kamus & Leksikon | CC BY-SA 4.0 (teks Wiktionary, dual GFDL) | cache-panel | Data ungkapan/kosakata/istilah: Wiktionary via Kaikki/Wiktextract, CC BY-SA 4.0. |
+| Wikipedia bahasa Indonesia: frasa Latin, peribahasa Belanda, majas & kategori ungkapan (`wikipedia-id-ungkapan`) | Kamus & Leksikon | CC BY-SA 4.0 (teks Wikipedia bahasa Indonesia) | cache-panel | Data ungkapan/istilah: Wikipedia bahasa Indonesia, CC BY-SA 4.0. |
+| Kaikki/Wiktextract bahasa daerah Nusantara (`kaikki-bahasa-daerah`) | Bahasa Daerah & Aksara | CC BY-SA 4.0 (teks Wiktionary, dual GFDL) | cache-panel | Data bahasa daerah/aksara: Wiktionary via Kaikki/Wiktextract, CC BY-SA 4.0. |
+| Unicode Character Database: aksara Nusantara (`unicode-aksara`) | Bahasa Daerah & Aksara | Unicode License v3 (permisif, sertakan notice) | cache-panel | Data aksara: Unicode Character Database, Unicode License v3. |
+| Kolokasi bigram+PMI dari Tatoeba Indonesia & UD Indonesian GSD (`korpus-kolokasi`) | Korpus & Contoh Kalimat | Tatoeba CC BY 2.0 FR; UD Indonesian GSD CC BY-SA 4.0 (per record) | cache-panel | Kolokasi dihitung dari korpus Tatoeba (CC BY 2.0 FR) dan Universal Dependencies Indonesian GSD (CC BY-SA 4.0). |
+| Kosakata sastra klasik Wikisumber + gloss Wiktionary (`wikisumber-kosakata-klasik`) | Sastra Domain Publik | Karya domain publik (penulis wafat <=1955); gloss/suntingan CC BY-SA 4.0 | cache-panel | Kosakata dari karya domain publik via Wikisumber; gloss Wiktionary via Kaikki/Wiktextract, CC BY-SA 4.0. |
 
 Detail per sumber (URL audit, cara akses, cakupan, risiko) ada di
 `frontend/lib/sourceRegistry.ts` dan tampil di admin lewat

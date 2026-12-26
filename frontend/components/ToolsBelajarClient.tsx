@@ -23,7 +23,7 @@ import {
   type AkspenAiMessage,
 } from "@/lib/akspenAi";
 import { ApiError } from "@/lib/api";
-import { CleanAiText } from "@/components/AiResultCard";
+import { AiResultPopup, CleanAiText } from "@/components/AiResultCard";
 import { LogoMark } from "@/components/Logo";
 import { useAuth } from "@/lib/auth";
 import {
@@ -395,6 +395,7 @@ export function TanyaAi() {
 
 export function TextTools() {
   const [text, setText] = useState("");
+  const [popupOpen, setPopupOpen] = useState(false);
   const stats = useMemo(() => textStats(text), [text]);
   const repeats = useMemo(() => repeatedWords(text), [text]);
   const adjacent = useMemo(() => adjacentRepeats(text), [text]);
@@ -426,73 +427,84 @@ export function TextTools() {
           placeholder="Tempel atau tulis drafmu di sini…"
           className="aks-input resize-y leading-7"
         />
-        {!hasText ? (
-          <p role="status" className="mt-3 text-sm text-ink/60 dark:text-white/60">
-            Tulis atau tempel teks, statistiknya langsung muncul di sini.
+        {/* Penghitung live memang inti tool ini, jadi ringkas
+            saja yang nempel; statistik lengkap + kata berulang
+            tampil sebagai popup saat tombol ditekan. */}
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <p role="status" aria-live="polite" className="text-[13px] font-semibold tabular-nums text-ink/60 dark:text-white/60">
+            {hasText
+              ? `${stats.words} kata · ${stats.sentences} kalimat`
+              : "Tulis atau tempel teks, hitungannya langsung jalan."}
           </p>
-        ) : (
-        <>
-        <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {statItems.map(([label, value]) => (
-            <div
-              key={label}
-              className="rounded-xl bg-ink/[0.04] px-3 py-2.5 text-center dark:bg-white/[0.06]"
-            >
-              <dd className="text-lg font-extrabold tabular-nums text-ink dark:text-white">
-                {value}
-              </dd>
-              <dt className="mt-0.5 text-[11px] font-semibold leading-tight text-ink/55 dark:text-white/55">
-                {label}
-              </dt>
-            </div>
-          ))}
-        </dl>
-
-        <div className="mt-5 border-t border-ink/10 pt-4 dark:border-white/10">
-          <h4 className="text-sm font-bold text-ink dark:text-white">
-            Kata berulang
-          </h4>
-          {!hasText ? (
-            <p className="mt-1.5 text-sm leading-6 text-ink/60 dark:text-white/60">
-              Kata bermakna yang muncul 3 kali atau lebih bakal
-              ditandai di sini, biar gampang cari variasinya.
-            </p>
-          ) : repeats.length === 0 && adjacent.length === 0 ? (
-            <p className="mt-1.5 text-sm leading-6 text-ink/70 dark:text-white/70">
-              Aman. Tidak ada kata bermakna yang berulang 3 kali atau
-              lebih, dan tidak ada kata dobel yang menempel.
-            </p>
-          ) : (
-            <>
-              {adjacent.length > 0 ? (
-                <p className="mt-1.5 text-sm leading-6 text-danger">
-                  {`Kata dobel menempel: ${adjacent
-                    .map((r) => `“${r.word} ${r.word}”`)
-                    .join(", ")}.`}
-                </p>
-              ) : null}
-              {repeats.length > 0 ? (
-                <ul className="mt-2.5 flex flex-wrap gap-2">
-                  {repeats.map((r) => (
-                    <li
-                      key={r.word}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-ice/40 bg-ice-soft/70 px-3 py-1.5 text-sm font-semibold text-ice-deep dark:border-ice/30 dark:bg-ice/10 dark:text-ice-bright"
-                    >
-                      {`${r.word} `}
-                      <span className="rounded-full bg-ice-calm px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">
-                        {`${r.count}×`}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </>
-          )}
+          <button
+            type="button"
+            disabled={!hasText}
+            onClick={() => setPopupOpen(true)}
+            className="aks-btn-primary disabled:opacity-50"
+          >
+            Lihat Hasil Lengkap
+          </button>
         </div>
-        </>
-        )}
+        {popupOpen ? (
+          <AiResultPopup
+            eyebrow="Hasil Cepat"
+            title="Hitung Kata & Cek Kata Berulang"
+            onClose={() => setPopupOpen(false)}
+          >
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {statItems.map(([label, value]) => (
+                <div
+                  key={label}
+                  className="rounded-xl bg-ink/[0.04] px-3 py-2.5 text-center dark:bg-white/[0.06]"
+                >
+                  <dd className="text-lg font-extrabold tabular-nums text-ink dark:text-white">
+                    {value}
+                  </dd>
+                  <dt className="mt-0.5 text-[11px] font-semibold leading-tight text-ink/55 dark:text-white/55">
+                    {label}
+                  </dt>
+                </div>
+              ))}
+            </dl>
+            <div className="mt-5 border-t border-ink/10 pt-4 dark:border-white/10">
+              <h4 className="text-sm font-bold text-ink dark:text-white">
+                Kata berulang
+              </h4>
+              {repeats.length === 0 && adjacent.length === 0 ? (
+                <p className="mt-1.5 text-sm leading-6 text-ink/70 dark:text-white/70">
+                  Aman. Tidak ada kata bermakna yang berulang 3 kali atau
+                  lebih, dan tidak ada kata dobel yang menempel.
+                </p>
+              ) : (
+                <>
+                  {adjacent.length > 0 ? (
+                    <p className="mt-1.5 text-sm leading-6 text-danger">
+                      {`Kata dobel menempel: ${adjacent
+                        .map((r) => `“${r.word} ${r.word}”`)
+                        .join(", ")}.`}
+                    </p>
+                  ) : null}
+                  {repeats.length > 0 ? (
+                    <ul className="mt-2.5 flex flex-wrap gap-2">
+                      {repeats.map((r) => (
+                        <li
+                          key={r.word}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-ice/40 bg-ice-soft/70 px-3 py-1.5 text-sm font-semibold text-ice-deep dark:border-ice/30 dark:bg-ice/10 dark:text-ice-bright"
+                        >
+                          {`${r.word} `}
+                          <span className="rounded-full bg-ice-calm px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">
+                            {`${r.count}×`}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </>
+              )}
+            </div>
+          </AiResultPopup>
+        ) : null}
       </div>
     </section>
   );
 }
-

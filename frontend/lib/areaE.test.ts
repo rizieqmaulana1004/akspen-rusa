@@ -10,7 +10,7 @@ import {
 } from "./sourceRegistry.ts";
 
 test("registry: id unik, field wajib, URL https audit admin", () => {
-  assert.equal(SOURCE_REGISTRY.length, 31);
+  assert.equal(SOURCE_REGISTRY.length, 37);
   const ids = new Set(SOURCE_REGISTRY.map((s) => s.id));
   assert.equal(ids.size, SOURCE_REGISTRY.length);
   for (const s of SOURCE_REGISTRY) {
@@ -81,7 +81,11 @@ test("registry: filter jalan + status kunci", () => {
   assert.equal(leipzig?.status, "jangan-pakai");
   assert.match(leipzig?.accessNote ?? "", /JANGAN INGEST/);
   for (const id of ["etymdb", "wordfreq", "google-books-ngram",
-    "sastrawi", "cefr-j", "octanove"]) {
+    "sastrawi", "cefr-j", "octanove",
+    // Dataset panel v2.1.0 ter-ingest (source_id asli).
+    "kaikki-sastra", "wikipedia-id-ungkapan",
+    "kaikki-bahasa-daerah", "unicode-aksara", "korpus-kolokasi",
+    "wikisumber-kosakata-klasik"]) {
     assert.ok(SOURCE_REGISTRY.some((s) => s.id === id), id);
   }
   assert.match(

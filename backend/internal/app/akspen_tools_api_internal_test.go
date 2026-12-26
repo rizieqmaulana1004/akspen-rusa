@@ -290,3 +290,36 @@ func TestToolsAPIProbeBedakanTokenSalah(t *testing.T) {
 		t.Fatalf("probe token benar = %v", benar)
 	}
 }
+
+func TestToolsAPINewTypesAndLimit(t *testing.T) {
+	s := toolsAPIServer()
+	// Type dataset baru diterima dan fallback lokal menjawab.
+	for _, typ := range []string{
+		"istilah", "kolokasi", "aksara", "bahasa-daerah",
+	} {
+		body := toolsAPIHandlerRequest(s,
+			"/api/v1/tools/entries?type="+typ)
+		if body["_status"] != float64(http.StatusOK) ||
+			body["source"] != "local_fallback" ||
+			body["count"] == float64(0) {
+			t.Errorf("type %s fallback = %v", typ, body)
+		}
+	}
+	lookup := toolsAPIHandlerRequest(s,
+		"/api/v1/tools/entries/bahasa-daerah/mangan")
+	if lookup["found"] != true {
+		t.Fatalf("lookup bahasa-daerah = %v", lookup)
+	}
+	// Type tak dikenal tetap ditolak; limit dipangkas ke 100.
+	bad := toolsAPIHandlerRequest(s, "/api/v1/tools/entries?type=ngawur")
+	if bad["_status"] != float64(http.StatusBadRequest) {
+		t.Fatalf("type ngawur = %v", bad)
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet,
+		"/api/v1/tools/entries?type=idiom&limit=500&offset=-3", nil)
+	_, _, limit, offset, ok := parseToolsAPIQuery(rec, req)
+	if !ok || limit != 100 || offset != 0 {
+		t.Fatalf("parse limit/offset = %d/%d ok=%v", limit, offset, ok)
+	}
+}

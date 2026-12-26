@@ -5,7 +5,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: "Kredit dan Lisensi — AKSPEN RUSA",
     description:
-      "Sumber data, lisensi, dan atribusi dataset bahasa dan sastra AKSPEN RUSA.",
+      "Sumber data, lisensi, dan atribusi data bahasa dan sastra AKSPEN RUSA.",
     alternates: { canonical: "/kredit-lisensi" },
   };
 }
