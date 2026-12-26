@@ -2,6 +2,7 @@ package app
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -15,6 +16,8 @@ type akspenBankItem struct {
 	Category  string    `json:"category"`
 	Detail    string    `json:"detail"`
 	Status    string    `json:"status"`
+	ImageURL  string    `json:"image_url"`
+	LinkURL   string    `json:"link_url"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
@@ -31,7 +34,7 @@ func (s *server) adminListAkspenBank(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_kind")
 		return
 	}
-	rows, err := s.pool.Query(r.Context(), `SELECT id::text,kind,title,category,detail,status,created_at,updated_at FROM akspen_bank_items WHERE kind=$1 ORDER BY created_at DESC LIMIT 500`, kind)
+	rows, err := s.pool.Query(r.Context(), `SELECT id::text,kind,title,category,detail,status,image_url,link_url,created_at,updated_at FROM akspen_bank_items WHERE kind=$1 ORDER BY created_at DESC LIMIT 500`, kind)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -40,7 +43,7 @@ func (s *server) adminListAkspenBank(w http.ResponseWriter, r *http.Request) {
 	items := []akspenBankItem{}
 	for rows.Next() {
 		var it akspenBankItem
-		if err := rows.Scan(&it.ID, &it.Kind, &it.Title, &it.Category, &it.Detail, &it.Status, &it.CreatedAt, &it.UpdatedAt); err != nil {
+		if err := rows.Scan(&it.ID, &it.Kind, &it.Title, &it.Category, &it.Detail, &it.Status, &it.ImageURL, &it.LinkURL, &it.CreatedAt, &it.UpdatedAt); err != nil {
 			s.serverError(w, err)
 			return
 		}
@@ -55,6 +58,34 @@ type akspenBankBody struct {
 	Category string `json:"category"`
 	Detail   string `json:"detail"`
 	Status   string `json:"status"`
+	ImageURL string `json:"image_url"`
+	LinkURL  string `json:"link_url"`
+}
+
+// Gambar pengumuman: hasil unggahan sendiri atau URL http(s).
+// Link tujuan: http(s) luar atau path internal web ini.
+func validAkspenBankMedia(b *akspenBankBody) bool {
+	b.ImageURL = strings.TrimSpace(b.ImageURL)
+	b.LinkURL = strings.TrimSpace(b.LinkURL)
+	if len(b.ImageURL) > 1000 || len(b.LinkURL) > 1000 {
+		return false
+	}
+	if b.ImageURL != "" && !strings.HasPrefix(b.ImageURL, "/uploads/") {
+		u, err := url.Parse(b.ImageURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return false
+		}
+	}
+	if b.LinkURL != "" {
+		if strings.HasPrefix(b.LinkURL, "/") && !strings.HasPrefix(b.LinkURL, "//") {
+			return true
+		}
+		u, err := url.Parse(b.LinkURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *server) adminCreateAkspenBank(w http.ResponseWriter, r *http.Request) {
@@ -67,7 +98,7 @@ func (s *server) adminCreateAkspenBank(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.Title = strings.TrimSpace(b.Title)
-	if !akspenBankKinds[b.Kind] || b.Title == "" {
+	if !akspenBankKinds[b.Kind] || b.Title == "" || !validAkspenBankMedia(&b) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
@@ -81,7 +112,7 @@ func (s *server) adminCreateAkspenBank(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var it akspenBankItem
-	err := s.pool.QueryRow(r.Context(), `INSERT INTO akspen_bank_items(kind,title,category,detail,status) VALUES($1,$2,$3,$4,$5) RETURNING id::text,kind,title,category,detail,status,created_at,updated_at`, b.Kind, b.Title, b.Category, b.Detail, b.Status).Scan(&it.ID, &it.Kind, &it.Title, &it.Category, &it.Detail, &it.Status, &it.CreatedAt, &it.UpdatedAt)
+	err := s.pool.QueryRow(r.Context(), `INSERT INTO akspen_bank_items(kind,title,category,detail,status,image_url,link_url) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id::text,kind,title,category,detail,status,image_url,link_url,created_at,updated_at`, b.Kind, b.Title, b.Category, b.Detail, b.Status, b.ImageURL, b.LinkURL).Scan(&it.ID, &it.Kind, &it.Title, &it.Category, &it.Detail, &it.Status, &it.ImageURL, &it.LinkURL, &it.CreatedAt, &it.UpdatedAt)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -98,8 +129,12 @@ func (s *server) adminPatchAkspenBank(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &b, 16384, false) {
 		return
 	}
+	if strings.TrimSpace(b.Title) == "" || !validAkspenBankMedia(&b) {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
 	var it akspenBankItem
-	err := s.pool.QueryRow(r.Context(), `UPDATE akspen_bank_items SET title=$2,category=$3,detail=$4,status=$5,updated_at=now() WHERE id=$1 RETURNING id::text,kind,title,category,detail,status,created_at,updated_at`, chi.URLParam(r, "id"), strings.TrimSpace(b.Title), b.Category, b.Detail, b.Status).Scan(&it.ID, &it.Kind, &it.Title, &it.Category, &it.Detail, &it.Status, &it.CreatedAt, &it.UpdatedAt)
+	err := s.pool.QueryRow(r.Context(), `UPDATE akspen_bank_items SET title=$2,category=$3,detail=$4,status=$5,image_url=$6,link_url=$7,updated_at=now() WHERE id=$1 RETURNING id::text,kind,title,category,detail,status,image_url,link_url,created_at,updated_at`, chi.URLParam(r, "id"), strings.TrimSpace(b.Title), b.Category, b.Detail, b.Status, b.ImageURL, b.LinkURL).Scan(&it.ID, &it.Kind, &it.Title, &it.Category, &it.Detail, &it.Status, &it.ImageURL, &it.LinkURL, &it.CreatedAt, &it.UpdatedAt)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -123,7 +158,7 @@ func (s *server) adminDeleteAkspenBank(w http.ResponseWriter, r *http.Request) {
 // 2026-12-26): hanya yang Terbit/Aktif, terbaru dulu.
 // Pengajuan/Arsip tetap data internal admin, tidak keluar.
 func (s *server) listPublicAkspenAnnouncements(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.pool.Query(r.Context(), `SELECT id::text,kind,title,category,detail,status,created_at,updated_at FROM akspen_bank_items WHERE kind='pengumuman' AND status IN ('Terbit','Aktif') ORDER BY created_at DESC LIMIT 5`)
+	rows, err := s.pool.Query(r.Context(), `SELECT id::text,kind,title,category,detail,status,image_url,link_url,created_at,updated_at FROM akspen_bank_items WHERE kind='pengumuman' AND status IN ('Terbit','Aktif') ORDER BY created_at DESC LIMIT 5`)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -132,7 +167,7 @@ func (s *server) listPublicAkspenAnnouncements(w http.ResponseWriter, r *http.Re
 	items := []akspenBankItem{}
 	for rows.Next() {
 		var it akspenBankItem
-		if err := rows.Scan(&it.ID, &it.Kind, &it.Title, &it.Category, &it.Detail, &it.Status, &it.CreatedAt, &it.UpdatedAt); err != nil {
+		if err := rows.Scan(&it.ID, &it.Kind, &it.Title, &it.Category, &it.Detail, &it.Status, &it.ImageURL, &it.LinkURL, &it.CreatedAt, &it.UpdatedAt); err != nil {
 			s.serverError(w, err)
 			return
 		}

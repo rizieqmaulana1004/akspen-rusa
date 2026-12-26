@@ -27,6 +27,7 @@ import { AdminMateriList } from "@/components/AdminMateriList";
 import { AdminBeranda } from "@/components/AdminNovelsSections";
 import { LogoMark, LogoWordmark } from "@/components/Logo";
 import { authFetch } from "@/lib/api";
+import { adminUploadAkspenMaterialImage, akspenImageUrl } from "@/lib/akspen";
 import { AdminSelect, AdminSheet } from "@/components/AdminUi";
 import { AdminList } from "@/components/AdminList";
 import { AdminRingkasan } from "@/components/AdminRingkasan";
@@ -88,6 +89,8 @@ type BankItem = {
   category: string;
   detail: string;
   status: string;
+  image_url?: string;
+  link_url?: string;
   created_at?: string;
   // Member saja:
   email?: string;
@@ -113,6 +116,7 @@ function SeksiTabel({ seksi }: { seksi: Seksi }) {
   const [form, setForm] = useState<BankItem | null>(null);
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [unggah, setUnggah] = useState(false);
   const [editAkun, setEditAkun] = useState<{ id: string; nama: string; peran: string } | null>(null);
   const [akunError, setAkunError] = useState("");
   const load = useCallback(async () => {
@@ -150,6 +154,8 @@ function SeksiTabel({ seksi }: { seksi: Seksi }) {
         category: form.category,
         detail: form.detail,
         status: form.status,
+        image_url: (form.image_url ?? "").trim(),
+        link_url: (form.link_url ?? "").trim(),
       };
       if (form.id) await authFetch(`/api/v1/admin/akspen-bank/${form.id}`, { method: "PATCH", body: JSON.stringify(body) });
       else await authFetch("/api/v1/admin/akspen-bank", { method: "POST", body: JSON.stringify(body) });
@@ -258,6 +264,14 @@ function SeksiTabel({ seksi }: { seksi: Seksi }) {
               ["Peran", b.detail],
               ["Bergabung", b.created_at ? new Date(b.created_at).toLocaleDateString("id-ID") : ""],
               ["Status", b.status],
+            ] : seksi.id === "pengumuman" ? [
+              [seksi.kolom[0], b.title],
+              [seksi.kolom[1], b.category],
+              [seksi.kolom[2], b.detail],
+              ["Gambar", b.image_url ?? ""],
+              ["Link tujuan", b.link_url ?? ""],
+              [seksi.kolom[3], b.created_at ? new Date(b.created_at).toLocaleDateString("id-ID") : ""],
+              [seksi.kolom[4], b.status],
             ] : [
               [seksi.kolom[0], b.title],
               [seksi.kolom[1], b.category],
@@ -285,6 +299,38 @@ function SeksiTabel({ seksi }: { seksi: Seksi }) {
           <label className="block"><span className="aks-label">Judul / Nama</span><input className="aks-input" required maxLength={200} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
           <label className="block"><span className="aks-label">{seksi.kolom[1]}</span><input className="aks-input" maxLength={120} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} /></label>
           <label className="block"><span className="aks-label">{seksi.kolom[2]}</span><textarea className="aks-input resize-y" rows={3} maxLength={2000} value={form.detail} onChange={(e) => setForm({ ...form, detail: e.target.value })} /></label>
+          {seksi.id === "pengumuman" ? (<>
+            <div>
+              <span className="aks-label">Gambar popup (opsional)</span>
+              {form.image_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={akspenImageUrl(form.image_url)} alt="Pratinjau gambar pengumuman" className="mt-1.5 max-h-44 w-full rounded-[16px] object-cover ring-1 ring-ink/10 dark:ring-white/10" />
+              ) : null}
+              <input className="aks-input mt-1.5" type="url" inputMode="url" placeholder="URL gambar https://… atau unggah di bawah" maxLength={1000} value={form.image_url ?? ""} onChange={(e) => setForm({ ...form, image_url: e.target.value })} />
+              <div className="mt-2 flex flex-wrap gap-2">
+                <label className={`aks-btn-secondary aks-btn-sm cursor-pointer ${unggah ? "pointer-events-none opacity-60" : ""}`}>
+                  {unggah ? "Mengunggah…" : "Unggah Gambar"}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={unggah}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      setUnggah(true); setFormError("");
+                      try {
+                        const url = await adminUploadAkspenMaterialImage(file);
+                        setForm((prev) => prev ? { ...prev, image_url: url } : prev);
+                      } catch { setFormError("Gambar gagal diunggah. Coba lagi sebentar."); }
+                      finally { setUnggah(false); }
+                    }} />
+                </label>
+                {form.image_url ? <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={() => setForm({ ...form, image_url: "" })}>Hapus Gambar</button> : null}
+              </div>
+            </div>
+            <label className="block"><span className="aks-label">Link tujuan (opsional)</span>
+              <input className="aks-input" type="text" inputMode="url" placeholder="https://… atau /materi" maxLength={1000} value={form.link_url ?? ""} onChange={(e) => setForm({ ...form, link_url: e.target.value })} />
+              <span className="mt-1 block text-[12px] leading-5 text-ink/55 dark:text-white/55">Klik popup (selain tombol silang) membuka link ini. Cocok buat donasi, promosi novel, atau media sosial.</span>
+            </label>
+          </>) : null}
           <div><span className="aks-label">Status</span>
             <AdminSelect ariaLabel="Status" className="mt-1.5" value={form.status} onChange={(v) => setForm({ ...form, status: v })}
               options={[...new Set([form.status, ...(STATUS_BANK[seksi.id] ?? [])])].filter(Boolean).map((st) => ({ value: st, label: st }))} /></div>
