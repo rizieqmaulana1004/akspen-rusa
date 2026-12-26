@@ -260,6 +260,18 @@ async function fetchDictionary(word: string, from: string): Promise<{ senses: Di
 
 async function translateText(text: string, from: string, to: string): Promise<string> {
   if (!text.trim() || from === to) return text;
+  // Server AKSPEN dulu: browser member kadang kena blokir/
+  // kuota API gratis, IP server bersih + ada cache.
+  try {
+    const res = await fetch(
+      `${API_URL}/api/v1/translate?q=${encodeURIComponent(text)}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+      { credentials: "include" },
+    );
+    if (res.ok) {
+      const data = (await res.json()) as { translated?: string };
+      if (data.translated?.trim()) return data.translated.trim();
+    }
+  } catch { /* lanjut langsung dari browser */ }
   try {
     const res = await fetch(
       `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(from)}&tl=${encodeURIComponent(to)}&dt=t&q=${encodeURIComponent(text)}`,

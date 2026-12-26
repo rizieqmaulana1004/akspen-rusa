@@ -286,6 +286,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 				Get("/kbbi/list", s.listKbbi)
 			r.With(s.optionalAuth, s.rateLimit("english-dict", 300, time.Minute, ipKey)).
 				Get("/english-dict", s.lookupEnglishDict)
+			r.With(s.optionalAuth, s.rateLimit("translate", 300, time.Minute, ipKey)).
+				Get("/translate", s.translateProxy)
 			// Jalur badge ujian materi (000101, akspen_exams.go):
 			// tamu melihat jalurnya, member sekalian progresnya.
 			r.With(s.optionalAuth).Get("/akspen-badge-paths", s.listAkspenBadgePathsHandler)
