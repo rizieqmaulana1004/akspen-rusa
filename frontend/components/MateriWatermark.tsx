@@ -1,9 +1,13 @@
 "use client";
 
-// Watermark materi AKSPEN RUSA: tulisan miring berulang di atas
-// isi materi (detail + reader), pointer-events-none supaya tidak
-// mengganggu baca/klik. Anti-copas global tetap dari AntiCopas
-// (semua rute kecuali /admin).
+// Watermark materi AKSPEN RUSA: logo watermark miring berulang
+// di atas isi materi (detail + reader), pointer-events-none
+// supaya tidak mengganggu baca/klik. Warna logo: mode terang
+// blue navy, mode gelap ice blue keputihan (WatermarkLogo).
+// Anti-copas global tetap dari AntiCopas (semua rute kecuali
+// /admin).
+
+import { WatermarkLogo } from "@/components/WatermarkLogo";
 
 export function MateriWatermark() {
   return (
@@ -11,14 +15,12 @@ export function MateriWatermark() {
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 overflow-hidden"
     >
-      <div className="absolute inset-0 flex flex-wrap content-around justify-around gap-x-10 gap-y-16 p-6">
+      <div className="absolute inset-0 flex flex-wrap content-around justify-around gap-x-14 gap-y-20 p-6">
         {Array.from({ length: 18 }).map((_, i) => (
-          <span
+          <WatermarkLogo
             key={i}
-            className="-rotate-12 whitespace-nowrap text-[13px] font-bold uppercase tracking-[0.3em] text-navy/[0.055] dark:text-white/[0.05]"
-          >
-            AKSPEN RUSA
-          </span>
+            className="h-24 w-[88px] -rotate-12 opacity-[0.055] dark:opacity-[0.07]"
+          />
         ))}
       </div>
     </div>

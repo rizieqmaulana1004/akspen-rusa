@@ -9,7 +9,7 @@
 import Link from "@/components/LocaleLink";
 import { useEffect, useState, type ReactNode } from "react";
 import { MateriCard } from "@/components/MateriCard";
-import { LOGO_DATA_URI } from "@/lib/logoImage";
+import { WatermarkLogo } from "@/components/WatermarkLogo";
 import {
   fetchAkspenHome,
   fetchAkspenMaterials,
@@ -52,15 +52,11 @@ function HeroBelajar() {
       aria-labelledby="beranda-hero-title"
       className="relative overflow-hidden rounded-[28px] bg-ice-calmHover px-5 py-7 text-white sm:px-10 sm:py-14"
     >
-      {/* Emblem samar di tengah, berdenyut pelan. Siluet putih
-          (brightness-0 invert) supaya kebaca samar di navy. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={LOGO_DATA_URI}
-        alt=""
-        aria-hidden="true"
-        draggable={false}
-        className="aks-hero-emblem pointer-events-none absolute left-1/2 top-1/2 h-[230px] w-auto select-none brightness-0 invert sm:h-[340px]"
+      {/* Logo watermark samar di tengah, berdenyut pelan. Hero
+          navy di kedua tema, jadi warnanya ice blue keputihan. */}
+      <WatermarkLogo
+        onNavy
+        className="aks-hero-emblem pointer-events-none absolute left-1/2 top-1/2 h-[230px] w-[212px] sm:h-[340px] sm:w-[313px]"
       />
       <div className="relative">
         <div className="min-w-0">
