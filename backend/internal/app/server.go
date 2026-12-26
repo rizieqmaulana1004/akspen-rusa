@@ -286,6 +286,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.With(s.optionalAuth).Get("/akspen-materials", s.listAkspenMaterials)
 			r.With(s.optionalAuth).Get("/akspen-materials/{slug}", s.getAkspenMaterial)
 			r.With(s.optionalAuth).Get("/akspen-home", s.getAkspenHome)
+			r.With(s.optionalAuth).Get("/akspen-announcements", s.listPublicAkspenAnnouncements)
 			r.With(s.optionalAuth).Get("/akspen-tools-config", s.getAkspenToolsConfig)
 			// Kamus Istilah Kepenulisan (000104) + Cek KBBI
 			// lokal (dataset GitHub di server, tanpa API luar).
@@ -917,6 +918,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/admin/akspen-kamus-custom", s.adminListKamusCustom)
 			r.Post("/admin/akspen-kamus-custom", s.adminUpsertKamusCustom)
 			r.Delete("/admin/akspen-kamus-custom/{id}", s.adminDeleteKamusCustom)
+			r.Get("/admin/akspen-dashboard", s.adminAkspenDashboard)
 			r.Get("/admin/akspen-bank", s.adminListAkspenBank)
 			r.Post("/admin/akspen-bank", s.adminCreateAkspenBank)
 			r.Patch("/admin/akspen-bank/{id}", s.adminPatchAkspenBank)

@@ -29,6 +29,7 @@ import { LogoMark, LogoWordmark } from "@/components/Logo";
 import { authFetch } from "@/lib/api";
 import { AdminSelect, AdminSheet } from "@/components/AdminUi";
 import { AdminList } from "@/components/AdminList";
+import { AdminRingkasan } from "@/components/AdminRingkasan";
 import { useConfirm } from "@/components/ConfirmDialog";
 
 type Baris = { sel: string[]; status: string };
@@ -650,37 +651,7 @@ export function AdminBankData() {
               </span>
             </header>
 
-            {panel === "ringkasan" ? (
-              <section className="aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6">
-                <p className="line-clamp-2 text-sm leading-6 text-ink/65 dark:text-white/65">
-                  Semua section di bawah dinamis dari server. Klik untuk membuka.
-                </p>
-                <ul className="aks-stagger mt-5 space-y-1.5">
-                  {nav.slice(1).map((n) => {
-                    return (
-                      <li key={n.id}>
-                        <button
-                          type="button"
-                          onClick={() => pilih(n.id)}
-                          className="group flex min-h-[52px] w-full items-center gap-3 rounded-full px-3 py-2 text-left transition-colors duration-200 hover:bg-ice-soft/70 dark:hover:bg-white/[0.06]"
-                        >
-                          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/70 text-ice-deep ring-1 ring-inset ring-ice-calm/15 backdrop-blur transition-colors group-hover:bg-white dark:bg-white/[0.08] dark:text-ice-bright dark:ring-white/10 dark:group-hover:bg-white/[0.12]">
-                            <NavIcon d={n.icon} />
-                          </span>
-                          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink dark:text-white">{n.label}</span>
-                          <span className="shrink-0 text-[13px] font-semibold text-ink/50 dark:text-white/50">
-                            Dinamis
-                          </span>
-                          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0 text-ink/35 motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:translate-x-0.5 dark:text-white/35">
-                            <path d="m9 6 6 6-6 6" />
-                          </svg>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ) : null}
+            {panel === "ringkasan" ? <AdminRingkasan pilih={(id) => pilih(id as PanelId)} /> : null}
 
             {panel === "materi" ? (
               <>
