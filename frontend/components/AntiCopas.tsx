@@ -1,8 +1,11 @@
 "use client";
 
 // Anti-copas AKSPEN RUSA: perlindungan kasual di sisi klien untuk
-// seluruh halaman, KECUALI area admin (/admin) agar
-// admin tetap bisa menyalin data untuk keperluan pengelolaan.
+// seluruh halaman, KECUALI area admin (/admin) dan editor Studio
+// (/studio/*, termasuk Studio Materi + Studio Sastra) agar admin
+// dan penulis tetap bisa menyeleksi/menyalin teks yang sedang
+// mereka edit sendiri (Rizieq, 2026-12-26: di dalam editor kok
+// tidak bisa di-select).
 //
 // Yang diblokir di luar admin: salin/potong (copy/cut), menu klik
 // kanan, seleksi teks, seret teks/gambar, dan pintasan Ctrl/Cmd+C/X.
@@ -17,20 +20,23 @@ import { useEffect, useRef, useState } from "react";
 
 const PESAN = "Konten AKSPEN RUSA tidak bisa disalin. Silakan baca langsung di sini ya.";
 
-function isAdminPath(pathname: string): boolean {
-  return /^\/(?:(?:id|en)\/)?admin(?:\/|$)/.test(pathname);
+function isExemptPath(pathname: string): boolean {
+  return /^\/(?:(?:id|en)\/)?(?:admin|studio)(?:\/|$)/.test(pathname);
 }
 
 function isEditable(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
+  // Target event sering elemen anak di dalam editor/kolom isian:
+  // cek leluhurnya juga, bukan cuma elemen persisnya.
+  if (target.closest('input, textarea, select, [contenteditable="true"], [data-allow-select]')) return true;
   const tag = target.tagName;
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
 }
 
 export function AntiCopas() {
   const pathname = usePathname() ?? "/";
-  const exempt = isAdminPath(pathname);
+  const exempt = isExemptPath(pathname);
   const [showNotice, setShowNotice] = useState(false);
   const timerRef = useRef<number | null>(null);
 
@@ -87,7 +93,7 @@ export function AntiCopas() {
           komponen ini supaya tidak perlu mengubah globals.css. */}
       <style>{`
         body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-        input, textarea, select, [contenteditable="true"] {
+        input, textarea, select, [contenteditable="true"], [data-allow-select], [data-allow-select] * {
           -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
         }
       `}</style>

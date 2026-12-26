@@ -83,13 +83,27 @@ export function StudioMateriClient() {
   const draftRef = useRef<Draft | null>(null);
   useEffect(() => { draftRef.current = draft; }, [draft]);
 
-  const reload = async () => {
+  const reload = async (): Promise<AkspenMaterial[]> => {
     try {
-      setMaterials(await adminListAkspenMaterials());
+      const list = await adminListAkspenMaterials();
+      setMaterials(list);
+      return list;
     } catch {
       setError("Daftar materi belum bisa dimuat.");
+      return [];
     }
   };
+
+  // Materi yang sedang dibuka dicatat di URL (?materi=<id>)
+  // pakai replaceState: reload halaman tetap masuk editor
+  // materi itu, bukan mental ke daftar (Rizieq, 2026-12-26).
+  const syncEditorUrl = (id?: string) => {
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("materi", id);
+    else url.searchParams.delete("materi");
+    window.history.replaceState(null, "", url);
+  };
+  const restoredRef = useRef(false);
 
   const reloadTypes = async () => {
     try {
@@ -105,8 +119,16 @@ export function StudioMateriClient() {
       .then((a) => {
         setAllowed(a.can_write_materials);
         if (a.can_write_materials) {
-          void reload();
           void reloadTypes();
+          void reload().then((list) => {
+            // Reload saat editor kebuka: buka lagi materi di URL.
+            if (restoredRef.current) return;
+            restoredRef.current = true;
+            const id = new URLSearchParams(window.location.search).get("materi");
+            const found = id ? list.find((m) => m.id === id) : undefined;
+            if (found) open(found);
+            else if (id) syncEditorUrl();
+          });
         }
       })
       .catch(() => setAllowed(false));
@@ -184,6 +206,7 @@ export function StudioMateriClient() {
     setSavedDraft(next);
     setPreview(false); setMeta(false); setMenu(false);
     setNotice(""); setError("");
+    syncEditorUrl(next.id);
   };
 
   const removeMaterial = async (m: AkspenMaterial) => {
@@ -212,6 +235,7 @@ export function StudioMateriClient() {
     setDraft(null);
     setSavedDraft(null);
     setMenu(false); setMeta(false); setPreview(false);
+    syncEditorUrl();
     void reload();
   };
 
@@ -262,6 +286,9 @@ export function StudioMateriClient() {
         type_id: prev.type_id === sent.type_id ? savedTypeId : prev.type_id,
         hadType: prev.type_id === sent.type_id ? Boolean(savedTypeId) : prev.hadType,
       } : prev);
+      // Materi baru yang baru tersimpan: catat id-nya di URL
+      // supaya reload tetap di editor materi ini.
+      syncEditorUrl(saved.id);
       setNotice(
         typedDuringSave
           ? "Tersimpan. Ketikan terbarumu belum tersimpan."
@@ -504,7 +531,7 @@ export function StudioMateriClient() {
   );
 
   return (
-    <div className="fixed inset-0 z-[70] flex flex-col bg-[#f7f9fc] text-ink dark:bg-graphite dark:text-white">
+    <div data-allow-select className="fixed inset-0 z-[70] flex flex-col bg-[#f7f9fc] text-ink dark:bg-graphite dark:text-white">
       {/* Header pill melayang: hide scroll turun, muncul scroll
           naik, kayak editor penulis. */}
       <div aria-hidden={!chromeVisible} className={`absolute inset-x-0 top-0 z-30 flex flex-col items-center transition-all duration-300 ${chromeVisible ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-[130%] opacity-0"}`}>
