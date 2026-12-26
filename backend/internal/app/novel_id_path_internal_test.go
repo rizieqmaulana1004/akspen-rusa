@@ -5,10 +5,10 @@ import "testing"
 func TestNovelIDPathParts(t *testing.T) {
 	id := "123e4567-e89b-12d3-a456-426614174000"
 	cases := []struct {
-		path       string
-		prefix     string
-		suffix     string
-		ok         bool
+		path   string
+		prefix string
+		suffix string
+		ok     bool
 	}{
 		{"/api/v1/novels/" + id, "/api/v1/novels/", "", true},
 		{"/api/v1/novels/" + id + "/chapters/3", "/api/v1/novels/", "/chapters/3", true},

@@ -26,6 +26,8 @@ import {
 import { useAuth } from "@/lib/auth";
 import { AiAnalysisCard, AiPromptCard, AiResultPopup } from "@/components/AiResultCard";
 import { randomPracticePrompt, repeatedWords, textStats, type PracticePrompt } from "@/lib/toolsBelajar";
+import { AiDiffReview } from "@/components/AiDiffReview";
+import { saveGuestToolSave, toolExample } from "@/lib/toolShell";
 
 function Title({ id, children, sub }: { id: string; children: string; sub: string }) {
   return (
@@ -112,6 +114,8 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
   const [pendingPayload, setPendingPayload] =
     useState<CreateAnalysisPayload | null>(null);
   const [submittedSignature, setSubmittedSignature] = useState("");
+  const [revision, setRevision] = useState("");
+  const [diffOpen, setDiffOpen] = useState(false);
   const stats = useMemo(() => localStats(text), [text]);
 
   // Draf tamu tidak hilang saat masuk: teks + mode + judul/karya
@@ -444,6 +448,41 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
               </Link>
             ) : null}
           </AiResultPopup>
+        ) : null}
+        {text ? (
+          <div className="mt-5 border-t border-ink/10 pt-4 dark:border-white/10">
+            <h2 className="text-sm font-bold">Tinjau Saran Revisi AI</h2>
+            <p className="mt-1 text-[13px] leading-5 text-ink/55 dark:text-white/55">
+              Tempel teks hasil revisi AI, lalu terima atau tolak
+              tiap potongan perubahan. Teks aslimu hanya berubah
+              untuk potongan yang kamu terima.
+            </p>
+            <label className="sr-only" htmlFor={`revisi-${kind}`}>
+              Teks revisi AI
+            </label>
+            <textarea id={`revisi-${kind}`} value={revision}
+              onChange={(e) => { setRevision(e.target.value); setDiffOpen(false); }}
+              rows={5} placeholder="Tempel revisi AI di sini…"
+              className="aks-input mt-2 w-full" />
+            {revision.trim() && revision.trim() !== text.trim() ? (
+              diffOpen ? (
+                <div className="mt-3">
+                  <AiDiffReview original={text} suggestion={revision}
+                    onApply={(result) => {
+                      setText(result);
+                      setRevision("");
+                      setDiffOpen(false);
+                      setNote("Perubahan yang diterima sudah diterapkan ke teksmu.");
+                    }} />
+                </div>
+              ) : (
+                <button type="button" className="aks-btn-secondary mt-2"
+                  onClick={() => setDiffOpen(true)}>
+                  Bandingkan Perubahan
+                </button>
+              )
+            ) : null}
+          </div>
         ) : null}
         {sentOpen ? (
           <AiResultPopup

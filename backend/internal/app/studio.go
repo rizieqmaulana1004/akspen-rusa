@@ -445,6 +445,18 @@ func (s *server) deleteAuthorChapter(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "chapter_has_unlocks")
 		return
 	}
+	// Sampah Studio (000123): snapshot dulu supaya bab yang
+	// terhapus bisa dipulihkan sebagai draf pribadi.
+	if _, err := tx.Exec(r.Context(),
+		`INSERT INTO akspen_studio_trash
+		   (user_id, novel_slug, novel_title, chapter_number,
+		    title, body)
+		 SELECT $2, n.slug, n.title, c.number, c.title, c.body
+		   FROM chapters c JOIN novels n ON n.id = c.novel_id
+		  WHERE c.id = $1`, chapterID, u.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	if _, err := tx.Exec(r.Context(),
 		`DELETE FROM chapters WHERE id = $1`, chapterID); err != nil {
 		s.serverError(w, err)

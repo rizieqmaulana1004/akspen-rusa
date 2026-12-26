@@ -11,6 +11,8 @@ import { ApiError, authFetch } from "@/lib/api";
 import { AdminGlossary } from "@/components/AdminGlossary";
 import { AdminSelect, AdminSheet } from "@/components/AdminUi";
 import { AdminList } from "@/components/AdminList";
+import { TOOL_OPTIONS } from "@/lib/toolsList";
+import { FeatureFlagsAdmin, SourceRegistryAdmin } from "@/components/SourceRegistryAdmin";
 
 const card =
   "aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6";
@@ -255,18 +257,9 @@ export function AdminKamus() {
 }
 
 interface ToolSetting { slug: string; visible: boolean; sort: number }
-const TOOL_NAMES: Record<string, string> = {
-  "tanya-ai": "Tanya AI", kbbi: "Cek KBBI & Kata Baku",
-  tesaurus: "Tesaurus", "kamus-bahasa": "Kamus Bahasa Dunia",
-  "kosakata-sastra": "Kosakata Sastra",
-  "kamus-istilah": "Kamus Istilah Kepenulisan",
-  "cek-ejaan": "Cek Ejaan PUEBI/EYD",
-  "hitung-kata": "Hitung Kata & Kata Berulang",
-  "analisis-bab": "Analisis Bab",
-  "analisis-dialog": "Analisis Dialog & Narasi", "analisis-narasi": "Analisis Narasi",
-  "nama-tokoh": "Generator Nama Tokoh",
-  "prompt-latihan": "Prompt Latihan",
-};
+const TOOL_NAMES: Record<string, string> = Object.fromEntries(
+  TOOL_OPTIONS.map((t) => [t.slug, t.name]),
+);
 
 export function AdminToolsConfig() {
   const [tools, setTools] = useState<ToolSetting[] | null>(null);
@@ -376,7 +369,65 @@ export function AdminToolsConfig() {
         {busy ? "Menyimpan…" : "Simpan tools"}
       </button>
       </div>
+      <AdminToolsApiConfig />
+      <SourceRegistryAdmin />
+      <FeatureFlagsAdmin />
     </section>
+  );
+}
+
+function AdminToolsApiConfig() {
+  const [enabled, setEnabled] = useState(false);
+  const [baseUrl, setBaseUrl] = useState("");
+  const [token, setToken] = useState("");
+  const [tokenConfigured, setTokenConfigured] = useState(false);
+  const [clearToken, setClearToken] = useState(false);
+  const [status, setStatus] = useState("");
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    authFetch<{ enabled: boolean; base_url: string; token_configured: boolean }>("/api/v1/admin/tools-api/config")
+      .then((d) => { setEnabled(Boolean(d.enabled)); setBaseUrl(d.base_url ?? ""); setTokenConfigured(Boolean(d.token_configured)); setLoaded(true); })
+      .catch(() => setMsg("Config API panel hanya buat Super User/Admin Utama."));
+    authFetch<{ reachable?: boolean; latency_ms?: number; version?: string }>("/api/v1/admin/tools-api/status")
+      .then((d) => setStatus(d.reachable ? `Panel terhubung${d.version ? ` v${d.version}` : ""}${typeof d.latency_ms === "number" ? ` · ${d.latency_ms} ms` : ""}` : "Panel belum terhubung, fallback lokal jalan."))
+      .catch(() => setStatus("Status panel belum bisa dicek."));
+  }, []);
+  const save = async () => {
+    if (busy || !loaded) return;
+    setBusy(true); setMsg("");
+    try {
+      await authFetch("/api/v1/admin/tools-api/config", { method: "PUT", body: JSON.stringify({ enabled, base_url: baseUrl.trim(), token: token.trim(), clear_token: clearToken }) });
+      setToken(""); setClearToken(false);
+      if (token.trim()) setTokenConfigured(true);
+      if (clearToken) setTokenConfigured(false);
+      setMsg("Config API panel tersimpan.");
+    } catch { setMsg("Gagal menyimpan. Cek URL panel publik dan izin akun."); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="mt-8 border-t border-ink/10 pt-6 dark:border-white/10">
+      <h3 className="text-base font-bold">API Panel Tools</h3>
+      <p className="mt-1 text-sm leading-6 text-ink/65 dark:text-white/65">Kamus, dataset, indeks, cache non-sensitif saja. AI, auth, data member tetap di VPS utama.</p>
+      {status ? <p role="status" className="mt-2 text-sm font-semibold">{status}</p> : null}
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <label className="flex min-h-[44px] items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" checked={enabled} disabled={!loaded} onChange={(e) => setEnabled(e.target.checked)} /> Aktifkan panel
+        </label>
+        <label className="text-sm font-semibold">URL panel
+          <input className="aks-input mt-1 w-full" value={baseUrl} disabled={!loaded} onChange={(e) => setBaseUrl(e.target.value)} placeholder="http://id2.lexdigitalhost.web.id:25569" inputMode="url" />
+        </label>
+        <label className="text-sm font-semibold">Token panel {tokenConfigured ? "(sudah terisi)" : ""}
+          <input className="aks-input mt-1 w-full" type="password" value={token} disabled={!loaded} onChange={(e) => setToken(e.target.value)} placeholder="Kosong = pertahankan" autoComplete="new-password" />
+        </label>
+        <label className="flex min-h-[44px] items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" checked={clearToken} disabled={!loaded || !tokenConfigured} onChange={(e) => setClearToken(e.target.checked)} /> Hapus token tersimpan
+        </label>
+      </div>
+      {msg ? <p role="status" className="mt-3 text-sm font-semibold">{msg}</p> : null}
+      <button type="button" disabled={busy || !loaded} onClick={() => void save()} className="aks-btn-primary mt-4 shadow-lift">{busy ? "Menyimpan…" : "Simpan API panel"}</button>
+    </div>
   );
 }
 

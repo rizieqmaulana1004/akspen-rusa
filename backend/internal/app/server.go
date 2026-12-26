@@ -39,6 +39,10 @@ type server struct {
 	// aiStoreOverride mengganti store Tanya AI (akspen_ai.go)
 	// untuk unit test; nil = Postgres.
 	aiStoreOverride akspenAIStore
+	// Override config/client API Tools eksternal untuk unit
+	// test (akspen_tools_api.go); nil = settings + client asli.
+	toolsAPIConfigOverride *akspenToolsAPIConfig
+	toolsAPIClientOverride *http.Client
 
 	// Transient DB failures arrive in bursts (one pooler hiccup
 	// fails every in-flight request). Log the first, then at most
@@ -276,6 +280,10 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.With(s.rateLimit("akspen-announcement-go", 30, time.Minute, ipKey)).
 				Get("/akspen-announcements/{id}/go", s.akspenAnnouncementGo)
 			r.With(s.optionalAuth).Get("/akspen-tools-config", s.getAkspenToolsConfig)
+			r.With(s.optionalAuth, s.rateLimit("akspen-feature-flags", 300, time.Minute, ipKey)).
+				Get("/akspen-feature-flags", s.listFeatureFlags)
+			r.With(s.optionalAuth, s.rateLimit("akspen-feature-flags", 300, time.Minute, ipKey)).
+				Get("/akspen-killed-sources", s.listKilledSources)
 			// Kamus Istilah Kepenulisan (000104) + Cek KBBI
 			// lokal (dataset GitHub di server, tanpa API luar).
 			r.With(s.optionalAuth, s.rateLimit("akspen-glossary", 300, time.Minute, ipKey)).
@@ -288,6 +296,13 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 				Get("/kbbi/list", s.listKbbi)
 			r.With(s.optionalAuth, s.rateLimit("english-dict", 300, time.Minute, ipKey)).
 				Get("/english-dict", s.lookupEnglishDict)
+			// API Tools eksternal (panel Node terpisah): proxy
+			// timeout pendek + fallback subset lokal bila panel
+			// mati/belum dikonfigurasi (akspen_tools_api.go).
+			r.With(s.optionalAuth, s.rateLimit("akspen-tools-api", 300, time.Minute, ipKey)).
+				Get("/tools/entries", s.listToolsEntries)
+			r.With(s.optionalAuth, s.rateLimit("akspen-tools-api", 300, time.Minute, ipKey)).
+				Get("/tools/entries/{type}/{term}", s.getToolsEntry)
 			// Translate proxy memakai kuota/IP server ke API luar:
 			// member login saja + batas per user, bukan publik
 			// (sebelumnya tamu bisa membakar kuota MyMemory/IP
@@ -363,6 +378,51 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			Get("/akspen-analysis-requests/{id}", s.getAkspenAnalysisRequest)
 		r.With(s.requireAuth, s.rateLimit("akspen-analysis-create", 30, time.Hour, userKey)).
 			Post("/akspen-analysis-requests/{id}/reassess", s.reassessAkspenAnalysisRequest)
+
+		// Flashcard SRS + catatan kosakata pribadi (000121,
+		// akspen_flashcards.go): member saja, baris milik
+		// sendiri; jadwal SM-2 dihitung server.
+		r.With(s.requireAuth, s.rateLimit("akspen-flashcard-write", 120, time.Hour, userKey)).
+			Post("/akspen-flashcards", s.createAkspenFlashcard)
+		r.With(s.requireAuth, s.rateLimit("akspen-flashcard-read", 300, time.Minute, userKey)).
+			Get("/akspen-flashcards", s.listAkspenFlashcards)
+		r.With(s.requireAuth, s.rateLimit("akspen-flashcard-write", 120, time.Hour, userKey)).
+			Patch("/akspen-flashcards/{id}", s.updateAkspenFlashcard)
+		r.With(s.requireAuth, s.rateLimit("akspen-flashcard-write", 120, time.Hour, userKey)).
+			Delete("/akspen-flashcards/{id}", s.deleteAkspenFlashcard)
+		r.With(s.requireAuth, s.rateLimit("akspen-flashcard-review", 600, time.Hour, userKey)).
+			Post("/akspen-flashcards/{id}/review", s.reviewAkspenFlashcard)
+		r.With(s.requireAuth, s.rateLimit("akspen-vocab-note-write", 120, time.Hour, userKey)).
+			Post("/akspen-vocab-notes", s.createAkspenVocabNote)
+		r.With(s.requireAuth, s.rateLimit("akspen-flashcard-read", 300, time.Minute, userKey)).
+			Get("/akspen-vocab-notes", s.listAkspenVocabNotes)
+		r.With(s.requireAuth, s.rateLimit("akspen-vocab-note-write", 120, time.Hour, userKey)).
+			Patch("/akspen-vocab-notes/{id}", s.updateAkspenVocabNote)
+		r.With(s.requireAuth, s.rateLimit("akspen-vocab-note-write", 120, time.Hour, userKey)).
+			Delete("/akspen-vocab-notes/{id}", s.deleteAkspenVocabNote)
+		// Kerangka tools + SRS lanjutan (000123).
+		r.With(s.requireAuth, s.rateLimit("akspen-flashcard-read", 300, time.Minute, userKey)).
+			Get("/akspen-srs-settings", s.getSrsSettings)
+		r.With(s.requireAuth, s.rateLimit("akspen-flashcard-write", 120, time.Hour, userKey)).
+			Put("/akspen-srs-settings", s.putSrsSettings)
+		r.With(s.requireAuth, s.rateLimit("akspen-flashcard-import", 20, time.Hour, userKey)).
+			Post("/akspen-flashcards/import", s.importAkspenFlashcards)
+		r.With(s.requireAuth, s.rateLimit("akspen-flashcard-read", 300, time.Minute, userKey)).
+			Get("/akspen-flashcards/export", s.exportAkspenFlashcards)
+		r.With(s.requireAuth, s.rateLimit("akspen-tool-shell-read", 300, time.Minute, userKey)).
+			Get("/akspen-tool-favorites", s.listToolFavorites)
+		r.With(s.requireAuth, s.rateLimit("akspen-tool-shell-write", 300, time.Hour, userKey)).
+			Put("/akspen-tool-favorites/{slug}", s.putToolFavorite)
+		r.With(s.requireAuth, s.rateLimit("akspen-tool-shell-write", 300, time.Hour, userKey)).
+			Delete("/akspen-tool-favorites/{slug}", s.deleteToolFavorite)
+		r.With(s.requireAuth, s.rateLimit("akspen-tool-shell-read", 300, time.Minute, userKey)).
+			Get("/akspen-tool-saves", s.listToolSaves)
+		r.With(s.requireAuth, s.rateLimit("akspen-tool-shell-write", 300, time.Hour, userKey)).
+			Post("/akspen-tool-saves", s.createToolSave)
+		r.With(s.requireAuth, s.rateLimit("akspen-tool-shell-write", 60, time.Hour, userKey)).
+			Post("/akspen-tool-saves/claim", s.claimToolSaves)
+		r.With(s.requireAuth, s.rateLimit("akspen-tool-shell-write", 300, time.Hour, userKey)).
+			Delete("/akspen-tool-saves/{id}", s.deleteToolSave)
 
 		// Novel likes: idempotent like/unlike, rate limited per user
 		// like comments/coins.
@@ -761,6 +821,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(s.requireAuth)
 			r.Use(s.rateLimit("studio", 600, time.Minute, userKey))
 			r.Get("/author/novels", s.myAuthorNovels)
+			r.Get("/author/studio-trash", s.listStudioTrash)
+			r.Post("/author/studio-trash/{id}/restore", s.restoreStudioTrash)
+			r.Delete("/author/studio-trash/{id}", s.deleteStudioTrash)
 			r.Get("/author/novels/analysis", s.authorNovelsAnalysis)
 			r.Get("/author/scheduled-chapters", s.authorScheduledChapters)
 			r.Post("/audiobook/jobs", s.featureGone)
@@ -886,6 +949,13 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.With(s.auditStaff("akspen_glossary.create", "akspen_glossary")).Post("/admin/akspen-glossary", s.adminCreateAkspenGlossary)
 			r.With(s.auditStaff("akspen_glossary.update", "akspen_glossary")).Patch("/admin/akspen-glossary/{id}", s.adminPatchAkspenGlossary)
 			r.With(s.auditStaff("akspen_glossary.delete", "akspen_glossary")).Delete("/admin/akspen-glossary/{id}", s.adminDeleteAkspenGlossary)
+			// Dataset impor-validasi-rollback + feature flag (000123).
+			r.Post("/admin/akspen-glossary/import", s.adminImportGlossary)
+			r.Get("/admin/akspen-dataset-snapshots", s.adminListDatasetSnapshots)
+			r.Post("/admin/akspen-dataset-snapshots/{id}/rollback", s.adminRollbackDatasetSnapshot)
+			r.Get("/admin/akspen-feature-flags", s.adminListFeatureFlags)
+			r.With(s.auditStaff("akspen_feature_flag.update", "akspen_feature_flag")).Put("/admin/akspen-feature-flags/{key}", s.adminPutFeatureFlag)
+			r.With(s.auditStaff("akspen_source_kill_switch.update", "akspen_source")).Put("/admin/akspen-source-kill-switch/{sourceId}", s.adminPutSourceKillSwitch)
 			// Ujian materi + jalur badge (000101): izin
 			// exams_manage / badges_manage, dicek di handler.
 			r.Get("/admin/akspen-materials/{id}/quiz", s.adminGetAkspenQuiz)
@@ -920,6 +990,11 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.With(s.auditStaff("akspen_tools_config.update", "akspen_tools_config")).Put("/admin/akspen-tools-config", s.adminPutAkspenToolsConfig)
 			r.Get("/admin/akspen-ai-config", s.adminGetAkspenAIConfig)
 			r.With(s.auditStaff("akspen_ai_config.update", "akspen_ai_config")).Put("/admin/akspen-ai-config", s.adminPutAkspenAIConfig)
+			// Config API Tools eksternal: Super User + Admin
+			// Utama saja (guard di handler), token write-only.
+			r.Get("/admin/tools-api/config", s.adminGetToolsAPIConfig)
+			r.With(s.auditStaff("akspen_tools_api_config.update", "akspen_tools_api_config")).Put("/admin/tools-api/config", s.adminPutToolsAPIConfig)
+			r.Get("/admin/tools-api/status", s.adminToolsAPIStatus)
 			r.Get("/admin/akspen-kamus-custom", s.adminListKamusCustom)
 			r.With(s.auditStaff("akspen_kamus_custom.upsert", "akspen_kamus_custom")).Post("/admin/akspen-kamus-custom", s.adminUpsertKamusCustom)
 			r.With(s.auditStaff("akspen_kamus_custom.delete", "akspen_kamus_custom")).Delete("/admin/akspen-kamus-custom/{id}", s.adminDeleteKamusCustom)
@@ -1219,8 +1294,19 @@ var errorMessagesID = map[string]string{
 	"material_type_name_taken":         "Nama tipe materi tersebut sudah digunakan.",
 	"material_type_slug_taken":         "Slug tipe materi tersebut sudah digunakan.",
 	"material_type_in_use":             "Tipe materi masih dipakai materi. Pindahkan materinya ke tipe lain dulu sebelum menghapus.",
+	"flashcard_exists":                 "Kartu kata itu sudah ada di flashcard kamu.",
+	"flashcard_not_found":              "Kartu flashcard tidak ditemukan.",
+	"flashcard_limit_reached":          "Flashcard kamu sudah mencapai batas. Hapus kartu lama dulu.",
+	"invalid_flashcard":                "Kartu flashcard belum valid. Periksa kata, arti, dan bahasanya.",
+	"invalid_grade":                    "Nilai ulasan flashcard tidak valid.",
+	"invalid_q":                        "Kata pencarian terlalu panjang.",
+	"vocab_note_not_found":             "Catatan kosakata tidak ditemukan.",
+	"vocab_note_limit_reached":         "Catatan kosakata kamu sudah mencapai batas.",
+	"invalid_vocab_note":               "Catatan kosakata belum valid. Periksa judul dan isinya.",
 	"invalid_tools":                    "Konfigurasi tools belum valid. Periksa daftar tools-nya.",
 	"invalid_ai_config":                "Konfigurasi AI belum valid. Periksa provider, model, dan alamat API-nya.",
+	"invalid_tools_api_config":         "Konfigurasi API Tools belum valid. Periksa alamat panel dan tokennya.",
+	"invalid_tools_api_query":          "Jenis kamus tidak dikenal. Pilih idiom, kosakata, IPA, atau konjugasi.",
 	"invalid_entry":                    "Entri kamus belum valid. Periksa kata dan penjelasannya.",
 	"invalid_tema":                     "Tema terlalu panjang.",
 	"invalid_text":                     "Teks analisis harus 50 sampai 12000 karakter.",
@@ -1575,6 +1661,19 @@ var errorMessagesID = map[string]string{
 	"not_fanwork_post":            "Postingan ini bukan fansart/cosplay.",
 	"gift_held_review":            "Hadiah ini ditahan untuk ditinjau admin. Koin tetap bisa dipakai, penghasilan belum bisa ditarik.",
 	"earned_frozen":               "Penghasilan akun ini sedang dibekukan untuk ditinjau admin, penarikan belum bisa dilakukan.",
+	"invalid_import_size":         "Ukuran impor dataset tidak valid atau terlalu besar.",
+	"snapshot_not_found":          "Snapshot dataset tidak ditemukan.",
+	"trash_not_found":             "Item sampah Studio tidak ditemukan.",
+	"trash_novel_gone":            "Karya asal item sampah sudah tidak ada.",
+	"invalid_kill_switch":         "Sumber data untuk kill switch tidak dikenal.",
+	"invalid_deck":                "Nama deck flashcard tidak valid.",
+	"srs_daily_new_limit":         "Batas kartu baru hari ini sudah tercapai.",
+	"srs_daily_review_limit":      "Batas ulasan flashcard hari ini sudah tercapai.",
+	"invalid_claim_size":          "Jumlah hasil tamu yang diklaim tidak valid.",
+	"invalid_feature_flag":        "Feature flag tidak dikenal.",
+	"invalid_srs_settings":        "Pengaturan batas harian SRS tidak valid.",
+	"invalid_tool_slug":           "Tool tidak dikenal.",
+	"tool_save_not_found":         "Hasil tool tersimpan tidak ditemukan.",
 }
 
 // writeError sends the contract error shape:

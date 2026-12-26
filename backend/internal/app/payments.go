@@ -489,15 +489,15 @@ type coinOrder struct {
 	// PaymentMethod is the normalized coin source (QRIS, VA, ...;
 	// 000068), NULL until known. PaymentMethodDetail is the bank /
 	// acquirer / raw payment_type behind it.
-	PaymentMethod       *string         `json:"payment_method"`
-	PaymentMethodDetail *string         `json:"payment_method_detail"`
-	Status              string          `json:"status"`
-	RefundedIDR         int64           `json:"refunded_idr"`
-	RefundedCoins       int             `json:"refunded_coins"`
-	PaidAt              *time.Time      `json:"paid_at"`
-	RefundedAt          *time.Time      `json:"refunded_at"`
-	CreatedAt           time.Time       `json:"created_at"`
-	UpdatedAt           time.Time       `json:"updated_at"`
+	PaymentMethod       *string    `json:"payment_method"`
+	PaymentMethodDetail *string    `json:"payment_method_detail"`
+	Status              string     `json:"status"`
+	RefundedIDR         int64      `json:"refunded_idr"`
+	RefundedCoins       int        `json:"refunded_coins"`
+	PaidAt              *time.Time `json:"paid_at"`
+	RefundedAt          *time.Time `json:"refunded_at"`
+	CreatedAt           time.Time  `json:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
 	// RedirectURL is not a column: myCoinOrders fills it from the
 	// stored checkout metadata for the owner's own still-payable
 	// Midtrans order so "Lanjut Bayar" can resume the payment

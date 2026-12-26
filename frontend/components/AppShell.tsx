@@ -514,6 +514,7 @@ function SlimFooter() {
     // Semua dokumen legal masuk satu halaman /legal; footer
     // cukup satu link "Legal" (Rizieq, 2026-12-20).
     { href: "/legal", label: "Legal" },
+    { href: "/kredit-lisensi", label: "Kredit dan Lisensi" },
   ];
   const linkClass =
     "inline-flex min-h-[44px] items-center px-1 text-sm font-medium text-ink/70 transition-colors hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright";
