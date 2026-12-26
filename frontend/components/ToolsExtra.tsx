@@ -404,11 +404,16 @@ export function KamusBahasaSection() {
     setSenses(null);
     setTranslation("");
     try {
+      const knownEn = chosen === "en"
+        ? BILINGUAL_WORDS.find(([id]) => id === q.toLowerCase())?.[1]
+        : undefined;
       const [explanation, trans] = await Promise.all([
         fetchIndonesianExplanation(q).catch(() => [] as DictSense[]),
-        chosen !== "id"
-          ? translateText(q, "id", chosen).catch(() => "")
-          : Promise.resolve(q),
+        knownEn
+          ? Promise.resolve(knownEn)
+          : chosen !== "id"
+            ? translateText(q, "id", chosen).catch(() => "")
+            : Promise.resolve(q),
       ]);
       if (reqRef.current !== req) return;
       setSenses(explanation);
