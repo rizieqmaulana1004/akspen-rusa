@@ -169,7 +169,7 @@ export function Drawer({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`${side === "bottom" ? "aks-sheet-in" : side === "left" ? "aks-slide-left-in" : "aks-slide-right-in"} absolute ${placement} overflow-y-auto overscroll-contain border-ink/10 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lift outline-none dark:border-white/10 dark:bg-graphite-surface ${panelClassName}`}
+        className={`aks-drawer-panel ${side === "bottom" ? "aks-sheet-in" : side === "left" ? "aks-slide-left-in" : "aks-slide-right-in"} absolute ${placement} overflow-y-auto overscroll-contain border-ink/10 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lift outline-none dark:border-white/10 dark:bg-graphite-surface ${panelClassName}`}
       >
         <div className="flex items-start justify-between gap-4">
           <h2 className="aks-dialog-title min-w-0">{title}</h2>

@@ -24,7 +24,10 @@ import {
   adminPatchAkspenMaterial,
   adminUploadAkspenMaterialImage,
   fetchMateriAccess,
+  materiScheduledLabel,
   materiTypeId,
+  scheduledFromLocalInput,
+  scheduledToLocalInput,
   materiTypeLabel,
   type AkspenMaterial,
   type AkspenMaterialType,
@@ -48,6 +51,8 @@ type Draft = {
   duration: string;
   keywords: string;
   sort_order: number;
+  /** Jadwal publish, nilai datetime-local; "" = langsung. */
+  scheduled_at: string;
   body: string;
 };
 
@@ -200,6 +205,7 @@ export function StudioMateriClient() {
           summary: m.summary, image_url: m.image_url, level: m.level,
           duration: m.duration, keywords: m.keywords.join(", "),
           sort_order: m.sort_order,
+          scheduled_at: scheduledToLocalInput(m.scheduled_at),
           body: m.body ?? "",
         }
       : {
@@ -207,7 +213,7 @@ export function StudioMateriClient() {
           type_id: types[0]?.id ?? "", hadType: false,
           summary: "", image_url: "",
           level: "Dasar", duration: "", keywords: "",
-          sort_order: 0, body: "",
+          sort_order: 0, scheduled_at: "", body: "",
         };
     setDraft(next);
     setSavedDraft(next);
@@ -249,6 +255,7 @@ export function StudioMateriClient() {
         level: editing.level.trim(), duration: editing.duration.trim(),
         keywords: editKeywords.split(",").map((k) => k.trim()).filter(Boolean),
         sort_order: editing.sort_order,
+        scheduled_at: editing.scheduled_at ?? null,
       });
       setEditing(null);
       setNotice("Materi tersimpan.");
@@ -304,6 +311,7 @@ export function StudioMateriClient() {
       duration: sent.duration.trim(),
       keywords: sent.keywords.split(",").map((k) => k.trim()).filter(Boolean),
       sort_order: sent.sort_order,
+      scheduled_at: scheduledFromLocalInput(sent.scheduled_at),
     };
     try {
       const saved = sent.id
@@ -312,6 +320,7 @@ export function StudioMateriClient() {
       const savedTypeId = materiTypeId(saved) || sent.type_id;
       const snapshot: Draft = {
         ...sent, id: saved.id, slug: saved.slug,
+        scheduled_at: scheduledToLocalInput(saved.scheduled_at),
         type_id: savedTypeId, hadType: Boolean(savedTypeId),
       };
       const typedDuringSave = Boolean(
@@ -328,6 +337,8 @@ export function StudioMateriClient() {
         slug: prev.slug === sent.slug ? saved.slug : prev.slug,
         type_id: prev.type_id === sent.type_id ? savedTypeId : prev.type_id,
         hadType: prev.type_id === sent.type_id ? Boolean(savedTypeId) : prev.hadType,
+        scheduled_at: prev.scheduled_at === sent.scheduled_at
+          ? scheduledToLocalInput(saved.scheduled_at) : prev.scheduled_at,
       } : prev);
       // Materi baru yang baru tersimpan: catat id-nya di URL
       // supaya reload tetap di editor materi ini.
@@ -335,7 +346,9 @@ export function StudioMateriClient() {
       setNotice(
         typedDuringSave
           ? "Tersimpan. Ketikan terbarumu belum tersimpan."
-          : sent.id ? "Perubahan tersimpan." : "Materi terbit.",
+          : materiScheduledLabel(saved)
+            ? `Materi terjadwal. ${materiScheduledLabel(saved)}.`
+            : sent.id ? "Perubahan tersimpan." : "Materi terbit.",
       );
       await reload();
     } catch {
@@ -585,7 +598,7 @@ export function StudioMateriClient() {
                       )}
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-bold text-ink dark:text-white">{m.title}</span>
-                        <span className="block truncate text-[12px] font-semibold text-ink/55 dark:text-white/55">{[m.theme, materiTypeLabel(m)].filter(Boolean).join(" · ")}</span>
+                        <span className="block truncate text-[12px] font-semibold text-ink/55 dark:text-white/55">{[m.theme, materiTypeLabel(m), materiScheduledLabel(m)].filter(Boolean).join(" · ")}</span>
                       </span>
                     </button>
                   </td>
@@ -659,6 +672,19 @@ export function StudioMateriClient() {
                 <input className="aks-input" value={editing.slug} onChange={(e) => setEdit({ slug: e.target.value })} /></label>
               <label className="block"><span className="aks-label">Urutan tampil</span>
                 <input type="number" className="aks-input" value={editing.sort_order} onChange={(e) => setEdit({ sort_order: Number(e.target.value) })} /></label>
+              <div className="sm:col-span-2">
+                <label className="block"><span className="aks-label">Jadwal publish</span>
+                  <input type="datetime-local" className="aks-input"
+                    value={scheduledToLocalInput(editing.scheduled_at)}
+                    onChange={(e) => setEdit({ scheduled_at: scheduledFromLocalInput(e.target.value) })} /></label>
+                <p className="mt-1 text-[12px] leading-5 text-ink/55 dark:text-white/55">
+                  Kosongkan untuk langsung terbit. Sebelum jadwalnya, materi belum tampil publik.
+                  {editing.scheduled_at ? (
+                    <button type="button" className="ml-2 font-bold text-ice-deep dark:text-ice-bright"
+                      onClick={() => setEdit({ scheduled_at: null })}>Terbit langsung</button>
+                  ) : null}
+                </p>
+              </div>
               <label className="block sm:col-span-2"><span className="aks-label">Kata kunci (pisah koma)</span>
                 <input className="aks-input" value={editKeywords} onChange={(e) => setEditKeywords(e.target.value)} /></label>
             </div>
@@ -724,7 +750,7 @@ export function StudioMateriClient() {
             />
             <div
               role="menu"
-              className="aks-panel-in absolute right-2 top-[calc(100%+0.5rem)] z-30 w-52 overflow-hidden rounded-[20px] border border-ink/10 bg-white p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/95"
+              className="aks-popover aks-panel-in absolute right-2 top-[calc(100%+0.5rem)] z-30 w-52 overflow-hidden rounded-[20px] border border-ink/10 bg-white/70 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/70"
             >
               {[
                 { label: "Detail materi", run: () => setMeta(!meta) },
@@ -759,7 +785,7 @@ export function StudioMateriClient() {
             className="absolute inset-0 z-10 cursor-default bg-ink/[0.04] dark:bg-black/20"
             onClick={() => setMeta(false)}
           />
-          <aside className="aks-panel-in absolute right-[max(0.75rem,calc(50vw_-_490px))] top-24 z-20 max-h-[calc(100%-7rem)] w-[min(86vw,340px)] space-y-3 overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/90 p-4 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/95">
+          <aside className="aks-popover aks-panel-in absolute right-[max(0.75rem,calc(50vw_-_490px))] top-24 z-20 max-h-[calc(100%-7rem)] w-[min(86vw,340px)] space-y-3 overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/70 p-4 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/70">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-reader text-[18px] font-bold">Detail Materi</h2>
               <button
@@ -794,6 +820,18 @@ export function StudioMateriClient() {
               </span></label>
             <label className="block"><span className="aks-label">Ringkasan</span>
               <textarea className="aks-input" rows={3} value={draft.summary} onChange={(e) => { const value = e.target.value; setDraft((prev) => prev ? { ...prev, summary: value } : prev); }} /></label>
+            <div>
+              <label className="block"><span className="aks-label">Jadwal publish</span>
+                <input type="datetime-local" className="aks-input" value={draft.scheduled_at}
+                  onChange={(e) => { const value = e.target.value; setDraft((prev) => prev ? { ...prev, scheduled_at: value } : prev); }} /></label>
+              <p className="mt-1 text-[12px] leading-5 text-ink/55 dark:text-white/55">
+                Kosongkan untuk langsung terbit. Sebelum jadwalnya, materi belum tampil publik.
+                {draft.scheduled_at ? (
+                  <button type="button" className="ml-2 font-bold text-ice-deep dark:text-ice-bright"
+                    onClick={() => setDraft((prev) => prev ? { ...prev, scheduled_at: "" } : prev)}>Terbit langsung</button>
+                ) : null}
+              </p>
+            </div>
             {draft.image_url ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={draft.image_url} alt="" className="aspect-[2/3] w-28 rounded-[14px] object-cover" /> : null}
             <label className="block"><span className="aks-label">Cover / infografis</span>
               <input

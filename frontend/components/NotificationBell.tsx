@@ -258,7 +258,7 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
         <div
           role="menu"
           aria-label={t.notifications}
-          className="aks-dropdown fixed inset-x-3 top-[72px] z-popover flex max-h-[calc(100dvh-84px)] w-auto flex-col overflow-hidden rounded-[18px] border border-ink/10 bg-white/85 shadow-[0_14px_36px_rgba(15,44,66,0.14)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/85 sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[calc(100dvh-80px)] sm:w-[360px] sm:max-w-[calc(100vw-32px)]"
+          className="aks-dropdown fixed inset-x-3 top-[72px] z-popover flex max-h-[calc(100dvh-84px)] w-auto flex-col overflow-hidden rounded-[18px] border border-ink/10 bg-white/70 shadow-[0_14px_36px_rgba(15,44,66,0.14)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/70 sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[calc(100dvh-80px)] sm:w-[360px] sm:max-w-[calc(100vw-32px)]"
         >
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-ink/[0.08] px-4 py-2 dark:border-white/10">
             <p className="text-[15px] font-bold text-ink dark:text-white">

@@ -1284,7 +1284,7 @@ export function AdminShell({
             role="dialog"
             aria-modal="true"
             aria-label={t.navAdmin}
-            className="aks-sheet-in absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-2xl border-t border-ink/10 bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 dark:border-white/10 dark:bg-graphite"
+            className="aks-drawer-panel aks-sheet-in absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-2xl border-t border-ink/10 bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 dark:border-white/10 dark:bg-graphite"
           >
             <div className="flex items-center justify-between gap-3">
               <p className="aks-h3">{t.navAdmin}</p>
@@ -1536,7 +1536,7 @@ export function AdminSelect({
           ref={listRef}
           role="listbox"
           aria-label={ariaLabel}
-          className={`aks-panel-in absolute left-0 z-50 max-h-64 w-full min-w-[170px] max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-[20px] border border-ink/10 bg-white/70 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/15 dark:bg-graphite-raised/70 ${
+          className={`aks-popover aks-panel-in absolute left-0 z-50 max-h-64 w-full min-w-[170px] max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-[20px] border border-ink/10 bg-white/70 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/15 dark:bg-graphite-raised/70 ${
             keAtas ? "bottom-full mb-1.5" : "top-full mt-1.5"
           }`}
         >

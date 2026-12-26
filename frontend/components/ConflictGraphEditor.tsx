@@ -141,7 +141,7 @@ const labelClass = "aks-label";
 // pills (daftar bab/judul/tersimpan/⋯) and ends above the
 // bottom toolbar; HP bottom sheet sits above that toolbar too.
 const panelClass =
-  "aks-fade-in absolute right-3 top-[calc(3.625rem+env(safe-area-inset-top))] z-40 max-h-[calc(100%-8.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[320px] max-w-[min(calc(100%-24px),calc(100vw-24px))] overflow-y-auto overscroll-contain rounded-[24px] border border-ice-deep/15 bg-white/90 p-4 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite-surface/90 max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-[calc(6.5rem+env(safe-area-inset-bottom))] max-sm:max-h-[min(55%,calc(100dvh-10.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] max-sm:w-auto";
+  "aks-popover aks-fade-in absolute right-3 top-[calc(3.625rem+env(safe-area-inset-top))] z-40 max-h-[calc(100%-8.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[320px] max-w-[min(calc(100%-24px),calc(100vw-24px))] overflow-y-auto overscroll-contain rounded-[24px] border border-ice-deep/15 bg-white/70 p-4 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite-surface/70 max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-[calc(6.5rem+env(safe-area-inset-bottom))] max-sm:max-h-[min(55%,calc(100dvh-10.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] max-sm:w-auto";
 
 function RailTool({
   label,

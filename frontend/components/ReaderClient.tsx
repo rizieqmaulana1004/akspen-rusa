@@ -2298,7 +2298,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               role="dialog"
               aria-modal="true"
               aria-label={t.chapterList}
-              className="aks-modal-panel fixed inset-0 z-[71] m-auto h-fit max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-md overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/95 p-4 shadow-lift backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/95"
+              className="aks-modal-panel fixed inset-0 z-[71] m-auto h-fit max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-md overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/70 p-4 shadow-lift backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/70"
             >
               <div className="flex items-start justify-between gap-3">
                 <h2 className="aks-h2">{t.chapterList}</h2>
@@ -2419,7 +2419,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               role="dialog"
               aria-modal="true"
               aria-label={lang === "id" ? "Kenyamanan membaca" : "Reading comfort"}
-              className="aks-modal-panel fixed inset-0 z-[71] m-auto h-fit max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-md overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/95 p-4 shadow-lift backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/95"
+              className="aks-modal-panel fixed inset-0 z-[71] m-auto h-fit max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-md overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/70 p-4 shadow-lift backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/70"
             >
               <div className="flex items-start justify-between gap-3">
                 <h2 className="aks-h2">
@@ -2530,8 +2530,8 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               }
               className={
                 paraIsSheet
-                  ? "aks-modal-panel fixed inset-0 z-[71] m-auto h-fit max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-md overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/95 p-4 shadow-lift backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/95 min-[375px]:p-6"
-                  : "aks-modal-panel fixed z-[71] max-h-[calc(100dvh-24px)] overflow-y-auto rounded-lg border border-ink/10 bg-white p-5 dark:border-white/10 dark:bg-graphite-surface"
+                  ? "aks-modal-panel fixed inset-0 z-[71] m-auto h-fit max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-md overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/70 p-4 shadow-lift backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/70 min-[375px]:p-6"
+                  : "aks-modal-panel fixed z-[71] max-h-[calc(100dvh-24px)] overflow-y-auto rounded-lg border border-ink/10 bg-white/70 p-5 dark:border-white/10 dark:bg-graphite-surface"
               }
             >
               {!paraIsSheet && paraPlacement && paraPlacement.side !== "below" && (

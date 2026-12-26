@@ -1390,21 +1390,26 @@
       transform: none;
     }
   }
-  .aks-dropdown, .aks-popover, [role="menu"] {
+  /* SEMUA modal / dropdown / popover / menu / drawer / sheet:
+     permukaan 70% + blur (Rizieq, 2026-12-26 — menu editor
+     tembus terbaca teks di belakangnya). Satu aturan pusat
+     !important supaya tidak ada permukaan yang lolos dengan
+     /85 /90 /95 /98 sendiri-sendiri, dan blur-nya tidak
+     ketimpa utility backdrop-blur (8px) Tailwind.
+     Pengecualian: panel polos popup gambar (.aks-modal-bare)
+     tetap transparan, gambarnya yang tampil. */
+  .aks-dropdown, .aks-popover, .aks-modal-panel:not(.aks-modal-bare),
+  .aks-drawer-panel, .aks-drawer-panel-right,
+  [role="menu"], [role="listbox"] {
     background-color: rgb(255 255 255 / 0.7) !important;
-    -webkit-backdrop-filter: blur(24px) saturate(1.4);
-    backdrop-filter: blur(24px) saturate(1.4);
+    -webkit-backdrop-filter: blur(20px) saturate(1.4) !important;
+    backdrop-filter: blur(20px) saturate(1.4) !important;
   }
-  .dark .aks-dropdown, .dark .aks-popover, .dark [role="menu"] {
+  .dark .aks-dropdown, .dark .aks-popover,
+  .dark .aks-modal-panel:not(.aks-modal-bare),
+  .dark .aks-drawer-panel, .dark .aks-drawer-panel-right,
+  .dark [role="menu"], .dark [role="listbox"] {
     background-color: rgb(24 28 36 / 0.7) !important;
-  }
-  /* Dropdown profil: lebih pekat supaya teks halaman di
-     belakangnya tidak tembus terbaca (audit visual). */
-  .aks-dropdown-darker {
-    background-color: rgb(255 255 255 / 0.98) !important;
-  }
-  .dark .aks-dropdown-darker {
-    background-color: rgb(24 28 36 / 0.98) !important;
   }
   .aks-dropdown {
     transform-origin: top right;

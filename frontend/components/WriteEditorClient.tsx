@@ -1925,7 +1925,7 @@ onClick={() => loadDocBody(meta)}
           aria-label={t.wrOpenChapterList}
           inert={!sidebarVisible}
           data-open={sidebarVisible}
-          className="aks-drawer-panel absolute inset-y-0 left-0 z-50 flex h-full w-[320px] max-w-[92vw] shrink-0 flex-col overflow-hidden rounded-r-[28px] border-r border-ink/[0.06] bg-white/85 text-ink shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/85 dark:text-white lg:static lg:w-[340px] lg:rounded-none lg:shadow-none"
+          className="aks-drawer-panel absolute inset-y-0 left-0 z-50 flex h-full w-[320px] max-w-[92vw] shrink-0 flex-col overflow-hidden rounded-r-[28px] border-r border-ink/[0.06] bg-white/70 text-ink shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70 dark:text-white lg:static lg:w-[340px] lg:rounded-none lg:shadow-none"
         >
           <div className="flex shrink-0 items-center justify-between px-5 pt-3">
             <Logo markClassName="h-7 w-7" wordmarkClassName="text-[19px]" />
@@ -9274,7 +9274,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               // Konflik has no headbar/rail anymore — the menu just
               // opens below the floating top row (safe-area aware)
               // and above the bottom graph toolbar.
-              className={`aks-popover fixed inset-x-3 z-50 w-auto max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain rounded-[20px] border border-ice-deep/15 bg-white/90 p-1.5 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite-surface/90 sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+6px)] sm:w-64 ${
+              className={`aks-popover fixed inset-x-3 z-50 w-auto max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain rounded-[20px] border border-ice-deep/15 bg-white/70 p-1.5 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite-surface/70 sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+6px)] sm:w-64 ${
                 isStructureDoc
                   ? "top-[calc(3.625rem+env(safe-area-inset-top))] max-h-[calc(100dvh-8.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]"
                   : "top-[52px] max-h-[calc(100dvh-64px)]"
@@ -9671,7 +9671,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 ? { transform: `translateY(-${keyboardInset}px)` }
                 : undefined
             }
-            className="aks-popover aks-menu-panel fixed bottom-[5.75rem] left-2 right-2 z-40 rounded-[20px] border border-ice-deep/15 bg-white/90 p-3 shadow-lift backdrop-blur transition-transform duration-150 dark:border-white/10 dark:bg-graphite-surface/90 sm:bottom-6 sm:left-16 sm:right-auto sm:w-80"
+            className="aks-popover aks-menu-panel fixed bottom-[5.75rem] left-2 right-2 z-40 rounded-[20px] border border-ice-deep/15 bg-white/70 p-3 shadow-lift backdrop-blur transition-transform duration-150 dark:border-white/10 dark:bg-graphite-surface/70 sm:bottom-6 sm:left-16 sm:right-auto sm:w-80"
           >
             {boxPanel === "color" && (
               <div className="space-y-3">
@@ -9773,7 +9773,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 ? { transform: `translateY(-${keyboardInset}px)` }
                 : undefined
             }
-            className="aks-popover aks-menu-panel fixed bottom-[5.25rem] left-2 right-2 z-40 rounded-[20px] border border-ice-deep/15 bg-white/90 p-2 shadow-lift backdrop-blur transition-transform duration-150 dark:border-white/10 dark:bg-graphite-surface/90 sm:bottom-6 sm:left-16 sm:right-auto sm:w-80 [@media(max-height:600px)]:bottom-20"
+            className="aks-popover aks-menu-panel fixed bottom-[5.25rem] left-2 right-2 z-40 rounded-[20px] border border-ice-deep/15 bg-white/70 p-2 shadow-lift backdrop-blur transition-transform duration-150 dark:border-white/10 dark:bg-graphite-surface/70 sm:bottom-6 sm:left-16 sm:right-auto sm:w-80 [@media(max-height:600px)]:bottom-20"
           >
             <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
               {t.wrBox}
@@ -10496,7 +10496,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           }}
         >
           <div
-            className="aks-modal-panel flex max-h-[calc(100dvh-1rem)] w-full max-w-sm flex-col overflow-hidden rounded-[20px] border border-ice-deep/15 bg-white/95 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/95 sm:max-h-[92dvh] [@media(max-height:600px)]:max-h-[calc(100dvh-1rem)]"
+            className="aks-modal-panel flex max-h-[calc(100dvh-1rem)] w-full max-w-sm flex-col overflow-hidden rounded-[20px] border border-ice-deep/15 bg-white/70 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/70 sm:max-h-[92dvh] [@media(max-height:600px)]:max-h-[calc(100dvh-1rem)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-2">
@@ -11003,7 +11003,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               chapterMenu.chapter.title,
             )}
             style={{ top: chapterMenu.top, left: chapterMenu.left }}
-            className="aks-popover fixed z-[66] w-52 rounded-[24px] border border-ink/[0.06] bg-white/85 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/85"
+            className="aks-popover fixed z-[66] w-52 rounded-[24px] border border-ink/[0.06] bg-white/70 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/70"
           >
             <button
               type="button"
@@ -11061,7 +11061,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           }
           inert={!rightPanel}
           data-open={Boolean(rightPanel)}
-          className="aks-drawer-panel-right absolute inset-y-2 right-2 flex h-auto w-[380px] max-w-[92vw] flex-col overflow-hidden rounded-[24px] border border-ice-deep/15 bg-white/95 text-ink shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/95 dark:text-white"
+          className="aks-drawer-panel-right absolute inset-y-2 right-2 flex h-auto w-[380px] max-w-[92vw] flex-col overflow-hidden rounded-[24px] border border-ice-deep/15 bg-white/70 text-ink shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/70 dark:text-white"
         >
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-ice-deep/10 px-5 pb-2 pt-4 dark:border-white/10">
             <h2 className="min-w-0 flex-1 truncate font-display text-xl font-bold text-navy dark:text-white">
@@ -11722,7 +11722,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   ? t.wrSymbolTildeDesc
                   : t.wrSymbolSlashDesc
           }
-          className="aks-popover fixed z-[60] flex w-[320px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-[20px] bg-white/90 shadow-lift ring-1 backdrop-blur ring-ice-deep/15 dark:bg-graphite-surface/90 dark:ring-white/15"
+          className="aks-popover fixed z-[60] flex w-[320px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-[20px] bg-white/70 shadow-lift ring-1 backdrop-blur ring-ice-deep/15 dark:bg-graphite-surface/70 dark:ring-white/15"
           style={{ left: menu.x, top: menu.y, maxHeight: menu.maxHeight }}
         >
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
@@ -11856,7 +11856,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           data-editor-menu
           role="listbox"
           aria-label={s2("nameSuggestTitle", "Saran Tokoh", "Character suggestions")}
-          className="aks-popover fixed z-[60] w-[280px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-[20px] bg-white/90 p-1.5 shadow-lift ring-1 backdrop-blur ring-ice-deep/15 dark:bg-graphite-surface/90 dark:ring-white/15"
+          className="aks-popover fixed z-[60] w-[280px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-[20px] bg-white/70 p-1.5 shadow-lift ring-1 backdrop-blur ring-ice-deep/15 dark:bg-graphite-surface/70 dark:ring-white/15"
           style={{ left: nameSuggest.x, top: nameSuggest.y, maxHeight: nameSuggest.maxHeight }}
         >
           <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
@@ -11898,7 +11898,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           aria-label={s2("synonymTitle", "Sinonim {word}", "Synonyms for {word}", {
             word: synonymPopup.word,
           })}
-          className="aks-popover aks-menu-panel fixed z-[60] w-[320px] max-w-[calc(100vw-16px)] rounded-[20px] bg-white/90 p-3 shadow-lift ring-1 backdrop-blur ring-ice-deep/15 dark:bg-graphite-surface/90 dark:ring-white/15"
+          className="aks-popover aks-menu-panel fixed z-[60] w-[320px] max-w-[calc(100vw-16px)] rounded-[20px] bg-white/70 p-3 shadow-lift ring-1 backdrop-blur ring-ice-deep/15 dark:bg-graphite-surface/70 dark:ring-white/15"
           style={{ left: synonymPopup.x, top: synonymPopup.y }}
         >
           <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
@@ -11929,7 +11929,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           data-editor-menu
           role="listbox"
           aria-label={t.wrDialogueTags}
-          className="aks-popover fixed z-[60] w-[260px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-[20px] bg-white/90 p-1.5 shadow-lift ring-1 backdrop-blur ring-ice-deep/15 dark:bg-graphite-surface/90 dark:ring-white/15"
+          className="aks-popover fixed z-[60] w-[260px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-[20px] bg-white/70 p-1.5 shadow-lift ring-1 backdrop-blur ring-ice-deep/15 dark:bg-graphite-surface/70 dark:ring-white/15"
           style={{ left: dialogueMenu.x, top: dialogueMenu.y, maxHeight: dialogueMenu.maxHeight }}
         >
           <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
@@ -11965,7 +11965,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           data-editor-menu
           role="dialog"
           aria-label={tokenPopover.name}
-          className="aks-popover aks-menu-panel fixed z-[60] w-[320px] max-w-[calc(100vw-16px)] rounded-[20px] bg-white/90 p-4 shadow-lift ring-1 backdrop-blur ring-ice-deep/15 dark:bg-graphite-surface/90 dark:ring-white/15"
+          className="aks-popover aks-menu-panel fixed z-[60] w-[320px] max-w-[calc(100vw-16px)] rounded-[20px] bg-white/70 p-4 shadow-lift ring-1 backdrop-blur ring-ice-deep/15 dark:bg-graphite-surface/70 dark:ring-white/15"
           style={{ left: tokenPopover.x, top: tokenPopover.y }}
           onMouseLeave={() => setTokenPopover(null)}
         >
@@ -12020,7 +12020,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           onClick={() => setPinPickerOpen(false)}
         >
           <div
-            className="aks-modal-panel max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-[20px] border border-ice-deep/15 bg-white/95 p-5 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/95 sm:max-h-[92dvh] sm:p-6 [@media(max-height:600px)]:p-4"
+            className="aks-modal-panel max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-[20px] border border-ice-deep/15 bg-white/70 p-5 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/70 sm:max-h-[92dvh] sm:p-6 [@media(max-height:600px)]:p-4"
             onClick={(e) => e.stopPropagation()}
           >
             <h2 className="font-display text-xl font-bold tracking-tight text-navy dark:text-white">
@@ -12225,7 +12225,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           onClick={() => setPreview(null)}
         >
           <div
-            className="aks-modal-panel my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-[760px] overflow-y-auto overscroll-contain rounded-[24px] bg-white px-5 py-6 shadow-lift dark:bg-graphite-surface sm:max-h-[calc(100dvh-3rem)] sm:px-12 sm:py-10"
+            className="aks-modal-panel my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-[760px] overflow-y-auto overscroll-contain rounded-[24px] bg-white/70 px-5 py-6 shadow-lift dark:bg-graphite-surface sm:max-h-[calc(100dvh-3rem)] sm:px-12 sm:py-10"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="sticky top-0 z-10 -mx-1 flex items-start justify-between gap-3 bg-white/95 px-1 pb-2 backdrop-blur dark:bg-graphite-surface/95">

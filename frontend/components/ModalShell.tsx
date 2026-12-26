@@ -183,8 +183,8 @@ export function ModalShell({
         ref={panelRef}
         tabIndex={-1}
         className={barePanel
-          ? `aks-modal-panel relative max-h-[calc(100dvh-1.5rem)] w-auto overflow-visible bg-transparent outline-none sm:max-h-[92dvh] ${panelClassName}`
-          : `aks-modal-panel relative max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto overscroll-contain border border-ink/10 p-5 ${frosted ? "rounded-[28px] bg-white/85 backdrop-blur-2xl dark:bg-graphite-surface/85" : "rounded-[24px] bg-white/95 backdrop-blur-2xl dark:bg-graphite-surface/95"} pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lift outline-none dark:border-white/10 sm:max-h-[92dvh] sm:p-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] [@media(max-height:600px)]:my-auto [@media(max-height:600px)]:max-h-[calc(100dvh-1.5rem)] [@media(max-height:600px)]:p-4 [@media(max-height:600px)]:pb-[max(1rem,env(safe-area-inset-bottom))] ${panelClassName}`}
+          ? `aks-modal-panel aks-modal-bare relative max-h-[calc(100dvh-1.5rem)] w-auto overflow-visible bg-transparent outline-none sm:max-h-[92dvh] ${panelClassName}`
+          : `aks-modal-panel relative max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto overscroll-contain border border-ink/10 p-5 ${frosted ? "rounded-[28px] bg-white/70 backdrop-blur-2xl dark:bg-graphite-surface/70" : "rounded-[24px] bg-white/70 backdrop-blur-2xl dark:bg-graphite-surface/70"} pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lift outline-none dark:border-white/10 sm:max-h-[92dvh] sm:p-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] [@media(max-height:600px)]:my-auto [@media(max-height:600px)]:max-h-[calc(100dvh-1.5rem)] [@media(max-height:600px)]:p-4 [@media(max-height:600px)]:pb-[max(1rem,env(safe-area-inset-bottom))] ${panelClassName}`}
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
         style={{ touchAction: "manipulation" }}
