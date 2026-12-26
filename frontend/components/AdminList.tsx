@@ -22,12 +22,15 @@ export type AdminListItem = {
   order?: number;
   /** Isi popup detail: pasangan label-nilai. */
   detail?: [string, string][];
-  /** Isi popup detail kustom (menggantikan detail). */
-  detailNode?: ReactNode;
+  /** Isi popup detail kustom (menggantikan detail); bentuk
+   *  fungsi menerima penutup popup (mis. sesudah simpan). */
+  detailNode?: ReactNode | ((closeDetail: () => void) => ReactNode);
   /** Judul popup detail (default label). */
   detailTitle?: string;
   /** Tombol action di kanan baris. */
-  actions?: ReactNode | ((openDetail: () => void) => ReactNode);
+  actions?:
+    | ReactNode
+    | ((openDetail: () => void, closeDetail: () => void) => ReactNode);
 };
 
 const PAGE = 30;
@@ -44,6 +47,8 @@ export function AdminList({
   countText,
   defaultSort = "az",
   onOpenDetail,
+  detailDirty = false,
+  detailCloseDisabled = false,
   onSearchChange,
   onViewChange,
   belowList,
@@ -62,6 +67,11 @@ export function AdminList({
   defaultSort?: "az" | "za" | "urutan";
   /** Dipanggil saat popup detail dibuka (mis. tandai email dibaca). */
   onOpenDetail?: (id: string) => void;
+  /** Form di popup detail berubah: tutup minta konfirmasi
+   *  buang perubahan (AdminSheet dirty). */
+  detailDirty?: boolean;
+  /** Sedang menyimpan dari popup detail: tidak bisa ditutup. */
+  detailCloseDisabled?: boolean;
   /** Pencarian server: parent yang memuat ulang items per query,
    *  filter query lokal dimatikan (items sudah hasil server). */
   onSearchChange?: (query: string) => void;
@@ -111,6 +121,7 @@ export function AdminList({
     setDetailId(id);
     onOpenDetail?.(id);
   };
+  const tutupDetail = () => setDetailId(null);
 
   return (
     <div>
@@ -172,7 +183,7 @@ export function AdminList({
                 </td>
                 <td className="whitespace-nowrap px-3.5 py-2 text-right">
                   <span className="inline-flex flex-wrap items-center justify-end gap-1">
-                    {typeof i.actions === "function" ? i.actions(() => bukaDetail(i.id)) : i.actions}
+                    {typeof i.actions === "function" ? i.actions(() => bukaDetail(i.id), tutupDetail) : i.actions}
                   </span>
                 </td>
               </tr>
@@ -191,9 +202,12 @@ export function AdminList({
       {belowList}
 
       <AdminSheet open={detail !== null} title={detail?.detailTitle ?? detail?.label ?? "Detail"}
-        onClose={() => setDetailId(null)}>
+        dirty={detailDirty} closeDisabled={detailCloseDisabled}
+        onClose={tutupDetail}>
         {detail ? (
-          detail.detailNode ?? (
+          (typeof detail.detailNode === "function"
+            ? detail.detailNode(tutupDetail)
+            : detail.detailNode) ?? (
             <dl className="space-y-3">
               {(detail.detail ?? []).map(([k, v]) => (
                 <div key={k}>

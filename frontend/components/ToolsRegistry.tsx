@@ -13,6 +13,7 @@ import {
   TanyaAi,
   TextTools,
 } from "@/components/ToolsBelajarClient";
+import { RiwayatAnalisisSection } from "@/components/AnalysisHistory";
 import {
   AnalisisBabSection,
   AnalisisDialogAiSection,
@@ -48,6 +49,7 @@ const TOOL_RENDER: Record<string, () => ReactNode> = {
   "analisis-bab": () => <AnalisisBabSection />,
   "analisis-dialog": () => <AnalisisDialogAiSection />,
   "analisis-narasi": () => <AnalisisNarasiSection />,
+  "riwayat-analisis": () => <RiwayatAnalisisSection />,
   "nama-tokoh": () => <NamaTokohSection />,
   "prompt-latihan": () => <PromptLatihanAi />,
 };
@@ -71,9 +73,10 @@ const RELATED_TOOLS: Record<string, string[]> = {
   "kamus-istilah": ["kosakata-sastra", "kbbi", "tesaurus", "cek-ejaan", "tanya-ai", "analisis-bab", "prompt-latihan", "hitung-kata"],
   "cek-ejaan": ["kbbi", "tesaurus", "kamus-istilah", "kosakata-sastra", "hitung-kata", "tanya-ai", "analisis-narasi", "kamus-bahasa"],
   "hitung-kata": ["analisis-bab", "analisis-dialog", "analisis-narasi", "cek-ejaan", "kbbi", "tanya-ai", "prompt-latihan", "kamus-istilah"],
-  "analisis-bab": ["analisis-dialog", "analisis-narasi", "hitung-kata", "tanya-ai", "prompt-latihan", "kamus-istilah", "nama-tokoh", "kosakata-sastra"],
-  "analisis-dialog": ["analisis-narasi", "analisis-bab", "hitung-kata", "tanya-ai", "kosakata-sastra", "kamus-istilah", "prompt-latihan", "nama-tokoh"],
-  "analisis-narasi": ["analisis-dialog", "analisis-bab", "hitung-kata", "kosakata-sastra", "tanya-ai", "kamus-istilah", "cek-ejaan", "prompt-latihan"],
+  "analisis-bab": ["riwayat-analisis", "analisis-dialog", "analisis-narasi", "hitung-kata", "tanya-ai", "prompt-latihan", "kamus-istilah", "nama-tokoh", "kosakata-sastra"],
+  "analisis-dialog": ["riwayat-analisis", "analisis-narasi", "analisis-bab", "hitung-kata", "tanya-ai", "kosakata-sastra", "kamus-istilah", "prompt-latihan", "nama-tokoh"],
+  "analisis-narasi": ["riwayat-analisis", "analisis-dialog", "analisis-bab", "hitung-kata", "kosakata-sastra", "tanya-ai", "kamus-istilah", "cek-ejaan", "prompt-latihan"],
+  "riwayat-analisis": ["analisis-bab", "analisis-dialog", "analisis-narasi", "hitung-kata", "tanya-ai", "prompt-latihan", "kamus-istilah", "kosakata-sastra"],
   "nama-tokoh": ["prompt-latihan", "kosakata-sastra", "kamus-istilah", "tanya-ai", "analisis-bab", "analisis-dialog", "kamus-bahasa", "tesaurus"],
   "prompt-latihan": ["nama-tokoh", "analisis-bab", "analisis-dialog", "analisis-narasi", "tanya-ai", "kosakata-sastra", "kamus-istilah", "hitung-kata"],
 };

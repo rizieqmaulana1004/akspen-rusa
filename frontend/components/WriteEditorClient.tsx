@@ -213,6 +213,7 @@ import { FindReplacePanel } from "@/components/FindReplacePanel";
 import { NameGeneratorPanel } from "@/components/NameGeneratorPanel";
 import { StudioEmptyState, useStudio2Text } from "@/components/StudioEmptyState";
 import { VersionHistoryPanel } from "@/components/VersionHistoryPanel";
+import { StudioAnalysisModal } from "@/components/StudioAnalysisModal";
 import { useAuth } from "@/lib/auth";
 import {
   DEFAULT_CHAPTER_LABEL,
@@ -224,6 +225,7 @@ import {
   longestLineLength,
   splitLongParagraphs,
   stripChapterTitlePrefix,
+  stripMarkup,
   type BlockKind,
 } from "@/lib/formatChapter";
 import { genreLabel, novelStatusLabel, useI18n, type Dict } from "@/lib/i18n";
@@ -2482,6 +2484,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const [restoreBackup, setRestoreBackup] = useState<LocalBackup | null>(null);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Pintu Kirim Analisis Admin (menu ⋯): snapshot salinan teks
+  // bab utuh + teks terpilih saat menu diklik; modal mengirim
+  // salinan itu, naskah di editor tidak diubah.
+  const [analysisDoor, setAnalysisDoor] = useState<{
+    wholeText: string;
+    selectedText: string;
+  } | null>(null);
   // Cari bab/dokumen di drawer (area C): menyaring daftar saja,
   // urutkan/pilih massal dimatikan selama pencarian aktif supaya
   // reorder tidak memindah baris yang sedang tersembunyi.
@@ -9324,6 +9333,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <span aria-hidden="true" className="w-6 shrink-0 text-center text-base">{"↓"}</span>
                 <span className="min-w-0 flex-1">{lang === "id" ? "Ekspor karya (PDF/DOC/TXT/MD/EPUB)" : "Export work (PDF/DOC/TXT/MD/EPUB)"}</span>
               </button>
+              {pageKind !== "blank" && !isStructureDoc && (
+              <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); const sel = window.getSelection(); const selectedText = sel && editorRef.current && sel.anchorNode && editorRef.current.contains(sel.anchorNode) ? sel.toString().trim() : ""; const wholeText = serializeBody().split("\n").map((line) => stripMarkup(line).trim()).filter(Boolean).join("\n\n"); setAnalysisDoor({ wholeText, selectedText }); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
+                <span aria-hidden="true" className="w-6 shrink-0 text-center text-base">✦</span>
+                <span className="min-w-0 flex-1">{lang === "id" ? "Kirim Analisis Admin" : "Send for Admin Analysis"}</span>
+              </button>
+              )}
               {pageKind === "chapter" && (
               <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); openPreview(); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
                 <span aria-hidden="true" className="w-6 shrink-0 text-center text-base">◉</span>
@@ -9384,6 +9399,19 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           </button>
           )}
         </header>
+      )}
+
+      {analysisDoor && (
+        <StudioAnalysisModal
+          wholeText={analysisDoor.wholeText}
+          selectedText={analysisDoor.selectedText}
+          workTitle={novelTitle}
+          chapterTitle={pageKind === "chapter"
+            ? formatChapterTitle(label, chapterNumber ?? (Number(numberInput) || 1), title)
+            : title}
+          defaultKind={pageKind === "chapter" ? "bab" : "narasi"}
+          onClose={() => setAnalysisDoor(null)}
+        />
       )}
 
       {focusMode && focusChrome && (

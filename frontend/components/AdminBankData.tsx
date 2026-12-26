@@ -21,6 +21,7 @@ import { AdminAccessCodes } from "@/components/AdminAccessCodes";
 import { AdminCreateAccount } from "@/components/AdminCreateAccount";
 import { AdminAkspenMateri } from "@/components/AdminAkspen";
 import { AdminAntreanPraktik, AdminJalurBadge } from "@/components/AdminUjian";
+import { AdminAntreanAnalisis } from "@/components/AdminAnalisis";
 import { AdminEmail } from "@/components/AdminEmail";
 import { AdminAiConfig, AdminKamus, AdminToolsConfig } from "@/components/AdminToolsAi";
 import { AdminMateriList } from "@/components/AdminMateriList";
@@ -625,6 +626,7 @@ type PanelId =
   | "ringkasan"
   | "materi"
   | "antrean-praktik"
+  | "antrean-analisis"
   | "jalur-badge"
   | "kamus"
   | "tools"
@@ -641,6 +643,7 @@ const NAV: { id: PanelId; label: string; icon: string }[] = [
   { id: "ringkasan", label: "Ringkasan", icon: "M4 5h16M4 12h16M4 19h10" },
   { id: "materi", label: "Materi", icon: "M5 4h11l3 3v13H5zM9 9h6M9 13h6" },
   { id: "antrean-praktik", label: "Antrean Praktik", icon: "M5 4h14v16H5zM9 9l2 2 4-4M9 15h6" },
+  { id: "antrean-analisis", label: "Antrean Analisis", icon: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h4" },
   { id: "jalur-badge", label: "Jalur Badge", icon: "M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM8.5 14 6.5 21l5.5-3 5.5 3-2-7" },
   { id: "kamus", label: "Kelola Kamus", icon: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z" },
   { id: "tools", label: "Atur Tools", icon: "M14.7 6.3a4 4 0 0 0-5.4 5L3 17.6V21h3.4l6.3-6.3a4 4 0 0 0 5-5.4l-2.8 2.8-2.1-.7-.7-2.1z" },
@@ -1029,6 +1032,9 @@ export function AdminBankData() {
             ) : null}
             {izinSiap && panel === "antrean-praktik" ? (
               <AdminAntreanPraktik />
+            ) : null}
+            {izinSiap && panel === "antrean-analisis" ? (
+              <AdminAntreanAnalisis />
             ) : null}
             {izinSiap && panel === "jalur-badge" ? <AdminJalurBadge /> : null}
             {izinSiap && panel === "kamus" ? <AdminKamus /> : null}

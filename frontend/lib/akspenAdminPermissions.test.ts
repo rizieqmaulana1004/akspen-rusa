@@ -59,6 +59,17 @@ test("section sensitif sembunyi untuk Admin biasa tanpa izin", () => {
   assert.equal(canAccessAdminPanel(biasa, "admin", "pengumuman"), false);
   assert.equal(canAccessAdminPanel(biasa, "admin", "ringkasan"), false);
   assert.equal(canAccessAdminPanel(biasa, "admin", "antrean-praktik"), false);
+  // Antrean Analisis: hanya analysis_manage (Super/Utama semua).
+  assert.equal(canAccessAdminPanel(biasa, "admin", "antrean-analisis"), false);
+  assert.equal(
+    canAccessAdminPanel(["analysis_manage"], "admin", "antrean-analisis"),
+    true,
+  );
+  assert.equal(canAccessAdminPanel(null, "admin", "antrean-analisis"), true);
+  assert.equal(
+    canAccessAdminPanel([], "super_admin", "antrean-analisis"),
+    true,
+  );
   assert.equal(canAccessAdminPanel(biasa, "admin", "jalur-badge"), false);
   assert.equal(canAccessAdminPanel(biasa, "admin", "kode-akses"), false);
   assert.equal(canAccessAdminPanel([], "admin", "member"), false);

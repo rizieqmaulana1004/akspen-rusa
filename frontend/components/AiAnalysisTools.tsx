@@ -2,12 +2,27 @@
 
 // Analisis Bab / Dialog / Narasi + Prompt Latihan: hitungan
 // pasti lokal (kata, kalimat, porsi dialog), penilaian
-// kualitatif AI provider panel admin (kuota bersama Tanya AI).
-// AI gagal/kuota habis/tamu -> fallback analisis lokal tetap tampil.
+// Dinilai AI / Dinilai Admin / Dua-duanya (antrean admin +
+// riwayat member, hasil AI disimpan sebagai ai_result).
+// AI gagal/kuota habis/tamu -> fallback analisis lokal tetap
+// tampil; hasil hanya penilaian, teks member tidak diubah.
 
 import Link from "@/components/LocaleLink";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { runAkspenAiTool, type AkspenAiToolKind } from "@/lib/akspenAi";
+import {
+  analysisErrorMessage,
+  createAnalysisRequest,
+  type AnalysisMode,
+  type AnalysisRequestItem,
+  type CreateAnalysisPayload,
+} from "@/lib/akspenAnalysis";
+import {
+  AnalysisModePicker,
+  RIWAYAT_ANALISIS_HREF,
+  defaultAnalysisTitle,
+  submitAnalysis,
+} from "@/components/AnalysisAdminUi";
 import { useAuth } from "@/lib/auth";
 import { AiAnalysisCard, AiPromptCard, AiResultPopup } from "@/components/AiResultCard";
 import { randomPracticePrompt, repeatedWords, textStats, type PracticePrompt } from "@/lib/toolsBelajar";
@@ -54,28 +69,79 @@ const TOOL_SLUG: Record<Exclude<AkspenAiToolKind, "prompt">, string> = {
   narasi: "analisis-narasi",
 };
 
+const CHAPTER_FIELD_LABEL: Record<Exclude<AkspenAiToolKind, "prompt">, string> = {
+  bab: "Judul bab",
+  dialog: "Judul bab/adegan",
+  narasi: "Judul bab/bagian",
+};
+
+const SUBMIT_LABEL: Record<AnalysisMode, string> = {
+  ai: "Analisis AI",
+  admin: "Kirim ke Admin",
+  both: "Analisis AI + Kirim ke Admin",
+};
+
+interface AnalysisDraft {
+  text: string;
+  mode: AnalysisMode;
+  title: string;
+  workTitle: string;
+  chapterTitle: string;
+  note: string;
+}
+
 function AnalysisSection({ kind, title, sub, placeholder }: {
   kind: Exclude<AkspenAiToolKind, "prompt">; title: string; sub: string; placeholder: string;
 }) {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [text, setText] = useState("");
+  const [mode, setMode] = useState<AnalysisMode>("ai");
+  const [reqTitle, setReqTitle] = useState("");
+  const [workTitle, setWorkTitle] = useState("");
+  const [chapterTitle, setChapterTitle] = useState("");
+  const [memberNote, setMemberNote] = useState("");
   const [reply, setReply] = useState("");
   const [replyLocal, setReplyLocal] = useState(false);
   const [note, setNote] = useState("");
+  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState<"ai" | "queue" | null>(null);
   const [popupOpen, setPopupOpen] = useState(false);
+  const [sentOpen, setSentOpen] = useState(false);
+  const [savedItem, setSavedItem] = useState<AnalysisRequestItem | null>(null);
+  const [pendingPayload, setPendingPayload] =
+    useState<CreateAnalysisPayload | null>(null);
+  const [submittedSignature, setSubmittedSignature] = useState("");
   const stats = useMemo(() => localStats(text), [text]);
 
-  // Teks tamu tidak hilang saat masuk: draf disimpan per tool
-  // di sessionStorage (tab ini saja, bukan server/localStorage)
-  // dan dipulihkan saat halaman tool dibuka lagi, termasuk
-  // sesudah login yang balik ke tool ini lewat ?next=.
+  // Draf tamu tidak hilang saat masuk: teks + mode + judul/karya
+  // + catatan disimpan per tool di sessionStorage (tab ini saja,
+  // bukan server/localStorage) dan dipulihkan saat halaman tool
+  // dibuka lagi, termasuk sesudah login lewat ?next=. Format
+  // lama (teks polos) tetap terbaca.
   const draftKey = `akspen-analisis-draf:${kind}`;
   const draftReady = useRef(false);
   useEffect(() => {
     try {
       const saved = window.sessionStorage.getItem(draftKey);
-      if (saved) setText(saved);
+      if (saved) {
+        try {
+          const draft = JSON.parse(saved) as Partial<AnalysisDraft>;
+          if (typeof draft.text === "string") {
+            setText(draft.text);
+            if (draft.mode === "ai" || draft.mode === "admin" ||
+              draft.mode === "both") setMode(draft.mode);
+            setReqTitle(draft.title ?? "");
+            setWorkTitle(draft.workTitle ?? "");
+            setChapterTitle(draft.chapterTitle ?? "");
+            setMemberNote(draft.note ?? "");
+          } else {
+            setText(saved);
+          }
+        } catch {
+          setText(saved);
+        }
+      }
     } catch {
       // Penyimpanan diblokir: tool tetap jalan tanpa draf.
     }
@@ -84,33 +150,145 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
   useEffect(() => {
     if (!draftReady.current) return;
     try {
-      if (text) window.sessionStorage.setItem(draftKey, text);
-      else window.sessionStorage.removeItem(draftKey);
+      const draft: AnalysisDraft = {
+        text, mode, title: reqTitle, workTitle, chapterTitle,
+        note: memberNote,
+      };
+      if (text || reqTitle || workTitle || chapterTitle || memberNote) {
+        window.sessionStorage.setItem(draftKey, JSON.stringify(draft));
+      } else {
+        window.sessionStorage.removeItem(draftKey);
+      }
     } catch {
       // Abaikan: draf hanya kenyamanan, bukan data wajib.
     }
-  }, [draftKey, text]);
+  }, [draftKey, text, mode, reqTitle, workTitle, chapterTitle, memberNote]);
+
+  const signature = JSON.stringify({
+    kind, mode, text, reqTitle, workTitle, chapterTitle, memberNote,
+  });
+  const alreadySent = submittedSignature !== "" &&
+    submittedSignature === signature && !pendingPayload;
+
+  function buildInput() {
+    return {
+      kind,
+      mode,
+      title: defaultAnalysisTitle({
+        kind, title: reqTitle, workTitle, chapterTitle,
+      }),
+      workTitle: workTitle.trim(),
+      chapterTitle: chapterTitle.trim(),
+      text,
+      note: memberNote.trim(),
+    };
+  }
 
   async function analyze() {
-    if (busy || stats.words < 10) return;
-    setBusy(true); setNote(""); setReply(""); setPopupOpen(false);
+    if (busy || stats.words < 10 || alreadySent) return;
+    setBusy(true); setNote(""); setError(""); setReply("");
+    setPopupOpen(false); setSentOpen(false); setSavedItem(null);
+    setPendingPayload(null);
     try {
-      const r = await runAkspenAiTool(kind, text.slice(0, 12000));
-      // Balasan AI kosong bukan hasil: perlakukan sebagai gagal
-      // supaya analisis lokal tetap tampil, bukan diam saja.
-      if (!r.reply.trim()) throw new Error("empty_reply");
-      setReply(r.reply); setReplyLocal(false); setPopupOpen(true);
+      const result = await submitAnalysis(buildInput(), setStage);
       const notes: string[] = [];
-      if (text.length > 12000) {
+      if (mode !== "admin" && text.length > 12000) {
         notes.push("Teks panjang: yang dinilai AI 12.000 karakter pertama.");
       }
-      if (r.remaining !== null) notes.push(`Sisa kuota AI hari ini: ${r.remaining}.`);
+      if (result.remaining !== null) {
+        notes.push(`Sisa kuota AI hari ini: ${result.remaining}.`);
+      }
+      if (result.aiFailed && mode === "ai") {
+        notes.unshift(
+          "AI belum bisa dipakai (kuota habis / provider gagal), jadi belum tersimpan ke riwayat. Ini analisis lokalnya:",
+        );
+        setReply(localVerdict(kind, stats));
+        setReplyLocal(true);
+        setPopupOpen(true);
+      } else if (result.aiFailed && mode === "both") {
+        notes.unshift(
+          "AI belum bisa dipakai, tapi kirimanmu tetap masuk antrean admin (status Menunggu). Ini analisis lokalnya:",
+        );
+        setReply(localVerdict(kind, stats));
+        setReplyLocal(true);
+        setPopupOpen(true);
+        setSavedItem(result.item);
+        setSubmittedSignature(signature);
+      } else if (mode === "admin") {
+        setSavedItem(result.item);
+        setSubmittedSignature(signature);
+        setSentOpen(true);
+      } else {
+        notes.unshift(
+          mode === "both"
+            ? "Hasil AI tersimpan dan kiriman masuk antrean admin (status Menunggu)."
+            : "Hasil AI tersimpan di Riwayat Analisis.",
+        );
+        setReply(result.aiReply);
+        setReplyLocal(false);
+        setPopupOpen(true);
+        setSavedItem(result.item);
+        setSubmittedSignature(signature);
+      }
       setNote(notes.join(" "));
-    } catch {
-      setNote("AI belum bisa dipakai (kuota habis / provider gagal). Ini analisis lokalnya:");
-      setReply(localVerdict(kind, stats)); setReplyLocal(true); setPopupOpen(true);
-    } finally { setBusy(false); }
+    } catch (err) {
+      // POST gagal sesudah AI jalan: simpan payload supaya kirim
+      // ulang tidak menghabiskan kuota AI lagi.
+      const attached = (err as { analysisPayload?: CreateAnalysisPayload })
+        .analysisPayload;
+      const payload = attached ?? { ...buildInput(), aiResult: "" };
+      setPendingPayload(payload);
+      if (payload.aiResult) {
+        setReply(payload.aiResult);
+        setReplyLocal(false);
+        setPopupOpen(true);
+        setNote(
+          "Hasil AI sudah keluar, tapi belum tersimpan. Pakai tombol Kirim Ulang, AI tidak dijalankan lagi.",
+        );
+      }
+      setError(
+        `${analysisErrorMessage(err)} Teks dan isianmu tetap di sini, tidak hilang.`,
+      );
+    } finally {
+      setBusy(false);
+      setStage(null);
+    }
   }
+
+  async function retrySave() {
+    if (busy || !pendingPayload) return;
+    setBusy(true); setError(""); setStage("queue");
+    try {
+      const item = await createAnalysisRequest(pendingPayload);
+      setSavedItem(item);
+      setPendingPayload(null);
+      setSubmittedSignature(signature);
+      if (pendingPayload.mode === "admin") {
+        setSentOpen(true);
+      } else {
+        setNote(
+          pendingPayload.mode === "both"
+            ? "Hasil AI tersimpan dan kiriman masuk antrean admin (status Menunggu)."
+            : "Hasil AI tersimpan di Riwayat Analisis.",
+        );
+        if (reply) setPopupOpen(true);
+      }
+    } catch (err) {
+      setError(
+        `${analysisErrorMessage(err)} Teks dan isianmu tetap di sini, tidak hilang.`,
+      );
+    } finally {
+      setBusy(false);
+      setStage(null);
+    }
+  }
+
+  const busyLabel = stage === "queue"
+    ? "Mengirim…"
+    : mode === "admin" ? "Mengirim…" : "Menganalisis…";
+  const riwayatHref = savedItem
+    ? `${RIWAYAT_ANALISIS_HREF}?id=${encodeURIComponent(savedItem.id)}`
+    : RIWAYAT_ANALISIS_HREF;
 
   return (
     <section aria-labelledby={`${TOOL_SLUG[kind]}-title`}>
@@ -135,33 +313,117 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
             </p>
           </div>
         )}
+
+        <div className="mt-5">
+          <AnalysisModePicker
+            name={`${kind}-mode`}
+            value={mode}
+            onChange={setMode}
+            disabled={busy}
+          />
+        </div>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div>
+            <label className="aks-label" htmlFor={`${kind}-req-title`}>
+              Judul analisis (opsional)
+            </label>
+            <input id={`${kind}-req-title`} value={reqTitle}
+              onChange={(e) => setReqTitle(e.target.value)} maxLength={200}
+              placeholder="Mis. Bab pembuka revisi 2" className="aks-input" />
+          </div>
+          <div>
+            <label className="aks-label" htmlFor={`${kind}-work-title`}>
+              Judul karya
+            </label>
+            <input id={`${kind}-work-title`} value={workTitle}
+              onChange={(e) => setWorkTitle(e.target.value)} maxLength={200}
+              placeholder="Nama novel/karyamu" className="aks-input" />
+          </div>
+          <div>
+            <label className="aks-label" htmlFor={`${kind}-chapter-title`}>
+              {CHAPTER_FIELD_LABEL[kind]}
+            </label>
+            <input id={`${kind}-chapter-title`} value={chapterTitle}
+              onChange={(e) => setChapterTitle(e.target.value)} maxLength={200}
+              placeholder="Mis. Bab 3 — Pertemuan" className="aks-input" />
+          </div>
+        </div>
+        <div className="mt-3">
+          <label className="aks-label" htmlFor={`${kind}-member-note`}>
+            Catatan buat penilai (opsional)
+          </label>
+          <textarea id={`${kind}-member-note`} value={memberNote}
+            onChange={(e) => setMemberNote(e.target.value)} rows={2}
+            maxLength={1000} className="aks-input resize-y"
+            placeholder="Fokus penilaian, konteks adegan, atau pertanyaanmu…" />
+        </div>
+
         <div className="mt-4 flex flex-wrap gap-2">
-          {user ? (
-            <button type="button" disabled={busy || stats.words < 10} onClick={() => void analyze()}
+          {authLoading ? (
+            <button type="button" disabled className="aks-btn-primary disabled:opacity-50">
+              Memuat…
+            </button>
+          ) : user ? (
+            <button type="button"
+              disabled={busy || stats.words < 10 || alreadySent}
+              onClick={() => void analyze()}
               className="aks-btn-primary disabled:opacity-50">
-              {busy ? "Menganalisis…" : "Analisis AI"}
+              {busy ? busyLabel : alreadySent ? "Sudah Terkirim" : SUBMIT_LABEL[mode]}
             </button>
           ) : (
             <Link
               href={`/login?next=${encodeURIComponent(`/tools/${TOOL_SLUG[kind]}`)}`}
               className="aks-btn-primary"
             >
-              Masuk buat Analisis AI
+              Masuk buat Dinilai
             </Link>
           )}
+          {pendingPayload && user ? (
+            <button type="button" disabled={busy}
+              onClick={() => void retrySave()}
+              className="aks-btn-secondary disabled:opacity-50">
+              {busy ? "Mengirim…" : "Kirim Ulang"}
+            </button>
+          ) : null}
+          <Link href={riwayatHref} className="aks-btn-secondary">
+            Riwayat Analisis
+          </Link>
           {text ? (
-            <button type="button" className="aks-btn-secondary"
-              onClick={() => { setText(""); setReply(""); setNote(""); setPopupOpen(false); }}>Hapus Teks</button>
+            <button type="button" className="aks-btn-ghost" disabled={busy}
+              onClick={() => {
+                setText(""); setReply(""); setNote(""); setError("");
+                setPopupOpen(false); setSentOpen(false);
+                setSavedItem(null); setPendingPayload(null);
+                setSubmittedSignature("");
+              }}>Hapus Teks</button>
           ) : null}
         </div>
-        <p className="mt-2 text-[13px] text-ink/55 dark:text-white/55">
+        <p className="mt-2 text-[13px] leading-5 text-ink/55 dark:text-white/55">
           {user
-            ? "Hitungan kata, kalimat, dan porsi dialog dihitung lokal di perangkatmu. Penilaian AI memakai kuota harian yang sama dengan Tanya AI."
-            : "Hitungan kata, kalimat, dan porsi dialog bisa dipakai tanpa masuk dan dihitung lokal di perangkatmu. Penilaian AI perlu masuk dulu; teks yang sudah kamu tulis tersimpan di tab ini dan tetap ada setelah masuk."}
+            ? mode === "admin"
+              ? "Kiriman masuk antrean admin dan tampil di Riwayat Analisis dengan status Menunggu. Hasil hanya penilaian, teksmu tidak diubah."
+              : mode === "both"
+                ? "AI menilai sekarang (kuota harian yang sama dengan Tanya AI), admin menyusul lewat antrean. Dua hasilnya bisa dibandingkan di Riwayat Analisis. Teksmu tidak diubah."
+                : "Penilaian AI memakai kuota harian yang sama dengan Tanya AI dan tersimpan di Riwayat Analisis. Hasil hanya penilaian, teksmu tidak diubah."
+            : "Hitungan kata, kalimat, dan porsi dialog bisa dipakai tanpa masuk. Buat dinilai AI/admin, masuk dulu; teks, judul, dan catatan yang sudah kamu isi tersimpan di tab ini dan tetap ada setelah masuk."}
           {stats.words > 0 && stats.words < 10
-            ? " Analisis AI butuh minimal 10 kata."
+            ? " Penilaian butuh minimal 10 kata."
+            : ""}
+          {alreadySent
+            ? " Ubah teks, mode, atau isian buat mengirim lagi."
             : ""}
         </p>
+        {error ? (
+          <p role="alert" className="mt-3 rounded-[16px] bg-red-500/10 px-4 py-3 text-sm font-semibold leading-6 text-red-800 dark:text-red-200">
+            {error}
+          </p>
+        ) : null}
+        {note && !popupOpen && !sentOpen ? (
+          <p role="status" aria-live="polite" className="mt-3 text-sm font-semibold leading-6 text-ink/75 dark:text-white/75">
+            {note}
+          </p>
+        ) : null}
         {reply && !popupOpen ? (
           <button type="button" className="aks-btn-secondary mt-3"
             onClick={() => setPopupOpen(true)}>
@@ -176,6 +438,27 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
             onClose={() => setPopupOpen(false)}
           >
             <AiAnalysisCard reply={reply} local={replyLocal} />
+            {savedItem || mode !== "ai" ? (
+              <Link href={riwayatHref} className="aks-btn-secondary mt-3 w-full">
+                Lihat di Riwayat Analisis
+              </Link>
+            ) : null}
+          </AiResultPopup>
+        ) : null}
+        {sentOpen ? (
+          <AiResultPopup
+            eyebrow="Terkirim ke Admin"
+            title={title}
+            onClose={() => setSentOpen(false)}
+          >
+            <p className="text-sm leading-6 text-ink/75 dark:text-white/75">
+              {"Kirimanmu masuk antrean dengan status "}
+              <strong className="text-ink dark:text-white">Menunggu</strong>
+              {". Pantau status dan hasil penilaiannya di Riwayat Analisis. Teks aslimu tidak diubah."}
+            </p>
+            <Link href={riwayatHref} className="aks-btn-primary mt-4 w-full">
+              Lihat Riwayat Analisis
+            </Link>
           </AiResultPopup>
         ) : null}
       </div>
@@ -185,19 +468,19 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
 
 export function AnalisisBabSection() {
   return <AnalysisSection kind="bab" title="Analisis Bab"
-    sub="Struktur, ritme, tokoh, POV, hook, dan penutup babmu dinilai AI."
+    sub="Struktur, ritme, tokoh, POV, hook, dan penutup babmu dinilai AI, admin, atau dua-duanya."
     placeholder="Tempel satu bab atau potongan bab di sini…" />;
 }
 
 export function AnalisisDialogAiSection() {
   return <AnalysisSection kind="dialog" title="Analisis Dialog"
-    sub="Porsi dialog dihitung lokal; kealamian dialog dan penanda aksinya dinilai AI. Narasi utuh dinilai di Analisis Narasi."
+    sub="Porsi dialog dihitung lokal; kealamian dialog dan penanda aksinya dinilai AI, admin, atau dua-duanya. Narasi utuh dinilai di Analisis Narasi."
     placeholder="Tempel adeganmu di sini…" />;
 }
 
 export function AnalisisNarasiSection() {
   return <AnalysisSection kind="narasi" title="Analisis Narasi"
-    sub="POV, deskripsi, ritme kalimat, dan show vs tell dinilai AI."
+    sub="POV, deskripsi, ritme kalimat, dan show vs tell dinilai AI, admin, atau dua-duanya."
     placeholder="Tempel narasi atau adeganmu di sini…" />;
 }
 

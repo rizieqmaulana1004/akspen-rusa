@@ -95,6 +95,7 @@ export const AKSPEN_PANEL_PERMISSIONS: Record<string, string> = {
   kamus: "can_write_materials",
   tools: "can_write_materials",
   "antrean-praktik": "exams_manage",
+  "antrean-analisis": "analysis_manage",
   "jalur-badge": "badges_manage",
   email: "email_manage",
   "kode-akses": "manage_access_codes",

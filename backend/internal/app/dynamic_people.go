@@ -51,6 +51,7 @@ var permissionLabels = map[adminAction][2]string{
 	actionBankManage:             {"Bank data & pengumuman", "Data bank & announcements"},
 	actionDashboardRead:          {"Dashboard Ringkasan (member & copas)", "Summary dashboard (members & copy detection)"},
 	actionAccessCodesManage:      {"Kelola kode akses registrasi", "Manage registration access codes"},
+	actionAnalysisManage:         {"Analisis Admin (antrean penilaian tulisan)", "Admin analysis (writing review queue)"},
 	actionPayoutsManage:          {"Konfirmasi Penarikan", "Confirm withdrawals"},
 	actionChatManage:             {"Kelola chat dukungan", "Manage support chat"},
 	actionRoleChange:             {"Ubah peran pengguna", "Change user roles"},

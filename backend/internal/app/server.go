@@ -350,6 +350,20 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.With(s.requireAuth, s.rateLimit("akspen-ai-history", 120, time.Minute, userKey)).
 			Get("/akspen-ai/history", s.akspenAIHistory)
 
+		// Analisis Admin (000120, akspen_analysis_admin.go):
+		// member mengajukan analisis bab/dialog/narasi ke AI/
+		// admin/keduanya + riwayat + penilaian ulang. Batas
+		// antrean menunggu ditegakkan di handler; rate limit
+		// di sini rem burst pembuatan riwayat mode ai.
+		r.With(s.requireAuth, s.rateLimit("akspen-analysis-create", 30, time.Hour, userKey)).
+			Post("/akspen-analysis-requests", s.createAkspenAnalysisRequest)
+		r.With(s.requireAuth, s.rateLimit("akspen-analysis-read", 300, time.Minute, userKey)).
+			Get("/akspen-analysis-requests", s.listAkspenAnalysisRequests)
+		r.With(s.requireAuth, s.rateLimit("akspen-analysis-read", 300, time.Minute, userKey)).
+			Get("/akspen-analysis-requests/{id}", s.getAkspenAnalysisRequest)
+		r.With(s.requireAuth, s.rateLimit("akspen-analysis-create", 30, time.Hour, userKey)).
+			Post("/akspen-analysis-requests/{id}/reassess", s.reassessAkspenAnalysisRequest)
+
 		// Novel likes: idempotent like/unlike, rate limited per user
 		// like comments/coins.
 		r.Group(func(r chi.Router) {
@@ -891,6 +905,13 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/admin/akspen-access-codes", s.adminCreateAkspenAccessCode)
 			r.Patch("/admin/akspen-access-codes/{id}", s.adminPatchAkspenAccessCode)
 			r.Delete("/admin/akspen-access-codes/{id}", s.adminDeleteAkspenAccessCode)
+			// Analisis Admin (000120): antrean penilaian tulisan
+			// member, izin analysis_manage dicek di handler;
+			// audit in-transaction di handler (tanpa auditStaff
+			// supaya tidak dobel).
+			r.Get("/admin/akspen-analysis-requests", s.adminListAkspenAnalysisRequests)
+			r.Get("/admin/akspen-analysis-requests/{id}", s.adminGetAkspenAnalysisRequest)
+			r.Patch("/admin/akspen-analysis-requests/{id}", s.adminPatchAkspenAnalysisRequest)
 			r.With(s.rateLimit("admin-email-send", 60, time.Hour, userKey),
 				s.auditStaff("akspen_email.send", "akspen_email")).
 				Post("/admin/email/send", s.adminSendEmail)
@@ -1203,6 +1224,16 @@ var errorMessagesID = map[string]string{
 	"invalid_entry":                    "Entri kamus belum valid. Periksa kata dan penjelasannya.",
 	"invalid_tema":                     "Tema terlalu panjang.",
 	"invalid_text":                     "Teks analisis harus 50 sampai 12000 karakter.",
+	"analysis_not_found":               "Pengajuan analisis tidak ditemukan.",
+	"analysis_queue_full":              "Antrean analisis adminmu sudah penuh (maksimal 3 menunggu). Tunggu hasil sebelumnya dulu.",
+	"invalid_mode":                     "Mode analisis tidak dikenal. Pilih AI, admin, atau keduanya.",
+	"invalid_analysis_title":           "Judul analisis, karya, dan bab maksimal 200 karakter.",
+	"invalid_analysis_text":            "Teks yang dianalisis harus 50 sampai 30000 karakter.",
+	"invalid_analysis_note":            "Catatan untuk admin maksimal 1000 karakter.",
+	"invalid_ai_result":                "Hasil AI belum valid untuk mode analisis ini.",
+	"invalid_analysis_rubric":          "Rubrik penilaian belum valid. Setiap aspek butuh nama, skor, dan skor maksimum.",
+	"invalid_section_comments":         "Komentar per bagian belum valid. Setiap komentar butuh kutipan dan isi komentar.",
+	"invalid_analysis_result":          "Hasil penilaian admin belum lengkap. Isi rubrik atau catatan penilaian dulu.",
 	"invalid_session":                  "Sesi tes sudah tidak berlaku. Muat ulang soal lalu coba lagi.",
 	"invalid_parent":                   "Komentar induk tidak ditemukan.",
 	"google_not_configured":            "Masuk dengan Google belum aktif.",

@@ -26,6 +26,8 @@ var notificationCategories = []string{
 	"community",
 	// AKSPEN RUSA: komentar materi + ujian praktik.
 	"materi", "praktik",
+	// Analisis Admin (000120): antrean + hasil penilaian.
+	"analisis",
 }
 
 // notifyAkspenStaff mengirim notifikasi ke semua staff aktif

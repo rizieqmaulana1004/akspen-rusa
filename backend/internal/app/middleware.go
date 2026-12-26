@@ -323,8 +323,11 @@ const (
 	// User + Admin Utama selalu, Admin biasa hanya bila
 	// diberi izin manage_access_codes ini.
 	actionAccessCodesManage adminAction = "manage_access_codes"
-	actionPayoutsManage     adminAction = "payouts_manage"
-	actionChatManage        adminAction = "chat_manage"
+	// Analisis Admin (000120): antrean penilaian tulisan
+	// member (bab/dialog/narasi) + hasil rubrik admin.
+	actionAnalysisManage adminAction = "analysis_manage"
+	actionPayoutsManage  adminAction = "payouts_manage"
+	actionChatManage     adminAction = "chat_manage"
 	// Owner (super_admin) only, never grantable.
 	actionRoleChange     adminAction = "role_change"
 	actionPartnerChange  adminAction = "partner_change"
@@ -351,7 +354,8 @@ var allAdminActionsList = []adminAction{
 	actionContentModeration, actionMaterialsWrite,
 	actionExamsManage, actionBadgesManage, actionEmailManage,
 	actionBankManage, actionDashboardRead,
-	actionAccessCodesManage, actionPayoutsManage,
+	actionAccessCodesManage, actionAnalysisManage,
+	actionPayoutsManage,
 	actionChatManage,
 	actionRoleChange, actionPartnerChange, actionRetainersBatch,
 	actionAdminsManage, actionCoinPackagesManage,
@@ -377,8 +381,8 @@ var defaultEmployeeActions = map[adminAction]bool{
 	actionMaterialsWrite: true, actionExamsManage: true,
 	actionBadgesManage: true, actionEmailManage: true,
 	actionBankManage: true, actionDashboardRead: true,
-	actionAccessCodesManage: true,
-	actionPayoutsManage:     true, actionChatManage: true,
+	actionAccessCodesManage: true, actionAnalysisManage: true,
+	actionPayoutsManage: true, actionChatManage: true,
 }
 
 // grantableToEmployee reports whether the owner may put this

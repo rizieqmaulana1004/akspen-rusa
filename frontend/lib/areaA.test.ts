@@ -48,7 +48,9 @@ test("analisis tamu: draf per tool di sessionStorage, login balik ke tool", () =
   const tools = src("components/AiAnalysisTools.tsx");
   assert.match(tools, /akspen-analisis-draf:/);
   assert.match(tools, /sessionStorage\.getItem\(draftKey\)/);
-  assert.match(tools, /sessionStorage\.setItem\(draftKey, text\)/);
+  // Draf JSON: teks + mode + judul/karya + catatan ikut tersimpan.
+  assert.match(tools, /sessionStorage\.setItem\(draftKey, JSON\.stringify\(draft\)\)/);
+  assert.match(tools, /AnalysisModePicker/);
   assert.match(tools, /\/login\?next=\$\{encodeURIComponent\(`\/tools\/\$\{TOOL_SLUG\[kind\]\}`\)\}/);
   assert.match(tools, /tersimpan di tab ini dan tetap ada setelah masuk/);
   assert.match(tools, /minimal 10 kata/);
