@@ -302,6 +302,7 @@ export function AdminToolsConfig() {
     } catch { setMsg("Gagal menyimpan tools."); } finally { setBusy(false); }
   };
   return (
+    <div className="space-y-5">
     <section className={card}>
       <Head sub="Tampil/sembunyi dan urutan Tools Belajar di halaman /tools.">
         Atur Tools
@@ -369,11 +370,25 @@ export function AdminToolsConfig() {
         {busy ? "Menyimpan…" : "Simpan tools"}
       </button>
       </div>
-      <AdminToolsApiConfig />
-      <SourceRegistryAdmin />
-      <FeatureFlagsAdmin />
     </section>
+    <AdminToolsApiConfig />
+    <section className={card}>
+      <SourceRegistryAdmin />
+    </section>
+    <FeatureFlagsAdmin />
+    </div>
   );
+}
+
+interface ToolsApiStatus {
+  configured?: boolean;
+  enabled?: boolean;
+  reachable?: boolean;
+  auth_ok?: boolean;
+  auth_required?: boolean;
+  latency_ms?: number;
+  version?: string;
+  error?: string;
 }
 
 function AdminToolsApiConfig() {
@@ -382,52 +397,270 @@ function AdminToolsApiConfig() {
   const [token, setToken] = useState("");
   const [tokenConfigured, setTokenConfigured] = useState(false);
   const [clearToken, setClearToken] = useState(false);
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState<ToolsApiStatus | null>(null);
   const [msg, setMsg] = useState("");
+  const [msgKind, setMsgKind] = useState<"success" | "error" | "info">("info");
   const [busy, setBusy] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  useEffect(() => {
-    authFetch<{ enabled: boolean; base_url: string; token_configured: boolean }>("/api/v1/admin/tools-api/config")
-      .then((d) => { setEnabled(Boolean(d.enabled)); setBaseUrl(d.base_url ?? ""); setTokenConfigured(Boolean(d.token_configured)); setLoaded(true); })
-      .catch(() => setMsg("Config API panel hanya buat Super User/Admin Utama."));
-    authFetch<{ reachable?: boolean; latency_ms?: number; version?: string }>("/api/v1/admin/tools-api/status")
-      .then((d) => setStatus(d.reachable ? `Panel terhubung${d.version ? ` v${d.version}` : ""}${typeof d.latency_ms === "number" ? ` · ${d.latency_ms} ms` : ""}` : "Panel belum terhubung, fallback lokal jalan."))
-      .catch(() => setStatus("Status panel belum bisa dicek."));
-  }, []);
-  const save = async () => {
-    if (busy || !loaded) return;
-    setBusy(true); setMsg("");
+  const [loadError, setLoadError] = useState(false);
+  const [savedSnapshot, setSavedSnapshot] = useState("");
+
+  const snapshot = (en: boolean, url: string, tokConf: boolean) =>
+    JSON.stringify({ en, url: url.trim().replace(/\/$/, ""), tokConf });
+  const dirty = loaded && (
+    snapshot(enabled, baseUrl, tokenConfigured) !== savedSnapshot ||
+    token.trim() !== "" || clearToken
+  );
+
+  const refreshStatus = useCallback(async () => {
     try {
-      await authFetch("/api/v1/admin/tools-api/config", { method: "PUT", body: JSON.stringify({ enabled, base_url: baseUrl.trim(), token: token.trim(), clear_token: clearToken }) });
-      setToken(""); setClearToken(false);
-      if (token.trim()) setTokenConfigured(true);
-      if (clearToken) setTokenConfigured(false);
-      setMsg("Config API panel tersimpan.");
-    } catch { setMsg("Gagal menyimpan. Cek URL panel publik dan izin akun."); }
-    finally { setBusy(false); }
+      const d = await authFetch<ToolsApiStatus>("/api/v1/admin/tools-api/status");
+      setStatus(d);
+      return d;
+    } catch {
+      setStatus({ reachable: false, error: "status_unavailable" });
+      return null;
+    }
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoadError(false);
+    try {
+      const d = await authFetch<{ enabled: boolean; base_url: string; token_configured: boolean }>(
+        "/api/v1/admin/tools-api/config");
+      setEnabled(Boolean(d.enabled));
+      setBaseUrl(d.base_url ?? "");
+      setTokenConfigured(Boolean(d.token_configured));
+      setSavedSnapshot(snapshot(Boolean(d.enabled), d.base_url ?? "", Boolean(d.token_configured)));
+      setLoaded(true);
+      setMsg("");
+      void refreshStatus();
+    } catch (err) {
+      setLoadError(true);
+      setMsgKind("error");
+      setMsg(err instanceof ApiError && (err.status === 401 || err.status === 403)
+        ? "Config API panel hanya buat Super User/Admin Utama."
+        : "Config API panel belum bisa dimuat. Form tidak dibuka supaya config asli tidak tertimpa.");
+    }
+  }, [refreshStatus]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const statusLabel = !loaded
+    ? "Memuat…"
+    : status?.reachable && status?.auth_ok
+      ? `Terhubung${status.version ? ` v${status.version}` : ""}${typeof status.latency_ms === "number" ? ` · ${status.latency_ms} ms` : ""}`
+      : status?.reachable
+        ? "Panel hidup, token belum benar"
+        : status?.configured
+          ? "Belum terhubung · fallback lokal"
+          : "Belum dikonfigurasi · fallback lokal";
+  const statusOk = Boolean(status?.reachable && status?.auth_ok);
+
+  const validate = (forTest: boolean): string => {
+    const url = baseUrl.trim();
+    if (!url) return "URL panel wajib diisi dulu.";
+    if (!/^https?:\/\/\S+$/.test(url)) return "URL panel harus diawali http:// atau https:// dan tanpa spasi.";
+    if (!forTest && enabled && clearToken && !token.trim())
+      return "Panel aktif tapi token mau dihapus. Isi token baru, atau matikan panel dulu.";
+    return "";
   };
+
+  const test = async () => {
+    if (testing || busy || !loaded) return;
+    const problem = validate(true);
+    if (problem) { setMsgKind("error"); setMsg(problem); return; }
+    setTesting(true);
+    setMsgKind("info");
+    setMsg("Menghubungi panel…");
+    try {
+      const d = await authFetch<ToolsApiStatus>("/api/v1/admin/tools-api/test", {
+        method: "POST",
+        body: JSON.stringify({ enabled, base_url: baseUrl.trim(), token: token.trim(), clear_token: clearToken }),
+      });
+      setStatus(d);
+      if (d.reachable && d.auth_ok) {
+        setMsgKind("success");
+        setMsg(`Koneksi berhasil${d.version ? ` (panel v${d.version})` : ""}, token benar. ${enabled ? "Tinggal Simpan API panel." : "Nyalakan Aktifkan panel, lalu Simpan API panel."}`);
+      } else if (d.reachable) {
+        setMsgKind("error");
+        setMsg(d.auth_required
+          ? "Panel hidup, tapi token salah atau kosong. Samakan token dengan API_TOKEN di .env panel, lalu Tes Koneksi lagi."
+          : "Panel hidup, tapi endpoint dataset menolak. Cek token panel, lalu Tes Koneksi lagi.");
+      } else {
+        setMsgKind("error");
+        setMsg("Panel tidak terjangkau dari VPS utama. Cek URL, port, dan panelnya hidup, lalu Tes Koneksi lagi. Web tetap jalan pakai fallback lokal.");
+      }
+    } catch {
+      setMsgKind("error");
+      setMsg("Tes koneksi gagal. Cek URL panel publik dan izin akun, lalu coba lagi.");
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const save = async () => {
+    if (busy || testing || !loaded) return;
+    if (enabled || baseUrl.trim()) {
+      const problem = validate(false);
+      if (problem) { setMsgKind("error"); setMsg(problem); return; }
+    }
+    setBusy(true);
+    setMsgKind("info");
+    setMsg("Menyimpan config API panel…");
+    try {
+      const d = await authFetch<{ enabled: boolean; base_url: string; token_configured: boolean }>(
+        "/api/v1/admin/tools-api/config",
+        { method: "PUT", body: JSON.stringify({ enabled, base_url: baseUrl.trim(), token: token.trim(), clear_token: clearToken }) });
+      setEnabled(Boolean(d.enabled));
+      setBaseUrl(d.base_url ?? "");
+      setTokenConfigured(Boolean(d.token_configured));
+      setSavedSnapshot(snapshot(Boolean(d.enabled), d.base_url ?? "", Boolean(d.token_configured)));
+      setToken("");
+      setClearToken(false);
+      const fresh = await refreshStatus();
+      if (!d.enabled) {
+        setMsgKind("info");
+        setMsg("Config tersimpan, tapi panel belum aktif. Nyalakan Aktifkan panel lalu Simpan lagi supaya dataset panel dipakai. Sekarang fallback lokal yang jalan.");
+      } else if (fresh?.reachable && fresh?.auth_ok) {
+        setMsgKind("success");
+        setMsg("Config API panel tersimpan dan panel terhubung. Dataset panel sekarang dipakai.");
+      } else if (fresh?.reachable) {
+        setMsgKind("error");
+        setMsg("Config tersimpan, panel hidup, tapi token belum benar. Perbaiki token lalu Tes Koneksi dan Simpan lagi. Fallback lokal tetap jalan.");
+      } else {
+        setMsgKind("error");
+        setMsg("Config tersimpan, tapi panel belum terjangkau dari VPS utama. Cek URL/port/panel hidup. Fallback lokal tetap jalan.");
+      }
+    } catch {
+      setMsgKind("error");
+      setMsg("Gagal menyimpan. Cek URL panel publik dan izin akun, lalu coba lagi.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <div className="mt-8 border-t border-ink/10 pt-6 dark:border-white/10">
-      <h3 className="text-base font-bold">API Panel Tools</h3>
-      <p className="mt-1 text-sm leading-6 text-ink/65 dark:text-white/65">Kamus, dataset, indeks, cache non-sensitif saja. AI, auth, data member tetap di VPS utama.</p>
-      {status ? <p role="status" className="mt-2 text-sm font-semibold">{status}</p> : null}
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <label className="flex min-h-[44px] items-center gap-2 text-sm font-semibold">
-          <input type="checkbox" checked={enabled} disabled={!loaded} onChange={(e) => setEnabled(e.target.checked)} /> Aktifkan panel
-        </label>
-        <label className="text-sm font-semibold">URL panel
-          <input className="aks-input mt-1 w-full" value={baseUrl} disabled={!loaded} onChange={(e) => setBaseUrl(e.target.value)} placeholder="http://id2.lexdigitalhost.web.id:25569" inputMode="url" />
-        </label>
-        <label className="text-sm font-semibold">Token panel {tokenConfigured ? "(sudah terisi)" : ""}
-          <input className="aks-input mt-1 w-full" type="password" value={token} disabled={!loaded} onChange={(e) => setToken(e.target.value)} placeholder="Kosong = pertahankan" autoComplete="new-password" />
-        </label>
-        <label className="flex min-h-[44px] items-center gap-2 text-sm font-semibold">
-          <input type="checkbox" checked={clearToken} disabled={!loaded || !tokenConfigured} onChange={(e) => setClearToken(e.target.checked)} /> Hapus token tersimpan
-        </label>
+    <section className={card} aria-labelledby="api-panel-title">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id="api-panel-title" className={title}>API Panel Tools</h2>
+          <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
+          <p className={desc}>
+            Kamus, dataset, indeks, cache non-sensitif saja. AI, auth, data member tetap di VPS utama.
+          </p>
+        </div>
+        <span role="status" className={`inline-flex min-h-[36px] shrink-0 items-center gap-2 rounded-full px-3.5 text-[13px] font-bold ${statusOk
+          ? "bg-success-soft text-success dark:bg-success/15 dark:text-success-bright"
+          : "bg-warning-soft text-warning dark:bg-warning/15 dark:text-warning-bright"}`}>
+          <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${statusOk ? "bg-success" : "bg-warning"}`} />
+          {statusLabel}
+        </span>
       </div>
-      {msg ? <p role="status" className="mt-3 text-sm font-semibold">{msg}</p> : null}
-      <button type="button" disabled={busy || !loaded} onClick={() => void save()} className="aks-btn-primary mt-4 shadow-lift">{busy ? "Menyimpan…" : "Simpan API panel"}</button>
-    </div>
+
+      {!loaded ? (
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <p className="text-sm text-ink/60 dark:text-white/60">
+            {loadError ? "Belum termuat." : "Memuat config API panel…"}
+          </p>
+          {loadError ? (
+            <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => void load()}>Muat Ulang</button>
+          ) : null}
+        </div>
+      ) : (
+        <>
+          <ol className="mt-5 grid gap-2 text-[13px] font-semibold text-ink/65 dark:text-white/65 sm:grid-cols-3">
+            <li className="rounded-2xl bg-ice-soft/60 px-3.5 py-2.5 dark:bg-white/[0.06]">1. Isi URL + token panel</li>
+            <li className="rounded-2xl bg-ice-soft/60 px-3.5 py-2.5 dark:bg-white/[0.06]">2. Tes Koneksi sampai berhasil</li>
+            <li className="rounded-2xl bg-ice-soft/60 px-3.5 py-2.5 dark:bg-white/[0.06]">3. Aktifkan panel, lalu Simpan</li>
+          </ol>
+
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-ink/10 bg-white/50 px-4 py-3.5 dark:border-white/10 dark:bg-black/20">
+            <span className="min-w-0">
+              <span className="block text-[15px] font-bold">Aktifkan panel</span>
+              <span className="block text-[13px] leading-5 text-ink/60 dark:text-white/60">
+                {enabled ? "Dataset panel dipakai, fallback lokal bila panel mati." : "Mati: semua tools pakai dataset lokal VPS utama."}
+              </span>
+            </span>
+            <button type="button" role="switch" aria-checked={enabled}
+              aria-label="Aktifkan panel"
+              onClick={() => setEnabled((v) => !v)}
+              className={`relative h-11 w-[76px] shrink-0 rounded-full transition ${enabled ? "bg-ice" : "bg-ink/20 dark:bg-white/20"}`}>
+              <span aria-hidden="true" className={`absolute top-1 h-9 w-9 rounded-full bg-white shadow transition-all ${enabled ? "left-[36px]" : "left-1"}`} />
+              <span className={`absolute inset-y-0 flex items-center text-[11px] font-extrabold ${enabled ? "left-3 text-white" : "right-2.5 text-ink/60 dark:text-white/70"}`}>
+                {enabled ? "ON" : "OFF"}
+              </span>
+            </button>
+          </div>
+
+          <div className="mt-5 grid gap-4">
+            <label className="block">
+              <span className="aks-label">URL panel</span>
+              <input className="aks-input mt-1.5 w-full" value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
+                placeholder="http://id2.lexdigitalhost.web.id:25569" inputMode="url" autoComplete="off" />
+            </label>
+            <div>
+              <label className="block" htmlFor="tools-api-token">
+                <span className="aks-label">Token panel</span>
+              </label>
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                <input id="tools-api-token" className="aks-input min-w-0 flex-1" type="password" value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  placeholder={tokenConfigured ? "Kosongkan bila token tidak diganti" : "Tempel token dari .env panel"}
+                  autoComplete="new-password" />
+                <span className={`inline-flex min-h-[36px] shrink-0 items-center rounded-full px-3 text-[13px] font-bold ${tokenConfigured
+                  ? "bg-success-soft text-success dark:bg-success/15 dark:text-success-bright"
+                  : "bg-warning-soft text-warning dark:bg-warning/15 dark:text-warning-bright"}`}>
+                  {tokenConfigured ? "Token tersimpan" : "Token belum tersimpan"}
+                </span>
+              </div>
+              <p className="mt-1.5 text-[13px] leading-5 text-ink/55 dark:text-white/55">
+                Token tersimpan terenkripsi dan tidak ditampilkan lagi. Kosongkan bila tidak diganti.
+              </p>
+              {tokenConfigured ? (
+                <label className="mt-2 flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm font-semibold text-danger dark:text-danger-bright">
+                  <input type="checkbox" className="h-5 w-5 shrink-0" checked={clearToken}
+                    onChange={(e) => setClearToken(e.target.checked)} />
+                  Hapus token tersimpan saat Simpan
+                </label>
+              ) : null}
+            </div>
+          </div>
+
+          {dirty ? (
+            <p role="status" className="mt-4 inline-flex rounded-full bg-warning-soft px-3 py-1.5 text-[13px] font-bold text-warning dark:bg-warning/15 dark:text-warning-bright">
+              Ada perubahan belum tersimpan.
+            </p>
+          ) : null}
+        </>
+      )}
+
+      {msg ? (
+        <p role={msgKind === "error" ? "alert" : "status"}
+          className={`mt-4 rounded-2xl px-4 py-3 text-sm font-semibold leading-6 ${msgKind === "success"
+            ? "bg-success-soft text-success dark:bg-success/15 dark:text-success-bright"
+            : msgKind === "error"
+              ? "bg-danger-soft text-danger dark:bg-danger/15 dark:text-danger-bright"
+              : "bg-ice-soft/70 text-ink/75 dark:bg-white/[0.07] dark:text-white/80"}`}>
+          {msg}
+        </p>
+      ) : null}
+
+      {loaded ? (
+        <div className="mt-5 flex flex-wrap gap-2.5">
+          <button type="button" disabled={busy || testing} onClick={() => void test()}
+            className="aks-btn-secondary min-h-[48px] flex-1 sm:flex-none">
+            {testing ? "Menghubungi panel…" : "Tes Koneksi"}
+          </button>
+          <button type="button" disabled={busy || testing} onClick={() => void save()}
+            className="aks-btn-primary min-h-[48px] flex-1 shadow-lift sm:flex-none">
+            {busy ? "Menyimpan…" : "Simpan API panel"}
+          </button>
+        </div>
+      ) : null}
+    </section>
   );
 }
 

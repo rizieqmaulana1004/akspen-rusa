@@ -343,27 +343,22 @@ func (s *server) fetchToolsAPI(ctx context.Context,
 	return body, nil
 }
 
-// GET /api/v1/admin/tools-api/status — probe /v1/health panel
-// (tetap diprobe walau enabled=false selama URL terisi, supaya
-// admin bisa verifikasi sebelum mengaktifkan). Token tidak
-// pernah ikut respons.
-func (s *server) adminToolsAPIStatus(w http.ResponseWriter, r *http.Request) {
-	if !requireToolsAPIManager(w, r) {
-		return
-	}
-	cfg := s.effectiveToolsAPIConfig(r.Context())
+// probeToolsAPI mengecek health publik lalu endpoint entries
+// yang butuh token, supaya status membedakan panel mati vs
+// token salah/kosong. Token tidak pernah ikut respons.
+func (s *server) probeToolsAPI(r *http.Request, cfg akspenToolsAPIConfig) map[string]any {
 	out := map[string]any{
 		"configured":       cfg.BaseURL != "",
 		"enabled":          cfg.Enabled,
 		"base_url":         cfg.BaseURL,
 		"token_configured": cfg.Token != "",
 		"reachable":        false,
+		"auth_ok":          false,
 		"timeout_ms":       int(toolsAPITimeout / time.Millisecond),
 	}
 	if cfg.BaseURL == "" {
 		out["error"] = "not_configured"
-		writeJSON(w, http.StatusOK, out)
-		return
+		return out
 	}
 	probe := cfg
 	probe.Enabled = true
@@ -372,14 +367,64 @@ func (s *server) adminToolsAPIStatus(w http.ResponseWriter, r *http.Request) {
 	out["latency_ms"] = time.Since(start).Milliseconds()
 	if err != nil {
 		out["error"] = err.Error()
-		writeJSON(w, http.StatusOK, out)
-		return
+		return out
 	}
 	out["reachable"] = true
 	out["version"] = health["version"]
 	out["datasets"] = health["datasets"]
 	out["auth_required"] = health["auth_required"]
-	writeJSON(w, http.StatusOK, out)
+	// Health publik tidak membuktikan token benar.
+	if _, err := s.fetchToolsAPI(r.Context(), probe, "/v1/entries",
+		url.Values{"q": {""}, "type": {"all"}, "limit": {"1"}, "offset": {"0"}}); err != nil {
+		if err.Error() == "http_401" || err.Error() == "http_403" {
+			out["error"] = "unauthorized"
+		} else {
+			out["error"] = err.Error()
+		}
+		return out
+	}
+	out["auth_ok"] = true
+	return out
+}
+
+// GET /api/v1/admin/tools-api/status — probe config tersimpan
+// (tetap diprobe walau enabled=false selama URL terisi).
+func (s *server) adminToolsAPIStatus(w http.ResponseWriter, r *http.Request) {
+	if !requireToolsAPIManager(w, r) {
+		return
+	}
+	writeJSON(w, http.StatusOK,
+		s.probeToolsAPI(r, s.effectiveToolsAPIConfig(r.Context())))
+}
+
+// POST /api/v1/admin/tools-api/test — tes URL/token dari form
+// sebelum disimpan. Token kosong memakai token tersimpan,
+// clear_token menguji tanpa token. Tidak menyimpan apa pun.
+func (s *server) adminTestToolsAPI(w http.ResponseWriter, r *http.Request) {
+	if !requireToolsAPIManager(w, r) {
+		return
+	}
+	var body akspenToolsAPIConfig
+	if !decodeStrict(w, r, &body, 8192, false) {
+		return
+	}
+	body.BaseURL = normalizeToolsAPIBaseURL(body.BaseURL)
+	body.Token = strings.TrimSpace(body.Token)
+	if body.BaseURL == "" || len(body.Token) > 512 ||
+		strings.HasPrefix(body.Token, aiStoredKeyPrefix) ||
+		!validToolsAPIBaseURL(body.BaseURL) ||
+		toolsAPIBaseURLResolvesPrivate(r.Context(), body.BaseURL) {
+		writeError(w, http.StatusBadRequest, "invalid_tools_api_config")
+		return
+	}
+	if body.Token == "" && !body.ClearToken {
+		body.Token = s.effectiveToolsAPIConfig(r.Context()).Token
+	}
+	if body.ClearToken {
+		body.Token = ""
+	}
+	body.Enabled = true
+	writeJSON(w, http.StatusOK, s.probeToolsAPI(r, body))
 }
 
 // --- Subset lokal (fallback) -------------------------------------

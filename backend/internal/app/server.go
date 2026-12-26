@@ -995,6 +995,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/admin/tools-api/config", s.adminGetToolsAPIConfig)
 			r.With(s.auditStaff("akspen_tools_api_config.update", "akspen_tools_api_config")).Put("/admin/tools-api/config", s.adminPutToolsAPIConfig)
 			r.Get("/admin/tools-api/status", s.adminToolsAPIStatus)
+			r.With(s.rateLimit("admin-tools-api-test", 30, time.Minute, userKey)).
+				Post("/admin/tools-api/test", s.adminTestToolsAPI)
 			r.Get("/admin/akspen-kamus-custom", s.adminListKamusCustom)
 			r.With(s.auditStaff("akspen_kamus_custom.upsert", "akspen_kamus_custom")).Post("/admin/akspen-kamus-custom", s.adminUpsertKamusCustom)
 			r.With(s.auditStaff("akspen_kamus_custom.delete", "akspen_kamus_custom")).Delete("/admin/akspen-kamus-custom/{id}", s.adminDeleteKamusCustom)

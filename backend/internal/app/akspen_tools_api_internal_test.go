@@ -255,3 +255,38 @@ func TestToolsAPITimeoutPendek(t *testing.T) {
 		t.Fatalf("timeout terlalu lama: %v", elapsed)
 	}
 }
+
+func TestToolsAPIProbeBedakanTokenSalah(t *testing.T) {
+	panel := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			if r.URL.Path == "/v1/health" {
+				_, _ = w.Write([]byte(
+					`{"ok":true,"version":"1.6.0","auth_required":true}`))
+				return
+			}
+			if r.Header.Get("Authorization") != "Bearer token-benar" {
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = w.Write([]byte(`{"ok":false}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"ok":true,"count":0,"results":[]}`))
+		}))
+	defer panel.Close()
+
+	s := toolsAPIServer()
+	s.toolsAPIClientOverride = panel.Client()
+	req := httptest.NewRequest(http.MethodGet, "/admin/tools-api/status", nil)
+
+	salah := s.probeToolsAPI(req, akspenToolsAPIConfig{
+		BaseURL: panel.URL, Token: "token-salah"})
+	if salah["reachable"] != true || salah["auth_ok"] != false ||
+		salah["error"] != "unauthorized" {
+		t.Fatalf("probe token salah = %v", salah)
+	}
+	benar := s.probeToolsAPI(req, akspenToolsAPIConfig{
+		BaseURL: panel.URL, Token: "token-benar"})
+	if benar["reachable"] != true || benar["auth_ok"] != true {
+		t.Fatalf("probe token benar = %v", benar)
+	}
+}
