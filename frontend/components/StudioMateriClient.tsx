@@ -7,11 +7,13 @@
 // bab): header pill ringkas yang tidak kepotong di HP (kembali,
 // judul truncate, menu ..., satu aksi utama Terbitkan),
 // toolbar bawah sisip gambar + hitungan kata, pratinjau artikel.
+// Tanpa status: Simpan = langsung terbit.
 // Akses hanya Super User, Admin Utama, dan Admin berizin
 // can_write_materials; guard server tetap di API.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { ModalShell } from "@/components/ModalShell";
 import Link from "@/components/LocaleLink";
 import {
   adminCreateAkspenMaterial,
@@ -26,18 +28,11 @@ import {
   materiTypeId,
   materiTypeLabel,
   type AkspenMaterial,
-  type AkspenMaterialStatus,
   type AkspenMaterialType,
 } from "@/lib/akspen";
 import { StudioMateriUjian } from "@/components/StudioMateriUjian";
 import { parseMateriArticle, renderMateriInline } from "@/lib/akspenMateri";
 import { ApiError } from "@/lib/api";
-
-const STATUS_LABEL: Record<AkspenMaterialStatus, string> = {
-  draft: "Draf",
-  published: "Terbit",
-  hold: "Segera",
-};
 
 type Draft = {
   id?: string;
@@ -53,7 +48,6 @@ type Draft = {
   level: string;
   duration: string;
   keywords: string;
-  status: AkspenMaterialStatus;
   sort_order: number;
   body: string;
 };
@@ -66,10 +60,11 @@ export function StudioMateriClient() {
   const [newTypeName, setNewTypeName] = useState("");
   const [typeBusy, setTypeBusy] = useState(false);
   const [typeError, setTypeError] = useState("");
+  const [typePopup, setTypePopup] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   // Snapshot draft terakhir yang tersimpan di server (atau saat
-  // editor dibuka): pembanding dirty + status terbit sebenarnya,
-  // supaya keluar editor / turun dari Terbit tidak diam-diam.
+  // editor dibuka): pembanding dirty supaya keluar editor tidak
+  // diam-diam membuang perubahan.
   const [savedDraft, setSavedDraft] = useState<Draft | null>(null);
   const [menu, setMenu] = useState(false);
   const [meta, setMeta] = useState(false);
@@ -172,14 +167,14 @@ export function StudioMateriClient() {
           type_id: materiTypeId(m), hadType: Boolean(materiTypeId(m)),
           summary: m.summary, image_url: m.image_url, level: m.level,
           duration: m.duration, keywords: m.keywords.join(", "),
-          status: m.status, sort_order: m.sort_order,
+          sort_order: m.sort_order,
           body: m.body ?? "",
         }
       : {
           title: "", slug: "", theme: "Fondasi",
           type_id: types[0]?.id ?? "", hadType: false,
           summary: "", image_url: "",
-          level: "Dasar", duration: "", keywords: "", status: "draft",
+          level: "Dasar", duration: "", keywords: "",
           sort_order: 0, body: "",
         };
     setDraft(next);
@@ -205,10 +200,6 @@ export function StudioMateriClient() {
   const dirty = Boolean(
     draft && savedDraft && JSON.stringify(draft) !== JSON.stringify(savedDraft),
   );
-  // Status yang benar-benar tersimpan di server, bukan pilihan
-  // status di drawer yang belum disimpan.
-  const savedStatus = savedDraft?.status;
-
   const closeEditor = async () => {
     if (busy || uploading) return;
     if (dirty && !await confirm(
@@ -226,28 +217,12 @@ export function StudioMateriClient() {
     [draft],
   );
 
-  const save = async (status?: AkspenMaterialStatus) => {
+  const save = async () => {
     if (!draft || busy) return;
     // Snapshot yang dikirim: ketikan selama proses simpan tidak
     // ikut terkirim, tapi juga tidak boleh tertimpa hasilnya.
     const sent = draft;
     if (!sent.title.trim()) { setMeta(true); setError("Judul materi wajib diisi."); return; }
-    const target = status ?? sent.status;
-    // Menurunkan materi Terbit (lewat Simpan draf maupun pilihan
-    // status di drawer) wajib konfirmasi destruktif dulu.
-    if (savedStatus === "published" && target !== "published") {
-      const ok = await confirm(
-        target === "draft"
-          ? "Materi ini sedang Terbit. Menurunkannya ke Draf akan menyembunyikannya dari member sampai diterbitkan lagi."
-          : "Materi ini sedang Terbit. Mengubahnya jadi Segera akan menyembunyikannya dari member sampai diterbitkan lagi.",
-        {
-          title: "Turunkan dari Terbit?",
-          destructive: true,
-          confirmLabel: target === "draft" ? "Turunkan ke Draf" : "Jadikan Segera",
-        },
-      );
-      if (!ok) return;
-    }
     setBusy(true); setError(""); setNotice("");
     const input = {
       title: sent.title.trim(), slug: sent.slug.trim(), theme: sent.theme.trim(),
@@ -258,7 +233,7 @@ export function StudioMateriClient() {
       image_url: sent.image_url.trim(), level: sent.level.trim(),
       duration: sent.duration.trim(),
       keywords: sent.keywords.split(",").map((k) => k.trim()).filter(Boolean),
-      status: target, sort_order: sent.sort_order,
+      sort_order: sent.sort_order,
     };
     try {
       const saved = sent.id
@@ -266,7 +241,7 @@ export function StudioMateriClient() {
         : await adminCreateAkspenMaterial(input);
       const savedTypeId = materiTypeId(saved) || sent.type_id;
       const snapshot: Draft = {
-        ...sent, id: saved.id, slug: saved.slug, status: saved.status,
+        ...sent, id: saved.id, slug: saved.slug,
         type_id: savedTypeId, hadType: Boolean(savedTypeId),
       };
       const typedDuringSave = Boolean(
@@ -275,28 +250,23 @@ export function StudioMateriClient() {
       );
       setSavedDraft(snapshot);
       // Functional: pertahankan semua ketikan terbaru, hanya
-      // tempel id/slug/status/tipe hasil server pada field yang
+      // tempel id/slug/tipe hasil server pada field yang
       // tidak berubah selama simpan.
       setDraft((prev) => prev ? {
         ...prev,
         id: saved.id,
         slug: prev.slug === sent.slug ? saved.slug : prev.slug,
-        status: prev.status === sent.status ? saved.status : prev.status,
         type_id: prev.type_id === sent.type_id ? savedTypeId : prev.type_id,
         hadType: prev.type_id === sent.type_id ? Boolean(savedTypeId) : prev.hadType,
       } : prev);
       setNotice(
         typedDuringSave
           ? "Tersimpan. Ketikan terbarumu belum tersimpan."
-          : saved.status === "published"
-            ? savedStatus === "published" ? "Perubahan tersimpan." : "Materi terbit."
-            : savedStatus === "published"
-              ? saved.status === "draft" ? "Materi diturunkan ke draf." : "Materi jadi Segera."
-              : "Tersimpan.",
+          : sent.id ? "Perubahan tersimpan." : "Materi terbit.",
       );
       await reload();
     } catch {
-      setError("Gagal menyimpan. Cek judul, isi untuk Terbit, dan slug.");
+      setError("Gagal menyimpan. Cek judul dan slug.");
     } finally { setBusy(false); }
   };
 
@@ -438,75 +408,55 @@ export function StudioMateriClient() {
       </header>
       {error ? <p role="alert" className="mt-4 text-sm font-semibold text-danger">{error}</p> : null}
 
-      {/* Kelola tipe materi dinamis (Kepenulisan, Bahasa, …):
-          filter halaman Materi dan pilihan tipe di editor
-          mengikuti daftar ini. */}
-      <section aria-labelledby="tipe-materi-title" className="aks-card aks-card-pad mt-7">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h2 id="tipe-materi-title" className="font-reader text-[20px] font-bold text-ink dark:text-white">Tipe Materi</h2>
-            <p className="mt-1 max-w-xl text-sm leading-6 text-ink/65 dark:text-white/65">
-              Filter halaman Materi. Tambah/hapus di sini langsung berlaku.
-            </p>
+      {/* Tipe materi ringkas: satu baris, kelola di popup. */}
+      <div className="mt-6 flex items-center justify-between gap-3 rounded-[20px] border border-ink/10 bg-white/70 px-4 py-2.5 backdrop-blur dark:border-white/10 dark:bg-graphite-surface/70">
+        <p className="min-w-0 truncate text-sm font-bold text-ink dark:text-white">
+          Tipe Materi
+          <span className="ml-2 font-semibold tabular-nums text-ink/50 dark:text-white/50">{types.length} tipe</span>
+        </p>
+        <button type="button" className="aks-btn-secondary aks-btn-sm shrink-0" onClick={() => setTypePopup(true)}>
+          Kelola Tipe
+        </button>
+      </div>
+      {typePopup ? (
+        <ModalShell label="Kelola Tipe Materi" onClose={() => setTypePopup(false)} closeOnBack frosted panelClassName="max-w-lg">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-reader text-[20px] font-bold text-ink dark:text-white">Tipe Materi</h2>
+            <button type="button" aria-label="Tutup" onClick={() => setTypePopup(false)} className="aks-icon-btn">×</button>
           </div>
-          <p aria-live="polite" className="text-[13px] font-semibold tabular-nums text-ink/55 dark:text-white/55">
-            {`${types.length} tipe`}
-          </p>
-        </div>
-        {types.length === 0 ? (
-          <p className="mt-4 text-sm font-medium text-ink/60 dark:text-white/60">
-            Belum ada tipe. Tambah tipe pertama, misalnya Kepenulisan atau Bahasa.
-          </p>
-        ) : (
-          <ul className="mt-4 flex flex-wrap gap-2">
-            {types.map((type) => (
-              <li key={type.id}>
-                <span className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-ink/10 bg-white/70 py-1 pl-4 pr-1.5 text-[13px] font-semibold text-ink/80 backdrop-blur dark:border-white/10 dark:bg-graphite-surface/70 dark:text-white/85">
-                  {type.name}
-                  {(type.material_count ?? 0) > 0 ? (
-                    <span className="tabular-nums text-ink/50 dark:text-white/50">
-                      {`· ${type.material_count} materi`}
-                    </span>
-                  ) : null}
-                  <button
-                    type="button"
-                    disabled={typeBusy}
-                    onClick={() => void removeType(type)}
-                    aria-label={`Hapus tipe ${type.name}`}
-                    className="flex h-11 min-h-11 w-11 min-w-11 items-center justify-center rounded-full text-base leading-none text-ink/50 transition hover:bg-danger-soft hover:text-danger disabled:opacity-50 dark:text-white/50"
-                  >
-                    ×
-                  </button>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <form
-          className="mt-4 flex max-w-xl flex-wrap items-end gap-2"
-          onSubmit={(e) => { e.preventDefault(); void addType(); }}
-        >
-          <label className="min-w-[220px] flex-1">
-            <span className="aks-label">Tipe baru</span>
-            <input
-              className="aks-input"
-              value={newTypeName}
-              onChange={(e) => setNewTypeName(e.target.value)}
-              placeholder="Contoh: Kepenulisan, Bahasa…"
-              maxLength={60}
-            />
-          </label>
-          <button type="submit" disabled={typeBusy || !newTypeName.trim()} className="aks-btn-secondary disabled:opacity-60">
-            + Tambah Tipe
-          </button>
-        </form>
-        {typeError ? <p role="alert" className="mt-3 text-sm font-semibold text-danger">{typeError}</p> : null}
-      </section>
+          <p className="mt-1 text-sm text-ink/60 dark:text-white/60">Filter halaman Materi.</p>
+          {types.length === 0 ? (
+            <p className="mt-4 text-sm font-medium text-ink/60 dark:text-white/60">Belum ada tipe.</p>
+          ) : (
+            <ul className="mt-4 flex max-h-[40vh] flex-wrap gap-2 overflow-y-auto">
+              {types.map((type) => (
+                <li key={type.id}>
+                  <span className="inline-flex items-center gap-1 rounded-full border border-ink/10 bg-white/70 py-1 pl-3.5 pr-1 text-[13px] font-semibold text-ink/80 dark:border-white/10 dark:bg-graphite-surface/70 dark:text-white/85">
+                    {type.name}
+                    {(type.material_count ?? 0) > 0 ? (
+                      <span className="tabular-nums text-ink/50 dark:text-white/50">{`· ${type.material_count}`}</span>
+                    ) : null}
+                    <button type="button" disabled={typeBusy} onClick={() => void removeType(type)} aria-label={`Hapus tipe ${type.name}`} className="flex h-9 w-9 items-center justify-center rounded-full text-base leading-none text-ink/50 transition hover:bg-danger-soft hover:text-danger disabled:opacity-50 dark:text-white/50">×</button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form className="mt-4 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void addType(); }}>
+            <label className="min-w-[200px] flex-1">
+              <span className="aks-label">Tipe baru</span>
+              <input className="aks-input" value={newTypeName} onChange={(e) => setNewTypeName(e.target.value)} placeholder="Contoh: Kepenulisan, Bahasa…" maxLength={60} />
+            </label>
+            <button type="submit" disabled={typeBusy || !newTypeName.trim()} className="aks-btn-primary disabled:opacity-60">+ Tambah</button>
+          </form>
+          {typeError ? <p role="alert" className="mt-3 text-sm font-semibold text-danger">{typeError}</p> : null}
+        </ModalShell>
+      ) : null}
 
       {materials.length === 0 ? (
         <div className="aks-card aks-card-pad mt-8 text-center text-sm text-ink/65 dark:text-white/65">Belum ada materi. Klik Materi Baru untuk menulis.</div>
       ) : (
-        <ul className="aks-stagger mt-7 grid grid-cols-2 gap-x-4 gap-y-6 min-[480px]:grid-cols-3 sm:grid-cols-4 lg:grid-cols-5">
+        <ul className="aks-stagger mt-6 grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 sm:gap-x-4 lg:grid-cols-6">
           {materials.map((m) => (
             <li key={m.id} className="min-w-0">
               <button type="button" onClick={() => open(m)} className="group block w-full text-left">
@@ -521,7 +471,7 @@ export function StudioMateriClient() {
                   )}
                 </span>
                 <span className="mt-2 block truncate text-sm font-bold text-ink dark:text-white">{m.title}</span>
-                <span className="block truncate text-[12px] font-semibold text-ink/55 dark:text-white/55">{[m.theme, materiTypeLabel(m), STATUS_LABEL[m.status]].filter(Boolean).join(" · ")}</span>
+                <span className="block truncate text-[12px] font-semibold text-ink/55 dark:text-white/55">{[m.theme, materiTypeLabel(m)].filter(Boolean).join(" · ")}</span>
               </button>
               <button
                 type="button"
@@ -541,7 +491,7 @@ export function StudioMateriClient() {
   return (
     <div className="fixed inset-0 z-[70] flex flex-col bg-[#f7f9fc] text-ink dark:bg-graphite dark:text-white">
       {/* Header pill ringkas: kembali, judul truncate, menu ...,
-          satu aksi utama Terbitkan. Semua muat di HP 320px,
+          satu aksi utama Simpan (langsung terbit). Semua muat di HP 320px,
           tidak ada label kepotong di kanan. */}
       <header className="relative z-30 mx-auto shrink-0 mt-3 flex w-[calc(100vw-1.5rem)] max-w-[980px] items-center gap-1 rounded-full border border-ink/10 bg-white/75 py-1.5 pl-1.5 pr-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/80 sm:gap-2 sm:pl-2 sm:pr-2">
         <button
@@ -558,7 +508,7 @@ export function StudioMateriClient() {
           {dirty ? <span aria-label="Ada perubahan belum tersimpan" title="Ada perubahan belum tersimpan" className="text-ice-deep dark:text-ice-bright"> •</span> : null}
         </span>
         <span className="hidden shrink-0 text-[12px] font-semibold tabular-nums text-ink/50 dark:text-white/50 sm:inline">
-          {`${words} kata · ${STATUS_LABEL[draft.status]}${dirty ? " · belum tersimpan" : ""}`}
+          {`${words} kata${dirty ? " · belum tersimpan" : ""}`}
         </span>
         <button
           type="button"
@@ -573,10 +523,10 @@ export function StudioMateriClient() {
         <button
           type="button"
           disabled={busy || uploading}
-          onClick={() => void (savedStatus === "published" ? save() : save("published"))}
+          onClick={() => void save()}
           className="min-h-11 shrink-0 rounded-full bg-ice-calm px-4 py-2.5 text-sm font-bold text-white shadow-lift transition hover:brightness-110 disabled:opacity-60"
         >
-          {busy ? "Menyimpan…" : savedStatus === "published" ? "Simpan" : "Terbitkan"}
+          {busy ? "Menyimpan…" : "Simpan"}
         </button>
         {menu ? (
           <>
@@ -593,10 +543,6 @@ export function StudioMateriClient() {
               {[
                 { label: "Detail materi", run: () => setMeta(!meta) },
                 { label: preview ? "Kembali menulis" : "Pratinjau artikel", run: () => setPreview(!preview) },
-                {
-                  label: savedStatus === "published" ? "Turunkan ke Draf" : "Simpan draf",
-                  run: () => void save("draft"),
-                },
               ].map((item) => (
                 <button
                   key={item.label}
@@ -613,7 +559,7 @@ export function StudioMateriClient() {
           </>
         ) : null}
       </header>
-      <p className="mx-auto mt-2 max-w-[calc(100vw-2rem)] shrink-0 break-words rounded-full bg-white/80 px-3 py-1 text-center text-[12px] font-semibold tabular-nums text-ink/60 shadow-sm backdrop-blur dark:bg-graphite-raised/90 dark:text-white/60 sm:hidden">{`${words} kata · ${STATUS_LABEL[draft.status]}${dirty ? " · belum tersimpan" : ""}`}</p>
+      <p className="mx-auto mt-2 max-w-[calc(100vw-2rem)] shrink-0 break-words rounded-full bg-white/80 px-3 py-1 text-center text-[12px] font-semibold tabular-nums text-ink/60 shadow-sm backdrop-blur dark:bg-graphite-raised/90 dark:text-white/60 sm:hidden">{`${words} kata${dirty ? " · belum tersimpan" : ""}`}</p>
       {notice ? <p role="status" className="mx-auto mt-2 max-w-[calc(100vw-2rem)] break-words rounded-[18px] bg-success-soft px-3.5 py-1.5 text-center text-[12px] font-bold text-success">{notice}</p> : null}
       {error ? <p role="alert" className="mx-auto mt-2 max-w-[calc(100vw-2rem)] break-words rounded-[18px] bg-danger-soft px-3.5 py-1.5 text-center text-[12px] font-bold text-danger">{error}</p> : null}
 
@@ -661,10 +607,6 @@ export function StudioMateriClient() {
               </span></label>
             <label className="block"><span className="aks-label">Ringkasan</span>
               <textarea className="aks-input" rows={3} value={draft.summary} onChange={(e) => { const value = e.target.value; setDraft((prev) => prev ? { ...prev, summary: value } : prev); }} /></label>
-            <label className="block"><span className="aks-label">Status</span>
-              <select className="aks-input" value={draft.status} onChange={(e) => { const value = e.target.value as AkspenMaterialStatus; setDraft((prev) => prev ? { ...prev, status: value } : prev); }}>
-                <option value="draft">Draf</option><option value="published">Terbit</option><option value="hold">Segera</option>
-              </select></label>
             {draft.image_url ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={draft.image_url} alt="" className="aspect-[2/3] w-28 rounded-[14px] object-cover" /> : null}
             <label className="block"><span className="aks-label">Cover / infografis</span>
               <input
