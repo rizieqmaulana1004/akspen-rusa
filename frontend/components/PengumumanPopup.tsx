@@ -158,18 +158,20 @@ export function PengumumanPopup() {
           {isi}
         </a>
       ) : isi}
+      {/* Rizieq 2026-12-26: tulisan centang kecil saja,
+          tanpa background pill. */}
       <label
         className={
           bergambar
-            ? "mx-auto mt-2.5 flex w-fit cursor-pointer items-center gap-2 rounded-full bg-white/80 px-3 py-1.5 text-[12px] font-medium text-ink/75 shadow-lift ring-1 ring-inset ring-ink/10 backdrop-blur dark:bg-graphite-surface/80 dark:text-white/75 dark:ring-white/10"
-            : "mt-5 flex w-fit cursor-pointer items-center gap-2 text-[12px] font-medium text-ink/70 dark:text-white/70"
+            ? "mx-auto mt-2 flex w-fit cursor-pointer items-center gap-1.5 text-[11px] font-medium leading-none text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.65)]"
+            : "mt-5 flex w-fit cursor-pointer items-center gap-1.5 text-[11px] font-medium leading-none text-ink/70 dark:text-white/70"
         }
       >
         <input
           type="checkbox"
           checked={janganHariIni}
           onChange={(e) => ubahJanganHariIni(e.target.checked)}
-          className="h-4 w-4 shrink-0 cursor-pointer accent-ice-deep dark:accent-ice"
+          className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-ice-deep dark:accent-ice"
         />
         Jangan tampilkan lagi hari ini
       </label>
