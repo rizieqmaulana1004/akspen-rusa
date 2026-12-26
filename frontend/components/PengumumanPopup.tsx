@@ -239,7 +239,7 @@ export function PengumumanPopup() {
           href={href}
           {...(luar ? { target: "_blank", rel: "noopener noreferrer" } : {})}
           onClick={tutup}
-          className="block cursor-pointer select-none rounded-[24px] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ice"
+          className="block cursor-pointer select-none rounded-[24px] outline-none focus:outline-none focus-visible:outline-none"
           aria-label={`${kini.title} — buka tautan`}
         >
           {isi}

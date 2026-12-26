@@ -267,12 +267,15 @@
   button.fixed.inset-0:focus-visible,
   button.absolute.inset-0:focus-visible,
   main:focus-visible,
-  /* Panel dialog difokuskan programatis saat popup dibuka:
-     outline global melukis kotak biru mengelilingi seluruh
-     isi (popup pengumuman). Fokus keyboard tetap kelihatan
-     di tombol/tautan/checkbox di dalamnya. */
-  [role="dialog"][tabindex="-1"]:focus,
-  [role="dialog"][tabindex="-1"]:focus-visible {
+  /* Wadah tabindex="-1" hanya difokuskan programatis (panel
+     dialog saat popup dibuka) atau klik mouse/touch — tidak
+     pernah lewat Tab. Outline global di situ melukis kotak
+     biru mengelilingi seluruh isi (popup pengumuman: panel
+     .aks-modal-panel, bukan elemen role="dialog"-nya).
+     Fokus keyboard tetap kelihatan di tombol/checkbox di
+     dalamnya yang memang bisa di-Tab. */
+  [tabindex="-1"]:focus,
+  [tabindex="-1"]:focus-visible {
     outline: none;
   }
 
