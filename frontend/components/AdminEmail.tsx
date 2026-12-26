@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, authFetch, fetchMe } from "@/lib/api";
 import { AdminSelect, AdminSheet } from "@/components/AdminUi";
+import { AdminList } from "@/components/AdminList";
 import { useConfirm } from "@/components/ConfirmDialog";
 
 type Id = string | number;
@@ -138,17 +139,6 @@ function statusPesan(status: string): { label: string; kelas: string } {
   };
 }
 
-function ChipStatus({ status }: { status: string }) {
-  const { label, kelas } = statusPesan(status);
-  return (
-    <span
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.06em] ring-1 ring-inset ${kelas}`}
-    >
-      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
-      {label}
-    </span>
-  );
-}
 
 function ChipSiap({ label, siap }: { label: string; siap: boolean }) {
   return (
@@ -278,14 +268,12 @@ export function AdminEmail() {
   const [terkirim, setTerkirim] = useState<EmailMessage[]>([]);
   const [terkirimSibuk, setTerkirimSibuk] = useState(false);
   const [terkirimError, setTerkirimError] = useState("");
-  const [terbukaOut, setTerbukaOut] = useState<Id | null>(null);
 
   // Inbox
   const [inbox, setInbox] = useState<EmailMessage[]>([]);
   const [inboxSibuk, setInboxSibuk] = useState(false);
   const [inboxError, setInboxError] = useState("");
   const [inboxAksiError, setInboxAksiError] = useState("");
-  const [terbukaIn, setTerbukaIn] = useState<Id | null>(null);
   const [bacaSibukId, setBacaSibukId] = useState<Id | null>(null);
 
   // Penerusan Cloudflare
@@ -469,15 +457,6 @@ export function AdminEmail() {
     } finally {
       setBacaSibukId(null);
     }
-  };
-
-  const bukaInbox = (pesan: EmailMessage) => {
-    if (terbukaIn === pesan.id) {
-      setTerbukaIn(null);
-      return;
-    }
-    setTerbukaIn(pesan.id);
-    if (!pesan.is_read) void tandaiBaca(pesan, true);
   };
 
   const balas = (pesan: EmailMessage) => {
@@ -880,46 +859,33 @@ export function AdminEmail() {
                   akan muncul di sini.
                 </KeadaanKosong>
               ) : (
-                <ul className="aks-stagger mt-5 max-h-[480px] space-y-2 overflow-y-auto overscroll-contain pr-1">
-                  {terkirim.map((m) => (
-                    <li key={String(m.id)} className={KELAS_BARIS}>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setTerbukaOut(terbukaOut === m.id ? null : m.id)
-                        }
-                        aria-expanded={terbukaOut === m.id}
-                        className="flex min-h-[52px] w-full items-center gap-3 rounded-[20px] px-4 py-3 text-left"
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[15px] font-semibold text-ink dark:text-white">
-                            {m.subject || "(tanpa subjek)"}
-                          </span>
-                          <span className="block truncate text-[13px] text-ink/55 dark:text-white/55">
-                            Ke {m.to_address} · {formatTanggal(m.created_at)}
-                          </span>
-                        </span>
-                        <ChipStatus status={m.status} />
-                      </button>
-                      {terbukaOut === m.id ? (
-                        <div className="border-t border-ink/[0.07] px-4 py-3 dark:border-white/[0.07]">
-                          {m.error ? (
-                            <p className="mb-2 text-sm font-semibold leading-6 text-danger dark:text-danger-bright">
-                              Error: {m.error}
-                            </p>
-                          ) : null}
-                          <p className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-6 text-ink/80 dark:text-white/80">
-                            {m.body || "(isi kosong)"}
-                          </p>
-                        </div>
-                      ) : m.error ? (
-                        <p className="truncate px-4 pb-3 text-[13px] font-semibold text-danger dark:text-danger-bright">
-                          Error: {m.error}
-                        </p>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
+                <div className="mt-5">
+                  <AdminList
+                    labelHeader="Subjek"
+                    searchPlaceholder="Cari subjek / tujuan\u2026"
+                    filterLabel="Semua status"
+                    countLabel="email"
+                    defaultSort="urutan"
+                    items={terkirim.map((m, idx) => ({
+                      id: String(m.id),
+                      label: m.subject || "(tanpa subjek)",
+                      search: `${m.to_address} ${m.body}`,
+                      filter: statusPesan(m.status).label,
+                      order: idx,
+                      detail: [
+                        ["Subjek", m.subject || "(tanpa subjek)"],
+                        ["Ke", m.to_address],
+                        ["Tanggal", formatTanggal(m.created_at)],
+                        ["Status", statusPesan(m.status).label],
+                        ...(m.error ? [["Error", m.error] as [string, string]] : []),
+                        ["Isi", m.body || "(isi kosong)"],
+                      ] as [string, string][],
+                      actions: (openDetail: () => void) => (
+                        <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={openDetail}>Baca</button>
+                      ),
+                    }))}
+                  />
+                </div>
               )}
             </section>
           </>
@@ -959,84 +925,53 @@ export function AdminEmail() {
                 akan muncul di sini.
               </KeadaanKosong>
             ) : (
-              <ul className="aks-stagger mt-5 max-h-[560px] space-y-2 overflow-y-auto overscroll-contain pr-1">
-                {inbox.map((m) => {
-                  const terbuka = terbukaIn === m.id;
-                  return (
-                    <li key={String(m.id)} className={KELAS_BARIS}>
-                      <button
-                        type="button"
-                        onClick={() => bukaInbox(m)}
-                        aria-expanded={terbuka}
-                        className="flex min-h-[52px] w-full items-start gap-3 rounded-[20px] px-4 py-3 text-left"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`mt-2 h-2.5 w-2.5 shrink-0 rounded-full ${
-                            m.is_read ? "bg-ink/15 dark:bg-white/15" : "bg-ice-calm dark:bg-ice"
-                          }`}
-                        />
-                        <span className="min-w-0 flex-1">
-                          <span
-                            className={`block truncate text-[15px] text-ink dark:text-white ${
-                              m.is_read ? "font-medium" : "font-bold"
-                            }`}
-                          >
-                            {m.subject || "(tanpa subjek)"}
-                            {!m.is_read ? (
-                              <span className="sr-only"> (belum dibaca)</span>
-                            ) : null}
-                          </span>
-                          <span className="block truncate text-[13px] text-ink/55 dark:text-white/55">
-                            Dari {m.from_address}
-                            {m.to_address ? ` ke ${m.to_address}` : ""} ·{" "}
-                            {formatTanggal(m.created_at)}
-                          </span>
-                          {!terbuka && m.body ? (
-                            <span className="mt-0.5 block truncate text-[13px] text-ink/45 dark:text-white/45">
-                              {m.body.replace(/\s+/g, " ").slice(0, 140)}
-                            </span>
-                          ) : null}
-                        </span>
-                      </button>
-                      {terbuka ? (
-                        <div className="border-t border-ink/[0.07] px-4 py-3 dark:border-white/[0.07]">
-                          {m.error ? (
-                            <p className="mb-2 text-sm font-semibold leading-6 text-danger dark:text-danger-bright">
-                              Error: {m.error}
-                            </p>
-                          ) : null}
-                          <p className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-6 text-ink/80 dark:text-white/80">
-                            {m.body || "(isi kosong)"}
-                          </p>
-                          <div className="mt-4 flex flex-wrap gap-2">
-                            <button
-                              type="button"
-                              onClick={() => balas(m)}
-                              className="aks-btn-primary aks-btn-sm"
-                            >
-                              Balas
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void tandaiBaca(m, !m.is_read)}
-                              disabled={bacaSibukId === m.id}
-                              className="aks-btn-secondary aks-btn-sm"
-                            >
-                              {bacaSibukId === m.id ? (
-                                <span aria-hidden="true" className="aks-spinner" />
-                              ) : null}
-                              {m.is_read
-                                ? "Tandai belum dibaca"
-                                : "Tandai sudah dibaca"}
-                            </button>
-                          </div>
+              <div className="mt-5">
+                <AdminList
+                  labelHeader="Subjek"
+                  searchPlaceholder="Cari subjek / pengirim\u2026"
+                  filterLabel="Semua"
+                  countLabel="email"
+                  defaultSort="urutan"
+                  onOpenDetail={(id) => {
+                    const m = inbox.find((x) => String(x.id) === id);
+                    if (m && !m.is_read) void tandaiBaca(m, true);
+                  }}
+                  items={inbox.map((m, idx) => ({
+                    id: String(m.id),
+                    label: m.subject || "(tanpa subjek)",
+                    search: `${m.from_address} ${m.to_address} ${m.body}`,
+                    filter: m.is_read ? "Sudah dibaca" : "Belum dibaca",
+                    order: idx,
+                    detailNode: (
+                      <div className="space-y-3">
+                        <dl className="space-y-3">
+                          {([
+                            ["Subjek", m.subject || "(tanpa subjek)"],
+                            ["Dari", m.from_address],
+                            ["Ke", m.to_address],
+                            ["Tanggal", formatTanggal(m.created_at)],
+                            ...(m.error ? [["Error", m.error] as [string, string]] : []),
+                            ["Isi", m.body || "(isi kosong)"],
+                          ] as [string, string][]).map(([k, v]) => (
+                            <div key={k}><dt className="aks-label">{k}</dt>
+                              <dd className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-6">{v || "—"}</dd></div>
+                          ))}
+                        </dl>
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" onClick={() => balas(m)} className="aks-btn-primary aks-btn-sm">Balas</button>
+                          <button type="button" onClick={() => void tandaiBaca(m, !m.is_read)}
+                            disabled={bacaSibukId === m.id} className="aks-btn-secondary aks-btn-sm">
+                            {m.is_read ? "Tandai belum dibaca" : "Tandai sudah dibaca"}
+                          </button>
                         </div>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
+                      </div>
+                    ),
+                    actions: (openDetail: () => void) => (
+                      <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={openDetail}>Baca</button>
+                    ),
+                  }))}
+                />
+              </div>
             )}
           </section>
         ) : null}
@@ -1097,47 +1032,29 @@ export function AdminEmail() {
                   lalu verifikasi dari kotak masuk email itu.
                 </KeadaanKosong>
               ) : (
-                <ul className="aks-stagger mt-5 space-y-2">
-                  {destinations.map((d) => (
-                    <li
-                      key={String(d.id)}
-                      className={`${KELAS_BARIS} flex flex-wrap items-center gap-3 px-4 py-3`}
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] font-semibold text-ink dark:text-white">
-                          {d.email}
-                        </span>
-                        {!d.verified ? (
-                          <span className="block text-[13px] leading-5 text-warning dark:text-warning-bright">
-                            Menunggu verifikasi: klik tautan di email dari
-                            Cloudflare yang dikirim ke alamat ini.
-                          </span>
-                        ) : null}
-                      </span>
-                      <span
-                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.06em] ring-1 ring-inset ${
-                          d.verified
-                            ? "bg-success-soft text-success ring-success/25 dark:bg-success/15 dark:text-success-bright dark:ring-success/30"
-                            : "bg-warning-soft text-warning ring-warning/25 dark:bg-warning/15 dark:text-warning-bright dark:ring-warning/30"
-                        }`}
-                      >
-                        <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
-                        {d.verified ? "Terverifikasi" : "Belum terverifikasi"}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={routingNonaktif || routingSibukAksi !== ""}
-                        onClick={() => void hapusDestination(d)}
-                        className="aks-btn-danger aks-btn-sm shrink-0"
-                      >
-                        {routingSibukAksi === `dest-hapus-${d.id}` ? (
-                          <span aria-hidden="true" className="aks-spinner" />
-                        ) : null}
-                        Hapus
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <div className="mt-5">
+                  <AdminList
+                    labelHeader="Alamat Tujuan"
+                    searchPlaceholder="Cari alamat tujuan\u2026"
+                    filterLabel="Semua status"
+                    countLabel="destination"
+                    defaultSort="urutan"
+                    items={destinations.map((d, idx) => ({
+                      id: String(d.id),
+                      label: d.email,
+                      filter: d.verified ? "Terverifikasi" : "Belum terverifikasi",
+                      order: idx,
+                      detail: [
+                        ["Alamat tujuan", d.email],
+                        ["Status", d.verified ? "Terverifikasi" : "Belum terverifikasi — klik tautan di email dari Cloudflare yang dikirim ke alamat ini."],
+                      ] as [string, string][],
+                      actions: (
+                        <button type="button" disabled={routingNonaktif || routingSibukAksi !== ""}
+                          onClick={() => void hapusDestination(d)} className="aks-btn-ghost aks-btn-sm text-danger">Hapus</button>
+                      ),
+                    }))}
+                  />
+                </div>
               )}
               <form
                 onSubmit={tambahDestination}
@@ -1186,71 +1103,45 @@ export function AdminEmail() {
                   setelah destination terverifikasi.
                 </KeadaanKosong>
               ) : (
-                <ul className="aks-stagger mt-5 space-y-2">
-                  {rules.map((r) => (
-                    <li key={String(r.id)} className={`${KELAS_BARIS} px-4 py-3`}>
-                        <div className="flex flex-wrap items-center gap-3">
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[15px] font-semibold text-ink dark:text-white">
-                              {r.custom_address}
-                              {r.name ? (
-                                <span className="font-medium text-ink/50 dark:text-white/50">
-                                  {" "}
-                                  · {r.name}
-                                </span>
-                              ) : null}
-                            </span>
-                            <span className="block truncate text-[13px] text-ink/55 dark:text-white/55">
-                              Diteruskan ke {r.destination}
-                              {r.enabled ? "" : " · sedang nonaktif"}
-                            </span>
-                          </span>
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={r.enabled}
+                <div className="mt-5">
+                  <AdminList
+                    labelHeader="Alamat Penerusan"
+                    searchPlaceholder="Cari alamat / tujuan\u2026"
+                    filterLabel="Semua status"
+                    countLabel="aturan"
+                    defaultSort="urutan"
+                    items={rules.map((r, idx) => ({
+                      id: String(r.id),
+                      label: r.custom_address,
+                      search: `${r.name ?? ""} ${r.destination}`,
+                      filter: r.enabled ? "Aktif" : "Nonaktif",
+                      order: idx,
+                      detail: [
+                        ["Alamat penerusan", r.custom_address],
+                        ["Nama", r.name ?? ""],
+                        ["Diteruskan ke", r.destination],
+                        ["Status", r.enabled ? "Aktif" : "Nonaktif"],
+                      ] as [string, string][],
+                      actions: (
+                        <>
+                          <button type="button" role="switch" aria-checked={r.enabled}
                             aria-label={`Aturan ${r.custom_address} ${r.enabled ? "aktif" : "nonaktif"}`}
                             disabled={routingNonaktif || routingSibukAksi !== ""}
                             onClick={() => void toggleAturan(r)}
-                            className="relative h-11 w-[52px] shrink-0 rounded-full transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50"
-                          >
+                            className="relative h-11 w-[52px] shrink-0 rounded-full transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50">
                             <span aria-hidden="true" className={`absolute inset-x-0 top-1/2 h-8 -translate-y-1/2 rounded-full ring-1 ring-inset transition-colors ${r.enabled ? "bg-ice-calm ring-ice-calm/30 dark:bg-ice-calmDark" : "bg-ink/10 ring-ink/10 dark:bg-white/10 dark:ring-white/15"}`} />
-                            <span
-                              aria-hidden="true"
-                              className={`absolute top-1/2 h-6 w-6 -translate-y-1/2 rounded-full bg-white shadow transition-all duration-200 ${
-                                r.enabled ? "left-[24px]" : "left-1"
-                              }`}
-                            />
+                            <span aria-hidden="true" className={`absolute top-1/2 h-6 w-6 -translate-y-1/2 rounded-full bg-white shadow transition-all duration-200 ${r.enabled ? "left-[24px]" : "left-1"}`} />
                           </button>
-                          <span className="flex shrink-0 flex-wrap gap-2">
-                            <button
-                              type="button"
-                              disabled={routingNonaktif || routingSibukAksi !== ""}
-                              onClick={() => {
-                                setEditAturanId(r.id);
-                                setEditAlamat(r.custom_address);
-                                setEditTujuan(r.destination);
-                                                        }}
-                              className="aks-btn-secondary aks-btn-sm"
-                            >
-                              Ubah
-                            </button>
-                            <button
-                              type="button"
-                              disabled={routingNonaktif || routingSibukAksi !== ""}
-                              onClick={() => void hapusAturan(r)}
-                              className="aks-btn-danger aks-btn-sm"
-                            >
-                              {routingSibukAksi === `aturan-hapus-${r.id}` ? (
-                                <span aria-hidden="true" className="aks-spinner" />
-                              ) : null}
-                              Hapus
-                            </button>
-                          </span>
-                        </div>
-                    </li>
-                  ))}
-                </ul>
+                          <button type="button" disabled={routingNonaktif || routingSibukAksi !== ""}
+                            onClick={() => { setEditAturanId(r.id); setEditAlamat(r.custom_address); setEditTujuan(r.destination); }}
+                            className="aks-btn-ghost aks-btn-sm">Ubah</button>
+                          <button type="button" disabled={routingNonaktif || routingSibukAksi !== ""}
+                            onClick={() => void hapusAturan(r)} className="aks-btn-ghost aks-btn-sm text-danger">Hapus</button>
+                        </>
+                      ),
+                    }))}
+                  />
+                </div>
               )}
               <form onSubmit={tambahAturan} className="mt-5 space-y-3">
                 <div className="grid gap-3 sm:grid-cols-2">

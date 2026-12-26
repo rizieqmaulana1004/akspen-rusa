@@ -30,6 +30,7 @@ export function AdminMateriList() {
   const [sort, setSort] = useState("az");
   const [visible, setVisible] = useState(PAGE);
   const [editing, setEditing] = useState<AkspenMaterial | null>(null);
+  const [detail, setDetail] = useState<AkspenMaterial | null>(null);
   const [keywords, setKeywords] = useState("");
   const [msg, setMsg] = useState("");
   const [formError, setFormError] = useState("");
@@ -145,8 +146,9 @@ export function AdminMateriList() {
               <tr><td colSpan={2} className="px-4 py-8 text-center text-ink/55 dark:text-white/55">
                 Tidak ada materi yang cocok.</td></tr>
             ) : rows.map((m) => (
-              <tr key={m.id} className="border-t border-ink/[0.07] hover:bg-ice-soft/50 dark:border-white/[0.07] dark:hover:bg-white/[0.05]">
-                <td className="px-3.5 py-2 font-semibold"><span className="line-clamp-2 break-words" title={m.title}>{m.title}</span></td>
+              <tr key={m.id} onClick={(e) => { if (!(e.target as HTMLElement).closest("button, a")) setDetail(m); }}
+                className="cursor-pointer border-t border-ink/[0.07] hover:bg-ice-soft/50 dark:border-white/[0.07] dark:hover:bg-white/[0.05]">
+                <td className="px-3.5 py-2 font-semibold"><button type="button" onClick={() => setDetail(m)} className="block max-w-full text-left"><span className="line-clamp-2 break-words" title={m.title}>{m.title}</span></button></td>
                 <td className="whitespace-nowrap px-3.5 py-2 text-right">
                   <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => openEdit(m)}>Edit</button>
                   <a href="/studio/materi" className="aks-btn-ghost aks-btn-sm">Isi</a>
@@ -170,6 +172,29 @@ export function AdminMateriList() {
       <p className="mt-3 text-sm text-ink/60 dark:text-white/60">
         {filtered.length} materi
       </p>
+
+      <AdminSheet open={detail !== null} title={detail?.title ?? "Detail Materi"} onClose={() => setDetail(null)}>
+        {detail ? (
+          <dl className="space-y-3">
+            {([
+              ["Judul", detail.title], ["Slug", detail.slug],
+              ["Klasifikasi / tema", detail.theme],
+              ["Tipe materi", detail.type_name ?? ""],
+              ["Level", detail.level], ["Durasi", detail.duration],
+              ["Ringkasan", detail.summary],
+              ["Kata kunci", detail.keywords.join(", ")],
+              ["Urutan", String(detail.sort_order)],
+            ] as [string, string][]).map(([k, v]) => (
+              <div key={k}><dt className="aks-label">{k}</dt>
+                <dd className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-6">{v || "—"}</dd></div>
+            ))}
+            {detail.image_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={detail.image_url} alt="Cover materi" className="aspect-[2/3] w-28 rounded-xl object-cover" />
+            ) : null}
+          </dl>
+        ) : null}
+      </AdminSheet>
 
       {editing ? (
         <AdminSheet open title="Edit materi" onClose={() => setEditing(null)}>

@@ -26,10 +26,10 @@ import {
 } from "@/lib/akspenAccessCodesApi";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { AdminSelect } from "@/components/AdminUi";
+import { AdminList } from "@/components/AdminList";
 
 type BatasMode = "sekali" | "jumlah" | "tanpa";
 type MasaMode = "tidak" | "1" | "7" | "30" | "tanggal";
-type FilterStatus = "semua" | AkspenAccessCodeStatus;
 
 const STATUS_LABEL: Record<AkspenAccessCodeStatus, string> = {
   aktif: "Aktif",
@@ -37,18 +37,6 @@ const STATUS_LABEL: Record<AkspenAccessCodeStatus, string> = {
   kedaluwarsa: "Kedaluwarsa",
   habis: "Habis",
 };
-
-function statusClass(status: AkspenAccessCodeStatus): string {
-  switch (status) {
-    case "aktif":
-      return "bg-success-soft text-success ring-success/25 dark:bg-success/15 dark:text-success-bright dark:ring-success/30";
-    case "kedaluwarsa":
-    case "habis":
-      return "bg-warning-soft text-warning ring-warning/25 dark:bg-warning/15 dark:text-warning-bright dark:ring-warning/30";
-    default:
-      return "bg-danger-soft text-danger ring-danger/25 dark:bg-danger/15 dark:text-danger-bright dark:ring-danger/30";
-  }
-}
 
 function formatTanggal(iso: string): string {
   const date = new Date(iso);
@@ -97,25 +85,12 @@ async function salinTeks(teks: string): Promise<boolean> {
   }
 }
 
-function ChipStatus({ status }: { status: AkspenAccessCodeStatus }) {
-  return (
-    <span
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.06em] ring-1 ring-inset ${statusClass(status)}`}
-    >
-      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
-      {STATUS_LABEL[status]}
-    </span>
-  );
-}
-
 export function AdminAccessCodes() {
   const confirm = useConfirm();
   const [codes, setCodes] = useState<AkspenAccessCode[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [filter, setFilter] = useState<FilterStatus>("semua");
-  const [terbukaId, setTerbukaId] = useState("");
   const [busyId, setBusyId] = useState("");
   const [tersalinId, setTersalinId] = useState("");
   const salinTimer = useRef<number | null>(null);
@@ -284,20 +259,6 @@ export function AdminAccessCodes() {
     }
   }
 
-  const tampil =
-    codes === null
-      ? []
-      : filter === "semua"
-        ? codes
-        : codes.filter((c) => akspenAccessCodeStatus(c) === filter);
-
-  const filterOptions: { id: FilterStatus; label: string }[] = [
-    { id: "semua", label: "Semua" },
-    { id: "aktif", label: "Aktif" },
-    { id: "nonaktif", label: "Nonaktif" },
-    { id: "kedaluwarsa", label: "Kedaluwarsa" },
-    { id: "habis", label: "Habis" },
-  ];
 
   return (
     <div className="space-y-4">
@@ -464,20 +425,6 @@ export function AdminAccessCodes() {
           </button>
         </div>
 
-        <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Saring status kode">
-          {filterOptions.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              aria-pressed={filter === option.id}
-              onClick={() => setFilter(option.id)}
-              className={`aks-pill aks-btn-sm ${filter === option.id ? "aks-pill-active" : ""}`}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-
         {notice ? (
           <p
             role="status"
@@ -495,169 +442,95 @@ export function AdminAccessCodes() {
           </p>
         ) : null}
 
-        {codes === null ? (
-          <div className="mt-5 space-y-2" aria-busy="true" aria-label="Memuat daftar kode akses">
-            <div className="aks-skeleton h-[92px] rounded-[20px]" />
-            <div className="aks-skeleton h-[92px] rounded-[20px]" />
-            <div className="aks-skeleton h-[92px] rounded-[20px]" />
-          </div>
-        ) : loadError ? (
+        {loadError && codes !== null && codes.length === 0 ? (
           <div className="mt-5 rounded-[20px] border border-danger/25 bg-danger-soft/60 px-4 py-5 text-center dark:border-danger-bright/25 dark:bg-danger/10">
-            <p role="alert" className="text-sm font-medium text-danger dark:text-danger-bright">
-              {loadError}
-            </p>
-            <button
-              type="button"
-              onClick={() => void muat()}
-              className="aks-btn-secondary mt-3"
-            >
-              Coba Lagi
-            </button>
+            <p role="alert" className="text-sm font-medium text-danger dark:text-danger-bright">{loadError}</p>
+            <button type="button" onClick={() => void muat()} className="aks-btn-secondary mt-3">Coba Lagi</button>
           </div>
-        ) : tampil.length === 0 ? (
-          <p className="mt-5 rounded-[20px] border border-ink/10 bg-white/45 px-4 py-8 text-center text-sm text-ink/55 backdrop-blur dark:border-white/10 dark:bg-black/20 dark:text-white/55">
-            {codes.length === 0
-              ? "Belum ada kode akses. Buat kode pertama di formulir di atas."
-              : "Tidak ada kode dengan status ini."}
-          </p>
         ) : (
-          <ul className="aks-stagger mt-5 space-y-2.5">
-            {tampil.map((item) => {
-              const status = akspenAccessCodeStatus(item);
-              const terbuka = terbukaId === item.id;
-              const busy = busyId === item.id;
-              return (
-                <li
-                  key={item.id}
-                  className={`rounded-[20px] border backdrop-blur transition-colors duration-300 ${
-                    item.id === kodeBaruId
-                      ? "border-ice-calm/40 bg-ice-soft/70 dark:border-ice/40 dark:bg-ice/15"
-                      : "border-ink/10 bg-white/45 dark:border-white/10 dark:bg-black/20"
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center gap-3 px-4 py-3.5">
-                    <span className="min-w-0 flex-1 basis-[220px]">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <code className="break-all font-mono text-[15px] font-bold tracking-wide text-ink dark:text-white">
-                          {item.code}
-                        </code>
-                        <ChipStatus status={status} />
-                        {item.id === kodeBaruId ? (
-                          <span className="rounded-full bg-ice-calm px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
-                            Baru
-                          </span>
-                        ) : null}
-                      </span>
-                      <span className="mt-1 line-clamp-2 break-words text-[13px] leading-5 text-ink/60 dark:text-white/60">
-                        {item.label ? `${item.label} · ` : ""}
-                        {`Dipakai ${item.usedCount}${
-                          item.maxUses === null
-                            ? " kali, tanpa batas"
-                            : ` dari ${item.maxUses} kali`
-                        }`}
-                        {item.expiresAt
-                          ? ` · kedaluwarsa ${formatTanggal(item.expiresAt)}`
-                          : " · tidak kedaluwarsa"}
-                        {item.createdAt
-                          ? ` · dibuat ${formatTanggal(item.createdAt)}`
-                          : ""}
-                        {item.createdByName ? ` oleh ${item.createdByName}` : ""}
-                      </span>
-                    </span>
-
-                    <span className="flex shrink-0 flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => void salin(item)}
-                        className="aks-btn-secondary aks-btn-sm"
-                        aria-label={`Salin kode ${item.code}`}
-                      >
+          <div className="mt-5">
+            <AdminList
+              labelHeader="Kode Akses"
+              searchPlaceholder="Cari kode / label\u2026"
+              filterLabel="Semua status"
+              countLabel="kode"
+              loading={codes === null}
+              loadingText="Memuat daftar kode akses\u2026"
+              emptyText="Belum ada kode akses. Buat kode pertama di formulir di atas."
+              defaultSort="urutan"
+              items={(codes ?? []).map((item, idx) => {
+                const status = akspenAccessCodeStatus(item);
+                const busy = busyId === item.id;
+                return {
+                  id: item.id,
+                  label: item.code,
+                  search: `${item.label} ${STATUS_LABEL[status]}`,
+                  filter: STATUS_LABEL[status],
+                  order: idx,
+                  detailTitle: item.code,
+                  detailNode: (
+                    <div className="space-y-3">
+                      <dl className="space-y-3">
+                        {([
+                          ["Kode", item.code],
+                          ["Label", item.label],
+                          ["Status", STATUS_LABEL[status] + (item.id === kodeBaruId ? " · Baru" : "")],
+                          ["Dipakai", `${item.usedCount}${item.maxUses === null ? " kali, tanpa batas" : ` dari ${item.maxUses} kali`}`],
+                          ["Kedaluwarsa", item.expiresAt ? formatTanggal(item.expiresAt) : "Tidak kedaluwarsa"],
+                          ["Dibuat", item.createdAt ? formatTanggal(item.createdAt) + (item.createdByName ? ` oleh ${item.createdByName}` : "") : ""],
+                        ] as [string, string][]).map(([k, v]) => (
+                          <div key={k}><dt className="aks-label">{k}</dt>
+                            <dd className="mt-0.5 break-words text-sm leading-6">{v || "—"}</dd></div>
+                        ))}
+                      </dl>
+                      <div>
+                        <h3 className="text-[13px] font-bold">Sudah dipakai oleh</h3>
+                        {item.uses.length === 0 ? (
+                          <p className="mt-1.5 text-sm leading-6 text-ink/60 dark:text-white/60">
+                            {item.usedCount > 0
+                              ? `Kode ini sudah dipakai ${item.usedCount} kali, tapi daftar pemakainya belum dikirim server.`
+                              : "Belum ada yang memakai kode ini."}
+                          </p>
+                        ) : (
+                          <ul className="mt-2 max-h-64 divide-y divide-ink/[0.06] overflow-y-auto overscroll-contain dark:divide-white/[0.06]">
+                            {item.uses.map((use, index) => (
+                              <li key={`${use.userId || use.username || use.email}-${index}`}
+                                className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-2 text-sm">
+                                <span className="min-w-0 break-all text-ink/70 dark:text-white/70">
+                                  <strong className="font-semibold text-ink dark:text-white">{use.name}</strong>
+                                  {[use.username && use.name !== `@${use.username}` ? `@${use.username}` : "", use.email]
+                                    .filter(Boolean).map((bagian) => ` · ${bagian}`).join("")}
+                                </span>
+                                {use.usedAt ? (
+                                  <span className="ml-auto shrink-0 text-[12px] text-ink/50 dark:text-white/50">{formatTanggal(use.usedAt)}</span>
+                                ) : null}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    </div>
+                  ),
+                  actions: (
+                    <>
+                      <button type="button" onClick={() => void salin(item)} className="aks-btn-ghost aks-btn-sm" aria-label={`Salin kode ${item.code}`}>
                         {tersalinId === item.id ? "Tersalin" : "Salin"}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setTerbukaId(terbuka ? "" : item.id)}
-                        aria-expanded={terbuka}
-                        className="aks-btn-ghost aks-btn-sm"
-                      >
-                        {terbuka ? "Tutup Pemakai" : `Pemakai (${item.usedCount})`}
-                      </button>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={item.isActive}
+                      <button type="button" role="switch" aria-checked={item.isActive}
                         aria-label={`${item.isActive ? "Nonaktifkan" : "Aktifkan"} kode ${item.code}`}
-                        disabled={busy}
-                        onClick={() => void ubahAktif(item)}
-                        className="relative h-11 w-14 shrink-0 rounded-full transition-colors disabled:opacity-50"
-                      >
+                        disabled={busy} onClick={() => void ubahAktif(item)}
+                        className="relative h-11 w-14 shrink-0 rounded-full transition-colors disabled:opacity-50">
                         <span aria-hidden="true" className={`absolute inset-x-0 top-1/2 h-8 -translate-y-1/2 rounded-full transition-colors ${item.isActive ? "bg-ice-calm" : "bg-ink/15 dark:bg-white/15"}`} />
-                        <span
-                          aria-hidden="true"
-                          className={`absolute top-1/2 h-6 w-6 -translate-y-1/2 rounded-full bg-white shadow transition-all ${
-                            item.isActive ? "left-7" : "left-1"
-                          }`}
-                        />
+                        <span aria-hidden="true" className={`absolute top-1/2 h-6 w-6 -translate-y-1/2 rounded-full bg-white shadow transition-all ${item.isActive ? "left-7" : "left-1"}`} />
                       </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void hapus(item)}
-                        className="aks-btn-danger aks-btn-sm disabled:opacity-50"
-                        aria-label={`Hapus kode ${item.code}`}
-                      >
-                        Hapus
-                      </button>
-                    </span>
-                  </div>
-
-                  {terbuka ? (
-                    <div className="aks-panel-in border-t border-ink/[0.07] px-4 py-3.5 dark:border-white/[0.07]">
-                      <h3 className="text-[13px] font-bold text-ink dark:text-white">
-                        Sudah dipakai oleh
-                      </h3>
-                      {item.uses.length === 0 ? (
-                        <p className="mt-1.5 text-sm leading-6 text-ink/60 dark:text-white/60">
-                          {item.usedCount > 0
-                            ? `Kode ini sudah dipakai ${item.usedCount} kali, tapi daftar pemakainya belum dikirim server.`
-                            : "Belum ada yang memakai kode ini."}
-                        </p>
-                      ) : (
-                        <ul className="mt-2 max-h-64 divide-y divide-ink/[0.06] overflow-y-auto overscroll-contain dark:divide-white/[0.06]">
-                          {item.uses.map((use, index) => (
-                            <li
-                              key={`${use.userId || use.username || use.email}-${index}`}
-                              className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-2 text-sm"
-                            >
-                              <span className="min-w-0 break-all text-ink/70 dark:text-white/70">
-                                <strong className="font-semibold text-ink dark:text-white">
-                                  {use.name}
-                                </strong>
-                                {[
-                                  use.username && use.name !== `@${use.username}`
-                                    ? `@${use.username}`
-                                    : "",
-                                  use.email,
-                                ]
-                                  .filter(Boolean)
-                                  .map((bagian) => ` · ${bagian}`)
-                                  .join("")}
-                              </span>
-                              {use.usedAt ? (
-                                <span className="ml-auto shrink-0 text-[12px] text-ink/50 dark:text-white/50">
-                                  {formatTanggal(use.usedAt)}
-                                </span>
-                              ) : null}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
+                      <button type="button" disabled={busy} onClick={() => void hapus(item)}
+                        className="aks-btn-ghost aks-btn-sm text-danger" aria-label={`Hapus kode ${item.code}`}>Hapus</button>
+                    </>
+                  ),
+                };
+              })}
+            />
+          </div>
         )}
       </section>
     </div>

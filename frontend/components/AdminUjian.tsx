@@ -27,6 +27,7 @@ import {
   type BadgePathInput,
 } from "@/lib/akspenUjian";
 import { AdminSelect, AdminSheet } from "@/components/AdminUi";
+import { AdminList } from "@/components/AdminList";
 
 const CARD =
   "aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6";
@@ -251,34 +252,38 @@ export function AdminAntreanPraktik() {
         keterangan="Nilai kiriman praktik member per rubrik, lalu putuskan lulus atau belum."
       />
       <Pesan error={error} notice={notice} />
-      {!submissions ? (
-        <p className="mt-5 text-sm font-semibold text-ink/60 dark:text-white/60">
-          Memuat antrean…
-        </p>
-      ) : submissions.length === 0 ? (
-        <p className="mt-5 rounded-[18px] bg-ice-soft/60 px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
-          Antrean kosong. Semua praktik sudah dinilai.
-        </p>
-      ) : (
-        <div className="aks-stagger mt-5 space-y-4">
-          {submissions.map((s) => (
-            <KartuAntrean
-              key={s.id}
-              submission={s}
-              onReviewed={(id, passed) => {
-                setSubmissions((prev) =>
-                  (prev ?? []).filter((x) => x.id !== id),
-                );
-                setNotice(
-                  passed
-                    ? "Praktik dinyatakan lulus."
-                    : "Praktik dinyatakan belum lulus. Member bisa kirim ulang.",
-                );
-              }}
-            />
-          ))}
-        </div>
-      )}
+      <div className="mt-5">
+        <AdminList
+          labelHeader="Nama Member"
+          searchPlaceholder="Cari member / materi\u2026"
+          filterLabel="Semua materi"
+          countLabel="kiriman"
+          loading={!submissions}
+          loadingText="Memuat antrean\u2026"
+          emptyText="Antrean kosong. Semua praktik sudah dinilai."
+          defaultSort="urutan"
+          items={(submissions ?? []).map((sub, idx) => ({
+            id: sub.id,
+            label: sub.user.display_name || sub.user.username || "Member",
+            search: `${sub.user.username ?? ""} ${sub.material.title}`,
+            filter: sub.material.title,
+            order: idx,
+            detailTitle: `Praktik ${sub.material.title}`,
+            detailNode: (
+              <KartuAntrean
+                submission={sub}
+                onReviewed={(id, passed) => {
+                  setSubmissions((prev) => (prev ?? []).filter((x) => x.id !== id));
+                  setNotice(passed ? "Praktik dinyatakan lulus." : "Praktik dinyatakan belum lulus. Member bisa kirim ulang.");
+                }}
+              />
+            ),
+            actions: (openDetail: () => void) => (
+              <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={openDetail}>Nilai</button>
+            ),
+          }))}
+        />
+      </div>
     </section>
   );
 }
@@ -459,64 +464,42 @@ export function AdminJalurBadge() {
       </div>
       <Pesan error={error} notice={notice} />
 
-      {!paths ? (
-        <p className="mt-5 text-sm font-semibold text-ink/60 dark:text-white/60">
-          Memuat jalur badge…
-        </p>
-      ) : paths.length === 0 && !draft ? (
-        <p className="mt-5 text-sm leading-6 text-ink/65 dark:text-white/65">
-          Belum ada jalur badge. Klik Jalur Baru buat bikin yang pertama.
-        </p>
-      ) : (
-        <ul className="aks-stagger mt-5 space-y-2">
-          {paths.map((p) => (
-            <li
-              key={p.id}
-              className="flex flex-wrap items-center gap-3 rounded-[18px] border border-ink/10 bg-white/55 px-4 py-3 backdrop-blur dark:border-white/10 dark:bg-white/[0.04]"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-bold text-ink dark:text-white">
-                  {p.name}
-                  {!p.is_active ? (
-                    <span className="ml-2 rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-ink/55 dark:bg-white/[0.08] dark:text-white/55">
-                      Nonaktif
-                    </span>
-                  ) : null}
-                </p>
-                {p.description ? (
-                  <p className="aks-meta line-clamp-2 break-words" title={p.description}>{p.description}</p>
-                ) : null}
-                <p className="aks-meta truncate tabular-nums">
-                  {[
-                    p.type_name,
-                    p.classification,
-                    p.tier,
-                    `${p.material_ids.length} materi`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => edit(p)}
-                className="aks-btn-secondary aks-btn-sm"
-              >
-                Edit
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void hapus(p)}
-                className="aks-btn-danger aks-btn-sm"
-              >
-                Hapus
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="mt-5">
+        <AdminList
+          labelHeader="Nama Jalur"
+          searchPlaceholder="Cari jalur badge\u2026"
+          filterLabel="Semua tipe"
+          countLabel="jalur"
+          loading={!paths}
+          loadingText="Memuat jalur badge\u2026"
+          emptyText="Belum ada jalur badge. Klik Jalur Baru buat bikin yang pertama."
+          defaultSort="urutan"
+          items={(paths ?? []).map((path) => ({
+            id: path.id,
+            label: path.name,
+            search: `${path.description} ${path.classification} ${path.tier} ${path.type_name ?? ""}`,
+            filter: path.type_name || undefined,
+            order: path.sort_order,
+            detail: [
+              ["Nama jalur", path.name],
+              ["Slug", path.slug],
+              ["Deskripsi", path.description],
+              ["Tipe materi", path.type_name ?? ""],
+              ["Klasifikasi", path.classification],
+              ["Tier", path.tier],
+              ["Status", path.is_active ? "Aktif" : "Nonaktif"],
+              ["Materi syarat", `${path.material_ids.length} materi`],
+              ["Urutan tampil", String(path.sort_order)],
+            ] as [string, string][],
+            actions: (
+              <>
+                <button type="button" disabled={busy} onClick={() => edit(path)} className="aks-btn-ghost aks-btn-sm">Edit</button>
+                <button type="button" disabled={busy} onClick={() => void hapus(path)} className="aks-btn-ghost aks-btn-sm text-danger">Hapus</button>
+              </>
+            ),
+          }))}
+        />
+      </div>
 
       {draft ? (
         <AdminSheet open title={draft.id ? `Edit Jalur: ${draft.name}` : "Jalur Baru"} onClose={() => setDraft(null)}>

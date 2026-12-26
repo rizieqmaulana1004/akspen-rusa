@@ -22,6 +22,7 @@ import {
 } from "@/lib/api";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { AdminSelect, AdminSheet } from "@/components/AdminUi";
+import { AdminList } from "@/components/AdminList";
 import {
   adminGetAkspenHome,
   adminPutAkspenHome,
@@ -607,97 +608,59 @@ export function AdminBeranda() {
       </div>
 
       <p className="aks-label mt-6">Section Beranda</p>
-      {sections === null ? (
-        <div className="aks-skeleton mt-2 h-24" aria-busy="true" />
-      ) : (
-        <ul className="mt-2 space-y-2.5">
-          {sections.map((s, i) => (
-            <li
-              key={s.id}
-              className="rounded-[20px] border border-ink/10 bg-white/45 p-4 backdrop-blur dark:border-white/10 dark:bg-black/20"
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-ice-soft/80 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.06em] text-ice-deep ring-1 ring-inset ring-ice-calm/20 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30">
-                  {KIND_LABEL[s.kind] ?? s.kind}
-                </span>
-                <span className="text-[13px] font-semibold text-ink/50 dark:text-white/50">
-                  Urutan {i + 1}
-                </span>
-                {!s.isVisible ? (
-                  <span className="rounded-full bg-warning-soft px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.06em] text-warning ring-1 ring-inset ring-warning/25 dark:bg-warning/15 dark:text-warning-bright dark:ring-warning/30">
-                    Tersembunyi
-                  </span>
-                ) : null}
-              </div>
-              <p className="mt-2 line-clamp-2 break-words font-semibold text-ink dark:text-white" title={s.titleId}>
-                {s.titleId || KIND_LABEL[s.kind] || s.kind}
-              </p>
-              <p className="mt-0.5 text-[13px] text-ink/60 dark:text-white/60">{ringkasanIsi(s)}</p>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={busy === s.id}
-                  onClick={() => {
-                    setDraft(draftDariSection(s));
-                    setEditId(s.id);
-                    setFormError("");
-                  }}
-                  className={btnNetral}
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  aria-label="Naikkan section"
-                  disabled={busy === s.id || i === 0}
-                  onClick={() =>
-                    void jalan(s.id, async () => setSections(await adminMoveHomeSection(s.id, "up")), "Section gagal dipindah.")
-                  }
-                  className={btnNetral}
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  aria-label="Turunkan section"
-                  disabled={busy === s.id || i === sections.length - 1}
-                  onClick={() =>
-                    void jalan(s.id, async () => setSections(await adminMoveHomeSection(s.id, "down")), "Section gagal dipindah.")
-                  }
-                  className={btnNetral}
-                >
-                  ↓
-                </button>
-                <button
-                  type="button"
-                  disabled={busy === s.id}
-                  onClick={() =>
-                    void (async () => {
-                      const ok = await confirm(
-                        `Hapus section "${s.titleId || KIND_LABEL[s.kind] || s.kind}" dari Beranda?`,
-                        { title: "Hapus Section?", destructive: true, confirmLabel: "Hapus" },
-                      );
-                      if (!ok) return;
-                      await jalan(
-                        s.id,
-                        async () => {
-                          await adminDeleteHomeSection(s.id);
-                          setSections((prev) => (prev ?? []).filter((x) => x.id !== s.id));
-                          setNotice("Section dihapus dari Beranda.");
-                        },
-                        "Section gagal dihapus.",
-                      );
-                    })()
-                  }
-                  className={btnBahaya}
-                >
-                  Hapus
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="mt-2">
+        <AdminList
+          labelHeader="Nama Section"
+          searchPlaceholder="Cari section\u2026"
+          filterLabel="Semua isi"
+          countLabel="section"
+          loading={sections === null}
+          loadingText="Memuat section\u2026"
+          emptyText="Belum ada section Beranda."
+          defaultSort="urutan"
+          items={(sections ?? []).map((sec, i) => ({
+            id: sec.id,
+            label: sec.titleId || KIND_LABEL[sec.kind] || sec.kind,
+            search: `${KIND_LABEL[sec.kind] ?? sec.kind} ${ringkasanIsi(sec)}`,
+            filter: KIND_LABEL[sec.kind] ?? sec.kind,
+            order: sec.sortOrder ?? i,
+            detail: [
+              ["Judul section", sec.titleId || KIND_LABEL[sec.kind] || sec.kind],
+              ["Isi section", KIND_LABEL[sec.kind] ?? sec.kind],
+              ["Ringkasan isi", ringkasanIsi(sec)],
+              ["Urutan", String(i + 1)],
+              ["Status", sec.isVisible ? "Tampil" : "Tersembunyi"],
+            ] as [string, string][],
+            actions: (
+              <>
+                <button type="button" disabled={busy === sec.id}
+                  onClick={() => { setDraft(draftDariSection(sec)); setEditId(sec.id); setFormError(""); }}
+                  className="aks-btn-ghost aks-btn-sm">Edit</button>
+                <button type="button" aria-label="Naikkan section" disabled={busy === sec.id || i === 0}
+                  onClick={() => void jalan(sec.id, async () => setSections(await adminMoveHomeSection(sec.id, "up")), "Section gagal dipindah.")}
+                  className="aks-btn-ghost aks-btn-sm disabled:opacity-40">{"\u2191"}</button>
+                <button type="button" aria-label="Turunkan section" disabled={busy === sec.id || i === (sections?.length ?? 0) - 1}
+                  onClick={() => void jalan(sec.id, async () => setSections(await adminMoveHomeSection(sec.id, "down")), "Section gagal dipindah.")}
+                  className="aks-btn-ghost aks-btn-sm disabled:opacity-40">{"\u2193"}</button>
+                <button type="button" disabled={busy === sec.id}
+                  onClick={() => void (async () => {
+                    const ok = await confirm(
+                      `Hapus section "${sec.titleId || KIND_LABEL[sec.kind] || sec.kind}" dari Beranda?`,
+                      { title: "Hapus Section?", destructive: true, confirmLabel: "Hapus" },
+                    );
+                    if (!ok) return;
+                    await jalan(sec.id, async () => {
+                      await adminDeleteHomeSection(sec.id);
+                      setSections((prev) => (prev ?? []).filter((x) => x.id !== sec.id));
+                      setNotice("Section dihapus dari Beranda.");
+                    }, "Section gagal dihapus.");
+                  })()}
+                  className="aks-btn-ghost aks-btn-sm text-danger">Hapus</button>
+              </>
+            ),
+          }))}
+        />
+      </div>
       <button
         type="button"
         className={`${btn} mt-5 bg-ice-calm text-white ring-ice-calm hover:bg-ice-calmHover`}

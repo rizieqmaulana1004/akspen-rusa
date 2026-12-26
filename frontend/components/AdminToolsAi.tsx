@@ -10,6 +10,7 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import { authFetch } from "@/lib/api";
 import { AdminGlossary } from "@/components/AdminGlossary";
 import { AdminSelect, AdminSheet } from "@/components/AdminUi";
+import { AdminList } from "@/components/AdminList";
 
 const card =
   "aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6";
@@ -46,8 +47,6 @@ export function AdminKamus() {
     synonyms: "", antonyms: "",
   });
   const [msg, setMsg] = useState("");
-  const [query, setQuery] = useState("");
-  const [page, setPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingWord, setEditingWord] = useState("");
@@ -102,12 +101,6 @@ export function AdminKamus() {
     }
   };
 
-  const filtered = entries.filter((e) => {
-    const q = query.trim().toLowerCase();
-    return !q || `${e.word} ${e.meaning}`.toLowerCase().includes(q);
-  });
-  const pages = Math.max(1, Math.ceil(filtered.length / 20));
-  const halaman = Math.min(page, pages);
 
   return (
     <div className="space-y-5">
@@ -140,43 +133,47 @@ export function AdminKamus() {
         </div>
 
         </AdminSheet>
-        <input type="search" value={query} aria-label="Cari entri kamus"
-          placeholder="Cari entri kustom…" className="aks-input mt-6 rounded-full"
-          onChange={(e) => { setQuery(e.target.value); setPage(1); }} />
-        <div className="mt-3 max-h-[360px] space-y-2 overflow-auto">
-          {filtered.length === 0 ? (
-            <p className="text-sm text-ink/55 dark:text-white/55">Belum ada entri kustom yang cocok.</p>
-          ) : filtered
-              .slice((halaman - 1) * 20, halaman * 20).map((e) => (
-            <div key={e.id} className="flex flex-wrap items-center gap-2 rounded-[18px] border border-ink/10 bg-white/50 px-3.5 py-2.5 dark:border-white/10 dark:bg-black/20">
-              <span className="font-bold">{e.word}</span>
-              <span className="min-w-0 flex-1 basis-[160px] truncate text-sm text-ink/65 dark:text-white/65" title={e.meaning}>{e.meaning}</span>
-              <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() =>
-                { setForm({ word: e.word, word_class: e.word_class, meaning: e.meaning,
-                  standard_form: e.standard_form, synonyms: e.synonyms.join(", "),
-                  antonyms: e.antonyms.join(", ") }); setEditingId(e.id); setEditingWord(e.word); setFormError(""); setModalOpen(true); }}>Edit</button>
-              <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={async () => {
-                if (!await confirm(`Hapus entri "${e.word}"?`, { title: "Hapus Entri?", destructive: true, confirmLabel: "Hapus" })) return;
-                try {
-                  const d = await authFetch<{ entries: KamusEntry[] }>(
-                    `/api/v1/admin/akspen-kamus-custom/${e.id}`, { method: "DELETE" });
-                  setEntries(d.entries ?? []);
-                } catch {
-                  setMsg(`Entri "${e.word}" gagal dihapus. Coba lagi.`);
-                }
-              }}>Hapus</button>
-            </div>
-          ))}
-        </div>
-        <div className="mt-3 flex items-center gap-2 text-sm">
-          <span>{filtered.length} entri kustom · halaman {halaman}/{pages}</span>
-          <span className="ml-auto flex gap-1">
-            <button type="button" className="aks-btn-ghost aks-btn-sm" disabled={halaman <= 1}
-              onClick={() => setPage(halaman - 1)}>Sebelumnya</button>
-            <button type="button" className="aks-btn-ghost aks-btn-sm"
-              disabled={halaman >= pages}
-              onClick={() => setPage(halaman + 1)}>Berikutnya</button>
-          </span>
+        <div className="mt-6">
+          <AdminList
+            labelHeader="Kata"
+            searchPlaceholder="Cari entri kustom\u2026"
+            filterLabel="Semua kelas kata"
+            countLabel="entri kustom"
+            emptyText="Belum ada entri kustom."
+            items={entries.map((e, idx) => ({
+              id: e.id,
+              label: e.word,
+              search: `${e.meaning} ${e.standard_form} ${e.synonyms.join(" ")} ${e.antonyms.join(" ")}`,
+              filter: e.word_class || undefined,
+              order: idx,
+              detail: [
+                ["Kata", e.word],
+                ["Kelas kata", e.word_class],
+                ["Makna", e.meaning],
+                ["Bentuk baku", e.standard_form],
+                ["Sinonim", e.synonyms.join(", ")],
+                ["Antonim", e.antonyms.join(", ")],
+              ] as [string, string][],
+              actions: (
+                <>
+                  <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() =>
+                    { setForm({ word: e.word, word_class: e.word_class, meaning: e.meaning,
+                      standard_form: e.standard_form, synonyms: e.synonyms.join(", "),
+                      antonyms: e.antonyms.join(", ") }); setEditingId(e.id); setEditingWord(e.word); setFormError(""); setModalOpen(true); }}>Edit</button>
+                  <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={async () => {
+                    if (!await confirm(`Hapus entri "${e.word}"?`, { title: "Hapus Entri?", destructive: true, confirmLabel: "Hapus" })) return;
+                    try {
+                      const d = await authFetch<{ entries: KamusEntry[] }>(
+                        `/api/v1/admin/akspen-kamus-custom/${e.id}`, { method: "DELETE" });
+                      setEntries(d.entries ?? []);
+                    } catch {
+                      setMsg(`Entri "${e.word}" gagal dihapus. Coba lagi.`);
+                    }
+                  }}>Hapus</button>
+                </>
+              ),
+            }))}
+          />
         </div>
       </section>
       <AdminGlossary />
@@ -231,27 +228,43 @@ export function AdminToolsConfig() {
         Atur Tools
       </Head>
       {msg ? <p role="status" className="mt-3 text-sm font-semibold">{msg}</p> : null}
-      {tools === null ? (
-        <p className="mt-5 text-sm font-semibold text-ink/60 dark:text-white/60">{msg || "Memuat tools…"}</p>
-      ) : tools.length === 0 ? (
-        <p className="mt-5 text-sm text-ink/55 dark:text-white/55">Belum ada tools terdaftar.</p>
-      ) : (
-      <div className="mt-5 space-y-2">
-        {tools.map((t, i) => (
-          <div key={t.slug} className="flex flex-wrap items-center gap-2 rounded-[18px] border border-ink/10 bg-white/50 px-3.5 py-2.5 dark:border-white/10 dark:bg-black/20">
-            <span className="min-w-0 flex-1 basis-[160px] truncate font-semibold">{TOOL_NAMES[t.slug] ?? t.slug}</span>
-            <label className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full bg-ice-soft/60 px-3.5 text-sm font-semibold dark:bg-white/[0.06]">
-              <input type="checkbox" checked={t.visible}
-                onChange={(e) => setTools((prev) => (prev ?? []).map((x) =>
-                  x.slug === t.slug ? { ...x, visible: e.target.checked } : x))} />
-              Tampil
-            </label>
-            <button type="button" disabled={i === 0} className="aks-btn-ghost aks-btn-sm disabled:opacity-40" aria-label={`Naikkan ${TOOL_NAMES[t.slug] ?? t.slug}`} onClick={() => move(i, -1)}>{"↑"}</button>
-            <button type="button" disabled={i === tools.length - 1} className="aks-btn-ghost aks-btn-sm disabled:opacity-40" aria-label={`Turunkan ${TOOL_NAMES[t.slug] ?? t.slug}`} onClick={() => move(i, 1)}>{"↓"}</button>
-          </div>
-        ))}
+      <div className="mt-5">
+        <AdminList
+          labelHeader="Nama Tools"
+          searchPlaceholder="Cari tools\u2026"
+          filterLabel="Semua status"
+          countLabel="tools"
+          loading={tools === null}
+          loadingText={msg || "Memuat tools\u2026"}
+          emptyText="Belum ada tools terdaftar."
+          defaultSort="urutan"
+          items={(tools ?? []).map((t, i) => ({
+            id: t.slug,
+            label: TOOL_NAMES[t.slug] ?? t.slug,
+            search: t.slug,
+            filter: t.visible ? "Tampil" : "Sembunyi",
+            order: t.sort,
+            detail: [
+              ["Nama tools", TOOL_NAMES[t.slug] ?? t.slug],
+              ["Slug", t.slug],
+              ["Status", t.visible ? "Tampil" : "Sembunyi"],
+              ["Urutan", String(i + 1)],
+            ] as [string, string][],
+            actions: (
+              <>
+                <label className="flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full bg-ice-soft/60 px-2.5 text-[13px] font-semibold dark:bg-white/[0.06]">
+                  <input type="checkbox" checked={t.visible}
+                    onChange={(e) => setTools((prev) => (prev ?? []).map((x) =>
+                      x.slug === t.slug ? { ...x, visible: e.target.checked } : x))} />
+                  Tampil
+                </label>
+                <button type="button" disabled={i === 0} className="aks-btn-ghost aks-btn-sm disabled:opacity-40" aria-label={`Naikkan ${TOOL_NAMES[t.slug] ?? t.slug}`} onClick={() => move(i, -1)}>{"\u2191"}</button>
+                <button type="button" disabled={i === (tools?.length ?? 0) - 1} className="aks-btn-ghost aks-btn-sm disabled:opacity-40" aria-label={`Turunkan ${TOOL_NAMES[t.slug] ?? t.slug}`} onClick={() => move(i, 1)}>{"\u2193"}</button>
+              </>
+            ),
+          }))}
+        />
       </div>
-      )}
       <button type="button" disabled={busy || !tools} onClick={() => void save()} className="aks-btn-primary mt-4 shadow-lift">
         {busy ? "Menyimpan…" : "Simpan tools"}
       </button>

@@ -28,6 +28,7 @@ import { AdminBeranda } from "@/components/AdminNovelsSections";
 import { LogoMark, LogoWordmark } from "@/components/Logo";
 import { authFetch } from "@/lib/api";
 import { AdminSelect, AdminSheet } from "@/components/AdminUi";
+import { AdminList } from "@/components/AdminList";
 import { useConfirm } from "@/components/ConfirmDialog";
 
 type Baris = { sel: string[]; status: string };
@@ -70,24 +71,6 @@ const SEKSI: Seksi[] = [
   },
 ];
 
-function statusClass(status: string): string {
-  switch (status) {
-    case "Terbit":
-    case "Aktif":
-    case "Disetujui":
-    case "Tersimpan":
-      return "bg-success-soft text-success ring-success/25 dark:bg-success/15 dark:text-success-bright dark:ring-success/30";
-    case "Menunggu":
-    case "Segera":
-      return "bg-warning-soft text-warning ring-warning/25 dark:bg-warning/15 dark:text-warning-bright dark:ring-warning/30";
-    case "Ditolak":
-    case "Nonaktif":
-      return "bg-danger-soft text-danger ring-danger/25 dark:bg-danger/15 dark:text-danger-bright dark:ring-danger/30";
-    default:
-      return "bg-ink/[0.06] text-ink/60 ring-ink/10 dark:bg-white/[0.08] dark:text-white/65 dark:ring-white/15";
-  }
-}
-
 /** Chip pill kaca kecil: hitungan data / label Dinamis. */
 function Chip({ children }: { children: React.ReactNode }) {
   return (
@@ -105,6 +88,10 @@ type BankItem = {
   detail: string;
   status: string;
   created_at?: string;
+  // Member saja:
+  email?: string;
+  full_name?: string;
+  suspended?: boolean;
 };
 
 const STATUS_BANK = [
@@ -112,19 +99,21 @@ const STATUS_BANK = [
   "Ditolak", "Segera", "Tersimpan", "Nonaktif",
 ];
 
-function SeksiTabel({ seksi, query }: { seksi: Seksi; query: string }) {
+function SeksiTabel({ seksi }: { seksi: Seksi }) {
   const confirm = useConfirm();
   const [items, setItems] = useState<BankItem[] | null>(null);
   const [error, setError] = useState("");
   const [form, setForm] = useState<BankItem | null>(null);
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [editAkun, setEditAkun] = useState<{ id: string; nama: string; peran: string } | null>(null);
+  const [akunError, setAkunError] = useState("");
   const load = useCallback(async () => {
     setError("");
     try {
       if (seksi.id === "member") {
-        const d = await authFetch<{ users?: { id: string; display_name?: string; email: string; username?: string; role?: string; suspended_at?: string | null; created_at?: string }[] }>("/api/v1/admin/users?limit=200");
-        setItems((d.users ?? []).map((u) => ({ id: u.id, title: u.display_name || u.email, category: "@" + (u.username || ""), detail: u.role || "", status: u.suspended_at ? "Nonaktif" : "Aktif", created_at: u.created_at })));
+        const d = await authFetch<{ users?: { id: string; display_name?: string; full_name?: string; email: string; username?: string; role?: string; suspended_at?: string | null; created_at?: string }[] }>("/api/v1/admin/users?limit=200");
+        setItems((d.users ?? []).map((u) => ({ id: u.id, title: u.display_name || u.full_name || u.email, category: "@" + (u.username || ""), detail: u.role || "", status: u.suspended_at ? "Banned" : "Aktif", created_at: u.created_at, email: u.email, full_name: u.full_name || u.display_name || "", suspended: Boolean(u.suspended_at) })));
       } else {
         const d = await authFetch<{ items?: BankItem[] }>(`/api/v1/admin/akspen-bank?kind=${seksi.id}`);
         setItems(d.items ?? []);
@@ -139,8 +128,7 @@ function SeksiTabel({ seksi, query }: { seksi: Seksi; query: string }) {
     }
   }, [seksi.id, seksi.judul]);
   useEffect(() => { void load(); }, [load]);
-  const q = query.trim().toLowerCase();
-  const baris = (items ?? []).filter((b) => !q || `${b.title} ${b.category} ${b.detail} ${b.status}`.toLowerCase().includes(q));
+  const baris = items ?? [];
   const save = async () => {
     if (!form?.title.trim() || busy) return;
     setBusy(true);
@@ -175,6 +163,53 @@ function SeksiTabel({ seksi, query }: { seksi: Seksi; query: string }) {
       setError(`"${b.title}" gagal dihapus. Coba lagi.`);
     }
   };
+  const bannedAkun = async (b: BankItem) => {
+    const buka = b.suspended;
+    if (!(await confirm(
+      buka ? `Buka banned akun "${b.title}"? Dia bisa masuk lagi.` : `Banned akun "${b.title}"? Dia langsung tidak bisa masuk.`,
+      { title: buka ? "Buka Banned?" : "Banned Akun?", destructive: !buka, confirmLabel: buka ? "Buka Banned" : "Banned" },
+    ))) return;
+    try {
+      await authFetch(`/api/v1/admin/users/${b.id}/${buka ? "unsuspend" : "suspend"}`, {
+        method: "POST",
+        body: JSON.stringify({ reason: buka ? "Banned dibuka admin" : "Dibanned admin dari panel" }),
+      });
+      await load();
+    } catch {
+      setError(`Akun "${b.title}" gagal ${buka ? "dibuka banned-nya" : "dibanned"}. Mungkin akun staff/super user.`);
+    }
+  };
+  const hapusAkun = async (b: BankItem) => {
+    if (!(await confirm(`Hapus akun "${b.title}"? Akun hilang dari daftar dan tidak bisa masuk lagi.`, { title: "Hapus Akun?", destructive: true, confirmLabel: "Hapus Akun" }))) return;
+    try {
+      await authFetch(`/api/v1/admin/users/${b.id}`, { method: "DELETE" });
+      await load();
+    } catch {
+      setError(`Akun "${b.title}" gagal dihapus. Mungkin akun sendiri/staff.`);
+    }
+  };
+  const simpanAkun = async () => {
+    if (!editAkun || busy) return;
+    setBusy(true);
+    setAkunError("");
+    try {
+      const asli = baris.find((b) => b.id === editAkun.id);
+      if (editAkun.nama.trim() && editAkun.nama.trim() !== (asli?.full_name ?? ""))
+        await authFetch(`/api/v1/admin/users/${editAkun.id}/full-name`, {
+          method: "PATCH", body: JSON.stringify({ full_name: editAkun.nama.trim() }),
+        });
+      if (editAkun.peran !== (asli?.detail ?? ""))
+        await authFetch(`/api/v1/admin/users/${editAkun.id}/role`, {
+          method: "PATCH", body: JSON.stringify({ role: editAkun.peran }),
+        });
+      setEditAkun(null);
+      await load();
+    } catch {
+      setAkunError("Gagal menyimpan akun. Peran Super User dan akun sendiri tidak bisa diubah dari sini.");
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <section aria-labelledby={`bank-${seksi.id}`} className="aks-admin-glass aks-admin-card scroll-mt-28 rounded-[24px] p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -194,29 +229,48 @@ function SeksiTabel({ seksi, query }: { seksi: Seksi; query: string }) {
           <button type="button" className="aks-btn-secondary aks-btn-sm shrink-0" onClick={() => void load()}>Muat Ulang</button>
         </div>
       ) : null}
-      <div className="mt-5 max-h-[420px] overflow-auto overscroll-contain rounded-[20px] border border-ink/10 bg-white/45 backdrop-blur dark:border-white/10 dark:bg-black/20">
-        <table className="aks-admin-stack w-full border-collapse text-left text-sm sm:min-w-[640px]">
-          <thead className="sticky top-0 z-10"><tr className="bg-ice-soft/85 backdrop-blur-xl dark:bg-graphite-raised/90">
-            {seksi.kolom.map((k) => <th key={k} scope="col" className="whitespace-nowrap px-4 py-3 text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60">{k}</th>)}
-            {seksi.id !== "member" ? <th scope="col" className="px-4 py-3 text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60">Aksi</th> : null}
-          </tr></thead>
-          <tbody>
-            {items === null ? <tr><td colSpan={seksi.kolom.length + 1} className="px-4 py-8 text-center text-ink/55 dark:text-white/55">Memuat data…</td></tr> :
-            baris.length === 0 ? <tr><td colSpan={seksi.kolom.length + 1} className="px-4 py-8 text-center text-ink/55 dark:text-white/55">{error ? "Data belum termuat." : q ? "Tidak ada data yang cocok dengan pencarian." : "Belum ada data."}</td></tr> :
-              baris.map((b) => (
-                <tr key={b.id} className="aks-admin-row border-t border-ink/[0.07] dark:border-white/[0.07]">
-                  <td className="max-w-[260px] px-4 py-3 font-semibold text-ink dark:text-white"><span className="line-clamp-2 break-words" title={b.title}>{b.title}</span></td>
-                  <td data-label={seksi.kolom[1]} className="max-w-[180px] px-4 py-3 text-ink/70 dark:text-white/70"><span className="line-clamp-2 break-words" title={b.category}>{b.category || "—"}</span></td>
-                  <td data-label={seksi.kolom[2]} className="max-w-[280px] px-4 py-3 text-ink/70 dark:text-white/70"><span className="line-clamp-2 break-words" title={b.detail}>{b.detail || "—"}</span></td>
-                  <td data-label={seksi.kolom[3]} className="whitespace-nowrap px-4 py-3 text-ink/70 dark:text-white/70">{b.created_at ? new Date(b.created_at).toLocaleDateString("id-ID") : "—"}</td>
-                  <td data-label={seksi.kolom[4]} className="px-4 py-3"><span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold uppercase ring-1 ring-inset ${statusClass(b.status)}`}>{b.status}</span></td>
-                  {seksi.id !== "member" ? <td data-label="Aksi" className="whitespace-nowrap px-4 py-3">
-                    <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => { setFormError(""); setForm({ ...b }); }}>Edit</button>
-                    <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={() => void hapus(b)}>Hapus</button>
-                  </td> : null}
-                </tr>))}
-          </tbody>
-        </table>
+      <div className="mt-5">
+        <AdminList
+          labelHeader={seksi.kolom[0]}
+          searchPlaceholder={`Cari ${seksi.judul.toLowerCase()}\u2026`}
+          filterLabel="Semua status"
+          countLabel="data"
+          loading={items === null}
+          emptyText={error ? "Data belum termuat." : "Belum ada data."}
+          items={baris.map((b, idx) => ({
+            id: b.id,
+            label: b.title,
+            search: `${b.category} ${b.detail} ${b.status}`,
+            filter: b.status,
+            order: idx,
+            detail: (seksi.id === "member" ? [
+              ["Nama", b.title],
+              ["Username", b.category],
+              ["Email", b.email ?? ""],
+              ["Peran", b.detail],
+              ["Bergabung", b.created_at ? new Date(b.created_at).toLocaleDateString("id-ID") : ""],
+              ["Status", b.status],
+            ] : [
+              [seksi.kolom[0], b.title],
+              [seksi.kolom[1], b.category],
+              [seksi.kolom[2], b.detail],
+              [seksi.kolom[3], b.created_at ? new Date(b.created_at).toLocaleDateString("id-ID") : ""],
+              [seksi.kolom[4], b.status],
+            ]) as [string, string][],
+            actions: seksi.id === "member" ? (
+              <>
+                <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => { setAkunError(""); setEditAkun({ id: b.id, nama: b.full_name ?? b.title, peran: b.detail === "admin" ? "admin" : "reader" }); }}>Edit</button>
+                <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={() => void bannedAkun(b)}>{b.suspended ? "Buka Banned" : "Banned"}</button>
+                <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={() => void hapusAkun(b)}>Hapus</button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => { setFormError(""); setForm({ ...b }); }}>Edit</button>
+                <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={() => void hapus(b)}>Hapus</button>
+              </>
+            ),
+          }))}
+        />
       </div>
       <AdminSheet open={form !== null} title={form?.id ? `Edit ${seksi.judul}` : `Tambah ${seksi.judul}`} onClose={() => setForm(null)}>
         {form ? <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void save(); }}>
@@ -228,6 +282,25 @@ function SeksiTabel({ seksi, query }: { seksi: Seksi; query: string }) {
               options={[...new Set([form.status, ...STATUS_BANK])].filter(Boolean).map((st) => ({ value: st, label: st }))} /></div>
           {formError ? <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright">{formError}</p> : null}
           <div className="flex flex-wrap gap-2"><button type="submit" disabled={busy || !form.title.trim()} className="aks-btn-primary">{busy ? "Menyimpan…" : "Simpan"}</button><button type="button" className="aks-btn-ghost" onClick={() => setForm(null)}>Batal</button></div>
+        </form> : null}
+      </AdminSheet>
+      <AdminSheet open={editAkun !== null} title="Edit Akun" onClose={() => setEditAkun(null)}>
+        {editAkun ? <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void simpanAkun(); }}>
+          <label className="block"><span className="aks-label">Nama lengkap</span>
+            <input className="aks-input" required maxLength={120} value={editAkun.nama}
+              onChange={(e) => setEditAkun({ ...editAkun, nama: e.target.value })} /></label>
+          <div><span className="aks-label">Peran</span>
+            <AdminSelect ariaLabel="Peran akun" className="mt-1.5" value={editAkun.peran}
+              onChange={(v) => setEditAkun({ ...editAkun, peran: v })}
+              options={[
+                { value: "reader", label: "Member" },
+                { value: "admin", label: "Admin" },
+              ]} /></div>
+          {akunError ? <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright">{akunError}</p> : null}
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={busy || !editAkun.nama.trim()} className="aks-btn-primary">{busy ? "Menyimpan\u2026" : "Simpan Akun"}</button>
+            <button type="button" className="aks-btn-ghost" onClick={() => setEditAkun(null)}>Batal</button>
+          </div>
         </form> : null}
       </AdminSheet>
     </section>
@@ -403,7 +476,6 @@ export function AdminBankData() {
   // dihapus Rizieq 2026-12-26): semua section tampil.
   const nav = NAV;
   const [panel, setPanel] = useState<PanelId>("ringkasan");
-  const [query, setQuery] = useState("");
   const [sidebarBuka, setSidebarBuka] = useState(false);
   const tombolMenuRef = useRef<HTMLButtonElement>(null);
   const tombolTutupRef = useRef<HTMLButtonElement>(null);
@@ -470,7 +542,6 @@ export function AdminBankData() {
 
   const pilih = (id: PanelId) => {
     setPanel(id);
-    setQuery("");
     setSidebarBuka(false);
     window.history.replaceState(null, "", `#${id}`);
   };
@@ -632,24 +703,7 @@ export function AdminBankData() {
             {seksiAktif ? (
               <div>
                 {panel === "member" ? <AdminCreateAccount /> : null}
-                <div className="mb-4">
-                  <label htmlFor="cari-bank-data" className="aks-label">Cari di tabel ini</label>
-                  <div className="relative mt-1.5 max-w-xl">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink/40 dark:text-white/40">
-                      <circle cx="11" cy="11" r="7" />
-                      <path d="m20 20-3.5-3.5" />
-                    </svg>
-                    <input
-                      id="cari-bank-data"
-                      type="search"
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      placeholder="Coba: dialog, menunggu, member…"
-                      className="aks-input mt-0 rounded-full pl-11 shadow-lift"
-                    />
-                  </div>
-                </div>
-                <SeksiTabel seksi={seksiAktif} query={query} />
+                <SeksiTabel seksi={seksiAktif} />
               </div>
             ) : null}
           </div>

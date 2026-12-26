@@ -14,6 +14,7 @@ import {
   type GlossaryTerm,
 } from "@/lib/glossary";
 import { AdminSheet } from "@/components/AdminUi";
+import { AdminList } from "@/components/AdminList";
 
 const EMPTY = { term: "", category: "Umum", definition: "", example: "" };
 
@@ -24,7 +25,6 @@ export function AdminGlossary() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [query, setQuery] = useState("");
   const [kind, setKind] = useState<"istilah" | "sastra">("istilah");
   const [tambahOpen, setTambahOpen] = useState(false);
 
@@ -87,12 +87,6 @@ export function AdminGlossary() {
     }
   }
 
-  const visible = (terms ?? []).filter((t) =>
-    [t.term, t.category, t.definition]
-      .join(" ")
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
-  );
 
   const formEl = (
       <form onSubmit={onSubmit} className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -192,72 +186,37 @@ export function AdminGlossary() {
       ) : null}
 
       <div className="mt-6 border-t border-ink/10 pt-4 dark:border-white/10">
-        <label htmlFor="istilah-cari" className="aks-label">Cari istilah</label>
-        <input
-          id="istilah-cari"
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Coba: POV, dialog…"
-          className="aks-input max-w-xl"
+        <AdminList
+          labelHeader={kind === "istilah" ? "Istilah" : "Kosakata"}
+          searchPlaceholder="Coba: POV, dialog\u2026"
+          filterLabel="Semua kategori"
+          countLabel={kind === "istilah" ? "istilah" : "kosakata"}
+          loading={terms === null}
+          loadingText="Memuat istilah\u2026"
+          emptyText="Belum ada data."
+          items={(terms ?? []).map((term, idx) => ({
+            id: term.id,
+            label: term.term,
+            search: `${term.category} ${term.definition} ${term.example}`,
+            filter: term.category || undefined,
+            order: idx,
+            detail: [
+              [kind === "istilah" ? "Istilah" : "Kosakata", term.term],
+              ["Kategori", term.category],
+              ["Penjelasan", term.definition],
+              ["Contoh", term.example],
+            ] as [string, string][],
+            actions: (
+              <>
+                <button type="button" disabled={busy}
+                  onClick={() => { setEditingId(term.id); setForm({ term: term.term, category: term.category, definition: term.definition, example: term.example }); }}
+                  className="aks-btn-ghost aks-btn-sm">Edit</button>
+                <button type="button" disabled={busy} onClick={() => void onDelete(term)}
+                  className="aks-btn-ghost aks-btn-sm text-danger">Hapus</button>
+              </>
+            ),
+          }))}
         />
-        {terms === null ? (
-          <p role="status" className="py-6 text-sm font-semibold text-ink/60 dark:text-white/60">
-            Memuat istilah…
-          </p>
-        ) : (
-          <ul className="mt-3 max-h-[480px] divide-y divide-ink/10 overflow-y-auto overscroll-contain dark:divide-white/10">
-            {visible.length === 0 ? (
-              <li className="py-6 text-sm text-ink/55 dark:text-white/55">Tidak ada istilah yang cocok.</li>
-            ) : null}
-            {visible.map((term) => (
-              <li key={term.id} className="flex flex-wrap items-start gap-3 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="font-bold text-ink dark:text-white">
-                    {term.term}
-                    <span className="ml-2 rounded-md bg-ice-soft px-1.5 py-0.5 text-[11px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                      {term.category}
-                    </span>
-                  </p>
-                  <p className="mt-0.5 line-clamp-3 break-words text-sm leading-6 text-ink/70 dark:text-white/70" title={term.definition}>
-                    {term.definition}
-                  </p>
-                  {term.example ? (
-                    <p className="mt-0.5 line-clamp-2 break-words text-sm italic leading-6 text-ink/55 dark:text-white/55" title={term.example}>
-                      {term.example}
-                    </p>
-                  ) : null}
-                </div>
-                <span className="flex shrink-0 gap-2">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      setEditingId(term.id);
-                      setForm({
-                        term: term.term,
-                        category: term.category,
-                        definition: term.definition,
-                        example: term.example,
-                      });
-                    }}
-                    className="aks-btn-secondary"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void onDelete(term)}
-                    className="aks-btn-ghost text-danger"
-                  >
-                    Hapus
-                  </button>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
       </div>
     </section>
   );

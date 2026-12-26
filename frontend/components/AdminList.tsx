@@ -1,0 +1,178 @@
+"use client";
+
+// Tabel daftar panel admin seragam (Rizieq, 2026-12-26):
+// baris cuma label nama + tombol action, klik baris muncul
+// popup detail. Scroll di kotaknya sendiri, search + filter
+// + sort seragam, tanpa pagination (muat bertahap saat scroll).
+
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { AdminSelect, AdminSheet } from "@/components/AdminUi";
+
+export type AdminListItem = {
+  id: string;
+  /** Label nama satu-satunya teks di baris. */
+  label: string;
+  /** Teks yang ikut dicari (tidak tampil di baris). */
+  search?: string;
+  /** Nilai filter; opsi filter diturunkan dari nilai unik. */
+  filter?: string;
+  /** Kunci sort "Urutan" (angka urutan tampil/tanggal). */
+  order?: number;
+  /** Isi popup detail: pasangan label-nilai. */
+  detail?: [string, string][];
+  /** Isi popup detail kustom (menggantikan detail). */
+  detailNode?: ReactNode;
+  /** Judul popup detail (default label). */
+  detailTitle?: string;
+  /** Tombol action di kanan baris. */
+  actions?: ReactNode | ((openDetail: () => void) => ReactNode);
+};
+
+const PAGE = 30;
+
+export function AdminList({
+  items,
+  labelHeader,
+  searchPlaceholder,
+  filterLabel = "Semua",
+  emptyText = "Belum ada data.",
+  loading = false,
+  loadingText = "Memuat data…",
+  countLabel = "data",
+  defaultSort = "az",
+  onOpenDetail,
+}: {
+  items: AdminListItem[];
+  labelHeader: string;
+  searchPlaceholder: string;
+  filterLabel?: string;
+  emptyText?: string;
+  loading?: boolean;
+  loadingText?: string;
+  countLabel?: string;
+  defaultSort?: "az" | "za" | "urutan";
+  /** Dipanggil saat popup detail dibuka (mis. tandai email dibaca). */
+  onOpenDetail?: (id: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [sort, setSort] = useState<string>(defaultSort);
+  const [visible, setVisible] = useState(PAGE);
+  const [detailId, setDetailId] = useState<string | null>(null);
+
+  useEffect(() => { setVisible(PAGE); }, [query, filter, sort]);
+
+  const filterOptions = useMemo(() => {
+    const seen = [...new Set(items.map((i) => i.filter).filter(Boolean))] as string[];
+    return seen.sort((a, b) => a.localeCompare(b, "id"));
+  }, [items]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const out = items.filter((i) =>
+      (filter === "all" || i.filter === filter) &&
+      (!q || `${i.label} ${i.search ?? ""}`.toLowerCase().includes(q)),
+    );
+    if (sort === "az") out.sort((a, b) => a.label.localeCompare(b.label, "id"));
+    else if (sort === "za") out.sort((a, b) => b.label.localeCompare(a.label, "id"));
+    else out.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.label.localeCompare(b.label, "id"));
+    return out;
+  }, [items, query, filter, sort]);
+
+  const rows = filtered.slice(0, visible);
+  const detail = items.find((i) => i.id === detailId) ?? null;
+  const bukaDetail = (id: string) => {
+    setDetailId(id);
+    onOpenDetail?.(id);
+  };
+
+  return (
+    <div>
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
+          placeholder={searchPlaceholder} aria-label={searchPlaceholder}
+          className="aks-input col-span-2 min-w-0 flex-1 rounded-full sm:col-span-1 sm:min-w-[180px]" />
+        {filterOptions.length > 0 ? (
+          <AdminSelect ariaLabel="Filter" value={filter} onChange={setFilter}
+            className="min-w-0 sm:w-44"
+            options={[
+              { value: "all", label: filterLabel },
+              ...filterOptions.map((f) => ({ value: f, label: f })),
+            ]} />
+        ) : null}
+        <AdminSelect ariaLabel="Urutkan" value={sort} onChange={setSort}
+          className="min-w-0 sm:w-40"
+          options={[
+            { value: "az", label: "A–Z" },
+            { value: "za", label: "Z–A" },
+            { value: "urutan", label: "Urutan" },
+          ]} />
+      </div>
+
+      <div className="mt-4 max-h-[420px] max-w-full overflow-auto overscroll-contain rounded-[20px] border border-ink/10 bg-white/45 dark:border-white/10 dark:bg-black/20"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          if (el.scrollHeight - el.scrollTop - el.clientHeight < 240)
+            setVisible((v) => Math.min(v + PAGE, filtered.length));
+        }}>
+        <table className="w-full border-collapse text-left text-sm">
+          <thead className="sticky top-0 z-10 bg-ice-soft/85 backdrop-blur-xl dark:bg-graphite-raised/90">
+            <tr>
+              <th scope="col" className="px-3.5 py-2.5 text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60">{labelHeader}</th>
+              <th scope="col" className="px-3.5 py-2.5 text-right text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60">Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <tr><td colSpan={2} className="px-4 py-8 text-center text-ink/55 dark:text-white/55">{loadingText}</td></tr>
+            ) : rows.length === 0 ? (
+              <tr><td colSpan={2} className="px-4 py-8 text-center text-ink/55 dark:text-white/55">
+                {query || filter !== "all" ? "Tidak ada data yang cocok." : emptyText}</td></tr>
+            ) : rows.map((i) => (
+              <tr key={i.id}
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest("button, a, input, select, textarea, label")) return;
+                  bukaDetail(i.id);
+                }}
+                className="aks-admin-row cursor-pointer border-t border-ink/[0.07] hover:bg-ice-soft/50 dark:border-white/[0.07] dark:hover:bg-white/[0.05]">
+                <td className="px-3.5 py-2 font-semibold text-ink dark:text-white">
+                  <button type="button" onClick={() => bukaDetail(i.id)}
+                    className="block max-w-full text-left">
+                    <span className="line-clamp-2 break-words" title={i.label}>{i.label}</span>
+                  </button>
+                </td>
+                <td className="whitespace-nowrap px-3.5 py-2 text-right">
+                  <span className="inline-flex flex-wrap items-center justify-end gap-1">
+                    {typeof i.actions === "function" ? i.actions(() => bukaDetail(i.id)) : i.actions}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <p className="mt-3 text-sm text-ink/60 dark:text-white/60">
+        {filtered.length} {countLabel}
+      </p>
+
+      <AdminSheet open={detail !== null} title={detail?.detailTitle ?? detail?.label ?? "Detail"}
+        onClose={() => setDetailId(null)}>
+        {detail ? (
+          detail.detailNode ?? (
+            <dl className="space-y-3">
+              {(detail.detail ?? []).map(([k, v]) => (
+                <div key={k}>
+                  <dt className="aks-label">{k}</dt>
+                  <dd className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-6 text-ink/85 dark:text-white/85">
+                    {v || "—"}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )
+        ) : null}
+      </AdminSheet>
+    </div>
+  );
+}
