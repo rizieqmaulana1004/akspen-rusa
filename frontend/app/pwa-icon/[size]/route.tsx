@@ -1,8 +1,8 @@
 import { ImageResponse } from "next/og";
 import { LOGO_DATA_URI } from "@/lib/logoImage";
 
-// PWA install icons (192/512): AKSPEN RUSA emblem on white with
-// maskable-safe padding, emblem at its own 340x380 ratio. Any
+// PWA install icons (192/512): transparent AKSPEN RUSA emblem,
+// no backing fill, maskable-safe padding, 409x456 ratio. Any
 // other size is a 404 — this is not a general image resizer.
 export async function GET(
   _request: Request,
@@ -14,7 +14,7 @@ export async function GET(
     return new Response("not found", { status: 404 });
   }
   const markHeight = Math.round(size * 0.78);
-  const markWidth = Math.round(markHeight * (340 / 380));
+  const markWidth = Math.round(markHeight * (409 / 456));
   return new ImageResponse(
     (
       <div
@@ -24,7 +24,6 @@ export async function GET(
           justifyContent: "center",
           width: "100%",
           height: "100%",
-          backgroundColor: "#ffffff",
         }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}

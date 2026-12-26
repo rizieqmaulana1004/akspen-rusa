@@ -4,22 +4,23 @@
 // the GitHub snapshot push is UTF-8-only. The emblem already
 // carries the AKSPEN RUSA lettering; the wordmark beside it keeps
 // the AKSPEN RUSA navbar proportions readable at small sizes.
-// object-contain everywhere: the 340x380 emblem is never stretched.
+// object-contain everywhere: the 409x456 emblem is never stretched.
+// No backing fill/circle in any theme: transparent emblem only.
 import { LOGO_DATA_URI } from "@/lib/logoImage";
 
 export function LogoMark({ className = "h-9 w-9" }: { className?: string }) {
   return (
-    // Emblem navy transparan: di dark mode diberi alas putih
-    // membulat supaya tetap kebaca di navbar/footer/sidebar/auth.
+    // Emblem transparan tanpa alas/fill bulatan di tema apa pun
+    // (permintaan Rizieq 2026-12-26): logo ini saja apa adanya.
     <span
-      className={`inline-flex shrink-0 items-center justify-center dark:rounded-full dark:bg-white dark:p-[3px] dark:shadow-[0_1px_6px_rgba(0,0,0,0.35)] ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center ${className}`}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={LOGO_DATA_URI}
         alt="AKSPEN RUSA"
-        width={340}
-        height={380}
+        width={409}
+        height={456}
         className="h-full w-full object-contain"
       />
     </span>

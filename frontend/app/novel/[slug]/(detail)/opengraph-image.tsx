@@ -274,7 +274,7 @@ function genericCard() {
       >
         <div style={{ display: "flex", alignItems: "center", gap: 36 }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={LOGO_DATA_URI} width={210} height={235} alt="" />
+          <img src={LOGO_DATA_URI} width={211} height={235} alt="" />
           <div
             style={{
               display: "flex",
