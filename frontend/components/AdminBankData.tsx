@@ -142,6 +142,19 @@ function SeksiTabel({ seksi }: { seksi: Seksi }) {
   const baris = items ?? [];
   const save = async () => {
     if (!form?.title.trim() || busy) return;
+    // Gambar hasil unggahan berupa path lokal /uploads/…,
+    // bukan URL absolut — jangan pakai validasi type="url"
+    // bawaan browser (menolak path itu: "Please enter a URL").
+    const gambar = (form.image_url ?? "").trim();
+    if (gambar && !gambar.startsWith("/uploads/") && !/^https?:\/\/\S+$/.test(gambar)) {
+      setFormError("Gambar harus hasil unggahan atau URL https:// yang valid.");
+      return;
+    }
+    const tautan = (form.link_url ?? "").trim();
+    if (tautan && !(tautan.startsWith("/") && !tautan.startsWith("//")) && !/^https?:\/\/\S+$/.test(tautan)) {
+      setFormError("Link tujuan harus https://… atau path internal seperti /materi.");
+      return;
+    }
     setBusy(true);
     setFormError("");
     try {
@@ -306,7 +319,7 @@ function SeksiTabel({ seksi }: { seksi: Seksi }) {
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={akspenImageUrl(form.image_url)} alt="Pratinjau gambar pengumuman" className="mt-1.5 max-h-44 w-full rounded-[16px] object-cover ring-1 ring-ink/10 dark:ring-white/10" />
               ) : null}
-              <input className="aks-input mt-1.5" type="url" inputMode="url" placeholder="URL gambar https://… atau unggah di bawah" maxLength={1000} value={form.image_url ?? ""} onChange={(e) => setForm({ ...form, image_url: e.target.value })} />
+              <input className="aks-input mt-1.5" type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="URL gambar https://… atau unggah di bawah" maxLength={1000} value={form.image_url ?? ""} onChange={(e) => setForm({ ...form, image_url: e.target.value })} />
               <div className="mt-2 flex flex-wrap gap-2">
                 <label className={`aks-btn-secondary aks-btn-sm cursor-pointer ${unggah ? "pointer-events-none opacity-60" : ""}`}>
                   {unggah ? "Mengunggah…" : "Unggah Gambar"}
