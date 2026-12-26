@@ -111,7 +111,7 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
           ) : null}
         </div>
         <p className="mt-2 text-[13px] text-ink/55 dark:text-white/55">
-          Hitungan di atas lokal dan pasti. Analisis AI memakai kuota harian yang sama dengan Tanya AI.
+          Hitungan di atas lokal dan pasti. Analisis AI memakai batas harian yang sama dengan Tanya AI bila pengelola mengaktifkannya.
         </p>
         {reply && !popupOpen ? (
           <button type="button" className="aks-btn-secondary mt-3"
@@ -213,7 +213,7 @@ export function PromptLatihanAi() {
           <Link href="/praktik" className="aks-btn-secondary">Lanjut ke Ujian Praktik</Link>
         </div>
         <p className="mt-2 text-[13px] text-ink/55 dark:text-white/55">
-          Prompt AI memakai kuota harian yang sama dengan Tanya AI. Prompt lokal gratis tanpa kuota.
+          Prompt AI memakai batas harian yang sama dengan Tanya AI bila pengelola mengaktifkannya. Prompt lokal gratis tanpa kuota.
         </p>
         {!popupOpen ? (
           <button type="button" className="aks-btn-secondary mt-3"

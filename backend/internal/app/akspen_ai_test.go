@@ -36,7 +36,7 @@ func (f *fakeAIStore) nextID() string {
 func (f *fakeAIStore) reserveUserMessage(_ context.Context,
 	_, content string, limit int) (string, int, error) {
 	used, _ := f.usedToday(context.Background(), "")
-	if used >= limit {
+	if limit > 0 && used >= limit {
 		return "", used, errAkspenAIDailyLimit
 	}
 	id := f.nextID()
@@ -398,5 +398,21 @@ func TestGeminiContentsNormalization(t *testing.T) {
 		contents[1].Role != "model" ||
 		contents[2].Role != "user" {
 		t.Fatalf("contents = %+v", contents)
+	}
+}
+
+// daily_limit 0 dari panel admin = tanpa batas: reserve tidak
+// pernah menolak dan remaining null (disembunyikan UI).
+func TestAkspenAIUnlimitedDailyLimit(t *testing.T) {
+	store := &fakeAIStore{}
+	for i := 0; i < 25; i++ {
+		if _, _, err := store.reserveUserMessage(
+			context.Background(), "user-1", "halo", 0); err != nil {
+			t.Fatalf("reserve ke-%d tanpa batas gagal: %v", i+1, err)
+		}
+	}
+	usage := akspenAIUsageOf(25, 0)
+	if usage.DailyLimit != 0 || usage.Remaining != nil {
+		t.Fatalf("usage tanpa batas = %+v", usage)
 	}
 }

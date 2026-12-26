@@ -287,9 +287,12 @@ export function AdminAiConfig() {
     daily_limit: 20, api_key: "",
     fallback_provider: "", fallback_model: "",
     fallback_base_url: "", fallback_api_key: "",
+    fallback2_provider: "", fallback2_model: "",
+    fallback2_base_url: "", fallback2_api_key: "",
   });
   const [keySet, setKeySet] = useState(false);
   const [fallbackKeySet, setFallbackKeySet] = useState(false);
+  const [fallback2KeySet, setFallback2KeySet] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [msg, setMsg] = useState("");
   const [terlarang, setTerlarang] = useState(false);
@@ -298,7 +301,9 @@ export function AdminAiConfig() {
     authFetch<{ provider: string; model: string; base_url: string;
       daily_limit: number; key_configured: boolean;
       fallback_provider?: string; fallback_model?: string;
-      fallback_base_url?: string; fallback_key_configured?: boolean }>(
+      fallback_base_url?: string; fallback_key_configured?: boolean;
+      fallback2_provider?: string; fallback2_model?: string;
+      fallback2_base_url?: string; fallback2_key_configured?: boolean }>(
       "/api/v1/admin/akspen-ai-config",
     ).then((d) => {
       setForm({ provider: d.provider, model: d.model,
@@ -306,9 +311,14 @@ export function AdminAiConfig() {
         fallback_provider: d.fallback_provider ?? "",
         fallback_model: d.fallback_model ?? "",
         fallback_base_url: d.fallback_base_url ?? "",
-        fallback_api_key: "" });
+        fallback_api_key: "",
+        fallback2_provider: d.fallback2_provider ?? "",
+        fallback2_model: d.fallback2_model ?? "",
+        fallback2_base_url: d.fallback2_base_url ?? "",
+        fallback2_api_key: "" });
       setKeySet(d.key_configured);
       setFallbackKeySet(Boolean(d.fallback_key_configured));
+      setFallback2KeySet(Boolean(d.fallback2_key_configured));
       setLoaded(true);
     }).catch(() => {
       setTerlarang(true);
@@ -317,25 +327,29 @@ export function AdminAiConfig() {
   }, []);
   const save = async () => {
     if (busy) return;
-    if (!Number.isFinite(form.daily_limit) || form.daily_limit < 1 || form.daily_limit > 1000) {
-      setMsg("Batas harian harus 1–1000.");
+    if (!Number.isFinite(form.daily_limit) || form.daily_limit < 0 || form.daily_limit > 1000) {
+      setMsg("Batas harian harus 0–1000 (0 = tanpa batas).");
       return;
     }
-    if (form.fallback_provider && !form.fallback_model.trim()) {
+    if ((form.fallback_provider && !form.fallback_model.trim()) ||
+        (form.fallback2_provider && !form.fallback2_model.trim())) {
       setMsg("Model cadangan wajib diisi.");
       return;
     }
     setBusy(true);
     try {
       const d = await authFetch<{ key_configured: boolean;
-        fallback_key_configured?: boolean }>(
+        fallback_key_configured?: boolean;
+        fallback2_key_configured?: boolean }>(
         "/api/v1/admin/akspen-ai-config",
         { method: "PUT", body: JSON.stringify({
-          ...form, clear_fallback: !form.fallback_provider }) },
+          ...form, clear_fallback: !form.fallback_provider,
+          clear_fallback2: !form.fallback2_provider }) },
       );
       setKeySet(d.key_configured);
       setFallbackKeySet(Boolean(d.fallback_key_configured));
-      setForm({ ...form, api_key: "", fallback_api_key: "" });
+      setFallback2KeySet(Boolean(d.fallback2_key_configured));
+      setForm({ ...form, api_key: "", fallback_api_key: "", fallback2_api_key: "" });
       setMsg("Konfigurasi AI tersimpan. Key tidak ditampilkan lagi.");
     } catch { setMsg("Gagal menyimpan konfigurasi AI."); } finally { setBusy(false); }
   };
@@ -345,17 +359,17 @@ export function AdminAiConfig() {
   ];
   return (
     <section className={card}>
-      <Head sub="Provider utama + cadangan Tanya AI. Semua bisa diganti dari sini, tanpa edit kode. Kosongkan key untuk mempertahankan yang lama.">
+      <Head sub="Provider utama + dua cadangan Tanya AI. Semua bisa diganti dari sini, tanpa edit kode. Kosongkan key untuk mempertahankan yang lama.">
         Konfigurasi API AI
       </Head>
       {msg ? <p role="status" className="mt-3 text-sm font-semibold">{msg}</p> : null}
       {terlarang ? null : (<>
       {loaded ? (
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+        <div className="mt-5 grid gap-3 sm:grid-cols-3">
           <div className="rounded-[18px] border border-ink/10 bg-white/50 px-4 py-3 dark:border-white/10 dark:bg-black/20">
             <p className="text-xs font-bold uppercase tracking-wide text-ink/55 dark:text-white/55">Utama</p>
             <p className="mt-1 font-bold">{aiProviderName(form.provider, form.base_url)} · {form.model || "-"}</p>
-            <p className="text-sm text-ink/65 dark:text-white/65">Key {keySet ? "sudah terisi" : "belum terisi"} · batas {form.daily_limit}/member/hari</p>
+            <p className="text-sm text-ink/65 dark:text-white/65">Key {keySet ? "sudah terisi" : "belum terisi"} · {form.daily_limit === 0 ? "tanpa batas harian" : `batas ${form.daily_limit}/member/hari`}</p>
           </div>
           <div className="rounded-[18px] border border-ink/10 bg-white/50 px-4 py-3 dark:border-white/10 dark:bg-black/20">
             <p className="text-xs font-bold uppercase tracking-wide text-ink/55 dark:text-white/55">Cadangan</p>
@@ -366,12 +380,22 @@ export function AdminAiConfig() {
               ? `Key ${fallbackKeySet ? "sudah terisi" : "belum terisi"} · dipakai otomatis bila utama gagal`
               : "Tambahkan di bawah bila perlu"}</p>
           </div>
+          <div className="rounded-[18px] border border-ink/10 bg-white/50 px-4 py-3 dark:border-white/10 dark:bg-black/20">
+            <p className="text-xs font-bold uppercase tracking-wide text-ink/55 dark:text-white/55">Cadangan 2</p>
+            <p className="mt-1 font-bold">{form.fallback2_provider
+              ? `${aiProviderName(form.fallback2_provider, form.fallback2_base_url)} \u00b7 ${form.fallback2_model || "-"}`
+              : "Tidak ada"}</p>
+            <p className="text-sm text-ink/65 dark:text-white/65">{form.fallback2_provider
+              ? `Key ${fallback2KeySet ? "sudah terisi" : "belum terisi"} \u00b7 dipakai bila utama + cadangan gagal`
+              : "Tambahkan di bawah bila perlu"}</p>
+          </div>
         </div>
       ) : null}
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <span className="text-sm font-bold">Preset:</span>
         <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => { setForm({ ...form, provider: "openai", base_url: "https://api.zephrouter.com/v1", model: "glm-4.7-flash" }); setMsg("Preset Zephrouter utama terisi. Tinggal tempel API key sk-zeph-… lalu simpan."); }}>Zephrouter sebagai utama</button>
         <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => { setForm({ ...form, fallback_provider: "openai", fallback_base_url: "https://api.zephrouter.com/v1", fallback_model: "glm-4.7-flash" }); setMsg("Preset Zephrouter cadangan terisi. Tinggal tempel API key sk-zeph-… lalu simpan."); }}>Zephrouter sebagai cadangan</button>
+        <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => { setForm({ ...form, fallback2_provider: "openai", fallback2_base_url: "https://api.groq.com/openai/v1", fallback2_model: "openai/gpt-oss-20b" }); setMsg("Preset Groq cadangan 2 terisi. Tinggal tempel API key Groq lalu simpan."); }}>Groq sebagai cadangan 2</button>
         <span className="text-[13px] text-ink/55 dark:text-white/55">Model paket Unlimited, base URL terisi otomatis.</span>
       </div>
       <h3 className="mt-6 font-bold">Provider utama</h3>
@@ -392,8 +416,8 @@ export function AdminAiConfig() {
         <label className="block"><span className="aks-label">Base URL utama (opsional)</span>
           <input className="aks-input" placeholder="https://api.openai.com/v1" value={form.base_url}
             onChange={(e) => setForm({ ...form, base_url: e.target.value })} /></label>
-        <label className="block"><span className="aks-label">Batas harian per member</span>
-          <input className="aks-input" type="number" min={1} max={1000} value={form.daily_limit}
+        <label className="block"><span className="aks-label">Batas harian per member (0 = tanpa batas)</span>
+          <input className="aks-input" type="number" min={0} max={1000} value={form.daily_limit}
             onChange={(e) => setForm({ ...form, daily_limit: Number(e.target.value) })} /></label>
       </div>
       <h3 className="mt-6 font-bold">Provider cadangan</h3>
@@ -414,6 +438,25 @@ export function AdminAiConfig() {
         <label className="block sm:col-span-2"><span className="aks-label">Base URL cadangan</span>
           <input className="aks-input" placeholder="https://ai.sumopod.com/v1" value={form.fallback_base_url}
             onChange={(e) => setForm({ ...form, fallback_base_url: e.target.value })} /></label>
+      </div>
+      <h3 className="mt-6 font-bold">Provider cadangan 2</h3>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div><span className="aks-label">Provider cadangan 2</span>
+          <AdminSelect ariaLabel="Provider cadangan 2" className="mt-1.5" value={form.fallback2_provider}
+            onChange={(v) => setForm({ ...form, fallback2_provider: v })}
+            options={[{ value: "", label: "Tidak ada" }, ...providerOptions]} /></div>
+        <label className="block"><span className="aks-label">Model cadangan 2</span>
+          <input className="aks-input" placeholder="openai/gpt-oss-20b" value={form.fallback2_model}
+            onChange={(e) => setForm({ ...form, fallback2_model: e.target.value })} /></label>
+        <label className="block sm:col-span-2"><span className="aks-label">
+          API key cadangan 2 {fallback2KeySet ? "(sudah terisi)" : "(belum terisi)"}</span>
+          <input className="aks-input" type="password" autoComplete="off"
+            placeholder={fallback2KeySet ? "Kosongkan bila tidak diganti" : "Tempel API key cadangan 2"}
+            value={form.fallback2_api_key}
+            onChange={(e) => setForm({ ...form, fallback2_api_key: e.target.value })} /></label>
+        <label className="block sm:col-span-2"><span className="aks-label">Base URL cadangan 2</span>
+          <input className="aks-input" placeholder="https://api.groq.com/openai/v1" value={form.fallback2_base_url}
+            onChange={(e) => setForm({ ...form, fallback2_base_url: e.target.value })} /></label>
       </div>
       <button type="button" disabled={busy} onClick={() => void save()} className="aks-btn-primary mt-4 shadow-lift">
         {busy ? "Menyimpan…" : "Simpan konfigurasi AI"}

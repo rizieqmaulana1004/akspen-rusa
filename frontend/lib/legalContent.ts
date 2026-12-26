@@ -1,9 +1,15 @@
-// Draf dokumen hukum, Bahasa Indonesia saja (Rizieq,
-// 2026-12-25). DRAFT ONLY: every page renders the dictionary
-// draft notice, and these texts need review by qualified legal
-// counsel (Indonesian law first) before launch. UI chrome
-// (titles in nav/footer, draft banner) comes from
-// lib/dictionaries.ts; the long-form prose lives here.
+// Dokumen hukum AKSPEN RUSA — Bahasa Indonesia saja.
+//
+// AKSPEN RUSA adalah komunitas belajar menulis dan bahasa:
+// materi, tes pemahaman, ujian praktik, jalur badge, Tools
+// Belajar, dan Studio Sastra pribadi. Bukan platform
+// penerbitan: tidak ada karya publik, koin, pembayaran,
+// kontrak, atau acara berbayar di dalam web ini.
+//
+// Naskah ditulis dengan bahasa baku yang jernih — web belajar
+// sastra wajib menjaga tulisannya sendiri. Satu gagasan per
+// paragraf, kalimat pendek, istilah konsisten: "Anda" untuk
+// pengguna, "admin" untuk pengelola komunitas.
 
 export type LegalDocId = "terms" | "privacy" | "dmca" | "community";
 
@@ -29,61 +35,78 @@ export interface LegalDocument {
   sections: LegalSection[];
 }
 
-export const LEGAL_UPDATED = "14 Desember 2026";
+export const LEGAL_UPDATED = "26 Desember 2026";
 
 const termsId: LegalDocument = {
   title: "Syarat Layanan",
   intro:
-    "Syarat ini mengatur penggunaan AKSPEN RUSA, platform novel berseri tempat pembaca membaca dan membuka bab, penulis menerbitkan karya, dan member belajar dan berkarya bersama. Dengan membuat akun, kamu menyetujui syarat ini.",
+    "Selamat datang di AKSPEN RUSA, ruang belajar menulis dan bahasa bagi komunitas kami. Di sini Anda dapat membaca materi, mengerjakan tes dan praktik, mengikuti jalur badge, memakai Tools Belajar, serta menulis secara pribadi di Studio Sastra. Dengan membuat akun, Anda menyetujui syarat berikut.",
   sections: [
     {
-      heading: "1. Akun",
+      heading: "1. Akun dan kode akses",
       paragraphs: [
-        "Kamu harus berusia minimal 13 tahun (atau usia minimum di negaramu) dan memberikan data yang benar. Satu orang satu akun; akun tidak boleh diperjualbelikan atau dipinjamkan. Kamu bertanggung jawab atas keamanan kata sandimu dan semua aktivitas dari akunmu. Laporkan akses tidak sah segera lewat halaman laporan atau email dukungan.",
-        "Kami dapat menangguhkan (suspensi) atau menutup akun yang melanggar syarat ini, Pedoman Komunitas, atau hukum — termasuk plagiarisme dan penipuan. Suspensi dapat diajukan banding lewat email dukungan.",
+        "Pendaftaran dibuka bagi anggota komunitas dan memerlukan Kode Akses dari admin grup WhatsApp AKSPEN RUSA. Kode itu bersifat pribadi: jangan dibagikan, diperjualbelikan, atau dipakai untuk membuatkan akun bagi orang lain.",
+        "Satu orang hanya boleh memiliki satu akun, dan akun tidak boleh dipinjamkan. Berikan data yang benar, jaga kerahasiaan kata sandi Anda, dan segera laporkan kepada admin apabila Anda mencurigai akses yang tidak sah.",
+        "Admin berhak menangguhkan atau menghapus akun yang melanggar syarat ini, Pedoman Komunitas, atau hukum yang berlaku — termasuk plagiarisme, penyebaran kode akses, dan penipuan. Keberatan atas tindakan tersebut dapat disampaikan kepada admin komunitas.",
       ],
     },
     {
-      heading: "2. Kontenmu dan lisensi",
+      heading: "2. Materi belajar",
       paragraphs: [
-        "Hak cipta atas novel, terjemahan, ilustrasi, dan rekaman suara yang kamu unggah tetap milikmu (atau pemberi lisensimu). Kamu memberi AKSPEN RUSA lisensi non-eksklusif, bebas royalti, dan berlaku di seluruh dunia untuk menyimpan, menampilkan, dan mendistribusikan konten itu di dalam layanan, termasuk cuplikan promosi yang wajar.",
-        "Kamu menjamin berhak mengunggah konten tersebut. Dilarang mengunggah karya orang lain tanpa izin, termasuk salinan novel terbitan, terjemahan bajakan, dan karya hasil plagiarisme. Pelanggaran berulang berujung penutupan akun (lihat halaman DMCA & Hak Cipta).",
+        "Materi, soal tes, rubrik praktik, dan isi Tools Belajar disediakan semata-mata untuk belajar di dalam komunitas. Hak atas materi tetap berada pada penulisnya atau pemegang hak yang sah.",
+        "Materi dilindungi dari penyalinan. Dilarang menyalin, mengambil data secara massal (scraping), mengunduh dalam jumlah besar, atau menyebarluaskan isi materi ke luar komunitas tanpa izin admin.",
+        "Komentar pada materi adalah pendapat penulisnya. Admin dapat menyembunyikan atau menghapus komentar yang melanggar Pedoman Komunitas.",
       ],
     },
     {
-      heading: "3. Bab dan akses member",
+      heading: "3. Tes, praktik, dan badge",
       paragraphs: [
-        "AKSPEN RUSA tidak memakai mata uang virtual, saldo, atau pembayaran untuk membuka bab. Semua bab terbit dapat dibaca member yang masuk ke akunnya.",
+        "Tes Pemahaman dan Ujian Praktik adalah sarana latihan, bukan ujian resmi. Jawaban praktik dinilai admin berdasarkan rubrik yang disusun pembuat materi. Penilaian itu bersifat final untuk keperluan badge, dan praktik yang belum lulus dapat diulang.",
+        "Badge adalah tanda pencapaian belajar yang ditampilkan pada profil Anda. Badge tidak bernilai uang serta tidak dapat ditukar, diperjualbelikan, atau dipindahtangankan.",
+        "Dilarang memanipulasi hasil tes dan praktik, termasuk menggunakan akun lain atau menyalin jawaban anggota lain.",
       ],
     },
     {
-      heading: "4. Kerja sama komunitas",
+      heading: "4. Tools Belajar dan Tanya AI",
       paragraphs: [
-        "Kolaborasi antar-member di dalam platform bersifat pembelajaran dan komunitas; platform tidak menahan dana, tidak memproses pembayaran antar-member, dan tidak mencairkan penghasilan.",
+        "Tools Belajar — KBBI, Tesaurus, Kamus Bahasa Dunia, pemeriksa ejaan, analisis tulisan, generator nama tokoh, dan lainnya — adalah alat bantu belajar. Hasilnya dapat keliru atau belum lengkap, sehingga periksalah kembali pada sumber resmi sebelum menggunakannya untuk keperluan penting.",
+        "Tanya AI dan analisis berbasis AI dijalankan melalui layanan AI pihak ketiga. Jawabannya dapat keliru dan tidak menggantikan materi resmi maupun penilaian admin.",
+        "Jangan memasukkan data pribadi yang sensitif, kata sandi, atau karya orang lain yang belum diterbitkan ke dalam kolom AI. Pemakaian AI dapat dibatasi kuota harian oleh pengelola agar adil bagi seluruh anggota.",
       ],
     },
     {
-      heading: "5. Lisensi fanfic",
+      heading: "5. Studio Sastra dan karya Anda",
       paragraphs: [
-        "Penulis dapat membuka lisensi fanfic atas novelnya sesuai aturan yang tercantum saat fanfic dibuat. Lisensi ini tidak menimbulkan pembayaran atau bagi hasil di dalam platform.",
+        "Studio Sastra adalah ruang menulis pribadi. Tulisan Anda di dalamnya hanya dapat dilihat oleh Anda sendiri: tidak diterbitkan, tidak ditampilkan kepada anggota lain, dan tidak dijual di dalam platform. Anda dapat mengekspornya kapan saja ke PDF, DOC, TXT, MD, atau EPUB.",
+        "Hak cipta atas tulisan yang Anda buat tetap milik Anda sepenuhnya. AKSPEN RUSA hanya menyimpannya agar dapat Anda buka kembali, dan tidak mengklaim hak apa pun atas karya tersebut.",
+        "Anda menjamin bahwa tulisan yang Anda simpan dan kirimkan sebagai jawaban praktik adalah karya Anda sendiri, atau Anda berhak menggunakannya. Plagiarisme dilarang.",
       ],
     },
     {
-      heading: "6. Larangan",
+      heading: "6. Tanpa pembayaran",
       paragraphs: [
-        "Dilarang: mengikis (scraping) katalog atau isi bab secara massal, mengganggu layanan, menyamar sebagai orang lain, serta konten yang melanggar Pedoman Komunitas. Konten dewasa hanya bila ditandai dengan benar dan sesuai hukum yang berlaku.",
+        "AKSPEN RUSA tidak menggunakan koin, saldo, mata uang virtual, atau pembayaran apa pun di dalam web. Tidak ada pembelian, penjualan, bagi hasil, maupun pencairan penghasilan.",
+        "Apabila ada pihak yang meminta pembayaran dengan mengatasnamakan AKSPEN RUSA di dalam web ini, permintaan itu bukan berasal dari kami. Laporkan kepada admin.",
       ],
     },
     {
-      heading: "7. Ketersediaan dan tanggung jawab",
+      heading: "7. Larangan",
       paragraphs: [
-        "Layanan disediakan \u201csebagaimana adanya\u201d. Kami berusaha menjaga layanan tetap berjalan dan data aman, tetapi tidak menjamin tanpa gangguan. Sejauh diizinkan hukum, tanggung jawab AKSPEN RUSA terbatas pada jumlah yang kamu bayarkan dalam 12 bulan terakhir.",
+        "Dilarang mengambil isi web secara massal, membobol atau mengganggu layanan, menyamar sebagai orang lain, menyebarkan kode akses, serta melakukan perbuatan yang melanggar Pedoman Komunitas.",
       ],
     },
     {
-      heading: "8. Perubahan dan hukum yang berlaku",
+      heading: "8. Ketersediaan layanan dan tanggung jawab",
       paragraphs: [
-        "Perubahan material pada syarat ini diumumkan di platform dan/atau email sebelum berlaku. Terus menggunakan layanan setelah tanggal berlaku berarti menyetujui perubahan. Syarat ini tunduk pada hukum Republik Indonesia, tanpa mengurangi perlindungan konsumen wajib di negaramu.",
+        "Layanan disediakan \u201csebagaimana adanya\u201d untuk keperluan belajar komunitas. Kami berupaya menjaga layanan tetap berjalan dan data tetap aman, tetapi tidak dapat menjamin layanan bebas gangguan. Simpanlah salinan tulisan penting Anda melalui fitur ekspor.",
+        "Sejauh diizinkan oleh hukum, tanggung jawab AKSPEN RUSA terbatas pada kerugian langsung yang terbukti timbul akibat kesengajaan atau kelalaian berat kami.",
+      ],
+    },
+    {
+      heading: "9. Perubahan syarat dan hukum yang berlaku",
+      paragraphs: [
+        "Perubahan penting atas syarat ini diumumkan melalui platform dan/atau grup komunitas sebelum mulai berlaku. Apabila Anda terus menggunakan layanan setelah tanggal berlaku, Anda dianggap menyetujui perubahan tersebut.",
+        "Syarat ini tunduk pada hukum Republik Indonesia.",
       ],
     },
   ],
@@ -92,49 +115,55 @@ const termsId: LegalDocument = {
 const privacyId: LegalDocument = {
   title: "Kebijakan Privasi",
   intro:
-    "Kebijakan ini menjelaskan data apa yang AKSPEN RUSA kumpulkan, untuk apa, dan hakmu atas data itu. Data dikumpulkan seperlunya untuk menjalankan platform dan escrow. AKSPEN RUSA tidak menjual data pribadi dan tidak membaca isi draf yang belum terbit, kecuali untuk dukungan atau penegakan aturan yang sah.",
+    "Kebijakan ini menjelaskan data apa saja yang kami kumpulkan, untuk apa data itu digunakan, dan hak Anda atas data tersebut. Kami hanya mengumpulkan data seperlunya untuk menjalankan web belajar komunitas ini. Kami tidak menjual data pribadi, dan kami tidak membaca tulisan pribadi Anda di Studio Sastra kecuali atas permintaan Anda sendiri atau demi penegakan aturan yang sah.",
   sections: [
     {
       heading: "1. Data yang kami kumpulkan",
       paragraphs: [
-        "Data akun: nama tampilan, email, kata sandi ter-hash, bahasa pilihan, dan peran/kapabilitas. Data konten: novel, bab, komentar, profil pekerja, contoh suara, dan pesan kontrak. Kami tidak menyimpan data pembayaran.",
-        "Data penggunaan: bab yang dibaca dan dibuka, progres baca, tanda suka, pencarian, dan statistik baca agregat untuk penulis. Data teknis: alamat IP, jenis perangkat/peramban, dan log keamanan untuk mencegah penyalahgunaan.",
+        "Data akun meliputi nama, nama pengguna, alamat email, kata sandi yang tersimpan dalam bentuk hash, peran (anggota atau admin), dan kode akses yang digunakan saat mendaftar. Kami tidak mengumpulkan data pembayaran, karena web ini tidak memproses pembayaran.",
+        "Data belajar meliputi materi yang Anda baca, hasil tes pemahaman, jawaban dan nilai ujian praktik, kemajuan jalur badge, komentar, serta riwayat pemakaian Tools Belajar, termasuk pertanyaan pada Tanya AI.",
+        "Data tulisan adalah naskah pribadi yang Anda simpan di Studio Sastra. Data teknis meliputi alamat IP, jenis perangkat dan peramban, serta catatan keamanan untuk mencegah penyalahgunaan.",
       ],
     },
     {
-      heading: "2. Untuk apa data dipakai",
+      heading: "2. Tujuan penggunaan data",
       paragraphs: [
-        "Menjalankan layanan (akun, katalog, halaman baca, Studio), mencegah penipuan, moderasi laporan, notifikasi yang kamu pilih, statistik untuk penulis dan kreator, serta memenuhi kewajiban hukum. Kami tidak menjual data pribadi dan tidak memakai isi bab untuk iklan.",
+        "Data digunakan untuk menjalankan layanan — akun, materi, tes, praktik, badge, Tools Belajar, dan Studio Sastra — serta untuk menilai praktik, memoderasi komentar dan laporan, mencegah penyalahgunaan seperti akun ganda dan pengambilan data massal, mengirim pemberitahuan yang berkaitan dengan akun Anda, dan memenuhi kewajiban hukum.",
+        "Kami tidak menjual data pribadi dan tidak menggunakan isi tulisan Anda untuk keperluan iklan.",
+        "Pertanyaan yang Anda kirimkan ke Tanya AI, serta teks yang Anda analisis dengan alat berbasis AI, diteruskan kepada penyedia AI pihak ketiga untuk diproses menjadi jawaban. Karena itu, jangan memasukkan data pribadi yang sensitif ke dalam kolom tersebut.",
       ],
     },
     {
       heading: "3. Cookie dan penyimpanan lokal",
       paragraphs: [
-        "Kami memakai cookie/penyimpanan lokal untuk sesi masuk, pilihan bahasa antarmuka, tema, progres baca, dan keamanan akun (penanda perangkat acak untuk mendeteksi akun ganda; server hanya menyimpan hash-nya). Cookie analitik pihak ketiga, bila nanti dipakai, akan diumumkan dan meminta persetujuan sesuai hukum yang berlaku.",
+        "Kami menggunakan cookie dan penyimpanan lokal untuk sesi masuk, pilihan tema terang atau gelap, dan keamanan akun. Penanda perangkat yang bersifat acak membantu mendeteksi akun ganda; server hanya menyimpan hash-nya.",
       ],
     },
     {
-      heading: "4. Berbagi data",
+      heading: "4. Pembagian data",
       paragraphs: [
-        "Data dibagikan hanya kepada: penyedia infrastruktur dan pembayaran sejauh perlu menjalankan layanan; pihak kontrakmu (mis. nama tampilan dan hasil kerja); dan aparat hukum bila diwajibkan. Profil publik menampilkan nama tampilan, kapabilitas, rating, dan contoh karya yang kamu publikasikan — emailmu tidak pernah tampil publik.",
+        "Data hanya dibagikan kepada penyedia infrastruktur — server, layanan email, dan layanan AI — sejauh diperlukan untuk menjalankan layanan, serta kepada aparat hukum apabila diwajibkan oleh peraturan perundang-undangan.",
+        "Profil publik hanya menampilkan nama, badge, jumlah kelulusan praktik, dan rating penilaian Anda. Alamat email tidak pernah ditampilkan kepada publik, dan isi Studio Sastra tidak pernah ditampilkan kepada siapa pun.",
       ],
     },
     {
-      heading: "5. Keamanan dan retensi",
+      heading: "5. Keamanan dan masa simpan",
       paragraphs: [
-        "Kata sandi disimpan ter-hash, akses staf dibatasi peran dan tercatat di log audit, Data akun disimpan selama akun aktif; catatan audit disimpan lebih lama sesuai kewajiban hukum dan akuntansi. Setelah akun dihapus, data pribadi dianonimkan kecuali yang wajib disimpan.",
+        "Kata sandi disimpan dalam bentuk hash, dan akses admin dibatasi menurut peran. Data akun dan tulisan disimpan selama akun Anda aktif.",
+        "Setelah akun dihapus, data pribadi akan dianonimkan atau dihapus, kecuali data yang wajib disimpan menurut hukum.",
       ],
     },
     {
-      heading: "6. Hakmu",
+      heading: "6. Hak Anda",
       paragraphs: [
-        "Kamu berhak mengakses, memperbaiki, mengekspor, dan menghapus data pribadimu, serta menarik persetujuan pemrosesan yang berbasis persetujuan, sesuai UU Pelindungan Data Pribadi Indonesia dan hukum lain yang berlaku bagimu. Ajukan lewat pengaturan akun atau email dukungan; kami menjawab dalam jangka waktu yang diwajibkan hukum.",
+        "Anda berhak mengakses, memperbaiki, mengekspor, dan menghapus data pribadi Anda sesuai Undang-Undang Pelindungan Data Pribadi. Tulisan di Studio Sastra dapat Anda ekspor sendiri kapan saja; permintaan lainnya dapat diajukan melalui admin komunitas atau pengaturan akun.",
       ],
     },
     {
-      heading: "7. Anak dan perubahan kebijakan",
+      heading: "7. Anggota di bawah umur dan perubahan kebijakan",
       paragraphs: [
-        "AKSPEN RUSA tidak ditujukan untuk anak di bawah usia minimum pada Syarat Layanan. Perubahan material kebijakan ini diumumkan sebelum berlaku, dan versi terbaru selalu tersedia di halaman ini.",
+        "Anggota yang belum dewasa mengikuti aturan grup komunitas dan, apabila diwajibkan oleh hukum, persetujuan orang tua atau wali.",
+        "Perubahan penting atas kebijakan ini diumumkan sebelum mulai berlaku. Versi terbaru selalu tersedia pada halaman ini.",
       ],
     },
   ],
@@ -143,31 +172,33 @@ const privacyId: LegalDocument = {
 const dmcaId: LegalDocument = {
   title: "DMCA & Hak Cipta",
   intro:
-    "AKSPEN RUSA menghormati hak cipta penulis dan penerjemah. Halaman ini menjelaskan cara melaporkan pelanggaran hak cipta dan cara mengajukan sanggahan bila kontenmu diturunkan. Proses ini mengacu pada DMCA (AS) dan hukum hak cipta Indonesia.",
+    "AKSPEN RUSA menghormati hak cipta. Materi belajar, jawaban praktik, dan tulisan setiap anggota adalah karya pemiliknya masing-masing. Halaman ini menjelaskan cara melaporkan pelanggaran hak cipta, serta cara mengajukan sanggahan apabila konten Anda diturunkan. Penanganan laporan mengacu pada hukum hak cipta Indonesia dan, apabila relevan, DMCA Amerika Serikat.",
   sections: [
     {
       heading: "1. Melaporkan pelanggaran",
       paragraphs: [
-        "Kirim pemberitahuan ke email hak cipta yang tercantum di platform (atau tombol Laporkan pada novel/bab terkait) berisi: identitas dan kontakmu; karya asli yang dilanggar dan bukti kepemilikan/lisensi; tautan persis konten yang melanggar di AKSPEN RUSA; pernyataan itikad baik bahwa penggunaan itu tidak diizinkan; dan pernyataan bahwa keteranganmu benar, di bawah ancaman sumpah palsu, beserta tanda tangan elektronik.",
-        "Pemberitahuan yang lengkap kami tindaklanjuti dengan meninjau dan, bila berdasar, menurunkan atau menonaktifkan akses konten tersebut serta memberi tahu pengunggahnya. Laporan plagiarisme antar-pengguna AKSPEN RUSA ditinjau dengan membandingkan waktu terbit dan isi karya.",
+        "Kirimkan laporan kepada admin komunitas dengan menyertakan identitas dan kontak Anda, karya asli yang dilanggar beserta bukti kepemilikan atau lisensinya, serta lokasi persis konten yang melanggar di AKSPEN RUSA — misalnya materi, komentar, atau jawaban praktik.",
+        "Sertakan pula pernyataan dengan iktikad baik bahwa penggunaan tersebut tidak diizinkan dan keterangan Anda adalah benar.",
+        "Laporan yang lengkap akan kami tinjau. Apabila terbukti berdasar, konten yang melanggar akan diturunkan atau aksesnya dinonaktifkan, dan pengunggahnya akan diberi tahu. Laporan plagiarisme antarangota ditinjau dengan membandingkan waktu dan isi karya.",
       ],
     },
     {
-      heading: "2. Sanggahan (counter-notice)",
+      heading: "2. Sanggahan",
       paragraphs: [
-        "Bila kontenmu diturunkan dan kamu yakin itu kekeliruan atau kamu berhak mengunggahnya, kirim sanggahan berisi identitas dan kontakmu, tautan konten yang diturunkan, pernyataan itikad baik di bawah ancaman sumpah palsu, dan persetujuan yurisdiksi pengadilan yang berwenang. Konten dapat dipulihkan sesuai tenggat proses yang berlaku kecuali pelapor mengajukan gugatan.",
+        "Apabila konten Anda diturunkan dan Anda meyakini penurunan itu keliru, atau Anda berhak mengunggahnya, kirimkan sanggahan berisi identitas dan kontak Anda, lokasi konten yang diturunkan, serta pernyataan dengan iktikad baik bahwa penurunan tersebut merupakan kekeliruan.",
+        "Konten dapat dipulihkan berdasarkan hasil peninjauan admin.",
       ],
     },
     {
       heading: "3. Pelanggar berulang",
       paragraphs: [
-        "Akun yang berulang kali melanggar hak cipta akan ditutup. Karya yang terbukti melanggar dapat diturunkan sesuai Syarat Layanan.",
+        "Akun yang berulang kali melanggar hak cipta atau melakukan plagiarisme akan ditangguhkan atau dihapus. Menyebarluaskan materi komunitas ke luar tanpa izin juga merupakan pelanggaran.",
       ],
     },
     {
-      heading: "4. Fanfic dan terjemahan",
+      heading: "4. Karya anggota",
       paragraphs: [
-        "Fanfic hanya boleh diterbitkan dalam lisensi yang dibuka penulis asli di AKSPEN RUSA atau izin lain yang sah. Terjemahan adalah karya turunan: menerjemahkan novel orang lain tanpa izin penulis/pemegang hak dilarang, termasuk lewat kontrak Pekerjaan.",
+        "Tulisan di Studio Sastra bersifat pribadi, dan haknya tetap milik penulisnya. Jawaban praktik harus merupakan karya sendiri; menyalin karya orang lain — termasuk dari materi atau dari anggota lain — dilarang dan dapat membatalkan kelulusan serta badge yang berkaitan.",
       ],
     },
   ],
@@ -176,36 +207,38 @@ const dmcaId: LegalDocument = {
 const communityId: LegalDocument = {
   title: "Pedoman Komunitas",
   intro:
-    "Pedoman ini berlaku untuk pembaca dan kreator AKSPEN RUSA di semua negara dan bahasa.",
+    "Pedoman ini berlaku bagi seluruh anggota AKSPEN RUSA di web ini: pada komentar materi, jawaban praktik, profil, dan pemakaian Tools Belajar. Tujuannya sederhana — menjaga ruang belajar ini tetap aman, jujur, dan menyenangkan bagi semua orang.",
   sections: [
     {
-      heading: "1. Perlakukan orang lain dengan hormat",
+      heading: "1. Menghormati sesama",
       paragraphs: [
-        "Dilarang pelecehan, perundungan, ujaran kebencian, doxxing, ancaman, dan diskriminasi terhadap individu atau kelompok. Kritik karya boleh tajam; serangan ke pribadi tidak. Komentar spam, promosi berulang, dan manipulasi rating/like akan dihapus.",
+        "Dilarang melakukan pelecehan, perundungan, ujaran kebencian, penyebaran data pribadi orang lain (doxxing), ancaman, dan diskriminasi terhadap individu maupun kelompok.",
+        "Kritik terhadap karya dan materi boleh disampaikan dengan tajam, tetapi serangan terhadap pribadi tidak diperkenankan. Komentar spam dan promosi yang berulang akan dihapus.",
       ],
     },
     {
       heading: "2. Konten yang dilarang",
       paragraphs: [
-        "Dilarang keras: materi pelecehan seksual anak dalam bentuk apa pun (dilaporkan ke aparat), konten seksual eksplisit yang melibatkan anak atau tanpa persetujuan, ajakan kekerasan, penipuan, dan konten ilegal lainnya. Konten dewasa yang sah wajib ditandai rating usia dengan benar dan tidak boleh tampil ke akun di bawah umur.",
+        "Dilarang keras mengunggah materi pelecehan seksual anak dalam bentuk apa pun — pelanggaran ini akan dilaporkan kepada aparat — serta konten seksual eksplisit yang melibatkan anak atau dibuat tanpa persetujuan, ajakan kekerasan, penipuan, dan konten ilegal lainnya.",
       ],
     },
     {
-      heading: "3. Kejujuran karya dan transaksi",
+      heading: "3. Kejujuran dalam belajar",
       paragraphs: [
-        "Jangan plagiat, jangan unggah karya orang lain, dan jangan mengklaim terjemahan/cover/suara orang lain sebagai karyamu. Di Pekerjaan: tepati tenggat, dan jangan membuat akun ganda untuk memanipulasi rating.",
+        "Jangan melakukan plagiarisme: jawaban praktik dan tulisan Anda harus merupakan karya sendiri. Jangan menyebarkan kode akses, jangan membuat akun ganda untuk memanipulasi tes atau badge, dan jangan menyebarluaskan materi komunitas ke luar tanpa izin admin.",
       ],
     },
     {
-      heading: "4. Melaporkan dan penegakan",
+      heading: "4. Laporan dan penegakan aturan",
       paragraphs: [
-        "Gunakan tombol Laporkan pada komentar, novel, atau bab yang bermasalah dan jelaskan alasannya. Moderator dapat menyembunyikan komentar, menurunkan novel, mensuspensi, atau menutup akun — sebanding dengan pelanggaran dan riwayatnya. Keputusan moderasi dapat diajukan banding lewat email dukungan.",
+        "Laporkan konten atau perilaku yang bermasalah kepada admin komunitas, disertai penjelasan dan tautan konten yang dimaksud.",
+        "Admin dapat menyembunyikan komentar, membatalkan kelulusan praktik atau badge, menangguhkan, hingga menghapus akun — sebanding dengan pelanggaran dan riwayatnya. Keberatan atas tindakan tersebut dapat disampaikan kepada admin komunitas.",
       ],
     },
     {
-      heading: "5. Bahasa dan budaya",
+      heading: "5. Saling membantu belajar",
       paragraphs: [
-        "AKSPEN RUSA multibahasa: hormati pembaca bahasa lain, jangan mengejek terjemahan atau aksen, dan gunakan tag/peringatan konten (content warning) untuk tema sensitif agar pembaca bisa memilih.",
+        "AKSPEN RUSA adalah tempat belajar bersama. Bantulah anggota lain memahami materi, jangan mengejek pertanyaan atau tulisan pemula, dan gunakan peringatan konten (content warning) untuk tema sensitif pada tulisan yang Anda bagikan melalui komentar.",
       ],
     },
   ],

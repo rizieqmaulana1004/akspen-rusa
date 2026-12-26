@@ -68,7 +68,7 @@ export function normalizeAkspenAiHistory(data: unknown): AkspenAiHistory {
     messages: (Array.isArray(list) ? list : [])
       .map(toMessage)
       .filter((m): m is AkspenAiMessage => m !== null),
-    remaining: toRemaining(root?.remaining),
+    remaining: toRemaining(asRecord(root?.usage)?.remaining ?? root?.remaining),
   };
 }
 
@@ -89,7 +89,7 @@ export async function sendAkspenAiChat(
     .find((v): v is string => typeof v === "string" && v.trim().length > 0)
     ?.trim();
   if (!reply) throw new Error("Balasan AI kosong.");
-  return { reply, remaining: toRemaining(root?.remaining) };
+  return { reply, remaining: toRemaining(asRecord(root?.usage)?.remaining ?? root?.remaining) };
 }
 
 export type AkspenAiToolKind = "bab" | "dialog" | "narasi" | "prompt";

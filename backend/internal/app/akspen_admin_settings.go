@@ -45,7 +45,10 @@ type akspenAIConfig struct {
 	Model      string `json:"model"`
 	APIKey     string `json:"api_key,omitempty"` // write-only
 	BaseURL    string `json:"base_url,omitempty"`
-	DailyLimit int    `json:"daily_limit"`
+	DailyLimit int    `json:"daily_limit"` // 0 = tanpa batas
+	// DailyLimitSet membedakan daily_limit=0 (tanpa batas, diset admin)
+	// dari field yang belum pernah diset (pakai default env).
+	DailyLimitSet bool `json:"daily_limit_set,omitempty"`
 	// Cadangan opsional: dipakai otomatis bila provider utama gagal
 	// (mis. kuota habis). Key write-only, tidak pernah dikembalikan API.
 	FallbackProvider string `json:"fallback_provider,omitempty"`
@@ -53,6 +56,12 @@ type akspenAIConfig struct {
 	FallbackAPIKey   string `json:"fallback_api_key,omitempty"`
 	FallbackBaseURL  string `json:"fallback_base_url,omitempty"`
 	ClearFallback    bool   `json:"clear_fallback,omitempty"`
+	// Cadangan kedua: dicoba bila utama dan cadangan pertama gagal.
+	Fallback2Provider string `json:"fallback2_provider,omitempty"`
+	Fallback2Model    string `json:"fallback2_model,omitempty"`
+	Fallback2APIKey   string `json:"fallback2_api_key,omitempty"`
+	Fallback2BaseURL  string `json:"fallback2_base_url,omitempty"`
+	ClearFallback2    bool   `json:"clear_fallback2,omitempty"`
 }
 
 func (s *server) akspenSetting(ctx context.Context, key string, dst any) error {
@@ -107,13 +116,19 @@ func (s *server) effectiveAIConfig(ctx context.Context) akspenAIConfig {
 	if saved.BaseURL != "" {
 		cfg.BaseURL = saved.BaseURL
 	}
-	if saved.DailyLimit >= 1 {
+	if saved.DailyLimitSet {
+		cfg.DailyLimit = saved.DailyLimit
+	} else if saved.DailyLimit >= 1 {
 		cfg.DailyLimit = saved.DailyLimit
 	}
 	cfg.FallbackProvider = saved.FallbackProvider
 	cfg.FallbackModel = saved.FallbackModel
 	cfg.FallbackAPIKey = saved.FallbackAPIKey
 	cfg.FallbackBaseURL = saved.FallbackBaseURL
+	cfg.Fallback2Provider = saved.Fallback2Provider
+	cfg.Fallback2Model = saved.Fallback2Model
+	cfg.Fallback2APIKey = saved.Fallback2APIKey
+	cfg.Fallback2BaseURL = saved.Fallback2BaseURL
 	return cfg
 }
 
@@ -174,11 +189,15 @@ func (s *server) adminGetAkspenAIConfig(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"provider": cfg.Provider, "model": cfg.Model,
 		"base_url": cfg.BaseURL, "daily_limit": cfg.DailyLimit,
-		"key_configured":          cfg.APIKey != "",
-		"fallback_provider":       cfg.FallbackProvider,
-		"fallback_model":          cfg.FallbackModel,
-		"fallback_key_configured": cfg.FallbackAPIKey != "",
-		"fallback_base_url":       cfg.FallbackBaseURL,
+		"key_configured":           cfg.APIKey != "",
+		"fallback_provider":        cfg.FallbackProvider,
+		"fallback_model":           cfg.FallbackModel,
+		"fallback_key_configured":  cfg.FallbackAPIKey != "",
+		"fallback_base_url":        cfg.FallbackBaseURL,
+		"fallback2_provider":       cfg.Fallback2Provider,
+		"fallback2_model":          cfg.Fallback2Model,
+		"fallback2_key_configured": cfg.Fallback2APIKey != "",
+		"fallback2_base_url":       cfg.Fallback2BaseURL,
 	})
 }
 
@@ -206,7 +225,7 @@ func (s *server) adminPutAkspenAIConfig(w http.ResponseWriter, r *http.Request) 
 	body.BaseURL = strings.TrimSpace(body.BaseURL)
 	if (body.Provider != "gemini" && body.Provider != "openai") ||
 		body.Model == "" || len(body.Model) > 120 ||
-		body.DailyLimit < 1 || body.DailyLimit > 1000 ||
+		body.DailyLimit < 0 || body.DailyLimit > 1000 ||
 		len(body.APIKey) > 512 || len(body.BaseURL) > 300 || !validAIBaseURL(body.BaseURL) {
 		writeError(w, http.StatusBadRequest, "invalid_ai_config")
 		return
@@ -220,6 +239,18 @@ func (s *server) adminPutAkspenAIConfig(w http.ResponseWriter, r *http.Request) 
 		len(body.FallbackModel) > 120 || len(body.FallbackAPIKey) > 512 ||
 		len(body.FallbackBaseURL) > 300 || !validAIBaseURL(body.FallbackBaseURL) ||
 		(body.FallbackProvider != "" && body.FallbackModel == "") {
+		writeError(w, http.StatusBadRequest, "invalid_ai_config")
+		return
+	}
+	body.Fallback2Provider = strings.TrimSpace(strings.ToLower(body.Fallback2Provider))
+	body.Fallback2Model = strings.TrimSpace(body.Fallback2Model)
+	body.Fallback2APIKey = strings.TrimSpace(body.Fallback2APIKey)
+	body.Fallback2BaseURL = strings.TrimSpace(body.Fallback2BaseURL)
+	if (body.Fallback2Provider != "" && body.Fallback2Provider != "gemini" &&
+		body.Fallback2Provider != "openai") ||
+		len(body.Fallback2Model) > 120 || len(body.Fallback2APIKey) > 512 ||
+		len(body.Fallback2BaseURL) > 300 || !validAIBaseURL(body.Fallback2BaseURL) ||
+		(body.Fallback2Provider != "" && body.Fallback2Model == "") {
 		writeError(w, http.StatusBadRequest, "invalid_ai_config")
 		return
 	}
@@ -243,6 +274,20 @@ func (s *server) adminPutAkspenAIConfig(w http.ResponseWriter, r *http.Request) 
 		body.FallbackAPIKey = saved.FallbackAPIKey
 	}
 	body.ClearFallback = false
+	if body.ClearFallback2 {
+		body.Fallback2Provider, body.Fallback2Model = "", ""
+		body.Fallback2APIKey, body.Fallback2BaseURL = "", ""
+	} else if body.Fallback2Provider == "" && body.Fallback2Model == "" &&
+		body.Fallback2APIKey == "" && body.Fallback2BaseURL == "" {
+		body.Fallback2Provider = saved.Fallback2Provider
+		body.Fallback2Model = saved.Fallback2Model
+		body.Fallback2APIKey = saved.Fallback2APIKey
+		body.Fallback2BaseURL = saved.Fallback2BaseURL
+	} else if body.Fallback2APIKey == "" {
+		body.Fallback2APIKey = saved.Fallback2APIKey
+	}
+	body.ClearFallback2 = false
+	body.DailyLimitSet = true
 	if err := s.putAkspenSetting(r.Context(), "ai", body); err != nil {
 		s.serverError(w, err)
 		return

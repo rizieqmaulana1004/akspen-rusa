@@ -85,17 +85,21 @@ type akspenAIMessage struct {
 
 type akspenAIUsage struct {
 	UsedToday  int `json:"used_today"`
-	DailyLimit int `json:"daily_limit"`
-	Remaining  int `json:"remaining"`
+	DailyLimit int `json:"daily_limit"` // 0 = tanpa batas
+	// Remaining null bila tanpa batas (daily_limit 0).
+	Remaining *int `json:"remaining"`
 }
 
 func akspenAIUsageOf(used, limit int) akspenAIUsage {
+	if limit <= 0 {
+		return akspenAIUsage{UsedToday: used, DailyLimit: 0}
+	}
 	remaining := limit - used
 	if remaining < 0 {
 		remaining = 0
 	}
 	return akspenAIUsage{UsedToday: used, DailyLimit: limit,
-		Remaining: remaining}
+		Remaining: &remaining}
 }
 
 // akspenAIMaterialRef adalah bahan pencocokan materi terkait:
@@ -138,8 +142,9 @@ func (s *server) aiStore() akspenAIStore {
 	return pgAkspenAIStore{pool: s.pool}
 }
 
-// akspenAIDailyLimit membaca batas dari config dengan default
-// aman bila config dibangun manual (test) tanpa Load.
+// akspenAIDailyLimit membaca batas awal dari config dengan default
+// aman bila config dibangun manual (test) tanpa Load. Tanpa batas
+// (0) diatur lewat panel admin (daily_limit_set), bukan env.
 func (s *server) akspenAIDailyLimit() int {
 	if s.cfg.AkspenAIDailyLimit >= 1 {
 		return s.cfg.AkspenAIDailyLimit
@@ -618,16 +623,28 @@ func (s *server) aiGenerate(ctx context.Context, cfg akspenAIConfig,
 	if err == nil {
 		return reply, nil
 	}
-	if cfg.FallbackProvider == "" || cfg.FallbackModel == "" ||
-		cfg.FallbackAPIKey == "" {
+	if cfg.FallbackProvider != "" && cfg.FallbackModel != "" &&
+		cfg.FallbackAPIKey != "" {
+		fallback := akspenAIConfig{
+			Provider: cfg.FallbackProvider, Model: cfg.FallbackModel,
+			APIKey: cfg.FallbackAPIKey, BaseURL: cfg.FallbackBaseURL,
+			DailyLimit: cfg.DailyLimit,
+		}
+		reply, err = s.aiGenerateOne(ctx, fallback, system, history, message, maxTokens)
+		if err == nil {
+			return reply, nil
+		}
+	}
+	if cfg.Fallback2Provider == "" || cfg.Fallback2Model == "" ||
+		cfg.Fallback2APIKey == "" {
 		return "", err
 	}
-	fallback := akspenAIConfig{
-		Provider: cfg.FallbackProvider, Model: cfg.FallbackModel,
-		APIKey: cfg.FallbackAPIKey, BaseURL: cfg.FallbackBaseURL,
+	fallback2 := akspenAIConfig{
+		Provider: cfg.Fallback2Provider, Model: cfg.Fallback2Model,
+		APIKey: cfg.Fallback2APIKey, BaseURL: cfg.Fallback2BaseURL,
 		DailyLimit: cfg.DailyLimit,
 	}
-	return s.aiGenerateOne(ctx, fallback, system, history, message, maxTokens)
+	return s.aiGenerateOne(ctx, fallback2, system, history, message, maxTokens)
 }
 
 func (s *server) aiGenerateOne(ctx context.Context, cfg akspenAIConfig,
@@ -675,7 +692,7 @@ func openAIGenerate(ctx context.Context, cfg akspenAIConfig,
 	}
 	// GLM thinking selalu menyala dan memakan max_tokens sebelum
 	// content keluar; effort low membuatnya hemat dan tetap menjawab.
-	if strings.Contains(strings.ToLower(cfg.Model), "glm") {
+	if strings.Contains(strings.ToLower(cfg.Model), "glm") || strings.Contains(strings.ToLower(cfg.Model), "gpt-oss") {
 		payload["reasoning_effort"] = "low"
 	}
 	raw, _ := json.Marshal(payload)

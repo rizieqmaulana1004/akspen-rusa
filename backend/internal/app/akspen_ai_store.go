@@ -42,7 +42,7 @@ func (st pgAkspenAIStore) reserveUserMessage(ctx context.Context,
 		Scan(&used); err != nil {
 		return "", 0, err
 	}
-	if used >= limit {
+	if limit > 0 && used >= limit {
 		return "", used, errAkspenAIDailyLimit
 	}
 	var id string
