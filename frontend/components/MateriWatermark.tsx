@@ -1,11 +1,13 @@
 "use client";
 
-// Watermark materi AKSPEN RUSA: logo watermark miring berulang
-// di atas isi materi (detail + reader), pointer-events-none
-// supaya tidak mengganggu baca/klik. Warna logo: mode terang
-// blue navy, mode gelap ice blue keputihan (WatermarkLogo).
-// Anti-copas global tetap dari AntiCopas (semua rute kecuali
-// /admin).
+// Watermark materi AKSPEN RUSA: logo watermark + tulisan nama
+// "AKSPEN RUSA" miring berulang memenuhi 1 layar penuh (fixed
+// inset-0, grid rata selebar + setinggi viewport) di detail +
+// reader, pointer-events-none supaya tidak mengganggu
+// baca/klik dan tetap kelihatan di posisi scroll mana pun.
+// Warna logo + tulisan: mode terang blue navy, mode gelap ice
+// blue keputihan (WatermarkLogo). Anti-copas global tetap dari
+// AntiCopas (semua rute kecuali /admin).
 
 import { WatermarkLogo } from "@/components/WatermarkLogo";
 
@@ -13,14 +15,19 @@ export function MateriWatermark() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 overflow-hidden"
+      className="pointer-events-none fixed inset-0 z-30 overflow-hidden"
     >
-      <div className="absolute inset-0 flex flex-wrap content-around justify-around gap-x-14 gap-y-20 p-6">
-        {Array.from({ length: 18 }).map((_, i) => (
-          <WatermarkLogo
+      <div className="grid h-full grid-cols-2 grid-rows-6 items-center justify-items-center sm:grid-cols-3 sm:grid-rows-4 lg:grid-cols-4 lg:grid-rows-3">
+        {Array.from({ length: 12 }).map((_, i) => (
+          <div
             key={i}
-            className="h-24 w-[88px] -rotate-12 opacity-[0.055] dark:opacity-[0.07]"
-          />
+            className="flex -rotate-12 flex-col items-center gap-1.5 opacity-[0.055] dark:opacity-[0.07]"
+          >
+            <WatermarkLogo className="h-20 w-[74px]" />
+            <span className="whitespace-nowrap text-[13px] font-extrabold tracking-[0.22em] text-navy dark:text-[#DCEBFF]">
+              AKSPEN RUSA
+            </span>
+          </div>
         ))}
       </div>
     </div>
