@@ -142,7 +142,7 @@ export function Section({
             strokeWidth="2.5"
             strokeLinecap="round"
             strokeLinejoin="round"
-            className={`h-[18px] w-[18px] shrink-0 text-ink/45 transition-transform dark:text-white/45 ${open ? "rotate-180" : ""}`}
+            className={`h-[18px] w-[18px] shrink-0 text-ink/65 transition-transform dark:text-white/65 ${open ? "rotate-180" : ""}`}
           >
             <path d="m6 9 6 6 6-6" />
           </svg>
@@ -216,7 +216,7 @@ export function CheckOption({
         name={name}
         checked={checked}
         onChange={onChange}
-        className="h-[18px] w-[18px] shrink-0 cursor-pointer accent-ice-deep"
+        className="h-6 w-6 shrink-0 cursor-pointer accent-ice-deep"
       />
       <span className="min-w-0">{children}</span>
     </label>
@@ -661,7 +661,7 @@ export function FilterBar({
           )}
         </p>
 
-        <label className="ml-auto flex min-w-0 items-center justify-end gap-2 text-sm font-medium text-ink/60 dark:text-white/60">
+        <label className="ml-auto flex min-w-0 items-center justify-end gap-2 text-sm font-medium text-ink/70 dark:text-white/65">
           <span className="hidden sm:inline">{t.sortLabel}</span>
           {/* Dropdown urutan: native select (a11y/keyboard utuh),
               chevron custom. Pilihan = sort yang backend dukung
@@ -690,7 +690,7 @@ export function FilterBar({
               strokeWidth="2.5"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className="pointer-events-none absolute right-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-ink/45 dark:text-white/45"
+              className="pointer-events-none absolute right-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-ink/65 dark:text-white/65"
             >
               <path d="m6 9 6 6 6-6" />
             </svg>
@@ -716,7 +716,7 @@ export function FilterBar({
           <button
             type="button"
             onClick={() => onChange({ ...EMPTY_FILTERS, sort: filters.sort })}
-            className="inline-flex min-h-[44px] items-center rounded-md px-2.5 text-[13px] font-semibold text-ink/60 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/60 dark:hover:text-ice-bright"
+            className="inline-flex min-h-[44px] items-center rounded-md px-2.5 text-[13px] font-semibold text-ink/70 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/60 dark:hover:text-ice-bright"
           >
             {t.filterClear}
           </button>

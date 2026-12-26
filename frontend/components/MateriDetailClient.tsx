@@ -13,7 +13,13 @@ import { MateriComments } from "@/components/MateriComments";
 import { MateriCover } from "@/components/MateriCover";
 import { MateriWatermark } from "@/components/MateriWatermark";
 import { useAkspenMaterial } from "@/components/useAkspenMaterial";
-import { MATERI_AUTHOR, materiDurationLabel, materiWordCount } from "@/lib/akspenMateri";
+import { materiTypeLabel } from "@/lib/akspen";
+import {
+  MATERI_AUTHOR,
+  materiClassificationGroups,
+  materiDurationLabel,
+  materiWordCount,
+} from "@/lib/akspenMateri";
 import { formatCompactCount } from "@/lib/compactCount";
 
 const CLASSIFICATION_CHIP =
@@ -148,6 +154,7 @@ export function MateriDetailClient({ slug }: { slug: string }) {
               <MateriCover
                 materi={materi}
                 fit="contain"
+                priority
                 className="aspect-[2/3] w-full"
               />
             </div>
@@ -164,11 +171,6 @@ export function MateriDetailClient({ slug }: { slug: string }) {
                   {MATERI_AUTHOR}
                 </span>
               </p>
-              {materi.level && (
-                <span className="mt-3 inline-flex items-center rounded-full bg-ice-calm px-2.5 py-1 text-[13px] font-bold leading-none text-white">
-                  {materi.level}
-                </span>
-              )}
               <div className="mt-8 hidden lg:block">{renderActions(true)}</div>
             </div>
           </div>
@@ -209,30 +211,30 @@ export function MateriDetailClient({ slug }: { slug: string }) {
 
             <section aria-label="Klasifikasi" className="mt-12 min-w-0 lg:mt-10">
               <h2 className="aks-section-title">Klasifikasi</h2>
-              <div className="mt-4 flex w-full flex-wrap gap-2">
-                {materi.theme.trim() && (
-                  <Link
-                    href={`/materi?tema=${encodeURIComponent(materi.theme.trim())}`}
-                    className={`${CLASSIFICATION_CHIP} bg-ice-calm text-white hover:bg-ice-calmHover`}
-                  >
-                    {materi.theme.trim()}
-                  </Link>
-                )}
-                {materi.level && (
-                  <span
-                    className={`${CLASSIFICATION_CHIP} bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright`}
-                  >
-                    {materi.level}
-                  </span>
-                )}
-                {materi.keywords.map((keyword) => (
-                  <Link
-                    key={keyword}
-                    href={`/materi?q=${encodeURIComponent(keyword)}`}
-                    className={`${CLASSIFICATION_CHIP} bg-ink/[0.06] text-ink/80 hover:bg-ice-soft hover:text-ice-deep dark:bg-white/[0.08] dark:text-white/80 dark:hover:bg-ice/15 dark:hover:text-ice-bright`}
-                  >
-                    {keyword}
-                  </Link>
+              {/* Chip tergrup per facet, nilai sama hanya sekali,
+                  semua menuju satu jalur Filter /materi. */}
+              <div className="mt-4 space-y-4">
+                {materiClassificationGroups({
+                  typeLabel: materiTypeLabel(materi),
+                  theme: materi.theme,
+                  level: materi.level,
+                  keywords: materi.keywords,
+                }).map((group) => (
+                  <div key={group.label}>
+                    <h3 className="aks-stat-label">{group.label}</h3>
+                    <div className="mt-2 flex w-full flex-wrap gap-2">
+                      {group.chips.map((chip) => (
+                        <Link
+                          key={chip.href}
+                          href={chip.href}
+                          aria-label={`Filter materi: ${group.label} ${chip.label}`}
+                          className={`${CLASSIFICATION_CHIP} bg-ice-soft text-ice-deep hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25`}
+                        >
+                          {chip.label}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
             </section>

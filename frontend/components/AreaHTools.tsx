@@ -19,7 +19,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AnalysisModePicker } from "@/components/AnalysisAdminUi";
 import { AiAnalysisCard, AiResultPopup, CleanAiText } from "@/components/AiResultCard";
-import { CategoryFilter } from "@/components/CategoryFilter";
+import { ToolChips, ToolFilterBar, ToolPicker } from "@/components/ToolFilter";
+import { formatToolCount, formatToolDecimal, indonesianizeUnicodeName, isRawUnicodeJunk } from "@/lib/toolDisplay";
 import { DictionaryPopup } from "@/components/DictionaryPopup";
 import { SaveToFlashcardButton } from "@/components/FlashcardTools";
 import { EntryList, EntryPopup, usePanelEntries } from "@/components/PanelEntries";
@@ -43,7 +44,6 @@ import {
 import { KLASIK, KLASIK_GENRES, filterKlasik, type KlasikWork } from "@/lib/areaG";
 import {
   ANNOTATION_KINDS,
-  AREA_H_ATTRIBUTION,
   CLIFF_TYPES,
   CLOSE_READING_PROMPTS,
   DIALOG_TAG_EMOTIONS,
@@ -105,14 +105,6 @@ function SectionHeader({ id, title, sub }: { id: string; title: string; sub: str
   );
 }
 
-function Attribution() {
-  return (
-    <p className="mt-4 text-[12px] leading-5 text-ink/45 dark:text-white/45">
-      {AREA_H_ATTRIBUTION}
-    </p>
-  );
-}
-
 function NoteList({ items }: { items: string[] }) {
   if (!items.length) return null;
   return (
@@ -153,7 +145,7 @@ function CopyButton({ text, label = "Salin" }: { text: string; label?: string })
         }).catch(() => setCopied(false));
       }}
     >
-      {copied ? "Tersalin ✓" : label}
+      {copied ? "Tersalin" : label}
     </button>
   );
 }
@@ -505,13 +497,13 @@ export function PacingCliffhangerSection() {
             <StatGrid stats={[
               ["Kata", String(result.words)],
               ["Paragraf", String(result.paragraphs)],
-              ["Dialog", `${result.dialoguePct}%`],
+              ["Dialog", `${Math.floor(result.dialoguePct)}%`],
               ["Cliffhanger", `${result.cliffScore}/100`],
             ]} />
             <p className="mt-3 text-sm font-bold text-ice-deep dark:text-ice-bright">
               {result.cliffLabel}
               <span className="font-semibold text-ink/60 dark:text-white/60">
-                {` · rata-rata kalimat ${result.avgSentenceWords} kata · paragraf ${result.avgParagraphWords} kata · jeda adegan ${result.sceneBreaks}`}
+                {` · rata-rata kalimat ${formatToolDecimal(result.avgSentenceWords)} kata · paragraf ${formatToolDecimal(result.avgParagraphWords)} kata · jeda adegan ${result.sceneBreaks}`}
               </span>
             </p>
 
@@ -529,7 +521,7 @@ export function PacingCliffhangerSection() {
                     />
                   </span>
                   <span className="w-36 shrink-0 text-right text-[12px] font-semibold tabular-nums text-ink/55 dark:text-white/55">
-                    {`${seg.words} kata · dialog ${seg.dialoguePct}%`}
+                    {`${seg.words} kata · dialog ${Math.floor(seg.dialoguePct)}%`}
                   </span>
                 </li>
               ))}
@@ -560,11 +552,15 @@ export function PacingCliffhangerSection() {
               id="cliff-search" label="Cari pola cliffhanger" value={query}
               onChange={setQuery} placeholder="Cari pola cliffhanger…"
             />
-            <CategoryFilter
-              title="Filter Pola Cliffhanger" categories={CLIFF_TYPES}
-              value={type} onChange={setType}
+            <ToolFilterBar
+              title="Filter Pola Cliffhanger"
+              groups={[{
+                id: "kategori", label: "Jenis",
+                options: (CLIFF_TYPES).map((c) => ({ value: c, label: c })),
+                value: type, onChange: setType,
+                allLabel: "Semua Jenis",
+              }]}
               countLabel={`${patterns.length} pola`}
-              filterLabel="Jenis" allLabel="Semua Jenis"
             />
           </div>
           <RowList label="Daftar pola cliffhanger" emptyText="Pola tidak ditemukan. Coba kata lain atau jenis Semua.">
@@ -576,7 +572,6 @@ export function PacingCliffhangerSection() {
             ))}
           </RowList>
         </div>
-        <Attribution />
       </div>
 
       {picked ? (
@@ -635,7 +630,7 @@ export function SuaraTokohDialogSection() {
       <SectionHeader
         id="suara-tokoh-dialog-title"
         title="Suara Tokoh & Dialog Tag"
-        sub="Periksa apakah tiap tokoh terdengar beda: ritme baris, ragam formal-santai, kata khas, dan frasa."
+        sub="Periksa apakah tiap tokoh terdengar beda suaranya."
       />
       <div className="aks-card aks-card-pad mt-4">
         <TextField
@@ -671,7 +666,7 @@ export function SuaraTokohDialogSection() {
                 <article key={profile.speaker} className="rounded-[16px] border border-ink/10 px-4 py-3.5 dark:border-white/10">
                   <h2 className="font-reader text-lg font-bold">{profile.speaker}</h2>
                   <p className="mt-1 text-[13px] font-semibold leading-5 text-ink/60 dark:text-white/60">
-                    {`${profile.lines} ucapan · rata-rata ${profile.avgWordsPerLine} kata/baris · tanya ${profile.questionPct}% · seru ${profile.exclaimPct}%`}
+                    {`${profile.lines} ucapan · rata-rata ${formatToolDecimal(profile.avgWordsPerLine)} kata/baris · tanya ${Math.floor(profile.questionPct)}% · seru ${Math.floor(profile.exclaimPct)}%`}
                   </p>
                   <p className="mt-1.5 text-sm font-bold text-ice-deep dark:text-ice-bright">{profile.register}</p>
                   {profile.signatureWords.length ? (
@@ -707,11 +702,15 @@ export function SuaraTokohDialogSection() {
               id="tag-search" label="Cari dialog tag" value={query}
               onChange={setQuery} placeholder="Cari dialog tag…"
             />
-            <CategoryFilter
-              title="Filter Dialog Tag" categories={DIALOG_TAG_EMOTIONS}
-              value={emotion} onChange={setEmotion}
+            <ToolFilterBar
+              title="Filter Dialog Tag"
+              groups={[{
+                id: "kategori", label: "Emosi",
+                options: (DIALOG_TAG_EMOTIONS).map((c) => ({ value: c, label: c })),
+                value: emotion, onChange: setEmotion,
+                allLabel: "Semua Emosi",
+              }]}
               countLabel={`${tags.length} dialog tag`}
-              filterLabel="Emosi" allLabel="Semua Emosi"
             />
           </div>
           <RowList label="Daftar dialog tag" emptyText="Dialog tag tidak ditemukan. Coba kata lain atau emosi Semua.">
@@ -723,7 +722,6 @@ export function SuaraTokohDialogSection() {
             ))}
           </RowList>
         </div>
-        <Attribution />
       </div>
 
       {picked ? (
@@ -787,8 +785,8 @@ export function SinopsisPitchQuerySection() {
     <section aria-labelledby="sinopsis-pitch-query-title" className="scroll-mt-24">
       <SectionHeader
         id="sinopsis-pitch-query-title"
-        title="Sinopsis, Pitch & Query Letter"
-        sub="Isi bahan ceritamu, dapatkan logline, sinopsis pendek dan tiga babak, pitch 30 detik, serta draf."
+        title="Sinopsis, Pitch & Query"
+        sub="Logline, sinopsis, pitch, dan query letter dari bahan ceritamu."
       />
       <div className="aks-card aks-card-pad mt-4">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -838,17 +836,14 @@ export function SinopsisPitchQuerySection() {
         {result && resultOpen ? (
           <DictionaryPopup eyebrow="Hasil Cepat" title="Sinopsis, Pitch & Query" onClose={() => setResultOpen(false)}>
             <p className="text-sm font-bold">{result.summary}</p>
-            <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Pilihan hasil pitch">
-              {PITCH_OUTPUTS.map((output) => (
-                <button
-                  key={output.key} type="button"
-                  aria-pressed={outputKey === output.key}
-                  onClick={() => setOutputKey(output.key)}
-                  className={outputKey === output.key ? "aks-btn-secondary aks-btn-sm !border-ice !bg-ice-soft font-extrabold text-ice-deep dark:!bg-ice/20 dark:text-ice-bright" : "aks-btn-secondary aks-btn-sm"}
-                >
-                  {output.label}
-                </button>
-              ))}
+            <div className="mt-3 max-w-sm">
+              <ToolPicker
+                label="Hasil"
+                title="Pilih Hasil"
+                options={PITCH_OUTPUTS.map((o) => ({ value: o.key, label: o.label }))}
+                value={outputKey}
+                onChange={(v) => setOutputKey(v as keyof PitchResult)}
+              />
             </div>
             <div className="mt-3 rounded-[16px] bg-ink/[0.035] px-4 py-3.5 dark:bg-white/[0.05]">
               <p className="whitespace-pre-wrap text-sm leading-7 text-ink/85 dark:text-white/85">{outputText}</p>
@@ -857,10 +852,10 @@ export function SinopsisPitchQuerySection() {
               </p>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
-              <CopyButton text={outputText} label="Salin Hasil Ini" />
+              <CopyButton text={outputText} label="Salin Hasil" />
               <CopyButton
                 text={PITCH_OUTPUTS.map((o) => `${o.label}\n${String(result[o.key])}`).join("\n\n")}
-                label="Salin Semua"
+                label="Salin Semua Hasil"
               />
             </div>
             <h2 className="mt-5 text-sm font-bold">Kelengkapan Bahan</h2>
@@ -881,7 +876,6 @@ export function SinopsisPitchQuerySection() {
             </p>
           </DictionaryPopup>
         ) : null}
-        <Attribution />
       </div>
     </section>
   );
@@ -931,7 +925,7 @@ function parseSavedCitations(raw: string | null): SavedCitation[] {
 
 export function RisetSitasiPustakaSection() {
   const [input, setInput] = useState<CitationInput>({
-    type: "jurnal", authors: "", year: "", title: "", source: "",
+    type: "buku", authors: "", year: "", title: "", source: "",
     publisher: "", city: "", editor: "", volume: "", issue: "",
     pages: "", edition: "", identifier: "", accessed: "",
   });
@@ -1004,21 +998,18 @@ export function RisetSitasiPustakaSection() {
     <section aria-labelledby="riset-sitasi-pustaka-title" className="scroll-mt-24">
       <SectionHeader
         id="riset-sitasi-pustaka-title"
-        title="Riset, Sitasi & Daftar Pustaka"
-        sub="Format sitasi APA 7, MLA 9, dan Chicago (author-date & notes-bibliography) dari satu isian."
+        title="Riset, Sitasi & Pustaka"
+        sub="Sitasi APA, MLA, Chicago dan daftar pustaka dari satu isian."
       />
       <div className="aks-card aks-card-pad mt-4">
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Jenis sumber">
-          {CITATION_TYPES.map((type) => (
-            <button
-              key={type.value} type="button"
-              aria-pressed={input.type === type.value}
-              onClick={() => setInput((prev) => ({ ...prev, type: type.value }))}
-              className={input.type === type.value ? "aks-btn-secondary aks-btn-sm !border-ice !bg-ice-soft font-extrabold text-ice-deep dark:!bg-ice/20 dark:text-ice-bright" : "aks-btn-secondary aks-btn-sm"}
-            >
-              {type.label}
-            </button>
-          ))}
+        <div className="max-w-sm">
+          <ToolPicker
+            label="Jenis sumber"
+            title="Pilih Jenis Sumber"
+            options={CITATION_TYPES}
+            value={input.type}
+            onChange={(v) => setInput((prev) => ({ ...prev, type: v as CitationType }))}
+          />
         </div>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
@@ -1080,7 +1071,7 @@ export function RisetSitasiPustakaSection() {
               <div key={style.key} className="rounded-[16px] bg-ink/[0.035] px-4 py-3.5 dark:bg-white/[0.05]">
                 <div className="flex items-start justify-between gap-3">
                   <h2 className="text-sm font-bold">{style.label}</h2>
-                  <CopyButton text={style.pick(result)} />
+                  <CopyButton text={style.pick(result)} label="Salin Sitasi" />
                 </div>
                 <p className="mt-1.5 text-sm leading-7 text-ink/85 dark:text-white/85">{style.pick(result)}</p>
               </div>
@@ -1101,13 +1092,15 @@ export function RisetSitasiPustakaSection() {
               id="pustaka-search" label="Cari daftar pustaka" value={query}
               onChange={setQuery} placeholder="Cari penulis/judul/tahun…"
             />
-            <CategoryFilter
+            <ToolFilterBar
               title="Gaya Daftar Pustaka"
-              categories={CITATION_STYLES.map((s) => s.key)}
-              value={bibStyle}
-              onChange={(value) => setBibStyle((value || "APA") as CitationStyle)}
+              groups={[{
+                id: "kategori", label: "Gaya",
+                options: (CITATION_STYLES.map((s) => s.key)).map((c) => ({ value: c, label: c })),
+                value: bibStyle, onChange: (value) => setBibStyle(value as CitationStyle),
+                defaultValue: "APA",
+              }]}
               countLabel={`${visibleSaved.length} entri`}
-              filterLabel="Gaya" allLabel="APA"
             />
           </div>
           <RowList label="Daftar pustaka tersimpan" emptyText="Belum ada entri tersimpan, atau tidak ada yang cocok dengan pencarian.">
@@ -1136,7 +1129,6 @@ export function RisetSitasiPustakaSection() {
             </div>
           ) : null}
         </div>
-        <Attribution />
       </div>
 
       {picked ? (
@@ -1231,36 +1223,32 @@ export function KosakataBacaanFlashcardSection() {
     <section aria-labelledby="kosakata-bacaan-flashcard-title" className="scroll-mt-24">
       <SectionHeader
         id="kosakata-bacaan-flashcard-title"
-        title="Kosakata dari Bacaan ke Flashcard"
-        sub="Tempel teks bacaan, ekstrak kata yang layak dipelajari, pilih kata, isi artinya, lalu simpan ke."
+        title="Kosakata dari Bacaan"
+        sub="Ambil kata sulit dari teks bacaan ke flashcard."
       />
       <div className="aks-card aks-card-pad mt-4">
         <div className="grid gap-4 sm:grid-cols-2">
+          <ToolPicker
+            label="Contoh teks klasik"
+            title="Pilih Cuplikan Klasik"
+            options={KLASIK.map((work) => ({
+              value: work.id,
+              label: `${work.title} — ${work.author}`,
+            }))}
+            value={sampleId}
+            onChange={loadSample}
+          />
           <div>
-            <label className="aks-label" htmlFor="vocab-sample">Contoh teks klasik (domain publik)</label>
-            <select
-              id="vocab-sample" value={sampleId}
-              onChange={(e) => loadSample(e.target.value)}
-              className="aks-input w-full"
-            >
-              <option value="">Pilih cuplikan klasik…</option>
-              {KLASIK.map((work) => (
-                <option key={work.id} value={work.id}>
-                  {`${work.title} — ${work.author}`}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="aks-label" htmlFor="vocab-lang">Bahasa teks</label>
-            <select
-              id="vocab-lang" value={lang}
-              onChange={(e) => setLang(e.target.value)}
-              className="aks-input w-full"
-            >
-              <option value="id">Indonesia</option>
-              <option value="en">Inggris</option>
-            </select>
+            <span className="aks-label mb-1.5 block">Bahasa teks</span>
+            <ToolChips
+              label="Bahasa teks"
+              options={[
+                { value: "id", label: "Indonesia" },
+                { value: "en", label: "Inggris" },
+              ]}
+              value={lang}
+              onChange={setLang}
+            />
           </div>
         </div>
         <div className="mt-4">
@@ -1309,17 +1297,16 @@ export function KosakataBacaanFlashcardSection() {
                 id="vocab-search" label="Cari kandidat kosakata" value={query}
                 onChange={setQuery} placeholder="Cari kata kandidat…"
               />
-              <CategoryFilter
-                title="Urutkan Kosakata" categories={[]}
-                value="" onChange={() => undefined}
+              <ToolFilterBar
+                title="Urutkan Kosakata"
+                groups={[]}
                 countLabel={`${visible.length} kandidat · ${selected.size} dipilih`}
-                sortOptions={[
+                sort={{ options: [
                   { value: "skor", label: "Paling Layak Dipelajari" },
                   { value: "az", label: "A–Z" },
                   { value: "sering", label: "Paling Sering Muncul" },
                   { value: "jarang", label: "Paling Jarang Muncul" },
-                ]}
-                sortValue={sort} onSortChange={setSort}
+                ], value: sort, onChange: setSort }}
               />
             </div>
             <RowList label="Kandidat kosakata" emptyText="Kandidat tidak ditemukan. Coba kata lain.">
@@ -1341,7 +1328,7 @@ export function KosakataBacaanFlashcardSection() {
                       </span>
                     </span>
                     <span className="shrink-0 text-[12px] font-semibold tabular-nums text-ink/50 dark:text-white/50">
-                      {`${candidate.count}× · skor ${candidate.score}`}
+                      {`${candidate.count}× muncul`}
                     </span>
                   </label>
                 </li>
@@ -1392,7 +1379,6 @@ export function KosakataBacaanFlashcardSection() {
             ) : null}
           </div>
         ) : null}
-        <Attribution />
       </div>
     </section>
   );
@@ -1473,23 +1459,20 @@ export function KuisPemahamanTeksSection() {
       <SectionHeader
         id="kuis-pemahaman-teks-title"
         title="Kuis Pemahaman Teks"
-        sub="Ubah teks bacaanmu atau cuplikan klasik menjadi kuis: rumpang, detail, benar-salah, sebab-akibat,."
+        sub="Soal pemahaman dari teks bacaanmu."
       />
       <div className="aks-card aks-card-pad mt-4">
-        <div>
-          <label className="aks-label" htmlFor="kuis-sample">Contoh teks klasik (domain publik)</label>
-          <select
-            id="kuis-sample" value={sampleId}
-            onChange={(e) => loadSample(e.target.value)}
-            className="aks-input w-full"
-          >
-            <option value="">Pilih cuplikan klasik…</option>
-            {KLASIK.map((work) => (
-              <option key={work.id} value={work.id}>
-                {`${work.title} — ${work.author}`}
-              </option>
-            ))}
-          </select>
+        <div className="max-w-md">
+          <ToolPicker
+            label="Contoh teks klasik"
+            title="Pilih Cuplikan Klasik"
+            options={KLASIK.map((work) => ({
+              value: work.id,
+              label: `${work.title} — ${work.author}`,
+            }))}
+            value={sampleId}
+            onChange={loadSample}
+          />
         </div>
         <div className="mt-4">
           <TextField
@@ -1582,14 +1565,13 @@ export function KuisPemahamanTeksSection() {
             </div>
           </div>
         ) : null}
-        <Attribution />
       </div>
 
       {checked && resultOpen ? (
         <DictionaryPopup eyebrow="Hasil Akhir Kuis" title="Kuis Pemahaman Teks" onClose={() => setResultOpen(false)}>
           <p role="status" className="text-[28px] font-extrabold leading-none tabular-nums text-ice-deep dark:text-ice-bright">
             {`${score.correct}/${score.total}`}
-            <span className="ml-2 text-base font-bold text-ink/60 dark:text-white/60">{`(${score.pct}%)`}</span>
+            <span className="ml-2 text-base font-bold text-ink/60 dark:text-white/60">{`(${Math.floor(score.pct)}%)`}</span>
           </p>
           <ol className="mt-4 space-y-4">
             {questions.map((question, qi) => {
@@ -1662,37 +1644,36 @@ export function FalseFriendsPhrasalIrregularSection() {
     <section aria-labelledby="false-friends-phrasal-irregular-title" className="scroll-mt-24">
       <SectionHeader
         id="false-friends-phrasal-irregular-title"
-        title="False Friends, Phrasal & Irregular Verbs"
-        sub="Kata Inggris yang menipu pembaca Indonesia, frasa kerja yang artinya tak bisa ditebak, dan kata kerja."
+        title="False Friends & Phrasal Verbs"
+        sub="Jebakan kata Inggris, phrasal verbs, dan irregular verbs."
       />
       <div className="aks-card aks-card-pad mt-4">
         <SearchInput
           id="english-search" label="Cari kata Inggris" value={query}
           onChange={setQuery} placeholder="Cari kata, arti, atau contoh…"
         />
-        <CategoryFilter
-          title="Filter Kelompok Kata" categories={ENGLISH_KINDS}
-          value={kind} onChange={setKind}
+        <ToolFilterBar
+          title="Filter Kelompok Kata"
+          groups={[
+            {
+              id: "kategori", label: "Kelompok",
+              options: (ENGLISH_KINDS).map((c) => ({ value: c, label: c })),
+              value: kind, onChange: setKind,
+              allLabel: "Semua Kelompok",
+            },
+            {
+              id: "level", label: "Level CEFR",
+              options: ENGLISH_LEVELS.map((c) => ({ value: c, label: c })),
+              value: level, onChange: setLevel,
+              allLabel: "Semua Level",
+            },
+          ]}
           countLabel={`${rows.length} entri`}
-          sortOptions={[
+          sort={{ options: [
             { value: "az", label: "A–Z" },
             { value: "level", label: "Level CEFR" },
-          ]}
-          sortValue={sort} onSortChange={setSort}
-          filterLabel="Kelompok" allLabel="Semua Kelompok"
+          ], value: sort, onChange: setSort }}
         />
-        <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Filter level CEFR">
-          {["", ...ENGLISH_LEVELS].map((value) => (
-            <button
-              key={value || "semua"} type="button"
-              aria-pressed={level === value}
-              onClick={() => setLevel(value)}
-              className={level === value ? "aks-btn-secondary aks-btn-sm !border-ice !bg-ice-soft font-extrabold text-ice-deep dark:!bg-ice/20 dark:text-ice-bright" : "aks-btn-secondary aks-btn-sm"}
-            >
-              {value || "Semua Level"}
-            </button>
-          ))}
-        </div>
         <RowList label="Daftar false friends, phrasal verbs, dan irregular verbs" emptyText="Entri tidak ditemukan. Coba kata lain atau filter Semua.">
           {rows.map((entry) => (
             <RowButton
@@ -1702,7 +1683,6 @@ export function FalseFriendsPhrasalIrregularSection() {
             />
           ))}
         </RowList>
-        <Attribution />
       </div>
 
       {picked ? (
@@ -1726,7 +1706,7 @@ export function FalseFriendsPhrasalIrregularSection() {
               language="en" word={picked.head} meaning={picked.meaning}
               example={picked.example} source="kamus"
             />
-            <CopyButton text={`${picked.head} (${picked.forms}) = ${picked.meaning}. ${picked.example}`} />
+            <CopyButton text={`${picked.head} (${picked.forms}) = ${picked.meaning}. ${picked.example}`} label="Salin Kata" />
           </div>
         </DictionaryPopup>
       ) : null}
@@ -1766,6 +1746,12 @@ function BahasaDaerahAksaraPanel() {
   const visible = useMemo(() => {
     const fromPanel = panel.entries
       .map((e) => panelToDisplay(e, e.type === "aksara" ? "Aksara" : "Bahasa Daerah"))
+      .filter((e) => !isRawUnicodeJunk(e.term) && !isRawUnicodeJunk(e.meaning))
+      .map((e) => ({
+        ...e,
+        term: indonesianizeUnicodeName(e.term),
+        meaning: indonesianizeUnicodeName(e.meaning),
+      }))
       .filter((e) => !language || e.category === language);
     // Jelajah saat panel aktif: daftar panel saja biar
     // pagination tidak tertimbun ratusan huruf lokal (grid
@@ -1807,14 +1793,15 @@ function BahasaDaerahAksaraPanel() {
           placeholder="Cari kata daerah, mis. mangan, wilujeng…"
         />
       </div>
-      <CategoryFilter
+      <ToolFilterBar
         title="Filter Bahasa Daerah & Aksara"
-        categories={categories}
-        value={language}
-        onChange={setLanguage}
-        countLabel={panel.panelActive ? `${panel.total} entri` : `${visible.length} entri`}
-        filterLabel="Bahasa / Aksara"
-        allLabel="Semua Bahasa"
+        groups={[{
+          id: "kategori", label: "Bahasa / Aksara",
+          options: (categories).map((c) => ({ value: c, label: c })),
+          value: language, onChange: setLanguage,
+          allLabel: "Semua Bahasa",
+        }]}
+        countLabel={panel.panelActive && !language && !query.trim() ? `${formatToolCount(panel.total)} entri` : `${formatToolCount(visible.length)} entri`}
       />
       <EntryList
         entries={visible}
@@ -1855,21 +1842,19 @@ export function AlfabetAksaraTransliterasiSection() {
       <SectionHeader
         id="alfabet-aksara-transliterasi-title"
         title="Alfabet, Aksara & Transliterasi"
-        sub="Subset huruf dasar sepuluh aksara dalam teks: Latin berdiakritik, Kiril, Yunani, Arab, Ibrani,."
+        sub="Huruf dunia dan alih aksara teks."
       />
       <div className="aks-card aks-card-pad mt-4">
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Pilihan aksara">
-          {SCRIPTS.map((info) => (
-            <button
-              key={info.name} type="button"
-              aria-pressed={script === info.name}
-              onClick={() => setScript(info.name)}
-              className={script === info.name ? "aks-btn-secondary aks-btn-sm !border-ice !bg-ice-soft font-extrabold text-ice-deep dark:!bg-ice/20 dark:text-ice-bright" : "aks-btn-secondary aks-btn-sm"}
-            >
-              {info.name}
-            </button>
-          ))}
-        </div>
+        <ToolFilterBar
+          title="Filter Aksara"
+          groups={[{
+            id: "aksara", label: "Aksara",
+            options: SCRIPTS.map((info) => ({ value: info.name, label: info.name })),
+            value: script, onChange: setScript,
+            defaultValue: "Latin Berdiakritik",
+          }]}
+          countLabel={`${entries.length} huruf`}
+        />
         {scriptInfo ? (
           <p className="mt-3 text-[13px] font-semibold text-ink/55 dark:text-white/55">
             {`${scriptInfo.language} · arah tulis ${scriptInfo.direction}`}
@@ -1881,9 +1866,6 @@ export function AlfabetAksaraTransliterasiSection() {
             onChange={setQuery} placeholder="Cari huruf, nama, atau bunyi…"
           />
         </div>
-        <p role="status" className="mt-2 text-[13px] font-semibold tabular-nums text-ink/55 dark:text-white/55">
-          {`${entries.length} huruf`}
-        </p>
         {entries.length ? (
           <ul
             aria-label={`Huruf ${script}`}
@@ -1901,7 +1883,7 @@ export function AlfabetAksaraTransliterasiSection() {
                   <span className="font-reader text-[26px] font-bold leading-none text-ink dark:text-white">
                     {entry.char}
                   </span>
-                  <span className="max-w-full truncate text-[11px] font-bold text-ink/55 dark:text-white/55">
+                  <span className="max-w-full break-words text-center text-[11px] font-bold leading-tight text-ink/55 dark:text-white/55">
                     {entry.sound}
                   </span>
                 </button>
@@ -1920,17 +1902,14 @@ export function AlfabetAksaraTransliterasiSection() {
             Pendekatan bunyi buat belajar membaca, bukan ejaan baku. Arab dan
             Ibrani tanpa tanda vokal hasilnya kerangka konsonan.
           </p>
-          <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Arah transliterasi">
-            {TRANSLITERATION_MODES.map((item) => (
-              <button
-                key={item.value} type="button"
-                aria-pressed={mode === item.value}
-                onClick={() => setMode(item.value)}
-                className={mode === item.value ? "aks-btn-secondary aks-btn-sm !border-ice !bg-ice-soft font-extrabold text-ice-deep dark:!bg-ice/20 dark:text-ice-bright" : "aks-btn-secondary aks-btn-sm"}
-              >
-                {item.label}
-              </button>
-            ))}
+          <div className="mt-3 max-w-sm">
+            <ToolPicker
+              label="Arah transliterasi"
+              title="Pilih Arah Transliterasi"
+              options={TRANSLITERATION_MODES.map((m) => ({ value: m.value, label: m.label }))}
+              value={mode}
+              onChange={(v) => setMode(v as TransliterationMode)}
+            />
           </div>
           <div className="mt-4">
             <TextField
@@ -1968,7 +1947,6 @@ export function AlfabetAksaraTransliterasiSection() {
             </DictionaryPopup>
           ) : null}
         </div>
-        <Attribution />
       </div>
       <BahasaDaerahAksaraPanel />
 
@@ -2019,36 +1997,38 @@ export function LinimasaSastraSection() {
       <SectionHeader
         id="linimasa-sastra-title"
         title="Linimasa Sastra"
-        sub="Peristiwa sastra Indonesia dan dunia dalam urutan waktu: karya, penulis, gerakan sastra, dan lembaga."
+        sub="Peristiwa sastra Indonesia dan dunia dalam urutan waktu."
       />
       <div className="aks-card aks-card-pad mt-4">
         <SearchInput
           id="timeline-search" label="Cari linimasa sastra" value={query}
           onChange={setQuery} placeholder="Cari karya, penulis, tahun…"
         />
-        <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Filter wilayah">
-          {["", "Indonesia", "Dunia"].map((value) => (
-            <button
-              key={value || "semua"} type="button"
-              aria-pressed={region === value}
-              onClick={() => setRegion(value)}
-              className={region === value ? "aks-btn-secondary aks-btn-sm !border-ice !bg-ice-soft font-extrabold text-ice-deep dark:!bg-ice/20 dark:text-ice-bright" : "aks-btn-secondary aks-btn-sm"}
-            >
-              {value || "Indonesia + Dunia"}
-            </button>
-          ))}
-        </div>
-        <CategoryFilter
-          title="Filter Linimasa Sastra" categories={TIMELINE_TYPES}
-          value={type} onChange={setType}
+        <ToolFilterBar
+          title="Filter Linimasa Sastra"
+          groups={[
+            {
+              id: "wilayah", label: "Wilayah",
+              options: [
+                { value: "Indonesia", label: "Indonesia" },
+                { value: "Dunia", label: "Dunia" },
+              ],
+              value: region, onChange: setRegion,
+              allLabel: "Indonesia + Dunia",
+            },
+            {
+              id: "kategori", label: "Jenis",
+              options: (TIMELINE_TYPES).map((c) => ({ value: c, label: c })),
+              value: type, onChange: setType,
+              allLabel: "Semua Jenis",
+            },
+          ]}
           countLabel={`${rows.length} peristiwa`}
-          sortOptions={[
+          sort={{ options: [
             { value: "kronologis", label: "Kronologis" },
             { value: "terbaru", label: "Terbaru Dulu" },
             { value: "az", label: "A–Z" },
-          ]}
-          sortValue={sort} onSortChange={setSort}
-          filterLabel="Jenis" allLabel="Semua Jenis"
+          ], value: sort, onChange: setSort }}
         />
 
         {rows.length ? (
@@ -2090,7 +2070,6 @@ export function LinimasaSastraSection() {
             Peristiwa tidak ditemukan. Coba kata lain atau filter Semua.
           </p>
         )}
-        <Attribution />
       </div>
 
       {picked ? (
@@ -2200,25 +2179,28 @@ export function CloseReadingKlasikSection() {
     <section aria-labelledby="close-reading-klasik-title" className="scroll-mt-24">
       <SectionHeader
         id="close-reading-klasik-title"
-        title="Close Reading Teks Klasik"
-        sub="Baca cuplikan pendek karya domain publik kalimat demi kalimat, tandai diksi, citraan, majas,."
+        title="Close Reading Klasik"
+        sub="Anotasi diksi, citraan, majas, dan tema per kalimat."
       />
       <div className="aks-card aks-card-pad mt-4">
         <SearchInput
           id="close-search" label="Cari karya klasik" value={query}
           onChange={setQuery} placeholder="Cari judul atau penulis klasik…"
         />
-        <CategoryFilter
-          title="Filter Karya Klasik" categories={KLASIK_GENRES}
-          value={genre} onChange={setGenre}
+        <ToolFilterBar
+          title="Filter Karya Klasik"
+          groups={[{
+            id: "kategori", label: "Genre",
+            options: (KLASIK_GENRES).map((c) => ({ value: c, label: c })),
+            value: genre, onChange: setGenre,
+            allLabel: "Semua Genre",
+          }]}
           countLabel={`${works.length} karya`}
-          sortOptions={[
+          sort={{ options: [
             { value: "az", label: "Judul A–Z" },
             { value: "penulis", label: "Penulis A–Z" },
             { value: "tahun", label: "Tahun Terbit" },
-          ]}
-          sortValue={sort} onSortChange={setSort}
-          filterLabel="Genre" allLabel="Semua Genre"
+          ], value: sort, onChange: setSort }}
         />
         <RowList label="Daftar karya klasik" emptyText="Karya tidak ditemukan. Coba kata lain atau genre Semua.">
           {works.map((item) => (
@@ -2266,26 +2248,20 @@ export function CloseReadingKlasikSection() {
                 );
               })}
             </div>
-            <p className="mt-2 text-[12px] leading-5 text-ink/45 dark:text-white/45">
-              {work.attribution}
-            </p>
 
             {activeSentence !== null ? (
               <div className="mt-5 rounded-[16px] border border-ink/10 px-4 py-3.5 dark:border-white/10">
                 <h3 className="text-sm font-bold">
                   {editingId ? "Ubah Anotasi" : "Anotasi Kalimat Ini"}
                 </h3>
-                <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="Jenis anotasi">
-                  {ANNOTATION_KINDS.map((value) => (
-                    <button
-                      key={value} type="button"
-                      aria-pressed={kind === value}
-                      onClick={() => setKind(value)}
-                      className={kind === value ? "aks-btn-secondary aks-btn-sm !border-ice !bg-ice-soft font-extrabold text-ice-deep dark:!bg-ice/20 dark:text-ice-bright" : "aks-btn-secondary aks-btn-sm"}
-                    >
-                      {value}
-                    </button>
-                  ))}
+                <div className="mt-2.5 max-w-sm">
+                  <ToolPicker
+                    label="Jenis anotasi"
+                    title="Pilih Jenis Anotasi"
+                    options={ANNOTATION_KINDS.map((v) => ({ value: v, label: v }))}
+                    value={kind}
+                    onChange={(v) => setKind(v as AnnotationKind)}
+                  />
                 </div>
                 {prompt ? (
                   <p className="mt-2.5 text-[13px] leading-6 text-ink/60 dark:text-white/60">{prompt}</p>
@@ -2378,7 +2354,6 @@ export function CloseReadingKlasikSection() {
             Pilih satu karya dari daftar buat mulai membaca dekat.
           </p>
         )}
-        <Attribution />
       </div>
 
       {work && detailOpen ? (
@@ -2391,7 +2366,7 @@ export function CloseReadingKlasikSection() {
             <StatGrid stats={[
               ["Kalimat", String(stats.sentences)],
               ["Kata", String(stats.words)],
-              ["Rata-rata Kalimat", `${stats.avgSentenceWords} kata`],
+              ["Rata-rata Kalimat", `${formatToolDecimal(stats.avgSentenceWords)} kata`],
               ["Anotasiku", String(ownAnnotations.length)],
             ]} />
           </div>
@@ -2401,12 +2376,6 @@ export function CloseReadingKlasikSection() {
               {stats.repeatedWords.map((w) => `${w.word} (${w.count}×)`).join(", ")}
             </p>
           ) : null}
-          <p className="mt-3 text-[12px] leading-5 text-ink/45 dark:text-white/45">
-            {work.attribution}
-          </p>
-          <p className="mt-2 text-[13px] leading-5 text-ink/55 dark:text-white/55">
-            Tutup popup ini buat lanjut klik kalimat dan menganotasi di halaman.
-          </p>
         </DictionaryPopup>
       ) : null}
     </section>

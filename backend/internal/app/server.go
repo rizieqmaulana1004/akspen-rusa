@@ -327,9 +327,11 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.With(s.optionalAuth).Get("/cover-jobs", s.featureGone)
 			r.With(s.optionalAuth).Get("/audiobook/jobs", s.featureGone)
 			r.With(s.optionalAuth).Get("/voice-samples/{userId}", s.featureGone)
-			// Honeypot canary: no human UI links here (hidden +
-			// nofollow in the footer). Hitting it flags/throttles.
-			r.With(s.optionalAuth).Get("/internal/full-catalog-export", s.honeypotCatalog)
+			// /internal/full-catalog-export dihapus (audit
+			// 2026-12-27): tidak ada katalog/ekspor publik di
+			// AKSPEN dan link tersembunyi di DOM tiap halaman
+			// adalah bau SEO/a11y. Hit langsung = 404 biasa
+			// dari NotFound, tanpa flag/throttle.
 		})
 
 		// Ujian materi AKSPEN (000101): quiz + praktik akhir per
@@ -1001,6 +1003,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.With(s.auditStaff("akspen_kamus_custom.upsert", "akspen_kamus_custom")).Post("/admin/akspen-kamus-custom", s.adminUpsertKamusCustom)
 			r.With(s.auditStaff("akspen_kamus_custom.delete", "akspen_kamus_custom")).Delete("/admin/akspen-kamus-custom/{id}", s.adminDeleteKamusCustom)
 			r.Get("/admin/akspen-dashboard", s.adminAkspenDashboard)
+			r.Get("/admin/akspen-dashboard/members", s.adminAkspenDashboardMembers)
 			r.Get("/admin/akspen-bank", s.adminListAkspenBank)
 			r.With(s.auditStaff("akspen_bank.create", "akspen_bank_item")).Post("/admin/akspen-bank", s.adminCreateAkspenBank)
 			r.With(s.auditStaff("akspen_bank.update", "akspen_bank_item")).Patch("/admin/akspen-bank/{id}", s.adminPatchAkspenBank)
@@ -1376,6 +1379,8 @@ var errorMessagesID = map[string]string{
 	"rate_above_tier_cap":              "Tarif melebihi batas gelar kamu. Naik tingkat untuk tarif lebih tinggi.",
 	"suspicious_link":                  "Tautan itu mencurigakan dan tidak bisa diposting. Periksa kembali alamatnya.",
 	"invalid_query":                    "Permintaan tidak valid.",
+	"invalid_filter":                   "Filter tidak dikenal.",
+	"bank_item_not_found":              "Data tidak ditemukan.",
 	"invalid_status":                   "Status tidak dikenal.",
 	"invalid_sort":                     "Urutan Event tidak dikenal.",
 	"invalid_format":                   "Format berkas tidak didukung. Gunakan PDF, DOC, TXT, MD, atau EPUB.",
@@ -1711,27 +1716,25 @@ func writeErrorFields(w http.ResponseWriter, status int, code string, fields map
 	writeJSON(w, status, body)
 }
 
-// health reports liveness plus the applied-migration state, so a
-// stale local DB (the classic "endpoint 500/404 after pull" cause)
-// is visible at a glance: latest_migration should be the newest
-// file in backend/migrations.
+// health: probe monitoring publik. Sengaja miskin detail —
+// hanya status + database ok/unavailable, TANPA versi migrasi/
+// jumlah migrasi (fingerprint versi buat penyerang) dan tanpa
+// pesan error DB. DB mati = 503 supaya monitoring (ops/
+// healthcheck.sh, uptime eksternal) benar-benar alarm, bukan
+// 200 palsu. Detail migrasi tetap terlihat dari log deploy /
+// akses DB langsung, bukan endpoint publik.
 func (s *server) health(w http.ResponseWriter, r *http.Request) {
-	body := map[string]any{"status": "ok"}
-	var latest *string
-	var applied int64
-	err := s.pool.QueryRow(r.Context(),
-		`SELECT MAX(version), COUNT(*) FROM schema_migrations`).
-		Scan(&latest, &applied)
-	if err != nil {
-		body["database"] = "unavailable"
-	} else {
-		body["database"] = "ok"
-		body["migrations_applied"] = applied
-		if latest != nil {
-			body["latest_migration"] = *latest
-		}
+	w.Header().Set("Cache-Control", "no-store")
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	var one int
+	if s.pool == nil || s.pool.QueryRow(ctx, `SELECT 1`).Scan(&one) != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+			"status": "degraded", "database": "unavailable"})
+		return
 	}
-	writeJSON(w, http.StatusOK, body)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status": "ok", "database": "ok"})
 }
 
 func (s *server) serverError(w http.ResponseWriter, err error) {

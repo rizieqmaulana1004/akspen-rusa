@@ -6,7 +6,8 @@
 // saat scroll, tanpa pagination (Rizieq 2026-12-26).
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CategoryFilter } from "@/components/CategoryFilter";
+import { ToolFilterBar } from "@/components/ToolFilter";
+import { formatToolCount } from "@/lib/toolDisplay";
 import { fetchKbbiList, type KbbiListItem } from "@/lib/kbbi";
 
 const SORT_OPTIONS = [
@@ -87,17 +88,16 @@ export function DictionaryList({
       <h3 className="text-sm font-bold text-ink dark:text-white">
         {kind === "tesaurus" ? "Daftar Tesaurus" : "Daftar Kata KBBI"}
       </h3>
-      <CategoryFilter
+      <ToolFilterBar
         title={kind === "tesaurus" ? "Filter Tesaurus" : "Filter KBBI"}
-        categories={classes}
-        value={wordClass}
-        onChange={setWordClass}
-        countLabel={loading && items.length === 0 ? "Memuat…" : `${total.toLocaleString("id-ID")} kata`}
-        sortOptions={SORT_OPTIONS}
-        sortValue={sort}
-        onSortChange={setSort}
-        filterLabel="Kelas Kata"
-        allLabel="Semua Kelas Kata"
+        groups={[{
+          id: "kategori", label: "Kelas Kata",
+          options: (classes).map((c) => ({ value: c, label: c })),
+          value: wordClass, onChange: setWordClass,
+          allLabel: "Semua Kelas Kata",
+        }]}
+        countLabel={loading && items.length === 0 ? "Memuat…" : `${formatToolCount(total)} kata`}
+        sort={{ options: SORT_OPTIONS, value: sort, onChange: setSort }}
       />
       {error && items.length === 0 ? (
         <div role="alert" className="mt-3 flex flex-wrap items-center gap-3">
@@ -134,7 +134,7 @@ export function DictionaryList({
                 aria-hidden="true"
                 className="py-3 text-center text-[13px] font-semibold text-ink/45 dark:text-white/45"
               >
-                {loading ? "Memuat…" : "Memuat lagi…"}
+                Memuat…
               </li>
             ) : null}
           </ul>

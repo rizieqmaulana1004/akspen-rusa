@@ -13,14 +13,23 @@ import {
   SOURCE_CATEGORIES, SOURCE_REGISTRY, memberAttribution,
 } from "@/lib/sourceRegistry";
 
+// Label status untuk member: istilah internal (subset, cache,
+// ingest, dan sejenisnya) tidak ditampilkan.
 const STATUS_LABEL: Record<string, string> = {
   "subset-aktif": "Dipakai",
   "cache-panel": "Dipakai",
-  "siap-ingest": "Siap dipakai",
-  "referensi-admin": "Referensi internal",
-  "izin-perlu": "Dipakai, izin menyusul",
+  "siap-ingest": "Belum dipakai",
+  "referensi-admin": "Tidak dipakai",
+  "izin-perlu": "Dipakai",
   "jangan-pakai": "Tidak dipakai",
 };
+
+function slugKategori(category: string): string {
+  return category
+    .toLocaleLowerCase("id")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
 
 export function KreditLisensi() {
   const [killed, setKilled] = useState<string[]>([]);
@@ -43,31 +52,62 @@ export function KreditLisensi() {
         <span aria-hidden="true"
           className="mt-2.5 block h-[2px] w-14 rounded-full bg-ice" />
         <p className="mt-3 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">
-          Tools belajar AKSPEN RUSA memakai data bahasa dan
-          sastra dari sumber-sumber di bawah, dengan atribusi
-          teks. Halaman ini tidak menautkan atau menyematkan
-          sumber aslinya.
+          Data bahasa dan sastra di Tools Belajar berasal dari
+          sumber-sumber berikut. Atribusinya berupa teks, tanpa
+          tautan ke sumber asli.
         </p>
       </header>
 
-      <section aria-labelledby="kredit-aturan" className="mt-8">
+      <nav
+        aria-label="Daftar isi Kredit dan Lisensi"
+        className="mt-6 border-y border-ink/10 py-4 dark:border-white/10"
+      >
+        <p className="aks-stat-label">Daftar isi</p>
+        <ol className="mt-2 grid gap-x-8 sm:grid-cols-2">
+          {[
+            ["kredit-aturan", "Cara Kami Memakai Data"],
+            ["kredit-kbbi", "Kamus Bahasa Indonesia (KBBI)"],
+            ["kredit-takedown", "Prosedur Takedown"],
+            ...SOURCE_CATEGORIES.filter((category) =>
+              SOURCE_REGISTRY.some((src) => src.category === category),
+            ).map(
+              (category) =>
+                [`kredit-${slugKategori(category)}`, category] as const,
+            ),
+          ].map(([id, label], i) => (
+            <li key={id}>
+              <a
+                href={`#${id}`}
+                className="flex min-h-[44px] items-center gap-2.5 py-1 text-sm font-medium text-ink/75 underline-offset-4 transition-colors hover:text-ice-deep hover:underline dark:text-white/75 dark:hover:text-ice-bright"
+              >
+                <span
+                  aria-hidden="true"
+                  className="shrink-0 text-xs font-semibold tabular-nums text-ink/40 dark:text-white/40"
+                >
+                  {String(i + 1).padStart(2, "0")}
+                </span>
+                <span className="min-w-0">{label}</span>
+              </a>
+            </li>
+          ))}
+        </ol>
+      </nav>
+
+      <section aria-labelledby="kredit-aturan" className="mt-8 scroll-mt-24">
         <h2 id="kredit-aturan" className="text-base font-bold">
           Cara Kami Memakai Data
         </h2>
         <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-6 text-ink/75 dark:text-white/75">
           <li>
-            Setiap data dicatat asal sumber dan lisensinya,
-            supaya selalu bisa ditelusur dan dicabut per sumber
-            bila perlu.
+            Setiap data dicatat sumber dan lisensinya, dan dapat
+            dicabut per sumber bila perlu.
           </li>
           <li>
             Data turunan ShareAlike (CC BY-SA) dipisah dari data
             lain dan tetap berlisensi sama.
           </li>
           <li>
-            Lisensi NonCommercial (NC) dihindari: kamus Kateglo
-            di Sastrawi, korpus Leipzig yang lisensinya ambigu,
-            dan data berlisensi NC tidak dipakai.
+            Data berlisensi NonCommercial (NC) tidak dipakai.
           </li>
           <li>
             Karya sastra klasik hanya yang domain publik menurut
@@ -81,20 +121,19 @@ export function KreditLisensi() {
         </ul>
       </section>
 
-      <section aria-labelledby="kredit-kbbi" className="mt-8">
+      <section aria-labelledby="kredit-kbbi" className="mt-8 scroll-mt-24">
         <h2 id="kredit-kbbi" className="text-base font-bold">
           Kamus Bahasa Indonesia (KBBI)
         </h2>
         <p className="mt-2 text-sm leading-6 text-ink/75 dark:text-white/75">
           Data kamus © Badan Pengembangan dan Pembinaan Bahasa.
-          Data kamus yang sudah berjalan dipertahankan untuk
-          komunitas belajar ini; kami tidak menambah isi KBBI
-          baru. Bila Badan Bahasa meminta data ini dicopot,
-          admin menghentikan penyajiannya.
+          Kami tidak menambah isi KBBI baru. Bila Badan Bahasa
+          meminta data ini dicopot, admin menghentikan
+          penyajiannya.
         </p>
       </section>
 
-      <section aria-labelledby="kredit-takedown" className="mt-8">
+      <section aria-labelledby="kredit-takedown" className="mt-8 scroll-mt-24">
         <h2 id="kredit-takedown" className="text-base font-bold">
           Prosedur Takedown
         </h2>
@@ -122,7 +161,12 @@ export function KreditLisensi() {
         </ol>
         {killed.length > 0 ? (
           <p role="status" className="mt-2 text-sm font-semibold">
-            {`Sumber yang sedang dimatikan: ${killed.join(", ")}.`}
+            {`Sumber yang sedang dimatikan: ${killed
+              .map(
+                (id) =>
+                  SOURCE_REGISTRY.find((src) => src.id === id)?.name ?? id,
+              )
+              .join(", ")}.`}
           </p>
         ) : null}
       </section>
@@ -133,8 +177,8 @@ export function KreditLisensi() {
         if (sources.length === 0) return null;
         return (
           <section key={category}
-            aria-labelledby={`kredit-${category}`} className="mt-8">
-            <h2 id={`kredit-${category}`} className="text-base font-bold">
+            aria-labelledby={`kredit-${slugKategori(category)}`} className="mt-8 scroll-mt-24">
+            <h2 id={`kredit-${slugKategori(category)}`} className="text-base font-bold">
               {category}
             </h2>
             <ul className="mt-3 grid gap-2">

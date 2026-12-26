@@ -83,8 +83,8 @@ test("CEFR: 25 soal 5 per level, skor naik bertahap", () => {
 
 test("koreksi lokal Inggris menangkap pola umum", () => {
   const r = koreksiLokal("i goes to school yesterday", "en");
-  assert.match(r.hasil, /^I go to school yesterday\.$/);
-  assert.ok(r.poin.some((p) => p.includes("I memakai")));
+  assert.match(r.hasil, /^I went to school yesterday\.$/);
+  assert.ok(r.poin.some((p) => p.includes("penanda waktu lampau")));
   assert.equal(
     koreksiLokal("He go to school.", "en").hasil,
     "He goes to school.",

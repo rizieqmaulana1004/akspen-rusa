@@ -507,6 +507,44 @@ export function koreksiLokal(text: string, language: string): KoreksiLokal {
   }
 
   if (language === "en") {
+    // don't/doesn't harus cocok subjeknya.
+    hasil = hasil.replace(/\b(he|she|it)\s+don't\b/gi, (m, subj) => {
+      poin.push(`Subjek ${subj.toLowerCase()} memakai doesn't, bukan don't.`);
+      return `${subj} doesn't`;
+    });
+    hasil = hasil.replace(/\b(I|you|we|they)\s+doesn't\b/gi, (m, subj) => {
+      poin.push(`Subjek ${subj.toLowerCase()} memakai don't, bukan doesn't.`);
+      return `${subj} don't`;
+    });
+    // Penanda lampau (yesterday, last night, ... ago): kata
+    // kerja present diubah ke bentuk lampau, don't/doesn't
+    // jadi didn't. Tanpa ini "I goes ... yesterday and he
+    // don't know" cuma separuh terkoreksi.
+    if (/\b(yesterday|last\s+(night|week|month|year)|\d+\s+(days?|weeks?|months?|years?)\s+ago)\b/i.test(hasil)) {
+      const PAST: Record<string, string> = {
+        go: "went", goes: "went", do: "did", does: "did",
+        have: "had", has: "had", is: "was", are: "were",
+        "don't": "didn't", "doesn't": "didn't",
+        eat: "ate", eats: "ate", see: "saw", sees: "saw",
+        come: "came", comes: "came", take: "took", takes: "took",
+        make: "made", makes: "made", say: "said", says: "said",
+        know: "knew", knows: "knew", get: "got", gets: "got",
+        give: "gave", gives: "gave", think: "thought", thinks: "thought",
+        write: "wrote", writes: "wrote", speak: "spoke", speaks: "spoke",
+        buy: "bought", buys: "bought", bring: "brought", brings: "brought",
+        study: "studied", studies: "studied", watch: "watched", watches: "watched",
+        work: "worked", works: "worked", play: "played", plays: "played",
+        learn: "learned", learns: "learned", want: "wanted", wants: "wanted",
+        need: "needed", needs: "needed", like: "liked", likes: "liked",
+        teach: "taught", teaches: "taught", read: "read", reads: "read",
+      };
+      hasil = hasil.replace(/\b([a-z]+(?:'[a-z]+)?)\b/gi, (m) => {
+        const fixed = PAST[m.toLowerCase()];
+        if (!fixed || fixed === m.toLowerCase()) return m;
+        poin.push(`Ada penanda waktu lampau, jadi "${m}" menjadi "${fixed}".`);
+        return preserveCase(m, fixed);
+      });
+    }
     // I goes/has/does -> I go/have/do
     hasil = hasil.replace(/\b(I)\s+(goes|does|has)\b/gi, (m, subj, verb) => {
       const base = verb.toLowerCase() === "goes" ? "go"
@@ -526,11 +564,11 @@ export function koreksiLokal(text: string, language: string): KoreksiLokal {
     );
     // did went / did you went -> did (you) go
     hasil = hasil.replace(
-      /\bdid\s+(not\s+)?(you\s+|he\s+|she\s+|it\s+|we\s+|they\s+|i\s+)?([a-z]+)\b/gi,
+      /\bdid(n't|\s+not)?\s+(you\s+|he\s+|she\s+|it\s+|we\s+|they\s+|i\s+)?([a-z]+)\b/gi,
       (m, not, subj, verb) => {
         const base = EN_DID_BASE[verb.toLowerCase()];
         if (!base || base === verb.toLowerCase()) return m;
-        const fixed = `did ${not ?? ""}${subj ?? ""}${base}`;
+        const fixed = `did${not === "n't" ? "n't" : not ? " not" : ""} ${subj ?? ""}${base}`;
         poin.push(`Sesudah did kata kerja kembali ke bentuk dasar: "${m.trim()}" menjadi "${fixed}".`);
         return preserveCase(m, fixed);
       },

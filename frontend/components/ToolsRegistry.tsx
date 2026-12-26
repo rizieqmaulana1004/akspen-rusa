@@ -15,6 +15,7 @@ import {
 } from "@/lib/toolShell";
 import { createFlashcard } from "@/lib/flashcard";
 import { TOOL_CATEGORIES, TOOL_OPTIONS, type ToolCategory } from "@/lib/toolsList";
+import { ToolFilterBar } from "@/components/ToolFilter";
 import { EjaanSection, KbbiSection } from "@/components/KbbiTools";
 import { GlossarySection } from "@/components/GlossaryTools";
 import {
@@ -163,7 +164,7 @@ function ToolCard({ tool, favorite, onToggleFavorite }: {
             : `Favoritkan ${tool.name}`}
           aria-pressed={Boolean(favorite)}
           onClick={() => onToggleFavorite(tool.slug)}
-          className="absolute right-1 top-1 z-10 flex h-11 w-11 items-center justify-center rounded-full text-base text-ink/40 transition hover:text-ice-deep dark:text-white/40 dark:hover:text-ice-bright">
+          className="absolute right-1 top-1 z-10 flex h-11 w-11 items-center justify-center rounded-full text-base text-ink/70 transition hover:text-ice-deep dark:text-white/65 dark:hover:text-ice-bright">
           <span aria-hidden="true">{favorite ? "★" : "☆"}</span>
         </button>
       ) : null}
@@ -213,7 +214,9 @@ export function ToolsIndex() {
   const tools = useToolsConfig();
   useGuestClaim();
   const [query, setQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<string>("Semua");
+  // "" = Semua Kategori (bawaan, tidak dihitung filter aktif).
+  const [categoryFilter, setCategoryFilter] = useState<string>("");
+  const [sort, setSort] = useState<string>("bawaan");
   const [favorites, setFavorites] = useState<string[]>([]);
   const [history, setHistory] = useState<string[]>([]);
   useEffect(() => {
@@ -228,9 +231,16 @@ export function ToolsIndex() {
     });
   }
   const inCategory = tools.filter((tool) =>
-    categoryFilter === "Semua" || tool.category === categoryFilter);
-  const visible = fuzzyFilter(inCategory, query,
+    !categoryFilter || tool.category === categoryFilter);
+  const matched = fuzzyFilter(inCategory, query,
     (tool) => `${tool.name} ${tool.desc} ${tool.category}`);
+  const visible = sort === "bawaan"
+    ? matched
+    : [...matched].sort((a, b) =>
+        sort === "az"
+          ? a.name.localeCompare(b.name, "id")
+          : b.name.localeCompare(a.name, "id"));
+  const jelajahPolos = !query && !categoryFilter && sort === "bawaan";
   const favoriteTools = favorites
     .map((slug) => tools.find((t) => t.slug === slug))
     .filter((t): t is ToolDef => Boolean(t));
@@ -248,26 +258,41 @@ export function ToolsIndex() {
         <label className="sr-only" htmlFor="tools-search">Cari tools</label>
         <input id="tools-search" className="aks-input w-full" value={query}
           onChange={(e) => setQuery(e.target.value)} placeholder="Cari tools…" inputMode="search" />
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter kategori tools">
-          {["Semua", ...TOOL_CATEGORIES].map((category) => (
-            <button key={category} type="button" aria-pressed={categoryFilter === category}
-              onClick={() => setCategoryFilter(category)}
-              className={categoryFilter === category ? "aks-btn-secondary aks-btn-sm !border-ice !bg-ice-soft font-extrabold text-ice-deep dark:!bg-ice/20 dark:text-ice-bright" : "aks-btn-secondary aks-btn-sm"}>
-              {category}
-            </button>
-          ))}
-        </div>
-        <p role="status" className="text-sm font-semibold text-ink/60 dark:text-white/60">
-          {`${visible.length} tools`}
-        </p>
+        {/* Klasifikasi seragam (audit 2026-12-27): satu tombol
+            Filter (+badge) -> popup radio Kategori + Urutkan,
+            pill aktif x; bukan chip kategori wrap 2 baris. */}
+        <ToolFilterBar
+          title="Filter Tools"
+          groups={[{
+            id: "kategori",
+            label: "Kategori",
+            options: TOOL_CATEGORIES.map((category) => ({
+              value: category,
+              label: category,
+            })),
+            value: categoryFilter,
+            onChange: setCategoryFilter,
+            allLabel: "Semua Kategori",
+          }]}
+          sort={{
+            options: [
+              { value: "bawaan", label: "Urutan Bawaan" },
+              { value: "az", label: "Nama A–Z" },
+              { value: "za", label: "Nama Z–A" },
+            ],
+            value: sort,
+            onChange: setSort,
+          }}
+          countLabel={`${visible.length} tools`}
+        />
       </div>
       {visible.length === 0 ? (
         <div className="aks-empty mt-8">
           <h2 className="aks-page-title">Tools tidak ditemukan</h2>
-          <p className="aks-page-sub">Coba kata lain atau kategori Semua.</p>
+          <p className="aks-page-sub">Coba kata lain atau lepas filter kategori.</p>
         </div>
       ) : null}
-      {!query && favoriteTools.length > 0 ? (
+      {jelajahPolos && favoriteTools.length > 0 ? (
         <section aria-labelledby="tools-favorit" className="mt-8">
           <h2 id="tools-favorit" className="text-base font-bold">Favorit</h2>
           <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6">
@@ -278,7 +303,7 @@ export function ToolsIndex() {
           </div>
         </section>
       ) : null}
-      {!query && historyTools.length > 0 ? (
+      {jelajahPolos && historyTools.length > 0 ? (
         <section aria-labelledby="tools-riwayat" className="mt-8">
           <h2 id="tools-riwayat" className="text-base font-bold">
             Terakhir Dibuka
@@ -292,7 +317,21 @@ export function ToolsIndex() {
           </div>
         </section>
       ) : null}
-      {TOOL_CATEGORIES.map((category) => {
+      {sort !== "bawaan" && visible.length > 0 ? (
+        <section aria-labelledby="tools-semua" className="mt-8">
+          <h2 id="tools-semua" className="text-base font-bold">
+            {categoryFilter || "Semua Tools"}
+          </h2>
+          <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6">
+            {visible.map((tool) => (
+              <ToolCard key={tool.slug} tool={tool}
+                favorite={favorites.includes(tool.slug)}
+                onToggleFavorite={onToggleFavorite} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {sort === "bawaan" && TOOL_CATEGORIES.map((category) => {
         const inCategory = visible.filter((tool) => tool.category === category);
         if (!inCategory.length) return null;
         return (
@@ -330,21 +369,31 @@ export function ToolPage({ slug }: { slug: string }) {
     );
   }
   // Tanya AI full layar kayak WhatsApp (Rizieq, 2026-12-26):
-  // tanpa wrapper, tanpa Tools Lain; AppShell juga melepas
+  // tanpa wrapper, tanpa Tools Lainnya; AppShell juga melepas
   // navbar/footer/bottom nav di route ini.
   if (slug === "tanya-ai") return <>{tool.render()}</>;
-  const relatedSlugs = RELATED_TOOLS[slug] ??
-    tools.filter((t) => t.category === tool.category && t.slug !== slug).map((t) => t.slug);
-  const others = relatedSlugs
-    .map((relatedSlug) => tools.find((t) => t.slug === relatedSlug))
-    .filter((t): t is ToolDef => Boolean(t))
-    .slice(0, 6);
+  // Tools Lainnya selalu tepat 6: relevan dulu, lalu kategori
+  // sama, lalu sisanya; tanpa dobel dan tanpa tool ini sendiri.
+  const relatedSlugs = [
+    ...(RELATED_TOOLS[slug] ?? []),
+    ...tools.filter((t) => t.category === tool.category).map((t) => t.slug),
+    ...tools.map((t) => t.slug),
+  ];
+  const seenSlugs = new Set<string>([slug]);
+  const others: ToolDef[] = [];
+  for (const relatedSlug of relatedSlugs) {
+    if (seenSlugs.has(relatedSlug)) continue;
+    seenSlugs.add(relatedSlug);
+    const found = tools.find((t) => t.slug === relatedSlug);
+    if (found) others.push(found);
+    if (others.length >= 6) break;
+  }
   return (
     <div className="mx-auto w-full max-w-5xl pb-10 pt-6 sm:py-10 lg:pb-4">
       {tool.render()}
       {others.length > 0 && (
-        <nav aria-label="Tools lain" className="mt-12 border-t border-ink/10 pt-6 dark:border-white/10">
-          <h2 className="text-sm font-bold">Tools Lain</h2>
+        <nav aria-label="Tools lainnya" className="mt-12 border-t border-ink/10 pt-6 dark:border-white/10">
+          <h2 className="text-sm font-bold">Tools Lainnya</h2>
           <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6">
             {others.map((t) => (
               <ToolCard key={t.slug} tool={t} />

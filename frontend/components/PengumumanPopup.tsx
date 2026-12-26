@@ -15,8 +15,14 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { ModalShell } from "@/components/ModalShell";
-import { API_URL } from "@/lib/api";
-import { akspenImageUrl } from "@/lib/akspen";
+import { API_URL } from "@/lib/apiUrl";
+import { variantImageSrc, variantSrcSet } from "@/lib/optimizedImage";
+
+// Sama seperti akspenImageUrl (lib/akspen), lokal di sini
+// supaya popup tidak menarik graf lib/akspen + lib/api.
+function akspenImageUrl(url: string): string {
+  return url.startsWith("/uploads/") ? `${API_URL}${url}` : url;
+}
 
 type Pengumuman = {
   id: string;
@@ -52,18 +58,31 @@ export function PengumumanPopup() {
   const [antre, setAntre] = useState<Pengumuman[]>([]);
   const [janganHariIni, setJanganHariIni] = useState(false);
   const [gambarGagal, setGambarGagal] = useState<string | null>(null);
-
+  const [varianGagal, setVarianGagal] = useState<string | null>(null);
   useEffect(() => {
     // Hanya Beranda. Keluar dari Beranda mengosongkan antrean,
     // masuk lagi (termasuk reload) mengambil ulang dan popup
     // tampil lagi, walau sebelumnya sudah ditutup.
+    // Fetch pertama sudah dimulai sejak HTML Beranda diparse
+    // (script di app/page.tsx, promise di window) + gambarnya
+    // di-preload: popup adalah elemen terbesar Beranda, jadi
+    // menunggu idle/hidrasi justru membuat LCP-nya telat.
+    // Navigasi klien balik ke Beranda tidak punya promise itu,
+    // jadi fetch biasa di sini.
     if (pathname !== "/") {
       setAntre([]);
       return;
     }
     let cancelled = false;
-    fetch(`${API_URL}/api/v1/akspen-announcements`, { headers: { Accept: "application/json" } })
-      .then((r) => (r.ok ? r.json() : null))
+    const w = window as unknown as {
+      __akspenPengumuman?: Promise<{ items?: Pengumuman[] } | null>;
+    };
+    const early = w.__akspenPengumuman;
+    if (early) delete w.__akspenPengumuman;
+    (early ??
+      fetch(`${API_URL}/api/v1/akspen-announcements`, {
+        headers: { Accept: "application/json" },
+      }).then((r) => (r.ok ? r.json() : null)))
       .then((d: { items?: Pengumuman[] } | null) => {
         if (cancelled || !d?.items?.length) return;
         setAntre(d.items.filter((p) => !disembunyikanHariIni(p)));
@@ -73,6 +92,24 @@ export function PengumumanPopup() {
   }, [pathname]);
 
   const kini = antre[0];
+
+  // Pengumuman berikutnya diantre: gambarnya dimuat duluan di
+  // latar supaya popup berikutnya muncul seketika, tidak
+  // menunggu unduhan setelah silang diklik.
+  const berikutnya = antre[1];
+  useEffect(() => {
+    if (!berikutnya?.image_url) return;
+    const asli = akspenImageUrl(berikutnya.image_url);
+    const img = new window.Image();
+    // Muat varian WebP backend yang sama dengan yang akan
+    // tampil (bukan berkas asli MB-an) supaya cache kepakai.
+    const srcset = variantSrcSet(asli, [480, 960], 1600);
+    if (srcset) {
+      img.srcset = srcset;
+      img.sizes = "(max-width: 640px) 92vw, 560px";
+    }
+    img.src = variantImageSrc(asli, 960) ?? asli;
+  }, [berikutnya?.id, berikutnya?.image_url]);
 
   // Centang mulai kosong untuk tiap pengumuman berikutnya.
   useEffect(() => {
@@ -99,11 +136,14 @@ export function PengumumanPopup() {
 
   // Link tujuan hanya http(s) luar atau path internal web ini.
   // Data lama sebelum validasi backend (javascript:, data:,
-  // //host-lain) tidak pernah jadi href.
+  // //host-lain, /\host-lain — backslash dibaca browser
+  // sebagai slash) tidak pernah jadi href.
   const linkMentah = (kini.link_url ?? "").trim();
   const link =
     /^https?:\/\//i.test(linkMentah) ||
-    (linkMentah.startsWith("/") && !linkMentah.startsWith("//"))
+    (linkMentah.startsWith("/") &&
+      !linkMentah.startsWith("//") &&
+      !linkMentah.startsWith("/\\"))
       ? linkMentah
       : "";
   // Link eksternal disamarkan backend jadi endpoint klik
@@ -115,6 +155,13 @@ export function PengumumanPopup() {
   const luar = /^https?:\/\//i.test(link) || lewatGo;
   // Gambar gagal dimuat: jatuh ke popup teks, bukan ikon rusak.
   const bergambar = Boolean(kini.image_url) && gambarGagal !== kini.id;
+  // Gambar pengumuman tampil maks 560px: minta varian WebP
+  // backend 480/960/1600w, bukan berkas asli unggahan admin.
+  const gambarAsli = kini.image_url ? akspenImageUrl(kini.image_url) : "";
+  const gambarVarian =
+    bergambar && varianGagal !== kini.id
+      ? variantImageSrc(gambarAsli, 960)
+      : null;
   // Rizieq 2026-12-26: popup bergambar full gambar saja +
   // tombol silang, blur backdrop tipis. Tanpa judul/kicker/
   // tombol Mengerti. Tanpa gambar: teks + silang saja.
@@ -125,9 +172,23 @@ export function PengumumanPopup() {
     <span className="block aspect-[4/5] max-h-[82dvh] w-[min(92vw,560px)] overflow-hidden rounded-[24px] shadow-lift">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={akspenImageUrl(kini.image_url as string)}
+        src={gambarVarian ?? gambarAsli}
+        srcSet={
+          gambarVarian
+            ? variantSrcSet(gambarAsli, [480, 960], 1600)
+            : undefined
+        }
+        sizes="(max-width: 640px) 92vw, 560px"
         alt={kini.title}
-        onError={() => setGambarGagal(kini.id)}
+        width={560}
+        height={700}
+        loading="eager"
+        fetchPriority="auto"
+        decoding="async"
+        onError={() => {
+          if (gambarVarian) setVarianGagal(kini.id);
+          else setGambarGagal(kini.id);
+        }}
         className="block h-full w-full object-contain"
       />
     </span>
@@ -178,7 +239,7 @@ export function PengumumanPopup() {
           href={href}
           {...(luar ? { target: "_blank", rel: "noopener noreferrer" } : {})}
           onClick={tutup}
-          className="block cursor-pointer rounded-[24px] outline-none focus-visible:ring-2 focus-visible:ring-ice"
+          className="block cursor-pointer select-none rounded-[24px] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ice"
           aria-label={`${kini.title} — buka tautan`}
         >
           {isi}
@@ -189,7 +250,7 @@ export function PengumumanPopup() {
       <label
         className={
           bergambar
-            ? "mx-auto mt-1 flex min-h-[44px] w-fit cursor-pointer items-center gap-2 px-2 text-[13px] font-semibold leading-tight text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.65)]"
+            ? "mx-auto mt-1 flex select-none min-h-[44px] w-fit cursor-pointer items-center gap-2 px-2 text-[13px] font-semibold leading-tight text-ink [text-shadow:0_1px_3px_rgba(255,255,255,0.85)] dark:text-white dark:[text-shadow:0_1px_3px_rgba(0,0,0,0.65)]"
             : "mt-3 flex min-h-[44px] w-fit cursor-pointer items-center gap-2 px-2 text-[13px] font-semibold leading-tight text-ink/80 dark:text-white/80"
         }
       >
@@ -197,7 +258,7 @@ export function PengumumanPopup() {
           type="checkbox"
           checked={janganHariIni}
           onChange={(e) => ubahJanganHariIni(e.target.checked)}
-          className="h-5 w-5 shrink-0 cursor-pointer accent-ice-deep dark:accent-ice"
+          className="h-6 w-6 shrink-0 cursor-pointer rounded accent-ice-deep outline-none focus-visible:ring-2 focus-visible:ring-ice-deep focus-visible:ring-offset-2 dark:accent-ice dark:focus-visible:ring-ice-bright"
         />
         Jangan tampilkan lagi hari ini
       </label>

@@ -310,7 +310,7 @@ export function AdminAntreanPraktik() {
     <section aria-labelledby="bank-antrean-praktik" className={CARD}>
       <Kepala
         id="bank-antrean-praktik"
-        judul="Antrean Praktik"
+        judul="Penilaian Praktik Member"
         keterangan="Nilai kiriman praktik member per rubrik, lalu putuskan lulus atau belum."
       />
       <Pesan error={error} notice={notice} />
@@ -325,14 +325,14 @@ export function AdminAntreanPraktik() {
       <div className="mt-5">
         <AdminList
           labelHeader="Nama Member"
-          searchPlaceholder="Cari member / materi\u2026"
+          searchPlaceholder="Cari member / materi…"
           filterLabel="Semua materi"
           countLabel="kiriman"
           countText={loadFailed && (submissions ?? []).length === 0
             ? "Jumlah kiriman belum diketahui"
             : undefined}
           loading={!submissions}
-          loadingText="Memuat antrean\u2026"
+          loadingText="Memuat antrean…"
           emptyText={loadFailed
             ? "Antrean belum termuat. Coba Muat Ulang di atas."
             : "Antrean kosong. Semua praktik sudah dinilai."}
@@ -529,7 +529,7 @@ export function AdminJalurBadge() {
         <div className="min-w-0 flex-1 basis-[240px]">
         <Kepala
           id="bank-jalur-badge"
-          judul="Jalur Badge"
+          judul="Jalur Belajar Berbadge"
           keterangan="Member menyelesaikan materi syarat dan praktik akhir untuk dapat badge."
         />
         </div>
@@ -565,14 +565,14 @@ export function AdminJalurBadge() {
       <div className="mt-5">
         <AdminList
           labelHeader="Nama Jalur"
-          searchPlaceholder="Cari jalur badge\u2026"
+          searchPlaceholder="Cari jalur badge…"
           filterLabel="Semua tipe"
           countLabel="jalur"
           countText={loadFailed && (paths ?? []).length === 0
             ? "Jumlah jalur belum diketahui"
             : undefined}
           loading={!paths}
-          loadingText="Memuat jalur badge\u2026"
+          loadingText="Memuat jalur badge…"
           emptyText={loadFailed
             ? "Jalur badge belum termuat. Coba Muat Ulang di atas."
             : "Belum ada jalur badge. Klik Jalur Baru buat bikin yang pertama."}
@@ -585,7 +585,6 @@ export function AdminJalurBadge() {
             order: path.sort_order,
             detail: [
               ["Nama jalur", path.name],
-              ["Slug", path.slug],
               ["Deskripsi", path.description],
               ["Tipe materi", path.type_name ?? ""],
               ["Klasifikasi", path.classification],
@@ -627,7 +626,7 @@ export function AdminJalurBadge() {
               />
             </label>
             <label className="block">
-              <span className="aks-label">Slug (kosongkan = otomatis)</span>
+              <span className="aks-label">Alamat jalur (kosongkan = otomatis)</span>
               <input
                 className="aks-input"
                 value={draft.slug}

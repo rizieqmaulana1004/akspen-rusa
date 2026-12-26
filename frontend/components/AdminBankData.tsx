@@ -34,11 +34,18 @@ import {
   fetchMateriAccess,
 } from "@/lib/akspen";
 import {
+  AKSPEN_ADMIN_BIDANG,
+  AKSPEN_ADMIN_PRESETS,
   AKSPEN_EDITABLE_ROLES,
   AKSPEN_ROLE_LABEL,
+  bidangChecked,
   canAccessAdminPanel,
+  hasAnyAdminPermission,
+  matchAdminPreset,
   normalizeAkspenRole,
+  permissionsForBidang,
   resolveAdminPermissions,
+  toggleBidang,
   type AdminPermissions,
   type AkspenRole,
 } from "@/lib/akspenAdminPermissions";
@@ -113,6 +120,8 @@ type BankItem = {
   suspended?: boolean;
   /** Peran AKSPEN (member/admin/admin_utama/super_admin). */
   peranAkspen?: AkspenRole;
+  /** Set izin Admin biasa (hanya dikirim server ke Super User). */
+  permissions?: string[];
 };
 
 const STATUS_BANK: Record<string, string[]> = {
@@ -131,11 +140,16 @@ const MEMBER_PAGE = 200;
 function SeksiTabel({
   seksi,
   bolehUbahPeran,
+  izin,
 }: {
   seksi: Seksi;
   /** PATCH peran hanya Super User di backend. */
   bolehUbahPeran: boolean;
+  /** Izin aktor: aksi Member sembunyi tanpa izin bidangnya. */
+  izin: AdminPermissions;
 }) {
+  const bolehKelolaMember = hasAnyAdminPermission(izin, ["users_manage"]);
+  const bolehBanned = hasAnyAdminPermission(izin, ["suspend_user"]);
   const confirm = useConfirm();
   const [items, setItems] = useState<BankItem[] | null>(null);
   const [error, setError] = useState("");
@@ -152,7 +166,7 @@ function SeksiTabel({
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
   const [unggah, setUnggah] = useState(false);
-  const [editAkun, setEditAkun] = useState<{ id: string; nama: string; peran: string } | null>(null);
+  const [editAkun, setEditAkun] = useState<{ id: string; nama: string; peran: string; permissions: string[] } | null>(null);
   const [akunError, setAkunError] = useState("");
   // Member: dimuat bertahap 200/halaman dari server (bukan
   // diam-diam kepotong di 200), pencarian nama/username/email
@@ -174,13 +188,13 @@ function SeksiTabel({
       });
       if (query) params.set("q", query);
       const d = await authFetch<{
-        users?: { id: string; display_name?: string; full_name?: string; email: string; username?: string; role?: string; stored_role?: string; akspen_role?: string; permissions_custom?: boolean; suspended_at?: string | null; created_at?: string }[];
+        users?: { id: string; display_name?: string; full_name?: string; email: string; username?: string; role?: string; stored_role?: string; akspen_role?: string; permissions_custom?: boolean; permissions?: string[]; suspended_at?: string | null; created_at?: string }[];
         total?: number; has_more?: boolean;
       }>(`/api/v1/admin/users?${params.toString()}`);
       if (seq !== memberSeqRef.current) return; // hasil basi
       const page = (d.users ?? []).map((u) => {
         const peranAkspen = normalizeAkspenRole(u);
-        return { id: u.id, title: u.display_name || u.full_name || u.email, category: "@" + (u.username || ""), detail: AKSPEN_ROLE_LABEL[peranAkspen], status: u.suspended_at ? "Banned" : "Aktif", created_at: u.created_at, email: u.email, full_name: u.full_name || u.display_name || "", suspended: Boolean(u.suspended_at), peranAkspen };
+        return { id: u.id, title: u.display_name || u.full_name || u.email, category: "@" + (u.username || ""), detail: AKSPEN_ROLE_LABEL[peranAkspen], status: u.suspended_at ? "Banned" : "Aktif", created_at: u.created_at, email: u.email, full_name: u.full_name || u.display_name || "", suspended: Boolean(u.suspended_at), peranAkspen, permissions: u.permissions };
       });
       setMemberTotal(typeof d.total === "number" ? d.total : null);
       const prev = itemsRef.current;
@@ -363,6 +377,17 @@ function SeksiTabel({
         await authFetch(`/api/v1/admin/users/${editAkun.id}/role`, {
           method: "PATCH", body: JSON.stringify({ role: editAkun.peran }),
         });
+      // Izin bidang Admin biasa: hanya Super User, sesudah peran
+      // jadi admin (backend menolak target bukan admin).
+      if (bolehUbahPeran && editAkun.peran === "admin") {
+        const sebelum = [...(asli?.permissions ?? [])].sort().join(",");
+        const sesudah = [...editAkun.permissions].sort().join(",");
+        if (sebelum !== sesudah || asli?.peranAkspen !== "admin")
+          await authFetch(`/api/v1/admin/admins/${editAkun.id}/permissions`, {
+            method: "PATCH",
+            body: JSON.stringify({ permissions: editAkun.permissions }),
+          });
+      }
       setEditAkun(null);
       await load();
     } catch {
@@ -453,6 +478,13 @@ function SeksiTabel({
               ["Username", b.category],
               ["Email", b.email ?? ""],
               ["Peran", b.detail],
+              ...(b.peranAkspen === "admin"
+                ? [["Izin bidang", b.permissions
+                    ? (AKSPEN_ADMIN_BIDANG.filter((bid) => bidangChecked(b.permissions ?? [], bid)).map((bid) => bid.label).join(", ") || "Belum ada izin")
+                    : "Hanya Super User yang bisa melihat"] as [string, string]]
+                : b.peranAkspen === "admin_utama"
+                  ? [["Izin bidang", "Semua bidang (Admin Utama)"] as [string, string]]
+                  : []),
               ["Bergabung", b.created_at ? new Date(b.created_at).toLocaleDateString("id-ID") : ""],
               ["Status", b.status],
             ] : seksi.id === "arsip" ? [
@@ -480,9 +512,15 @@ function SeksiTabel({
             ]) as [string, string][],
             actions: seksi.id === "member" ? (
               <>
-                <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => { setAkunError(""); const awal = { id: b.id, nama: b.full_name ?? b.title, peran: b.peranAkspen ?? "member" }; setEditAkun(awal); setAkunAwal(JSON.stringify(awal)); }}>Edit</button>
-                <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={() => void bannedAkun(b)}>{b.suspended ? "Buka Banned" : "Banned"}</button>
-                <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={() => void hapusAkun(b)}>Hapus</button>
+                {bolehKelolaMember || bolehUbahPeran ? (
+                  <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => { setAkunError(""); const awal = { id: b.id, nama: b.full_name ?? b.title, peran: b.peranAkspen ?? "member", permissions: [...(b.permissions ?? [])] }; setEditAkun(awal); setAkunAwal(JSON.stringify(awal)); }}>Edit</button>
+                ) : null}
+                {bolehBanned ? (
+                  <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={() => void bannedAkun(b)}>{b.suspended ? "Buka Banned" : "Banned"}</button>
+                ) : null}
+                {bolehKelolaMember ? (
+                  <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={() => void hapusAkun(b)}>Hapus</button>
+                ) : null}
               </>
             ) : (
               <>
@@ -611,6 +649,46 @@ function SeksiTabel({
                   ? "Peran hanya bisa diubah Super User."
                   : "Admin = akses panel sesuai izin yang diberikan. Admin Utama = akses admin penuh."}
             </span></div>
+          {bolehUbahPeran && editAkun.peran === "admin" ? (
+            <fieldset className="min-w-0">
+              <legend className="aks-label">Izin Bidang Admin</legend>
+              <p className="mt-1 text-[12px] leading-5 text-ink/55 dark:text-white/55">
+                Admin biasa hanya bisa membuka bidang yang dicentang. Pilih preset, lalu sesuaikan centangnya.
+              </p>
+              <div className="mt-2">
+                <AdminSelect ariaLabel="Preset izin admin" value={matchAdminPreset(editAkun.permissions) ?? "kustom"}
+                  onChange={(v) => {
+                    const preset = AKSPEN_ADMIN_PRESETS.find((x) => x.id === v);
+                    if (preset) setEditAkun({ ...editAkun, permissions: permissionsForBidang(preset.bidang) });
+                  }}
+                  options={[
+                    ...AKSPEN_ADMIN_PRESETS.map((x) => ({ value: x.id, label: `Preset: ${x.label}` })),
+                    ...(matchAdminPreset(editAkun.permissions) ? [] : [{ value: "kustom", label: "Preset: Kustom" }]),
+                  ]} />
+              </div>
+              <div className="mt-2 max-h-[320px] space-y-1 overflow-y-auto overscroll-contain rounded-[16px] bg-ink/[0.03] p-2 dark:bg-white/[0.04]">
+                {AKSPEN_ADMIN_BIDANG.map((bid) => {
+                  const terkunci = bid.keys.length === 0;
+                  return (
+                    <label key={bid.id} className={`flex min-h-[48px] items-start gap-2.5 rounded-[12px] px-2.5 py-2 ${terkunci ? "opacity-55" : "cursor-pointer hover:bg-ink/[0.04] dark:hover:bg-white/[0.05]"}`}>
+                      <input type="checkbox" className="mt-1 h-5 w-5 shrink-0"
+                        disabled={terkunci}
+                        checked={bidangChecked(editAkun.permissions, bid)}
+                        onChange={(e) => setEditAkun({ ...editAkun, permissions: toggleBidang(editAkun.permissions, bid, e.target.checked) })} />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-bold text-ink dark:text-white">{bid.label}</span>
+                        <span className="block text-[12px] leading-5 text-ink/55 dark:text-white/55">{bid.keterangan}</span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          ) : bolehUbahPeran && editAkun.peran === "admin_utama" ? (
+            <p className="rounded-[14px] bg-ice-soft/60 px-3.5 py-2.5 text-[13px] leading-5 text-ink/70 dark:bg-white/[0.06] dark:text-white/70">
+              Admin Utama otomatis semua bidang kecuali Konfigurasi AI. Buat izin terbatas, ubah peran jadi Admin lalu centang bidangnya.
+            </p>
+          ) : null}
           {akunError ? <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright">{akunError}</p> : null}
           <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={busy || !editAkun.nama.trim()} className="aks-btn-primary">{busy ? "Menyimpan\u2026" : "Simpan Akun"}</button>
@@ -827,6 +905,7 @@ export function AdminBankData() {
             resolveAdminPermissions({
               role: me.value.role,
               permissions: me.value.permissions,
+              permissionsCustom: me.value.permissionsCustom,
               canWriteMaterials:
                 akses.status === "fulfilled"
                   ? akses.value.can_write_materials
@@ -1022,12 +1101,12 @@ export function AdminBankData() {
                 Memuat panel…
               </p>
             ) : null}
-            {izinSiap && panel === "ringkasan" ? <AdminRingkasan pilih={(id) => pilih(id as PanelId)} /> : null}
+            {izinSiap && panel === "ringkasan" ? <AdminRingkasan pilih={(id) => pilih(id as PanelId)} boleh={(id) => canAccessAdminPanel(izin, peranSaya, id)} /> : null}
 
             {izinSiap && panel === "materi" ? (
               <>
                 <AdminAkspenMateri />
-                <AdminMateriList />
+                <AdminMateriList coverOnly={!hasAnyAdminPermission(izin, ["can_write_materials"])} />
               </>
             ) : null}
             {izinSiap && panel === "antrean-praktik" ? (
@@ -1049,6 +1128,7 @@ export function AdminBankData() {
                 <SeksiTabel
                   seksi={seksiAktif}
                   bolehUbahPeran={peranSaya === "super_admin"}
+                  izin={izin}
                 />
               </div>
             ) : null}

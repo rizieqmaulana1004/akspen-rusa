@@ -8,6 +8,7 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import { useCallback, useEffect, useState } from "react";
 import { API_URL, authFetch, isAdminRole } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { variantImageSrc, variantSrcSet } from "@/lib/optimizedImage";
 
 interface MaterialComment {
   id: string;
@@ -121,7 +122,19 @@ export function MateriComments({ slug }: { slug: string }) {
       <div className="flex items-start gap-3">
         {c.author.avatar_url ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={c.author.avatar_url} alt="" draggable={false}
+          <img
+            src={variantImageSrc(c.author.avatar_url, 160) ?? c.author.avatar_url}
+            srcSet={variantSrcSet(c.author.avatar_url, [160], 512)}
+            sizes="36px"
+            alt="" draggable={false} loading="lazy" decoding="async"
+            onError={(e) => {
+              const img = e.currentTarget;
+              if (img.dataset.fallback !== "1") {
+                img.dataset.fallback = "1";
+                img.removeAttribute("srcset");
+                img.src = c.author.avatar_url as string;
+              }
+            }}
             className="h-9 w-9 shrink-0 rounded-full object-cover" />
         ) : (
           <span aria-hidden="true"

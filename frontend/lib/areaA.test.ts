@@ -58,18 +58,22 @@ test("analisis tamu: draf per tool di sessionStorage, login balik ke tool", () =
   assert.doesNotMatch(tools, /Hitungan di atas/);
 });
 
-test("link Full export tetap honeypot tersembunyi, bukan ekspor sungguhan", () => {
+test("link Full export dihapus dari DOM semua halaman (audit 2026-12-27)", () => {
   const shell = src("components/AppShell.tsx");
-  assert.match(shell, /full-catalog-export/);
-  assert.match(shell, /rel="nofollow"/);
-  assert.match(shell, /aria-hidden="true"/);
-  assert.match(shell, /tabIndex=\{-1\}/);
+  assert.doesNotMatch(shell, /full-catalog-export/);
+  assert.doesNotMatch(shell, /Full export/);
 });
 
 test("audit: popup pengumuman menolak link tidak aman, gambar rusak fallback teks", () => {
   const popup = src("components/PengumumanPopup.tsx");
-  assert.match(popup, /linkMentah\.startsWith\("\/"\) && !linkMentah\.startsWith\("\/\/"\)/);
-  assert.match(popup, /onError=\{\(\) => setGambarGagal\(kini\.id\)\}/);
+  assert.match(popup, /linkMentah\.startsWith\("\/"\) &&/);
+  assert.match(popup, /!linkMentah\.startsWith\("\/\/"\)/);
+  // /\\host dibaca browser sebagai //host: ikut ditolak.
+  assert.match(popup, /!linkMentah\.startsWith\("\/\\\\"\)/);
+  // Gambar rusak fallback dua tahap: varian WebP gagal ->
+  // berkas asli, asli ikut gagal -> popup teks.
+  assert.match(popup, /if \(gambarVarian\) setVarianGagal\(kini\.id\);/);
+  assert.match(popup, /else setGambarGagal\(kini\.id\);/);
 });
 
 test("audit: analisis reply kosong fallback lokal, potongan teks diungkap", () => {

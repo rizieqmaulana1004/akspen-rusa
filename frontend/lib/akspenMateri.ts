@@ -143,7 +143,45 @@ export function parseMateriArticle(
     buffer.push(rawLine);
   }
   flush();
-  return blocks;
+  return mergeSplitWordAroundImage(blocks);
+}
+
+/**
+ * Gambar sisipan yang disisipkan admin di tengah kata
+ * ("Batas pen" + gambar + "getahuan…") memotong kata jadi dua
+ * paragraf. Bila teks sebelum gambar berakhir huruf dan teks
+ * sesudahnya mulai huruf kecil (lanjutan kata/kalimat yang
+ * sama), gabungkan jadi satu paragraf utuh dan gambar pindah
+ * sesudahnya: kata tidak kepotong, gambar tetap tampil.
+ */
+function mergeSplitWordAroundImage(blocks: MateriBlock[]): MateriBlock[] {
+  const out: MateriBlock[] = [];
+  for (let i = 0; i < blocks.length; i++) {
+    const prev = out[out.length - 1];
+    const cur = blocks[i];
+    const next = blocks[i + 1];
+    if (
+      prev?.type === "text" &&
+      cur.type === "image" &&
+      next?.type === "text" &&
+      /[\p{L}]$/u.test(prev.text.trim()) &&
+      /^[\p{Ll}]/u.test(next.text.trim())
+    ) {
+      const before = prev.text.trimEnd();
+      const after = next.text.trimStart();
+      // Tanpa spasi bila memang satu kata terbelah; kalimat
+      // yang berlanjut sesudah tanda baca tetap berjarak.
+      const joined = /[.!?…:;,]$/.test(before)
+        ? `${before} ${after}`
+        : `${before}${after}`;
+      out[out.length - 1] = { type: "text", text: joined };
+      out.push(cur);
+      i++; // teks sesudah gambar sudah tergabung
+      continue;
+    }
+    out.push(cur);
+  }
+  return out;
 }
 
 /** Escape HTML: teks admin tidak pernah jadi markup mentah. */
@@ -280,8 +318,60 @@ export function materiDurationLabel(words: number, fallback = ""): string {
   return sisa ? `±${jam} jam ${sisa} menit` : `±${jam} jam`;
 }
 
-/** Kata dari body mentah (markdown gambar tidak dihitung). */
+/**
+ * Kata dari body mentah, dihitung lewat blok artikel yang sama
+ * dengan halaman detail/baca (penanda markdown, gambar, dan
+ * daftar tidak ikut terhitung): durasi kartu, detail, dan baca
+ * selalu sama karena satu jalur hitung.
+ */
 export function materiBodyWordCount(body: string | null | undefined): number {
   if (!body) return 0;
-  return countWords(body.replace(/!\[[^\]]*\]\([^)]*\)/g, " "));
+  // Markdown gambar bukan kata isi, URL apa pun: gambar URL
+  // tidak aman memang tidak dirender (tetap teks literal di
+  // artikel), tapi sintaks ![alt](url)-nya tidak boleh ikut
+  // menggelembungkan durasi baca.
+  return materiWordCount(
+    parseMateriArticle(body.replace(IMAGE_INLINE_RE, "")),
+  );
+}
+
+/**
+ * Kelompok chip klasifikasi detail materi: Tipe, Tema, Level,
+ * Kata Kunci. Nilai yang sama (tanpa peduli huruf besar/kecil)
+ * hanya tampil sekali, di kelompok pertamanya; semua chip
+ * menuju satu jalur Filter /materi.
+ */
+export interface MateriChipGroup {
+  label: string;
+  chips: { label: string; href: string }[];
+}
+
+export function materiClassificationGroups(m: {
+  typeLabel?: string | null;
+  theme?: string | null;
+  level?: string | null;
+  keywords?: string[] | null;
+}): MateriChipGroup[] {
+  const seen = new Set<string>();
+  const take = (value: string | null | undefined): string | null => {
+    const label = (value ?? "").trim();
+    if (!label) return null;
+    const key = label.toLocaleLowerCase("id");
+    if (seen.has(key)) return null;
+    seen.add(key);
+    return label;
+  };
+  const groups: MateriChipGroup[] = [];
+  const add = (label: string, param: string, values: (string | null | undefined)[]) => {
+    const chips = values
+      .map(take)
+      .filter((v): v is string => v !== null)
+      .map((v) => ({ label: v, href: `/materi?${param}=${encodeURIComponent(v)}` }));
+    if (chips.length > 0) groups.push({ label, chips });
+  };
+  add("Tipe", "tipe", [m.typeLabel]);
+  add("Tema", "tema", [m.theme]);
+  add("Level", "level", [m.level]);
+  add("Kata Kunci", "q", m.keywords ?? []);
+  return groups;
 }

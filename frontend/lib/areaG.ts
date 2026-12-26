@@ -25,7 +25,7 @@ export const AREA_G_SLUGS = [
 ] as const;
 
 export const AREA_G_ATTRIBUTION =
-  "Dataset subset AKSPEN RUSA. Cuplikan dan kutipan: karya domain publik, atribusi pada tiap entri.";
+  "Cuplikan dan kutipan dari karya domain publik.";
 
 export function normalizeText(text: string): string {
   return text
@@ -445,6 +445,13 @@ export function concordance(
       for (;;) {
         const at = hay.indexOf(q, from);
         if (at < 0) break;
+        // Batas kata: "hati" tidak boleh kena "perhatian".
+        const before = at > 0 ? hay[at - 1] : " ";
+        const after = hay[at + q.length] ?? " ";
+        if (/[a-z0-9]/.test(before) || /[a-z0-9]/.test(after)) {
+          from = at + 1;
+          continue;
+        }
         // Potong konteks dari teks asli sebisa mungkin sejajar
         // indeks ternormalisasi (panjang sama untuk teks Latin).
         const left = line.slice(Math.max(0, at - 48), at).trimStart();

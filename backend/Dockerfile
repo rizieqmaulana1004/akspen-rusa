@@ -1,7 +1,7 @@
 # AKSPEN RUSA backend — production image.
 # Migrations are embedded in the binary (backend/migrations), so the
 # runtime image needs nothing but the binary itself.
-FROM golang:1.23-alpine AS build
+FROM golang:1.24-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

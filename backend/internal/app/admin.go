@@ -896,7 +896,11 @@ type adminUser struct {
 	// Utama (both users.role='admin'); PermissionsCustom can.
 	AkspenRole        string `json:"akspen_role,omitempty"`
 	PermissionsCustom bool   `json:"permissions_custom"`
-	EmailVerified     *bool  `json:"email_verified,omitempty"`
+	// Permissions: set izin Admin biasa, hanya diisi
+	// listAdminUsers untuk aktor Super User (UI beri izin di
+	// popup Member). Admin Utama = nil (set default).
+	Permissions   []string `json:"permissions,omitempty"`
+	EmailVerified *bool    `json:"email_verified,omitempty"`
 	// Role/Roles are the activity-derived display roles (same
 	// composeRoles as /me): a fresh creator reads "creator", an
 	// editor with no book reads "editor" — never the stored
@@ -1103,6 +1107,40 @@ func (s *server) listAdminUsers(w http.ResponseWriter, r *http.Request) {
 	if err := rows.Err(); err != nil {
 		s.serverError(w, err)
 		return
+	}
+	// Super User yang memberi izin: sertakan set izin tiap
+	// Admin biasa di halaman ini (satu query, bukan N+1).
+	if u.Role == "super_admin" {
+		ids := []string{}
+		for _, usr := range users {
+			if usr.AkspenRole == "admin" {
+				ids = append(ids, usr.ID)
+			}
+		}
+		if len(ids) > 0 {
+			prows, perr := s.pool.Query(r.Context(),
+				`SELECT user_id::text, permission FROM admin_permissions
+				  WHERE user_id = ANY($1::uuid[]) AND permission <> $2
+				  ORDER BY permission`, ids, customPermissionSentinel)
+			if perr == nil {
+				byUser := map[string][]string{}
+				for prows.Next() {
+					var uid, perm string
+					if prows.Scan(&uid, &perm) == nil {
+						byUser[uid] = append(byUser[uid], perm)
+					}
+				}
+				prows.Close()
+				for i := range users {
+					if users[i].AkspenRole == "admin" {
+						users[i].Permissions = byUser[users[i].ID]
+						if users[i].Permissions == nil {
+							users[i].Permissions = []string{}
+						}
+					}
+				}
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"users": users, "total": total, "limit": limit,

@@ -16,7 +16,6 @@ import {
 } from "react";
 import { DictionaryPopup } from "@/components/DictionaryPopup";
 import {
-  attributionText,
   fetchToolsEntries,
   type DisplayEntry,
   type ToolEntry,
@@ -301,7 +300,7 @@ export function EntryList({
             aria-hidden="true"
             className="py-3 text-center text-[13px] font-semibold text-ink/45 dark:text-white/45"
           >
-            Memuat lagi…
+            Memuat…
           </li>
         ) : hasMore ? (
           <li className="py-3 text-center">
@@ -336,7 +335,8 @@ export function EntryPopup({
   onClose: () => void;
   children?: ReactNode;
 }) {
-  const attribution = attributionText(entry.source, entry.license);
+  // Atribusi sumber/lisensi cukup di /kredit-lisensi, tidak
+  // diulang di popup member (audit tools 2026-12-27).
   return (
     <DictionaryPopup eyebrow={eyebrow} title={entry.term} onClose={onClose}>
       <p className="break-words text-[15px] leading-7 text-ink/85 dark:text-white/85">
@@ -353,11 +353,6 @@ export function EntryPopup({
         </p>
       ) : null}
       {children}
-      {attribution ? (
-        <p className="mt-4 break-words text-[12px] leading-5 text-ink/50 dark:text-white/50">
-          {attribution}
-        </p>
-      ) : null}
     </DictionaryPopup>
   );
 }

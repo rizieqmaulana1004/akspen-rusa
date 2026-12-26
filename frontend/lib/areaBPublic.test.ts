@@ -103,7 +103,10 @@ test("chrome opacity 70 + toggle tema tamu + search tutup/label", () => {
 
 test("hitung kata empty ringkas + prompt satu utama + tanya ai daftar", () => {
   const client = read("components/ToolsBelajarClient.tsx");
-  assert.match(client, /statistiknya langsung muncul/);
+  // Empty ringkas: satu baris status + tombol hasil nonaktif,
+  // statistik lengkap baru di popup sesudah ada teks.
+  assert.match(client, /Tulis atau tempel teks, hitungannya langsung jalan\./);
+  assert.match(client, /disabled=\{!hasText\}/);
   assert.match(client, /\/register\?next=\/tools\/tanya-ai/);
   const ai = read("components/AiAnalysisTools.tsx");
   assert.match(ai, /generated && !popupOpen/);

@@ -436,7 +436,7 @@ func (s *server) listFeatureFlags(w http.ResponseWriter, r *http.Request) {
 func (s *server) adminListFeatureFlags(
 	w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionToolsManage) {
 		return
 	}
 	rows, err := s.pool.Query(r.Context(),
@@ -469,7 +469,7 @@ var featureFlagKeyRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,79}$`)
 func (s *server) adminPutFeatureFlag(
 	w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionToolsManage) {
 		return
 	}
 	key := chi.URLParam(r, "key")
@@ -608,7 +608,7 @@ func (s *server) snapshotGlossary(ctx context.Context, tx pgx.Tx,
 func (s *server) adminImportGlossary(
 	w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionDatasetManage) {
 		return
 	}
 	var body struct {
@@ -710,7 +710,7 @@ func (s *server) adminImportGlossary(
 func (s *server) adminListDatasetSnapshots(
 	w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionDatasetManage) {
 		return
 	}
 	kind := strings.TrimSpace(r.URL.Query().Get("kind"))
@@ -745,7 +745,7 @@ func (s *server) adminListDatasetSnapshots(
 func (s *server) adminRollbackDatasetSnapshot(
 	w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionDatasetManage) {
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -1014,7 +1014,7 @@ func (s *server) listKilledSources(w http.ResponseWriter, r *http.Request) {
 func (s *server) adminPutSourceKillSwitch(
 	w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionDatasetManage) {
 		return
 	}
 	sourceID := chi.URLParam(r, "sourceId")

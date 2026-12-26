@@ -37,6 +37,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -126,6 +127,12 @@ func (s *server) saveImageUpload(w http.ResponseWriter, r *http.Request, field, 
 		writeError(w, http.StatusBadRequest, "invalid_cover_type")
 		return "", false
 	}
+	// Orientasi EXIF dibaca sebelum sanitasi membuangnya,
+	// supaya hasil convert WebP tampil tegak (image_webp.go).
+	orientation := 1
+	if ext == ".jpg" {
+		orientation = jpegOrientation(data)
+	}
 	// Sniffing only proves the first bytes look like an image.
 	// Validate the container, strip metadata, and drop anything
 	// appended after the image proper before storing.
@@ -134,6 +141,18 @@ func (s *server) saveImageUpload(w http.ResponseWriter, r *http.Request, field, 
 		writeError(w, http.StatusBadRequest, "invalid_cover_type")
 		return "", false
 	}
+	// Convert WebP otomatis + varian kartu/detail untuk
+	// banners/covers/avatars. Gagal convert (animasi, decode
+	// rusak, piksel raksasa) bukan gagal unggah: berkas hasil
+	// sanitasi disimpan apa adanya seperti sebelumnya.
+	var variants map[int][]byte
+	if converted, ok := convertToWebP(r.Context(), data, ext, subdir, orientation); ok {
+		data, ext, variants = converted.main, ".webp", converted.variants
+	}
+	totalBytes := int64(len(data))
+	for _, variant := range variants {
+		totalBytes += int64(len(variant))
+	}
 	// Kuota total (akspen_uploads.go) + cleanup yatim
 	// oportunistik sebelum file baru masuk disk.
 	uploaderID := ""
@@ -141,7 +160,7 @@ func (s *server) saveImageUpload(w http.ResponseWriter, r *http.Request, field, 
 		uploaderID = u.ID
 	}
 	s.cleanupOrphanUploads(r.Context())
-	if !s.checkUploadQuota(r.Context(), uploaderID, int64(len(data))) {
+	if !s.checkUploadQuota(r.Context(), uploaderID, totalBytes) {
 		writeError(w, http.StatusRequestEntityTooLarge, "upload_quota_exceeded")
 		return "", false
 	}
@@ -175,7 +194,16 @@ func (s *server) saveImageUpload(w http.ResponseWriter, r *http.Request, field, 
 		s.serverError(w, err)
 		return "", false
 	}
-	s.registerUpload(r.Context(), uploaderID, subdir, name, int64(len(data)))
+	// Varian di samping berkas utama (<acak>-480.webp dst).
+	// Gagal tulis varian tidak menggagalkan unggahan: varian
+	// dibuat ulang malas saat pertama diminta (serve).
+	base := strings.TrimSuffix(name, ext)
+	for width, variant := range variants {
+		writeFileIfAbsent(variantPath(dir, base, width), variant)
+	}
+	// Registry hanya berkas utama: varian mengikuti nasib
+	// utamanya di cleanup yatim (akspen_uploads.go).
+	s.registerUpload(r.Context(), uploaderID, subdir, name, totalBytes)
 	return "/uploads/" + subdir + "/" + name, true
 }
 
@@ -269,11 +297,53 @@ func (s *server) serveUploadedImage(w http.ResponseWriter, r *http.Request, subd
 
 func (s *server) serveUploadedImageCache(w http.ResponseWriter, r *http.Request, subdir, cacheControl string) {
 	name := chi.URLParam(r, "name")
-	if !coverNameRe.MatchString(name) {
+	match := variantNameRe.FindStringSubmatch(name)
+	if match == nil {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
-	path := filepath.Join(s.uploadsSubdir(subdir), name)
+	base, variantWidth := match[1], match[2]
+	dir := s.uploadsSubdir(subdir)
+	path := filepath.Join(dir, name)
+	// Varian WebP gambar lama yang belum dibuat (atau utama
+	// .webp dari original .jpg/.png): buat sekali dari berkas
+	// utama, terserialisasi, original tidak disentuh. Lebar
+	// di luar spec subdir tidak pernah dibuatkan (anti CPU
+	// DoS lewat lebar karangan) dan langsung 404.
+	if variantWidth != "" {
+		spec, known := webpSpecs[subdir]
+		allowed := false
+		if known {
+			for _, width := range spec.widths {
+				if variantWidth == strconv.Itoa(width) {
+					allowed = true
+				}
+			}
+		}
+		if !allowed {
+			writeError(w, http.StatusNotFound, "not_found")
+			return
+		}
+	}
+	if !fileExists(path) {
+		if _, known := webpSpecs[subdir]; known {
+			ensureWebPVariants(r.Context(), dir, subdir, base)
+		}
+		if !fileExists(path) {
+			// Convert tidak bisa (animasi/rusak/raksasa):
+			// sajikan original apa adanya supaya srcset
+			// frontend tidak broken. Cache pendek: berkas
+			// ini bukan varian yang diminta.
+			for _, ext := range []string{".webp", ".jpg", ".png"} {
+				if fileExists(filepath.Join(dir, base+ext)) {
+					name = base + ext
+					path = filepath.Join(dir, name)
+					cacheControl = "public, max-age=3600"
+					break
+				}
+			}
+		}
+	}
 	// A symlink inside the upload dir (planted via some other
 	// bug or local access) must not turn this public route into
 	// a file-read primitive.

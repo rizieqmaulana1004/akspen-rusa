@@ -16,7 +16,7 @@ import { GuideLayout, type GuideContent } from "@/components/GuideLayout";
 const CONTENT: GuideContent = {
   title: "Panduan Editor Studio Sastra",
   subtitle:
-    "Panduan ini khusus untuk editor Studio Sastra, terpisah dari Panduan Belajar. Di sinilah Anda menemukan perintah simbol, dialog sekali ketik koma, Tokoh & Kata, Kerangka, kotak teks, dan alat bantu menulis lainnya. Seluruh perintah dapat diketuk di ponsel, tanpa tombol Ctrl. Tulisan Anda bersifat pribadi dan tidak diterbitkan.",
+    "Perintah simbol, dialog, Tokoh & Kata, Kerangka, dan kotak teks di editor Studio Sastra. Semua dapat diketuk di ponsel. Tulisan Anda pribadi, tidak diterbitkan.",
   sections: [
     {
       id: "mulai",
@@ -40,7 +40,7 @@ const CONTENT: GuideContent = {
         "**Berpindah halaman.** Sidebar memuat daftar bab serta dokumen privat yang berkelompok menurut jenisnya: Kerangka, Struktur Konflik, dan Catatan. Apabila Anda memiliki lebih dari satu karya, karya dapat diganti melalui pilihan di bagian atas sidebar.",
         "**Membuat halaman baru.** Ketuk tombol + Tambah, lalu pilih jenis halamannya: Bab, Kerangka, Struktur Konflik, Catatan, atau Tokoh. Kata dan istilah bukan jenis halaman; keduanya dikelola tersendiri pada panel Tokoh & Kata.",
         "**Mengurutkan bab.** Ketuk Urutkan pada kepala Daftar Bab, lalu seret bab atau gunakan tombol naik dan turun. Menu ⋯ pada setiap bab memuat pilihan untuk menghapus bab tersebut.",
-        "**Alat Tulis di kaki sidebar.** Kelompok Alat Tulis memuat Tokoh & Kata, Sematkan di Samping, Pratinjau, Cari & Ganti, Riwayat Versi, Generator Nama Tokoh, Wawasan Penulis, serta Ekspor & Impor Naskah. Di bawahnya terdapat jalan kembali ke Studio dan tombol Pengaturan untuk kenyamanan menulis.",
+        "**Alat Tulis di kaki sidebar.** Tokoh & Kata, Sematkan di Samping, Pratinjau, Cari & Ganti, Riwayat Versi, Generator Nama Tokoh, Wawasan Penulis, serta Ekspor & Impor Naskah.",
         "**Menu ⋯ pada bar atas.** Menu ini memuat Pratinjau, Kenyamanan Menulis, Tokoh & Kata, Sematkan di Samping, Mode Fokus, dan Perintah Simbol yang membuka panduan editor ini.",
       ],
     },
@@ -52,8 +52,8 @@ const CONTENT: GuideContent = {
       bullets: [
         "**Susun dengan panduan.** Memilih Kerangka akan membuka Panduan Mengisi Kerangka terlebih dahulu: premis dan tema, tokoh utama, struktur konflik, hingga akhir cerita. Setiap langkah dapat dilewati, atau Anda dapat langsung membuat kerangka kosong.",
         "**Terisi secara otomatis.** Kerangka terisi dari jawaban Anda, sinopsis dan genre karya, entri Tokoh, serta grafik Struktur Konflik. Bagian yang terisi otomatis ditandai ✦. Tombol Sinkronkan Ulang hanya mengisi bagian yang masih kosong; suntingan manual Anda tidak akan ditimpa.",
-        "**Format yang lengkap.** Kerangka memuat logline, premis, tema, janji genre, akhir cerita, serta tokoh utama beserta keinginan, kebutuhan, luka batin, dan perubahannya. Di bawahnya terdapat struktur per volume dan kerangka per bab: tujuan, konflik, perubahan, dan kait akhir bab.",
-        "**Struktur Konflik yang visual.** Konflik, petunjuk, peristiwa, tokoh, pengungkapan, dan bab tampil sebagai simpul-simpul yang disambung garis: menyebabkan, mengarah ke, mengungkap, atau berhubungan. Seret simpulnya, hubungkan, perbesar tampilannya, atau rapikan secara otomatis. Catatan adalah teks bebas untuk keperluan apa pun.",
+        "**Isi kerangka.** Logline, premis, tema, akhir cerita, tokoh utama, serta struktur per volume dan per bab.",
+        "**Struktur Konflik.** Konflik, petunjuk, peristiwa, dan tokoh tampil sebagai simpul yang saling terhubung. Catatan adalah teks bebas.",
         "**Selalu privat.** Kerangka, Struktur Konflik, dan Catatan adalah dokumen pribadi penulis. Dokumen tersebut tidak pernah diterbitkan dan tersimpan secara otomatis. Dokumen yang sedang dibuka dapat dihapus melalui menu ⋯ pada bar atas.",
       ],
     },
@@ -77,7 +77,7 @@ const CONTENT: GuideContent = {
       intro:
         "Dialog adalah unsur yang paling sering ditulis, sehingga pemicunya adalah koma, tanda yang berada pada halaman pertama papan ketik ponsel, tanpa perlu mencari simbol ~.",
       bullets: [
-        "**Mulai dengan koma.** Pada awal paragraf, ketik koma, lalu pilih tag-nya: kata, tanya, jawab, sapa, seru, teriak, bisik, gumam, bentak, tukas, timpal, jerit, raung, rengek, mohon, ancam, ejek, gerutu, isak, seluruhnya 60 tag. Ketik untuk menyaring pilihan.",
+        "**Mulai dengan koma.** Pada awal paragraf, ketik koma lalu pilih tag dialognya. Ketik untuk menyaring pilihan.",
         "**Format tersusun sendiri.** Hasilnya langsung berbentuk \",\" teriak, dengan kursor berada di dalam tanda kutip. Anda tinggal mengetikkan dialognya, lalu nama tokohnya, atau panggil tokoh itu dengan @.",
         "**Tutup, lalu pilih tag.** Apabila dialog sudah telanjur ditulis, tutuplah dengan ,\" dan saran tag akan muncul. Koma setelah tanda kutip penutup pun dapat digunakan, misalnya \"Pergi sana\", lalu pilih tag; koma Anda akan digeser masuk ke dalam tanda kutip, tidak menjadi ganda.",
         "**Koma biasa tetap aman.** Koma setelah huruf adalah tanda baca biasa dan tidak pernah memicu menu: \"Dia pergi, lalu…\" tidak akan terganggu.",
@@ -90,7 +90,7 @@ const CONTENT: GuideContent = {
       intro:
         "Dua hal saja yang perlu Anda simpan untuk setiap karya: tokoh, serta kata dan istilah yang sering Anda pakai.",
       bullets: [
-        "**Tokoh dan istilah.** Simpanlah nama jurus, istilah khusus, atau ejaan khas yang kerap muncul, lengkap dengan ringkasan dan detailnya. Tokoh dapat dibuat melalui popup + Tambah, panel Tokoh & Kata, atau dengan mengetikkan @NamaBaru. Kata dan istilah dikelola pada panel Tokoh & Kata melalui tombol Kata Baru, atau melalui @NamaBaru.",
+        "**Tokoh dan istilah.** Simpan tokoh serta kata/istilah yang sering Anda pakai, lengkap dengan ringkasannya.",
         "**Panggil dengan @.** Ketik @ di editor, pilih entrinya, lalu tekan Enter. Namanya akan tertulis dan terhubung; ketuk atau arahkan kursor ke nama tersebut untuk melihat ringkasannya dan menyunting entrinya.",
         "**Buat entri baru di tempat.** @NamaBaru menawarkan pembuatan Tokoh baru atau Kata baru langsung dari editor, tanpa memutus alur menulis.",
         "**Saran nama saat mengetik.** Apabila Anda mulai mengetikkan nama tokoh yang sudah tersimpan, saran akan muncul dan dapat diterima dengan Tab. Fitur ini dapat dimatikan pada Pengaturan kenyamanan menulis.",
@@ -140,7 +140,7 @@ const CONTENT: GuideContent = {
       intro:
         "Alat-alat berikut tinggal di kelompok Alat Tulis pada sidebar, dan sebagian juga dapat dipanggil melalui menu /.",
       bullets: [
-        "**Sematkan di Samping.** Sematkan Kerangka, Struktur Konflik, Catatan, atau Tokoh & Kata agar tetap terlihat sambil menulis. Pada desktop panelnya berdampingan dan lebarnya dapat diseret; pada ponsel panelnya membuka sebagai lembar tersendiri. Isi sematan bersifat hanya-baca dan dapat dimuat ulang atau dibuka penuh kapan saja.",
+        "**Sematkan di Samping.** Kerangka, Catatan, atau Tokoh & Kata tetap terlihat sambil menulis.",
         "**Pratinjau.** Lihatlah bab Anda sebagaimana naskah yang rapi, tanpa rel ikon dan bar perintah. Pratinjau hanya untuk bab, bukan dokumen privat.",
         "**Cari & Ganti.** Gantilah sebuah kata di seluruh karya sekaligus, setelah melihat pratinjau jumlah kecocokannya di setiap bab.",
         "**Riwayat Versi.** Setiap penyimpanan meninggalkan versi. Anda dapat melihat versi lama dan memulihkannya; isi bab saat ini tetap tersimpan sebagai versi baru, sehingga tidak ada yang hilang.",
@@ -156,21 +156,10 @@ const CONTENT: GuideContent = {
       intro:
         "Editor yang nyaman membuat kalimat mengalir lebih lama. Seluruh pengaturan ini tersimpan untuk akun Anda di perangkat yang dipakai.",
       bullets: [
-        "**Pengaturan kenyamanan.** Tombol Pengaturan di kaki sidebar, atau Kenyamanan Menulis pada menu ⋯, membuka pengaturan ukuran huruf, jarak baris, lebar kolom, lebar panel samping, tint hangat malam, dan peredupan paragraf lain.",
-        "**Bantuan menulis otomatis.** Pada panel yang sama, Anda dapat mengaktifkan atau mematikan huruf besar awal kalimat, penghapusan spasi sebelum tanda baca, perapian spasi ganda, perubahan -- menjadi —, perubahan ... menjadi …, petunjuk menulis, saran nama Tokoh, serta tanda kutip pintar.",
+        "**Pengaturan kenyamanan.** Ukuran huruf, jarak baris, lebar kolom, dan peredupan paragraf lain diatur lewat tombol Pengaturan.",
+        "**Bantuan menulis otomatis.** Huruf besar awal kalimat, tanda kutip pintar, dan sejenisnya dapat diaktifkan atau dimatikan pada panel yang sama.",
         "**Mode fokus.** Mode fokus menyembunyikan sidebar, rel ikon, dan bar perintah, menyisakan naskah dan hitungan kata. Keluarlah melalui tombol Keluar Fokus atau tombol Esc.",
         "**Bar yang menyingkir.** Saat Anda menggulir ke bawah untuk menulis, bar atas dan bar bawah ponsel menyingkir dengan halus; gulirlah ke atas, dan keduanya kembali. Ketuk area kosong editor untuk memunculkannya kembali.",
-      ],
-    },
-    {
-      id: "mesin-tik",
-      title: "Mode mesin tik selalu aktif",
-      intro:
-        "Seperti mesin tik, baris yang sedang Anda tulis selalu berada di tengah layar.",
-      bullets: [
-        "**Selalu di tengah.** Baris yang sedang ditulis mengikuti kursor dan tetap berada di tengah layar. Mode ini tidak dapat dimatikan.",
-        "**Membaca teks lama.** Gulirlah secara manual, dengan roda mouse, sentuhan, bilah gulir, atau PageUp, atau pindahkan kursor ke teks lama. Pemusatan akan berhenti untuk sementara.",
-        "**Kembali menulis.** Mulailah mengetik lagi, kembalilah ke posisi menulis di akhir bab, atau tekan End; pemusatan akan berjalan kembali secara otomatis.",
       ],
     },
     {
@@ -181,8 +170,18 @@ const CONTENT: GuideContent = {
       bullets: [
         "**Tersimpan otomatis.** Setiap perubahan disimpan ke akun Anda, dan statusnya selalu terlihat pada bar atas. Menu /simpan atau Ctrl/⌘ + S menyimpan saat itu juga.",
         "**Draf lokal.** Apabila koneksi terputus di tengah jalan, tulisan Anda tersimpan sebagai draf lokal di perangkat. Saat editor dibuka kembali, Anda dapat memulihkannya atau membuangnya.",
-        "**Konflik versi.** Apabila bab yang sama berubah di tab atau perangkat lain, penyimpanan otomatis berhenti agar tidak menimpa versi tersebut. Anda dapat memuat versi server atau menimpanya dengan versi Anda; tulisan Anda tidak hilang selama Anda belum memilih.",
+        "**Konflik versi.** Bila bab berubah di perangkat lain, Anda memilih versi mana yang dipakai; tulisan Anda tidak hilang sebelum memilih.",
         "**Urungkan dan ulangi.** Tombol Urung dan Ulang pada bar bawah ponsel, serta rel ikon desktop, mengembalikan atau mengulang perubahan terakhir Anda.",
+      ],
+    },
+    {
+      id: "ponsel-desktop",
+      title: "Ponsel dan desktop",
+      intro: "Seluruh perintah nyaman diketuk di ponsel; di desktop ada pintasan papan ketik.",
+      bullets: [
+        "**Bar bawah ponsel.** Dialog, @ Tokoh, Kotak, Urung, format, Rata, dan Ulang semuanya dapat diketuk. Koma dan @ berada di halaman pertama papan ketik.",
+        "**Pintasan desktop.** Ctrl/⌘ + B/I/U untuk format, Ctrl/⌘ + S simpan sekarang, Ctrl/⌘ + Shift + F mode fokus, Esc menutup menu atau keluar dari fokus.",
+        "**Mode mesin tik.** Baris yang sedang ditulis selalu berada di tengah layar; menggulir manual menghentikannya sementara.",
       ],
     },
     {
@@ -194,31 +193,6 @@ const CONTENT: GuideContent = {
         "**Impor naskah lama.** Melalui Impor Naskah, unggahlah berkas .txt atau .md. Bab terdeteksi secara otomatis dari judul seperti \"Bab 1\" atau \"# Judul\"; periksalah pratinjaunya, buang bab yang tidak diperlukan, lalu impor sebagai draf pribadi.",
         "**Ekspor kapan saja.** Eksporlah seluruh naskah Anda melalui Kelola Karya atau Ekspor Naskah ke PDF, DOC, TXT, MD, atau EPUB. Simpanlah salinan penting Anda sendiri.",
         "**Tanpa batas dan jadwal.** Tidak ada batas kata minimum dan tidak ada jadwal terbit. Menulislah sebebasnya; tulisan Anda tersimpan secara otomatis di akun Anda.",
-      ],
-    },
-    {
-      id: "hp",
-      title: "Menulis dari ponsel",
-      intro: "Seluruh perintah dirancang agar nyaman diketuk dengan ibu jari.",
-      bullets: [
-        "**Bar bawah yang lengkap.** Tombol Dialog, @ Tokoh, Kotak, Urung, format tebal, miring, garis bawah, dan coret yang berganti setiap ketukan, Rata, serta Ulang, semuanya dapat diketuk. Menu / tetap dapat diketik dari papan ketik.",
-        "**Simbol penting di halaman pertama.** Koma untuk dialog dan @ untuk tokoh berada pada halaman pertama papan ketik, tanpa perlu membuka halaman simbol.",
-        "**Sidebar sebagai laci.** Daftar bab membuka sebagai laci dari kiri dan menutup dengan ketukan di luarnya; daftar bab yang panjang menggulir di dalam kotaknya sendiri.",
-      ],
-    },
-    {
-      id: "desktop",
-      title: "Bonus desktop (opsional)",
-      intro:
-        "Bagi yang menulis di desktop, pintasan papan ketik berikut dapat mempercepat menulis Anda.",
-      rows: [
-        { keys: "Ctrl/⌘ + B / I / U", text: "Tebal, miring, garis bawah." },
-        { keys: "Ctrl/⌘ + S", text: "Simpan sekarang." },
-        { keys: "Ctrl/⌘ + Shift + F", text: "Mode fokus." },
-        { keys: "Alt + ↑ / ↓", text: "Memindahkan paragraf." },
-        { keys: "Ctrl/⌘ + D", text: "Menduplikat paragraf." },
-        { keys: "Ctrl/⌘ + / atau ?", text: "Membuka panduan editor ini." },
-        { keys: "Esc", text: "Menutup menu atau panel, keluar dari mode fokus." },
       ],
     },
   ],

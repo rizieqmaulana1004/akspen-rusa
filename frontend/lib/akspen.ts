@@ -30,6 +30,9 @@ export interface AkspenMaterial {
   material_type_id?: string;
   summary: string;
   body?: string;
+  /** Jumlah kata isi bila backend mengirimnya di daftar;
+   *  durasi kartu dihitung dari angka ini. */
+  word_count?: number | null;
   image_url: string;
   level: string;
   duration: string;
@@ -354,8 +357,12 @@ export async function adminUploadAkspenMaterialImage(
 }
 
 export interface MateriAccess {
-  /** Admin ke atas selalu boleh membuka Studio Materi. */
+  /** Izin bidang Materi (tulis/edit penuh). */
   can_write_materials: boolean;
+  /** Izin bidang Editor Cover (ganti cover saja). */
+  can_edit_cover?: boolean;
+  permissions_custom?: boolean;
+  role?: string;
 }
 
 export async function fetchMateriAccess(): Promise<MateriAccess> {

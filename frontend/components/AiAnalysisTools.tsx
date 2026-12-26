@@ -54,10 +54,68 @@ function localStats(text: string) {
   };
 }
 
+/** Hitungan spesifik per jenis: bab/dialog/narasi tidak boleh
+ *  menghasilkan vonis cepat yang identik. */
+function localSpecific(kind: Exclude<AkspenAiToolKind, "prompt">, text: string): string[] {
+  const lines: string[] = [];
+  const sentences = text.split(/[.!?…]+/).map((x) => x.trim()).filter(Boolean);
+  const paragraphs = text.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+  const dialogTurns = text.match(/[“"][^”"]*[”"]/g) ?? [];
+  if (kind === "bab") {
+    const first100 = text.split(/\s+/).slice(0, 100).join(" ");
+    const hook = /[“"]/.test(first100)
+      ? "Pembuka langsung dialog"
+      : /\?/.test(sentences[0] ?? "")
+        ? "Pembuka berupa pertanyaan"
+        : "Pembuka narasi/deskripsi";
+    const sceneBreaks = (text.match(/^\s*(\*\*\*|---|###)\s*$/gm) ?? []).length;
+    const names = new Set(
+      [...text.matchAll(/\b[A-Z][a-z]{2,}\b/g)].map((m) => m[0]),
+    );
+    lines.push(`${hook}. Paragraf pertama ${(paragraphs[0] ?? "").split(/\s+/).filter(Boolean).length} kata.`);
+    lines.push(`${paragraphs.length} paragraf · ${sceneBreaks} pemisah adegan · ${names.size} nama berkapital terbaca.`);
+    const last = sentences[sentences.length - 1] ?? "";
+    lines.push(last.length > 0 && last.length < 60
+      ? "Kalimat penutup pendek, cenderung menggantung."
+      : "Kalimat penutup panjang, cenderung menutup rapi.");
+  } else if (kind === "dialog") {
+    const turnWords = dialogTurns.map((t) =>
+      t.replace(/[“”"]/g, "").trim().split(/\s+/).filter(Boolean).length);
+    const avgTurn = turnWords.length
+      ? Math.floor(turnWords.reduce((a, b) => a + b, 0) / turnWords.length) : 0;
+    const longest = turnWords.length ? Math.max(...turnWords) : 0;
+    const tags = text.match(/\b(kata|ujar|tanya|jawab|seru|bisik|teriak|gumam|sahut|tukas|celetuk)\b/gi) ?? [];
+    const tagKinds = new Set(tags.map((t) => t.toLowerCase())).size;
+    const questions = dialogTurns.filter((t) => t.includes("?")).length;
+    lines.push(`${dialogTurns.length} giliran bicara · rata-rata ${avgTurn} kata/giliran · terpanjang ${longest} kata.`);
+    lines.push(`${tags.length} dialog tag dari ${tagKinds} jenis kata · ${questions} giliran berupa pertanyaan.`);
+    if (dialogTurns.length > 0 && tags.length === 0) {
+      lines.push("Tidak ada dialog tag terbaca; pastikan pembaca tahu siapa yang bicara.");
+    }
+  } else {
+    const narration = text.replace(/[“"][^”"]*[”"]/g, " ");
+    const count = (re: RegExp) => [...narration.matchAll(re)].length;
+    const first = count(/\b(aku|saya|gue|kami|kita)\b/gi);
+    const third = count(/\b(dia|ia|mereka|beliau)\b/gi);
+    const passive = count(/\bdi[a-z]{3,}\b/gi);
+    const telling = count(/\b(marah|sedih|takut|senang|bahagia|gugup|malu|kecewa|lega|cemas)\b/gi);
+    const sensory = count(/\b(bau|aroma|suara|bunyi|terdengar|terlihat|tampak|lembut|kasar|dingin|panas|gelap|terang|manis|pahit)\b/gi);
+    lines.push(`Kata ganti narasi: orang pertama ${first}x, orang ketiga ${third}x (dialog tidak dihitung).`);
+    lines.push(`Pasif di- ${passive}x · kata emosi langsung ${telling}x · kata indra ${sensory}x.`);
+    if (telling > sensory && telling >= 3) {
+      lines.push("Emosi lebih sering disebut daripada ditunjukkan lewat indra/aksi.");
+    }
+  }
+  return lines;
+}
+
 function localVerdict(kind: AkspenAiToolKind, s: ReturnType<typeof localStats>): string {
   const notes: string[] = [];
   if (kind === "dialog" && s.dialogPct < 15) notes.push("Porsi dialog kecil, adegan terasa diceritakan, bukan dimainkan.");
   if (kind === "dialog" && s.dialogPct > 70) notes.push("Dialog mendominasi, sisipkan aksi/deskripsi penanda suasana.");
+  if (kind === "bab" && s.paragraphs <= 2 && s.words > 300) notes.push("Bab panjang tapi paragrafnya sangat sedikit, pembaca tidak dapat jeda adegan.");
+  if (kind === "bab" && s.dialogPct === 0 && s.words > 200) notes.push("Tidak ada dialog sama sekali di bab ini, tokoh belum terdengar suaranya.");
+  if (kind === "narasi" && s.dialogPct > 60) notes.push("Isinya kebanyakan dialog, narasinya tipis untuk dinilai sebagai narasi.");
   if (s.longSentences > 0) notes.push(`${s.longSentences} kalimat lebih dari 30 kata, coba pecah biar napasnya enak.`);
   if (s.avgSentence > 25) notes.push("Rata-rata kalimat panjang, ritme bisa terasa berat.");
   if (s.repeats.length) notes.push(`Kata berulang: ${s.repeats.map((r) => `${r.word} (${r.count}x)`).join(", ")}.`);
@@ -67,7 +125,11 @@ function localVerdict(kind: AkspenAiToolKind, s: ReturnType<typeof localStats>):
 
 // Statistik lokal hanya tampil di popup hasil, bukan nempel di
 // bawah textarea. Di halaman cukup penghitung kata ringkas.
-function LocalStats({ stats }: { stats: ReturnType<typeof localStats> }) {
+function LocalStats({ stats, kind, text }: {
+  stats: ReturnType<typeof localStats>;
+  kind?: Exclude<AkspenAiToolKind, "prompt">;
+  text?: string;
+}) {
   return (
     <div className="space-y-3">
       <div>
@@ -86,6 +148,11 @@ function LocalStats({ stats }: { stats: ReturnType<typeof localStats> }) {
           {`Kata berulang: ${stats.repeats.map((r) => `${r.word} (${r.count}x)`).join(", ")}.`}
         </p>
       ) : null}
+      {kind && text ? localSpecific(kind, text).map((line) => (
+        <p key={line} className="text-sm leading-6 text-ink/70 dark:text-white/70">
+          {line}
+        </p>
+      )) : null}
     </div>
   );
 }
@@ -395,19 +462,20 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
               {busy ? busyLabel : alreadySent ? "Sudah Terkirim" : SUBMIT_LABEL[mode]}
             </button>
           ) : (
-            <Link
-              href={`/login?next=${encodeURIComponent(`/tools/${TOOL_SLUG[kind]}`)}`}
-              className="aks-btn-primary"
-            >
-              Masuk buat Dinilai
-            </Link>
+            <>
+              <button type="button" className="aks-btn-primary disabled:opacity-50"
+                disabled={stats.words < 10}
+                onClick={() => setLocalOpen(true)}>
+                Lihat Hasil Cepat
+              </button>
+              <Link
+                href={`/login?next=${encodeURIComponent(`/tools/${TOOL_SLUG[kind]}`)}`}
+                className="aks-btn-secondary"
+              >
+                Masuk buat Dinilai AI/Admin
+              </Link>
+            </>
           )}
-          {!authLoading && !user && stats.words > 0 ? (
-            <button type="button" className="aks-btn-secondary"
-              onClick={() => setLocalOpen(true)}>
-              Lihat Hasil Cepat
-            </button>
-          ) : null}
           {pendingPayload && user ? (
             <button type="button" disabled={busy}
               onClick={() => void retrySave()}
@@ -415,9 +483,6 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
               {busy ? "Mengirim…" : "Kirim Ulang"}
             </button>
           ) : null}
-          <Link href={riwayatHref} className="aks-btn-secondary">
-            Riwayat Analisis
-          </Link>
           {text ? (
             <button type="button" className="aks-btn-ghost" disabled={busy}
               onClick={() => {
@@ -472,7 +537,7 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
                   {error}
                 </p>
               ) : null}
-              <LocalStats stats={replyStats ?? stats} />
+              <LocalStats stats={replyStats ?? stats} kind={kind} text={text} />
               <AiAnalysisCard reply={reply} local={replyLocal} />
               {savedItem || mode !== "ai" ? (
                 <Link href={riwayatHref} className="aks-btn-secondary w-full">
@@ -490,7 +555,7 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
             onClose={() => setLocalOpen(false)}
           >
             <div className="space-y-3">
-              <LocalStats stats={stats} />
+              <LocalStats stats={stats} kind={kind} text={text} />
               <AiAnalysisCard reply={localVerdict(kind, stats)} local />
             </div>
           </AiResultPopup>
@@ -545,7 +610,7 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
                 <strong className="text-ink dark:text-white">Menunggu</strong>
                 {". Pantau status dan hasil penilaiannya di Riwayat Analisis. Teks aslimu tidak diubah."}
               </p>
-              <LocalStats stats={replyStats ?? stats} />
+              <LocalStats stats={replyStats ?? stats} kind={kind} text={text} />
               <Link href={riwayatHref} className="aks-btn-primary w-full">
                 Lihat Riwayat Analisis
               </Link>
@@ -631,17 +696,17 @@ export function PromptLatihanAi() {
           <input value={tema} onChange={(e) => setTema(e.target.value)}
             placeholder="Tema/genre (opsional)" aria-label="Tema prompt AI"
             className="aks-input w-full max-w-[240px] rounded-full" />
-          {user ? (
-            <button type="button" disabled={busy} onClick={() => void aiGenerate()} className="aks-btn-primary disabled:opacity-50">
-              {busy ? "Membuat…" : "Prompt AI"}
-            </button>
-          ) : (
-            <Link href={`/login?next=${encodeURIComponent("/tools/prompt-latihan")}`} className="aks-btn-primary">Masuk buat Prompt AI</Link>
-          )}
-          <button type="button" className="aks-btn-ghost"
+          <button type="button" className="aks-btn-primary"
             onClick={() => { setAiPrompt(""); setNote(""); setPrompt((prev) => randomPracticePrompt(prev)); setPopupLocal(true); setPopupOpen(true); setGenerated(true); }}>
             Prompt Cepat
           </button>
+          {user ? (
+            <button type="button" disabled={busy} onClick={() => void aiGenerate()} className="aks-btn-secondary disabled:opacity-50">
+              {busy ? "Membuat…" : "Prompt AI"}
+            </button>
+          ) : (
+            <Link href={`/login?next=${encodeURIComponent("/tools/prompt-latihan")}`} className="aks-btn-secondary">Masuk buat Prompt AI</Link>
+          )}
           <Link href="/praktik" className="aks-btn-ghost">Lanjut ke Ujian Praktik</Link>
         </div>
         <p className="mt-2 text-[13px] text-ink/55 dark:text-white/55">

@@ -288,7 +288,7 @@ export function ModalShell({
   return createPortal(
     <div
       ref={rootRef}
-      className={`${closing ? "aks-modal-out" : "aks-modal-backdrop"} fixed inset-0 ${layer === "confirm" ? "z-confirm" : "z-modal"} flex items-center justify-center overflow-y-auto p-3 sm:p-6 ${backdropClassName ?? "bg-ink/45 backdrop-blur-md dark:bg-black/60"}`}
+      className={`${closing ? "aks-modal-out" : "aks-modal-backdrop"} fixed inset-0 ${layer === "confirm" ? "z-confirm" : "z-modal"} flex items-center justify-center overflow-y-auto p-3 sm:p-6 ${backdropClassName ?? "bg-ink/50 backdrop-blur-lg dark:bg-black/65"}`}
       role="dialog"
       aria-modal="true"
       aria-label={label}
