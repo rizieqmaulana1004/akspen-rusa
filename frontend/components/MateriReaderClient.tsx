@@ -178,17 +178,9 @@ export function MateriReaderClient({ slug }: { slug: string }) {
             {`oleh ${MATERI_AUTHOR} · ${formatCompactCount(totalWords)} kata${materi.duration ? ` · ${materi.duration}` : ""}`}
           </p>
 
-          {materi.image_url && (
-            // Infografis utuh di awal artikel.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={akspenImageUrl(materi.image_url)}
-              alt={`Infografis ${materi.title}`}
-              draggable={false}
-              className="mt-8 h-auto w-full rounded-lg border border-ink/10 dark:border-white/10"
-            />
-          )}
-
+          {/* Cover tidak ditampilkan di halaman baca (Rizieq,
+              2026-12-26: spam); cover tetap di kartu daftar.
+              Gambar sisipan di isi artikel tetap tampil. */}
           <div
             className="mt-8 select-none break-words font-reader text-pretty text-ink/92 [-webkit-touch-callout:none] dark:text-white/92 sm:mt-10"
             style={{

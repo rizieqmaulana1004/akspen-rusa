@@ -1,20 +1,17 @@
 "use client";
 
-// Detail materi model detail novel (NovelDetailClient): header
-// backdrop blur dari cover/infografis itu sendiri, cover utuh
-// portrait di kiri, tema/judul/penulis di sampingnya, statistik
-// di bar bawah header, tombol Baca Materi, lalu ringkasan +
-// klasifikasi (tema/kata kunci) kiri dan Daftar Bagian kanan di
-// desktop. Watermark tetap di atas ringkasan; anti-copas global
-// dari AntiCopas. Tanpa koin.
+// Detail materi: header navy solid tema/judul/penulis (cover
+// tidak ditampilkan di detail/baca, Rizieq 2026-12-26: spam;
+// cover tetap di kartu daftar), statistik di bar bawah header,
+// tombol Baca Materi, lalu ringkasan + klasifikasi. Watermark
+// tetap di atas ringkasan; anti-copas global dari AntiCopas.
+// Tanpa koin.
 
 import Link from "@/components/LocaleLink";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { MateriComments } from "@/components/MateriComments";
-import { MateriCover } from "@/components/MateriCover";
 import { MateriWatermark } from "@/components/MateriWatermark";
 import { useAkspenMaterial } from "@/components/useAkspenMaterial";
-import { akspenImageUrl } from "@/lib/akspen";
 import { MATERI_AUTHOR, materiWordCount } from "@/lib/akspenMateri";
 import { formatCompactCount } from "@/lib/compactCount";
 
@@ -49,7 +46,6 @@ function WordsIcon({ className = "h-5 w-5" }: { className?: string }) {
 
 export function MateriDetailClient({ slug }: { slug: string }) {
   const { materi, blocks, loading, error } = useAkspenMaterial(slug);
-  const [backdropFailed, setBackdropFailed] = useState<string | null>(null);
 
   useEffect(() => {
     if (materi) document.title = `${materi.title} — Materi AKSPEN RUSA`;
@@ -80,11 +76,6 @@ export function MateriDetailClient({ slug }: { slug: string }) {
   }
 
   const totalWords = materiWordCount(blocks);
-  const rawBackdrop = materi.image_url
-    ? akspenImageUrl(materi.image_url)
-    : null;
-  const backdropUrl =
-    rawBackdrop && rawBackdrop !== backdropFailed ? rawBackdrop : null;
 
   const stats: { label: string; value: string; icon?: React.ReactNode }[] = [
     {
@@ -135,39 +126,16 @@ export function MateriDetailClient({ slug }: { slug: string }) {
 
   return (
     <div className="w-full py-6 sm:py-10">
-      {/* Header ala detail novel: latar cover/infografis diblur +
-          digelapkan (tanpa infografis: navy solid), cover utuh
-          portrait di kiri, tema/judul/penulis di sampingnya. */}
+      {/* Header navy solid tanpa cover. */}
       <section className="relative text-white">
         <div
           aria-hidden="true"
-          className={`absolute inset-0 overflow-hidden rounded-2xl ${
-            backdropUrl ? "bg-graphite" : "bg-navy"
-          }`}
+          className="absolute inset-0 overflow-hidden rounded-2xl bg-navy"
         >
-          {backdropUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={backdropUrl}
-              alt=""
-              draggable={false}
-              className="absolute inset-0 h-full w-full scale-125 object-cover blur-2xl"
-              onError={() => setBackdropFailed(backdropUrl)}
-            />
-          )}
           <div className="absolute inset-0 bg-graphite/65" />
         </div>
         <div className="relative px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-9">
-          <div className="flex items-end gap-4 sm:gap-6 lg:items-start lg:gap-10">
-            {/* Cover utuh: fit contain, infografis tidak kepotong. */}
-            <div className="relative w-[118px] shrink-0 min-[360px]:w-[126px] min-[400px]:w-[132px] sm:w-[160px] lg:w-[240px]">
-              <MateriCover
-                materi={materi}
-                fit="contain"
-                className="aspect-[2/3] w-full"
-              />
-            </div>
-            <div className="min-w-0 flex-1 pb-0.5">
+          <div className="min-w-0 pb-0.5">
               <p className="break-words text-[11px] font-bold uppercase tracking-[0.14em] text-ice-bright sm:text-xs">
                 {materi.theme}
               </p>
@@ -180,15 +148,12 @@ export function MateriDetailClient({ slug }: { slug: string }) {
                   {MATERI_AUTHOR}
                 </span>
               </p>
-              {/* Pill level di samping blok judul, posisi pill
-                  rating di detail novel. */}
               {materi.level && (
                 <span className="mt-3 inline-flex items-center rounded-full bg-ice-calm px-2.5 py-1 text-[13px] font-bold leading-none text-white">
                   {materi.level}
                 </span>
               )}
               <div className="mt-8 hidden lg:block">{renderActions(true)}</div>
-            </div>
           </div>
           {/* Statistik di bar bawah panel header, rata halaman. */}
           <dl className="mt-4 grid w-full grid-cols-3 gap-2 border-t border-white/15 pt-4 sm:gap-3">
@@ -222,19 +187,6 @@ export function MateriDetailClient({ slug }: { slug: string }) {
                 <p className="mt-3 whitespace-pre-wrap break-words font-reader text-[18px] leading-[1.8] text-ink/90 dark:text-white/90">
                   {materi.summary}
                 </p>
-              </section>
-            )}
-
-            {backdropUrl && (
-              <section aria-label="Infografis" className="mt-10">
-                <h2 className="aks-section-title">Infografis</h2>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={backdropUrl}
-                  alt={`Infografis ${materi.title}`}
-                  draggable={false}
-                  className="mt-4 h-auto w-full rounded-lg border border-ink/10 dark:border-white/10"
-                />
               </section>
             )}
 
