@@ -680,14 +680,14 @@ export function StudioMateriClient() {
       {/* Toolbar bawah melayang kayak editor novel: format
           inline, subjudul, pemisah, sisip gambar, drawer detail,
           pratinjau, hitungan kata. Ikon saja di HP biar muat. */}
-      <footer className="mx-auto mb-[max(1rem,env(safe-area-inset-bottom))] flex w-auto max-w-[calc(100vw-1.5rem)] items-center gap-0.5 overflow-x-auto rounded-full border border-ink/10 bg-white/80 p-1.5 shadow-lift backdrop-blur-xl [scrollbar-width:none] dark:border-white/10 dark:bg-graphite-raised/85 [&::-webkit-scrollbar]:hidden">
+      <footer aria-label="Toolbar editor materi" className="mx-auto mb-[max(0.75rem,env(safe-area-inset-bottom))] grid w-[calc(100vw-1rem)] max-w-[720px] grid-cols-6 gap-1 rounded-[24px] border border-ink/10 bg-white/85 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/85 sm:flex sm:w-auto sm:max-w-[calc(100vw-1.5rem)] sm:items-center sm:rounded-full">
         {!preview ? (
           <>
             {([
-              { label: "Tebal", glyph: "B", cls: "font-black", run: () => wrapFormat("**", "**", "teks tebal") },
-              { label: "Miring", glyph: "I", cls: "font-reader italic font-bold", run: () => wrapFormat("*", "*", "teks miring") },
-              { label: "Garis bawah", glyph: "U", cls: "font-bold underline underline-offset-4", run: () => wrapFormat("__", "__", "teks bergaris bawah") },
-              { label: "Coret", glyph: "S", cls: "font-bold line-through", run: () => wrapFormat("~~", "~~", "teks dicoret") },
+              { label: "Tebal", short: "Tebal", glyph: "B", cls: "font-black", run: () => wrapFormat("**", "**", "teks tebal") },
+              { label: "Miring", short: "Miring", glyph: "I", cls: "font-reader italic font-bold", run: () => wrapFormat("*", "*", "teks miring") },
+              { label: "Garis bawah", short: "Garis", glyph: "U", cls: "font-bold underline underline-offset-4", run: () => wrapFormat("__", "__", "teks bergaris bawah") },
+              { label: "Coret", short: "Coret", glyph: "S", cls: "font-bold line-through", run: () => wrapFormat("~~", "~~", "teks dicoret") },
             ] as const).map((b) => (
               <button
                 key={b.label}
@@ -696,22 +696,23 @@ export function StudioMateriClient() {
                 title={b.label}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={b.run}
-                className={`flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-[15px] text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright ${b.cls}`}
+                className="flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 text-ink/75 transition active:scale-95 hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright sm:h-11 sm:min-h-0 sm:w-11 sm:rounded-full"
               >
-                {b.glyph}
+                <span aria-hidden="true" className={`text-[19px] leading-none ${b.cls}`}>{b.glyph}</span>
+                <span aria-hidden="true" className="text-[10px] font-semibold leading-none sm:hidden">{b.short}</span>
               </button>
             ))}
-            <span aria-hidden="true" className="h-5 w-px shrink-0 bg-ink/10 dark:bg-white/10" />
+            <span aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-ink/10 dark:bg-white/10 sm:block" />
             <button
               type="button"
               aria-label="Sisip subjudul"
               title="Sisip subjudul"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => insertBlock("## Subjudul", "Subjudul".length)}
-              className="flex h-11 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-bold text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright"
+              className="flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 font-bold text-ink/75 transition active:scale-95 hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright sm:h-11 sm:min-h-0 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-3 sm:text-[13px]"
             >
-              <span aria-hidden="true" className="font-reader text-[16px] font-black leading-none">H</span>
-              <span className="hidden sm:inline">Subjudul</span>
+              <span aria-hidden="true" className="font-reader text-[19px] font-black leading-none">H</span>
+              <span aria-hidden="true" className="text-[10px] font-semibold leading-none sm:text-[13px]">Subjudul</span>
             </button>
             <button
               type="button"
@@ -719,27 +720,24 @@ export function StudioMateriClient() {
               title="Sisip pemisah"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => insertBlock("***")}
-              className="flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-[15px] font-bold tracking-[0.2em] text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright"
-            >
-              <span aria-hidden="true">•••</span>
-            </button>
-            <button type="button" aria-label="Daftar poin" title="Daftar poin" onMouseDown={(e) => e.preventDefault()} onClick={() => insertBlock("- Poin pertama\n- Poin kedua", "Poin pertama".length)} className="flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-[15px] font-bold text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright">☰</button>
-            <button type="button" aria-label="Daftar nomor" title="Daftar nomor" onMouseDown={(e) => e.preventDefault()} onClick={() => insertBlock("1. Langkah pertama\n2. Langkah kedua", "Langkah pertama".length)} className="flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-[13px] font-bold text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright">1.</button>
-            <button type="button" aria-label="Kutipan" title="Kutipan" onMouseDown={(e) => e.preventDefault()} onClick={() => insertBlock("> Kutipan", "Kutipan".length)} className="flex h-11 w-10 shrink-0 items-center justify-center rounded-full font-reader text-[18px] font-bold text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright">”</button>
+              className="flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 font-bold text-ink/75 transition active:scale-95 hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright sm:h-11 sm:min-h-0 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-3 sm:text-[13px] sm:w-11"><span aria-hidden="true" className="text-[18px] leading-none">•••</span><span aria-hidden="true" className="text-[10px] font-semibold leading-none sm:hidden">Pemisah</span></button>
+            <button type="button" aria-label="Daftar poin" title="Daftar poin" onMouseDown={(e) => e.preventDefault()} onClick={() => insertBlock("- Poin pertama\n- Poin kedua", "Poin pertama".length)} className="flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 font-bold text-ink/75 transition active:scale-95 hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright sm:h-11 sm:min-h-0 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-3 sm:text-[13px] sm:w-11"><span aria-hidden="true" className="text-[18px] leading-none">☰</span><span aria-hidden="true" className="text-[10px] font-semibold leading-none sm:hidden">Poin</span></button>
+            <button type="button" aria-label="Daftar nomor" title="Daftar nomor" onMouseDown={(e) => e.preventDefault()} onClick={() => insertBlock("1. Langkah pertama\n2. Langkah kedua", "Langkah pertama".length)} className="flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 font-bold text-ink/75 transition active:scale-95 hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright sm:h-11 sm:min-h-0 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-3 sm:text-[13px] sm:w-11"><span aria-hidden="true" className="text-[18px] leading-none">1.</span><span aria-hidden="true" className="text-[10px] font-semibold leading-none sm:hidden">Nomor</span></button>
+            <button type="button" aria-label="Kutipan" title="Kutipan" onMouseDown={(e) => e.preventDefault()} onClick={() => insertBlock("> Kutipan", "Kutipan".length)} className="flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 font-bold text-ink/75 transition active:scale-95 hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright sm:h-11 sm:min-h-0 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-3 sm:text-[13px] sm:w-11"><span aria-hidden="true" className="text-[18px] leading-none">”</span><span aria-hidden="true" className="text-[10px] font-semibold leading-none sm:hidden">Kutip</span></button>
             <label
               title="Sisip gambar"
               aria-disabled={busy || uploading}
-              className={`flex h-11 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-bold text-ink/75 transition dark:text-white/75 ${busy || uploading ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-ice-soft hover:text-ice-deep dark:hover:bg-ice/15 dark:hover:text-ice-bright"}`}
+              className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 font-bold text-ink/75 transition active:scale-95 hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright sm:h-11 sm:min-h-0 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-3 sm:text-[13px] ${busy || uploading ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
             >
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
                 <rect x="3" y="5" width="18" height="14" rx="2" />
                 <circle cx="9" cy="10" r="1.6" />
                 <path d="m4 18 5-5 3 3 3-3 5 5" />
               </svg>
-              <span className="hidden sm:inline">{uploading ? "Mengunggah…" : "Sisip Gambar"}</span>
+              <span aria-hidden="true" className="text-[10px] font-semibold leading-none sm:text-[13px]">{uploading ? "Unggah…" : "Gambar"}</span>
               <input type="file" accept="image/*" className="hidden" disabled={busy || uploading} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void insertImage(f); }} />
             </label>
-            <span aria-hidden="true" className="h-5 w-px shrink-0 bg-ink/10 dark:bg-white/10" />
+            <span aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-ink/10 dark:bg-white/10 sm:block" />
           </>
         ) : null}
         <button
@@ -748,7 +746,7 @@ export function StudioMateriClient() {
           aria-pressed={meta}
           title="Detail materi"
           onClick={() => setMeta(!meta)}
-          className={`flex h-11 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-bold transition ${
+          className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 font-bold transition active:scale-95 hover:bg-ice-soft hover:text-ice-deep dark:hover:bg-ice/15 dark:hover:text-ice-bright sm:h-11 sm:min-h-0 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-3 sm:text-[13px] ${
             meta
               ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
               : "text-ink/75 hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright"
@@ -760,7 +758,7 @@ export function StudioMateriClient() {
             <circle cx="10" cy="12" r="2" />
             <circle cx="18" cy="17" r="2" />
           </svg>
-          <span className="hidden md:inline">Detail</span>
+          <span aria-hidden="true" className="text-[10px] font-semibold leading-none sm:text-[13px]">Detail</span>
         </button>
         <button
           type="button"
@@ -768,7 +766,7 @@ export function StudioMateriClient() {
           aria-pressed={preview}
           title={preview ? "Kembali menulis" : "Pratinjau artikel"}
           onClick={() => setPreview(!preview)}
-          className={`flex h-11 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-bold transition ${
+          className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 font-bold transition active:scale-95 hover:bg-ice-soft hover:text-ice-deep dark:hover:bg-ice/15 dark:hover:text-ice-bright sm:h-11 sm:min-h-0 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-3 sm:text-[13px] ${
             preview
               ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
               : "text-ink/75 hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-ice/15 dark:hover:text-ice-bright"
@@ -778,7 +776,7 @@ export function StudioMateriClient() {
             <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
             <circle cx="12" cy="12" r="3" />
           </svg>
-          <span className="hidden md:inline">{preview ? "Menulis" : "Pratinjau"}</span>
+          <span aria-hidden="true" className="text-[10px] font-semibold leading-none sm:text-[13px]">{preview ? "Menulis" : "Pratinjau"}</span>
         </button>
       </footer>
     </div>
