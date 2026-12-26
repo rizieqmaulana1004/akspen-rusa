@@ -1,11 +1,11 @@
 "use client";
 
-// Pengumuman popup pas buka web (Rizieq, 2026-12-26:
-// "pengumuman popup pas buka web, bukan di Beranda").
+// Pengumuman popup setiap buka Beranda (Rizieq,
+// 2026-12-26: "bikin aja setiap buka beranda").
 // Sumbernya panel admin Pengumuman status Terbit/Aktif.
-// Tiap pengumuman cuma muncul sekali per perangkat
-// (id + updated_at disimpan lokal; diedit admin = muncul
-// lagi). Tidak muncul di panel admin/Studio/auth.
+// Muncul lagi tiap masuk Beranda (reload maupun pindah
+// halaman lalu balik), tanpa simpan "sudah dilihat".
+// Di halaman lain tidak muncul.
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
@@ -24,47 +24,33 @@ type Pengumuman = {
   updated_at?: string;
 };
 
-const KUNCI = "akspen-pengumuman-dilihat";
-
-function sudahDilihat(): Set<string> {
-  try {
-    return new Set(JSON.parse(localStorage.getItem(KUNCI) ?? "[]") as string[]);
-  } catch {
-    return new Set();
-  }
-}
-
 export function PengumumanPopup() {
   const pathname = usePathname() ?? "/";
   const [antre, setAntre] = useState<Pengumuman[]>([]);
 
   useEffect(() => {
-    if (/^\/(admin|studio|login|register|auth)(\/|$)/.test(pathname)) return;
+    // Hanya Beranda. Keluar dari Beranda mengosongkan antrean,
+    // masuk lagi (termasuk reload) mengambil ulang dan popup
+    // tampil lagi, walau sebelumnya sudah ditutup.
+    if (pathname !== "/") {
+      setAntre([]);
+      return;
+    }
     let cancelled = false;
     fetch(`${API_URL}/api/v1/akspen-announcements`, { headers: { Accept: "application/json" } })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { items?: Pengumuman[] } | null) => {
         if (cancelled || !d?.items?.length) return;
-        const dilihat = sudahDilihat();
-        setAntre(d.items.filter((it) => !dilihat.has(`${it.id}:${it.updated_at ?? ""}`)));
+        setAntre(d.items);
       })
       .catch(() => undefined);
     return () => { cancelled = true; };
-    // Cuma sekali pas web dibuka, bukan tiap pindah halaman.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [pathname]);
 
   const kini = antre[0];
   if (!kini) return null;
 
-  const tutup = () => {
-    try {
-      const dilihat = sudahDilihat();
-      dilihat.add(`${kini.id}:${kini.updated_at ?? ""}`);
-      localStorage.setItem(KUNCI, JSON.stringify([...dilihat].slice(-50)));
-    } catch { /* penyimpanan penuh/diblokir: popup tetap bisa ditutup */ }
-    setAntre((a) => a.slice(1));
-  };
+  const tutup = () => setAntre((a) => a.slice(1));
 
   const link = (kini.link_url ?? "").trim();
   const luar = /^https?:\/\//i.test(link);

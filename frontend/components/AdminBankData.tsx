@@ -60,7 +60,7 @@ const SEKSI: Seksi[] = [
   {
     id: "pengumuman",
     judul: "Pengumuman",
-    keterangan: "Muncul sebagai popup pas web dibuka (status Terbit).",
+    keterangan: "Muncul sebagai popup setiap buka Beranda (status Terbit).",
     kolom: ["Judul", "Sasaran", "Isi", "Dibuat", "Status"],
     baris: [],
   },
