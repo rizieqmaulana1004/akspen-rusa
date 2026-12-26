@@ -1,15 +1,15 @@
 // Logo watermark AKSPEN RUSA (artwork siluet Rizieq 2026-12-26)
-// sebagai CSS mask: bentuknya dari lib/watermarkLogo.ts, warnanya
+// sebagai CSS mask: bentuknya dari /watermark-logo (route
+// cacheable, base64-nya tidak lagi ikut bundle JS), warnanya
 // dari background elemen. Aturan warna Rizieq: mode terang blue
 // navy, mode gelap ice blue keputihan. Di atas permukaan navy
 // (hero Beranda) pakai varian "onNavy" yang selalu ice blue
 // keputihan di kedua tema.
 import type { CSSProperties } from "react";
-import { WATERMARK_LOGO_DATA_URI } from "@/lib/watermarkLogo";
 
 const maskStyle: CSSProperties = {
-  WebkitMaskImage: `url("${WATERMARK_LOGO_DATA_URI}")`,
-  maskImage: `url("${WATERMARK_LOGO_DATA_URI}")`,
+  WebkitMaskImage: 'url("/watermark-logo")',
+  maskImage: 'url("/watermark-logo")',
   WebkitMaskRepeat: "no-repeat",
   maskRepeat: "no-repeat",
   WebkitMaskPosition: "center",

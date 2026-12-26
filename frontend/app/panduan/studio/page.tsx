@@ -1,4 +1,7 @@
-export const generateMetadata = () => ({ title: "Panduan Editor Studio Sastra — AKSPEN RUSA" });
+export const generateMetadata = () => ({
+  title: "Panduan Editor Studio Sastra — AKSPEN RUSA",
+  alternates: { canonical: "/panduan/studio" },
+});
 
 import { DocsClient } from "@/components/DocsClient";
 

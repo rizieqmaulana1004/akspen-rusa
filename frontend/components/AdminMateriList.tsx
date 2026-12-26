@@ -24,7 +24,7 @@ import { AdminSelect, AdminSheet } from "@/components/AdminUi";
 
 const PAGE = 30;
 
-export function AdminMateriList() {
+export function AdminMateriList({ coverOnly = false }: { coverOnly?: boolean }) {
   const confirm = useConfirm();
   const [materials, setMaterials] = useState<AkspenMaterial[]>([]);
   const [types, setTypes] = useState<AkspenMaterialType[]>([]);
@@ -100,7 +100,9 @@ export function AdminMateriList() {
     setBusy(true);
     setFormError("");
     try {
-      await adminPatchAkspenMaterial(editing.id, {
+      await adminPatchAkspenMaterial(editing.id, coverOnly
+        ? { image_url: editing.image_url }
+        : {
         title: editing.title, slug: editing.slug, theme: editing.theme,
         type_id: editing.type_id ?? "", summary: editing.summary,
         image_url: editing.image_url, level: editing.level,
@@ -185,8 +187,9 @@ export function AdminMateriList() {
                         ) : null}
                       </button></td>
                 <td className="whitespace-nowrap px-3.5 py-2 text-right">
-                  <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => openEdit(m)}>Edit</button>
+                  <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => openEdit(m)}>{coverOnly ? "Edit Cover" : "Edit"}</button>
                   <a href={`/studio/materi?materi=${encodeURIComponent(m.id)}`} className="aks-btn-ghost aks-btn-sm">Isi</a>
+{coverOnly ? null : (
                   <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={async () => {
                     if (!await confirm(`Hapus materi "${m.title}"?`, { title: "Hapus Materi?", destructive: true, confirmLabel: "Hapus" })) return;
                     try {
@@ -197,6 +200,7 @@ export function AdminMateriList() {
                       setMsg(`Materi "${m.title}" gagal dihapus. Coba lagi.`);
                     }
                   }}>Hapus</button>
+                  )}
                 </td>
               </tr>
             ))}
@@ -226,7 +230,7 @@ export function AdminMateriList() {
         {detail ? (
           <dl className="space-y-3">
             {([
-              ["Judul", detail.title], ["Slug", detail.slug],
+              ["Judul", detail.title], ["Alamat halaman", `/materi/${detail.slug}`],
               ["Klasifikasi / tema", detail.theme],
               ["Tipe materi", detail.type_name ?? ""],
               ["Level", detail.level], ["Durasi", detail.duration],
@@ -255,7 +259,7 @@ export function AdminMateriList() {
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="block sm:col-span-2"><span className="aks-label">Judul</span>
               <input className="aks-input" value={editing.title} onChange={(e) => set({ title: e.target.value })} /></label>
-            <label className="block"><span className="aks-label">Slug</span>
+            <label className="block"><span className="aks-label">Alamat halaman (/materi/…)</span>
               <input className="aks-input" value={editing.slug} onChange={(e) => set({ slug: e.target.value })} /></label>
             <label className="block"><span className="aks-label">Klasifikasi / tema</span>
               <input className="aks-input" value={editing.theme} onChange={(e) => set({ theme: e.target.value })} /></label>

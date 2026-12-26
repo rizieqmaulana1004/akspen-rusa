@@ -31,6 +31,7 @@ import {
   repeatedWords,
   textStats,
 } from "@/lib/toolsBelajar";
+import { formatToolDecimal } from "@/lib/toolDisplay";
 
 function SectionTitle({ id, children, sub }: { id: string; children: string; sub?: string }) {
   return (
@@ -406,7 +407,7 @@ export function TextTools() {
     ["Kalimat", String(stats.sentences)],
     ["Paragraf", String(stats.paragraphs)],
     ["Karakter", String(stats.characters)],
-    ["Rata-rata kata/kalimat", hasText ? String(stats.avgWordsPerSentence).replace(".", ",") : "0"],
+    ["Rata-rata kata/kalimat", hasText ? formatToolDecimal(stats.avgWordsPerSentence) : "0"],
     ["Estimasi baca", hasText ? `±${stats.readingMinutes} menit` : "—"],
   ];
 

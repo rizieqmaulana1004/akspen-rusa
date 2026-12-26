@@ -30,7 +30,12 @@ test("shell shows the uploaded avatar, initial only as fallback", () => {
 test("gateway: explanation without a creator role, no triple nav", () => {
   const hub = read("components/StudioHubClient.tsx");
   assert.ok(hub.includes("showGatewayExplanation"));
-  assert.ok(hub.includes("hubCreatorPathBody"));
+  // Copy gerbang singkat (bukan hubCreatorPathBody lama yang
+  // menyebut peran kreator lain): penjelasan pribadi + hint
+  // aktivasi tetap ada di gerbang.
+  assert.ok(!hub.includes("hubCreatorPathBody"));
+  assert.ok(hub.includes("Ruang menulis pribadi: karya Anda tidak diterbitkan"));
+  assert.ok(hub.includes("role.activateHint"));
   assert.ok(hub.includes("studioActivationHref(role.section)"));
   // Sidebar no longer duplicates role doors / Pekerjaan. AKSPEN
   // tanpa monetisasi: Tarik/penghasilan tidak ada sama sekali di

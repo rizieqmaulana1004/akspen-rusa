@@ -10,6 +10,7 @@ import Link from "@/components/LocaleLink";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { ModalShell } from "@/components/ModalShell";
+import { ToolChips, ToolPicker } from "@/components/ToolFilter";
 import { DictionaryPopup } from "@/components/DictionaryPopup";
 import { queueGuestFlashcard } from "@/lib/toolShell";
 import {
@@ -128,13 +129,15 @@ export function SaveToFlashcardButton({
             setState("saved");
             setMessage("Diantrekan. Masuk buat menyimpannya ke akunmu.");
           }}>
-          {state === "saved" ? "Diantrekan ✓" : "Simpan ke Flashcard"}
+          {state === "saved" ? "Diantrekan ✓" : "Antrekan ke Flashcard"}
         </button>
-        <Link
-          href={`/login?next=${encodeURIComponent("/tools/flashcard-srs")}`}
-          className="aks-btn-ghost aks-btn-sm shrink-0">
-          Masuk
-        </Link>
+        {state === "saved" ? (
+          <Link
+            href={`/login?next=${encodeURIComponent("/tools/flashcard-srs")}`}
+            className="aks-btn-secondary aks-btn-sm shrink-0">
+            Masuk buat Menyimpan
+          </Link>
+        ) : null}
         {message ? (
           <span role="status"
             className="text-[13px] font-semibold text-ink/60 dark:text-white/60">
@@ -429,8 +432,8 @@ export function FlashcardSrsSection() {
   if (!authLoading && !user) {
     return (
       <section aria-labelledby="flashcard-srs-title">
-        <Title id="flashcard-srs-title" sub="Flashcard dan catatan kosakata tersimpan di akunmu, jadwal ulasannya diatur otomatis (SM-2) supaya.">
-          Flashcard SRS &amp; Catatan Kosakata
+        <Title id="flashcard-srs-title" sub="Ulasan terjadwal dan catatan kosakata di akunmu.">
+          Flashcard SRS &amp; Kosakata
         </Title>
         <div className="aks-card aks-card-pad mt-4">
           <p className="text-sm leading-6 text-ink/75 dark:text-white/75">
@@ -453,7 +456,7 @@ export function FlashcardSrsSection() {
   return (
     <section aria-labelledby="flashcard-srs-title">
       <Title id="flashcard-srs-title" sub="Ulas kata yang jatuh tempo, kelola kartumu, dan simpan catatan kosakata pribadi.">
-        Flashcard SRS &amp; Catatan Kosakata
+        Flashcard SRS &amp; Kosakata
       </Title>
       <div className="aks-card aks-card-pad mt-4">
         <p className="text-sm font-semibold text-ink/70 dark:text-white/70" aria-live="polite">
@@ -479,19 +482,17 @@ export function FlashcardSrsSection() {
           <p role="alert" className="mt-2 text-sm font-semibold text-danger">{error}</p>
         ) : null}
 
-        <div className="mt-4 flex flex-wrap gap-2" role="tablist" aria-label="Bagian flashcard">
-          {([
-            ["ulasan", `Ulasan${dueCount ? ` (${dueCount})` : ""}`],
-            ["kartu", "Kartu Saya"],
-            ["catatan", "Catatan Kosakata"],
-          ] as [Tab, string][]).map(([value, label]) => (
-            <button key={value} type="button" role="tab"
-              aria-selected={tab === value}
-              onClick={() => setTab(value)}
-              className={tab === value ? "aks-pill aks-pill-active" : "aks-pill"}>
-              {label}
-            </button>
-          ))}
+        <div className="mt-4">
+          <ToolChips
+            label="Bagian flashcard"
+            options={[
+              { value: "ulasan", label: `Ulasan${dueCount ? ` (${dueCount})` : ""}` },
+              { value: "kartu", label: "Kartu Saya" },
+              { value: "catatan", label: "Catatan Kosakata" },
+            ]}
+            value={tab}
+            onChange={(v) => setTab(v as Tab)}
+          />
         </div>
 
         {tab === "ulasan" ? (
@@ -587,34 +588,20 @@ export function FlashcardSrsSection() {
                   aria-label="Cari kartu atau catatan" />
               </label>
               {tab === "kartu" ? (
-                <label className="min-w-[140px]">
-                  <span className="aks-label mb-1.5">Bahasa</span>
-                  <select value={languageFilter}
-                    onChange={(e) => setLanguageFilter(e.target.value)}
-                    className="aks-input mt-0 min-h-[44px] w-full"
-                    aria-label="Filter bahasa kartu">
-                    <option value="">Semua bahasa</option>
-                    {FLASHCARD_LANGUAGES.map(([code, name]) => (
-                      <option key={code} value={code}>{name}</option>
-                    ))}
-                  </select>
-                </label>
+                <ToolPicker label="Bahasa" title="Pilih Bahasa" className="min-w-[140px]"
+                  options={[
+                    { value: "", label: "Semua bahasa" },
+                    ...FLASHCARD_LANGUAGES.map(([code, name]) => ({ value: code, label: name })),
+                  ]}
+                  value={languageFilter} onChange={setLanguageFilter} />
               ) : null}
               {tab === "kartu" && decks.length > 0 ? (
-                <label className="min-w-[140px]">
-                  <span className="aks-label mb-1.5">Deck</span>
-                  <select value={deckFilter}
-                    onChange={(e) => setDeckFilter(e.target.value)}
-                    className="aks-input mt-0 min-h-[44px] w-full"
-                    aria-label="Filter deck kartu">
-                    <option value="">Semua deck</option>
-                    {decks.map((d) => (
-                      <option key={d.name} value={d.name}>
-                        {d.name} ({d.total})
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <ToolPicker label="Deck" title="Pilih Deck" className="min-w-[140px]"
+                  options={[
+                    { value: "", label: "Semua deck" },
+                    ...decks.map((d) => ({ value: d.name, label: `${d.name} (${d.total})` })),
+                  ]}
+                  value={deckFilter} onChange={setDeckFilter} />
               ) : null}
               <button type="submit" className="aks-btn-secondary shrink-0">
                 Cari
@@ -895,17 +882,10 @@ export function FlashcardSrsSection() {
             <CloseX onClose={() => setCardForm(null)} />
           </div>
           <div className="mt-3 space-y-3">
-            <label className="block">
-              <span className="aks-label mb-1.5">Bahasa kata</span>
-              <select value={cardForm.language}
-                onChange={(e) => setCardForm({ ...cardForm, language: e.target.value })}
-                className="aks-input mt-0 min-h-[44px] w-full"
-                aria-label="Bahasa kata kartu">
-                {FLASHCARD_LANGUAGES.map(([code, name]) => (
-                  <option key={code} value={code}>{name}</option>
-                ))}
-              </select>
-            </label>
+            <ToolPicker label="Bahasa kata" title="Pilih Bahasa Kata"
+              options={FLASHCARD_LANGUAGES.map(([code, name]) => ({ value: code, label: name }))}
+              value={cardForm.language}
+              onChange={(v) => setCardForm({ ...cardForm, language: v })} />
             <label className="block">
               <span className="aks-label mb-1.5">Kata</span>
               <input value={cardForm.word} maxLength={120}
@@ -932,19 +912,18 @@ export function FlashcardSrsSection() {
                   placeholder="Umum"
                   className="aks-input mt-0 w-full" aria-label="Deck kartu" />
               </label>
-              <label className="block">
-                <span className="aks-label mb-1.5">Tipe kartu</span>
-                <select value={cardForm.cardType}
-                  onChange={(e) => setCardForm({
-                    ...cardForm,
-                    cardType: e.target.value as "basic" | "cloze",
-                  })}
-                  className="aks-input mt-0 min-h-[44px] w-full"
-                  aria-label="Tipe kartu">
-                  <option value="basic">Biasa</option>
-                  <option value="cloze">Cloze (isian rumpang)</option>
-                </select>
-              </label>
+              <div>
+                <span className="aks-label mb-1.5 block">Tipe kartu</span>
+                <ToolChips
+                  label="Tipe kartu"
+                  options={[
+                    { value: "basic", label: "Biasa" },
+                    { value: "cloze", label: "Cloze (isian rumpang)" },
+                  ]}
+                  value={cardForm.cardType}
+                  onChange={(v) => setCardForm({ ...cardForm, cardType: v as "basic" | "cloze" })}
+                />
+              </div>
             </div>
             {cardForm.cardType === "cloze" ? (
               <p className="text-[13px] leading-5 text-ink/55 dark:text-white/55">
@@ -989,17 +968,10 @@ export function FlashcardSrsSection() {
             <CloseX onClose={() => setNoteForm(null)} />
           </div>
           <div className="mt-3 space-y-3">
-            <label className="block">
-              <span className="aks-label mb-1.5">Bahasa</span>
-              <select value={noteForm.language}
-                onChange={(e) => setNoteForm({ ...noteForm, language: e.target.value })}
-                className="aks-input mt-0 min-h-[44px] w-full"
-                aria-label="Bahasa catatan">
-                {FLASHCARD_LANGUAGES.map(([code, name]) => (
-                  <option key={code} value={code}>{name}</option>
-                ))}
-              </select>
-            </label>
+            <ToolPicker label="Bahasa" title="Pilih Bahasa"
+              options={FLASHCARD_LANGUAGES.map(([code, name]) => ({ value: code, label: name }))}
+              value={noteForm.language}
+              onChange={(v) => setNoteForm({ ...noteForm, language: v })} />
             <label className="block">
               <span className="aks-label mb-1.5">Judul</span>
               <input value={noteForm.title} maxLength={160}

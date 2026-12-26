@@ -11,7 +11,8 @@
 // komponen; nama/deskripsi saran di AREA_G_TOOL_META.
 
 import { useMemo, useState, type ReactNode } from "react";
-import { CategoryFilter } from "@/components/CategoryFilter";
+import { ToolFilterBar } from "@/components/ToolFilter";
+import { formatToolCount, formatToolDecimal, isCleanCollocation } from "@/lib/toolDisplay";
 import { DictionaryPopup } from "@/components/DictionaryPopup";
 import { EntryList, EntryPopup, usePanelEntries } from "@/components/PanelEntries";
 import {
@@ -20,11 +21,9 @@ import {
   type DisplayEntry,
 } from "@/lib/toolsEntries";
 import {
-  AREA_G_ATTRIBUTION,
   AUTHOR_STYLES,
   CONTOH_CATEGORIES,
   ETIMOLOGI_ORIGINS,
-  KLASIK,
   KLASIK_AUTHORS,
   KLASIK_GENRES,
   KOLOKASI_TYPES,
@@ -37,7 +36,6 @@ import {
   filterKlasik,
   filterKolokasi,
   filterKutipan,
-  kutipanAttribution,
   wordFrequency,
   type AuthorStyle,
   type ContohEntry,
@@ -134,12 +132,6 @@ function Row({
   );
 }
 
-function Attribution({ text = AREA_G_ATTRIBUTION }: { text?: string }) {
-  return (
-    <p className="mt-4 text-[12px] leading-5 text-ink/50 dark:text-white/50">{text}</p>
-  );
-}
-
 function CopyButton({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
@@ -193,24 +185,23 @@ export function EtimologiKeluargaKataSection() {
       <Header
         id="etimologi-title"
         title="Etimologi & Keluarga Kata"
-        sub="Asal-usul kata Indonesia dan serapan: bahasa sumber, bentuk asal, perjalanan makna, dan keluarga katanya."
+        sub="Asal kata serapan dan keluarga katanya."
       />
       <SearchInput id="etimologi-search" label="Cari kata etimologi" value={query} onChange={setQuery} placeholder="Cari kata, asal, atau keluarga kata…" />
-      <CategoryFilter
+      <ToolFilterBar
         title="Filter Etimologi"
-        categories={ETIMOLOGI_ORIGINS}
-        value={origin}
-        onChange={setOrigin}
+        groups={[{
+          id: "kategori", label: "Bahasa Asal",
+          options: (ETIMOLOGI_ORIGINS).map((c) => ({ value: c, label: c })),
+          value: origin, onChange: setOrigin,
+          allLabel: "Semua Bahasa Asal",
+        }]}
         countLabel={`${rows.length} kata`}
-        filterLabel="Bahasa Asal"
-        allLabel="Semua Bahasa Asal"
-        sortOptions={[
+        sort={{ options: [
           { value: "az", label: "Kata A–Z" },
           { value: "keluarga", label: "Keluarga Terbesar" },
           { value: "asal", label: "Bahasa Asal" },
-        ]}
-        sortValue={sort}
-        onSortChange={(v) => setSort(v as EtimologiSort)}
+        ], value: sort, onChange: (v) => setSort(v as EtimologiSort) }}
       />
       <RowList empty="Coba kata lain atau lepas filter bahasa asal.">
         {rows.map((e) => (
@@ -222,7 +213,6 @@ export function EtimologiKeluargaKataSection() {
           />
         ))}
       </RowList>
-      <Attribution />
       {selected ? (
         <DictionaryPopup eyebrow={`Etimologi · ${selected.origin}`} title={selected.word} onClose={() => setSelected(null)}>
           <Body>
@@ -259,18 +249,18 @@ export function ContohKalimatSection() {
         sub="Contoh kalimat per kata, pola kalimat, kata penghubung, dan imbuhan."
       />
       <SearchInput id="contoh-search" label="Cari contoh kalimat" value={query} onChange={setQuery} placeholder="Cari kata atau pola, mis. meskipun…" />
-      <CategoryFilter
+      <ToolFilterBar
         title="Filter Contoh Kalimat"
-        categories={CONTOH_CATEGORIES}
-        value={category}
-        onChange={setCategory}
+        groups={[{
+          id: "kategori", label: "Kategori",
+          options: (CONTOH_CATEGORIES).map((c) => ({ value: c, label: c })),
+          value: category, onChange: setCategory,
+        }]}
         countLabel={`${rows.length} entri`}
-        sortOptions={[
+        sort={{ options: [
           { value: "az", label: "Nama A–Z" },
           { value: "kategori", label: "Kategori" },
-        ]}
-        sortValue={sort}
-        onSortChange={(v) => setSort(v as "az" | "kategori")}
+        ], value: sort, onChange: (v) => setSort(v as "az" | "kategori") }}
       />
       <RowList empty="Coba kata lain atau kategori Semua.">
         {rows.map((c) => (
@@ -282,7 +272,6 @@ export function ContohKalimatSection() {
           />
         ))}
       </RowList>
-      <Attribution />
       {selected ? (
         <DictionaryPopup eyebrow={`Contoh Kalimat · ${selected.category}`} title={selected.head} onClose={() => setSelected(null)}>
           <Body>
@@ -350,7 +339,8 @@ export function KolokasiFrekuensiSection() {
     const fromPanel = panel.entries
       .map((e) => panelToDisplay(e, "Kolokasi"))
       .filter((e) => !type || e.category === type);
-    const out = mergeDisplayEntries([lokal, fromPanel]);
+    const out = mergeDisplayEntries([lokal, fromPanel])
+      .filter((e) => isCleanCollocation(e.term));
     if (sort === "az") out.sort((a, b) => a.term.localeCompare(b.term, "id"));
     return out;
   }, [localRows, panel.entries, type, sort]);
@@ -366,20 +356,19 @@ export function KolokasiFrekuensiSection() {
         sub="Pasangan kata yang lazim berdampingan, plus seberapa sering pasangan itu muncul di contoh teks AKSPEN."
       />
       <SearchInput id="kolokasi-search" label="Cari kolokasi" value={query} onChange={setQuery} placeholder="Cari frasa, mis. mengambil keputusan…" />
-      <CategoryFilter
+      <ToolFilterBar
         title="Filter Kolokasi"
-        categories={categories}
-        value={type}
-        onChange={setType}
-        countLabel={panel.panelActive ? `${panel.total} frasa` : `${rows.length} frasa`}
-        filterLabel="Jenis Kolokasi"
-        allLabel="Semua Jenis"
-        sortOptions={[
+        groups={[{
+          id: "kategori", label: "Jenis Kolokasi",
+          options: (categories).map((c) => ({ value: c, label: c })),
+          value: type, onChange: setType,
+          allLabel: "Semua Jenis",
+        }]}
+        countLabel={`${formatToolCount(rows.length)} frasa`}
+        sort={{ options: [
           { value: "frekuensi", label: "Frekuensi Relatif" },
           { value: "az", label: "Frasa A–Z" },
-        ]}
-        sortValue={sort}
-        onSortChange={(v) => setSort(v as "frekuensi" | "az")}
+        ], value: sort, onChange: (v) => setSort(v as "frekuensi" | "az") }}
       />
       <EntryList
         entries={rows}
@@ -400,7 +389,7 @@ export function KolokasiFrekuensiSection() {
       />
 
       <div className="aks-card aks-card-pad mt-4">
-        <h2 className="text-sm font-bold text-ink dark:text-white">Kata Tersering di Subset Korpus Lokal</h2>
+        <h2 className="text-sm font-bold text-ink dark:text-white">Kata Tersering di Contoh Teks</h2>
         <p className="mt-1 text-[12px] leading-5 text-ink/55 dark:text-white/55">
           Dihitung langsung dari kalimat contoh, cuplikan klasik, dan kutipan AKSPEN. Kata tugas umum disisihkan.
         </p>
@@ -418,7 +407,6 @@ export function KolokasiFrekuensiSection() {
           ))}
         </ul>
       </div>
-      <Attribution />
       {selected ? (
         <EntryPopup
           eyebrow={`Kolokasi · ${selected.category}`}
@@ -456,7 +444,7 @@ export function KonkordansiKlasikSection() {
   const [query, setQuery] = useState("hati");
   const [author, setAuthor] = useState("");
   const [sort, setSort] = useState<"karya" | "penulis">("karya");
-  const [selected, setSelected] = useState<KlasikWork | null>(null);
+  const [selected, setSelected] = useState<(typeof hits)[number] | null>(null);
   const hits = useMemo(() => concordance(query, author, sort), [query, author, sort]);
 
   return (
@@ -467,20 +455,19 @@ export function KonkordansiKlasikSection() {
         sub="Cari kata dalam cuplikan pendek sastra klasik domain publik, tampil sebagai baris konteks kiri–kanan."
       />
       <SearchInput id="konkordansi-search" label="Cari kata dalam teks klasik" value={query} onChange={setQuery} placeholder="Kata yang dicari, mis. hati, laut, hidup…" />
-      <CategoryFilter
+      <ToolFilterBar
         title="Filter Konkordansi"
-        categories={KLASIK_AUTHORS}
-        value={author}
-        onChange={setAuthor}
+        groups={[{
+          id: "kategori", label: "Penulis",
+          options: (KLASIK_AUTHORS).map((c) => ({ value: c, label: c })),
+          value: author, onChange: setAuthor,
+          allLabel: "Semua Penulis",
+        }]}
         countLabel={query.trim() ? `${hits.length} kemunculan` : "Ketik kata dulu"}
-        filterLabel="Penulis"
-        allLabel="Semua Penulis"
-        sortOptions={[
+        sort={{ options: [
           { value: "karya", label: "Judul Karya" },
           { value: "penulis", label: "Penulis" },
-        ]}
-        sortValue={sort}
-        onSortChange={(v) => setSort(v as "karya" | "penulis")}
+        ], value: sort, onChange: (v) => setSort(v as "karya" | "penulis") }}
       />
       {query.trim() ? (
         <RowList empty="Kata itu belum muncul di cuplikan teks ini. Coba kata lain.">
@@ -488,7 +475,7 @@ export function KonkordansiKlasikSection() {
             <li key={`${h.workId}-${i}`}>
               <button
                 type="button"
-                onClick={() => setSelected(KLASIK.find((w) => w.id === h.workId) ?? null)}
+                onClick={() => setSelected(h)}
                 className="block min-h-[52px] w-full px-4 py-2.5 text-left transition hover:bg-ice-soft/60 dark:hover:bg-ice/10"
               >
                 <span className="block break-words font-reader text-[15px] leading-6 text-ink/75 dark:text-white/75">
@@ -509,13 +496,18 @@ export function KonkordansiKlasikSection() {
           <p className="aks-empty-sub">Misalnya: hati, bahasa, hidup, laut, sunyi.</p>
         </div>
       )}
-      <Attribution />
       {selected ? (
-        <DictionaryPopup eyebrow={`Klasik · ${selected.genre}`} title={selected.title} onClose={() => setSelected(null)}>
+        <DictionaryPopup eyebrow="Konkordansi Klasik" title={selected.title} onClose={() => setSelected(null)}>
           <Body>
-            <p className="font-semibold text-ink dark:text-white">{`${selected.author} · ${selected.year} · ${selected.language}`}</p>
-            <p className="font-reader text-[16px] leading-7">{selected.excerpt}</p>
-            <Attribution text={selected.attribution} />
+            <p className="font-semibold text-ink dark:text-white">{selected.author}</p>
+            <blockquote className="font-reader text-[17px] leading-8 text-ink dark:text-white">
+              {selected.left ? `…${selected.left} ` : ""}
+              <mark className="rounded bg-ice-soft px-0.5 font-bold text-ice-deep dark:bg-ice/25 dark:text-ice-bright">{selected.match}</mark>
+              {selected.right ? ` ${selected.right}…` : ""}
+            </blockquote>
+            <p className="text-[13px] leading-5 text-ink/55 dark:text-white/55">
+              Baris konteks dari cuplikan karya ini, persis yang kamu klik.
+            </p>
           </Body>
         </DictionaryPopup>
       ) : null}
@@ -540,24 +532,23 @@ export function PerpustakaanKlasikSection() {
       <Header
         id="perpustakaan-title"
         title="Perpustakaan Klasik"
-        sub="Daftar karya sastra klasik domain publik (penulis wafat lebih dari 70 tahun lalu, atau."
+        sub="Karya sastra klasik domain publik dan cuplikan bacanya."
       />
       <SearchInput id="perpustakaan-search" label="Cari karya klasik" value={query} onChange={setQuery} placeholder="Cari judul, penulis, atau bahasa…" />
-      <CategoryFilter
+      <ToolFilterBar
         title="Filter Perpustakaan Klasik"
-        categories={KLASIK_GENRES}
-        value={genre}
-        onChange={setGenre}
+        groups={[{
+          id: "kategori", label: "Jenis Karya",
+          options: (KLASIK_GENRES).map((c) => ({ value: c, label: c })),
+          value: genre, onChange: setGenre,
+          allLabel: "Semua Jenis",
+        }]}
         countLabel={`${rows.length} karya`}
-        filterLabel="Jenis Karya"
-        allLabel="Semua Jenis"
-        sortOptions={[
+        sort={{ options: [
           { value: "az", label: "Judul A–Z" },
           { value: "penulis", label: "Penulis" },
           { value: "tahun", label: "Tahun Terbit" },
-        ]}
-        sortValue={sort}
-        onSortChange={(v) => setSort(v as "az" | "penulis" | "tahun")}
+        ], value: sort, onChange: (v) => setSort(v as "az" | "penulis" | "tahun") }}
       />
       <RowList empty="Coba judul atau penulis lain.">
         {rows.map((w) => (
@@ -569,7 +560,6 @@ export function PerpustakaanKlasikSection() {
           />
         ))}
       </RowList>
-      <Attribution />
       {selected ? (
         <DictionaryPopup eyebrow={`Klasik · ${selected.genre}`} title={selected.title} onClose={() => setSelected(null)}>
           <Body>
@@ -584,7 +574,6 @@ export function PerpustakaanKlasikSection() {
                 <p key={line} className="mt-2 font-reader text-[15px] leading-7 text-ink/70 dark:text-white/70">{line}</p>
               ))}
             </div>
-            <Attribution text={selected.attribution} />
           </Body>
         </DictionaryPopup>
       ) : null}
@@ -597,11 +586,11 @@ export function PerpustakaanKlasikSection() {
  * ============================================================ */
 
 const STYLE_ROWS: { label: string; get: (s: StyleStats) => number; format: (n: number) => string; max: number }[] = [
-  { label: "Kata per kalimat", get: (s) => s.avgSentenceWords, format: (n) => `${n}`, max: 40 },
-  { label: "Huruf per kata", get: (s) => s.avgWordChars, format: (n) => `${n}`, max: 8 },
-  { label: "Porsi dialog (%)", get: (s) => s.dialoguePct, format: (n) => `${n}%`, max: 100 },
-  { label: "Kata unik (rasio)", get: (s) => s.uniqueRatio, format: (n) => `${n}`, max: 1 },
-  { label: "Tanda baca per 100 kata", get: (s) => s.punctuationPer100, format: (n) => `${n}`, max: 40 },
+  { label: "Kata per kalimat", get: (s) => s.avgSentenceWords, format: (n) => formatToolDecimal(n), max: 40 },
+  { label: "Huruf per kata", get: (s) => s.avgWordChars, format: (n) => formatToolDecimal(n), max: 8 },
+  { label: "Porsi dialog (%)", get: (s) => s.dialoguePct, format: (n) => `${Math.floor(n)}%`, max: 100 },
+  { label: "Kata unik (rasio)", get: (s) => s.uniqueRatio, format: (n) => formatToolDecimal(n, 2), max: 1 },
+  { label: "Tanda baca per 100 kata", get: (s) => s.punctuationPer100, format: (n) => formatToolDecimal(n), max: 40 },
 ];
 
 function CompareBars({ author, mine }: { author: StyleStats; mine: StyleStats | null }) {
@@ -648,29 +637,25 @@ export function GayaPenulisKlasikSection() {
       <Header
         id="gaya-title"
         title="Gaya Penulis Klasik"
-        sub="Statistik gaya dari cuplikan pendek penulis klasik: panjang kalimat dan kata, porsi dialog, kata."
+        sub="Statistik gaya penulis klasik dibandingkan teksmu."
       />
       <SearchInput id="gaya-search" label="Cari penulis klasik" value={query} onChange={setQuery} placeholder="Cari penulis atau karya…" />
-      <CategoryFilter
+      <ToolFilterBar
         title="Urutkan Penulis Klasik"
-        categories={[]}
-        value=""
-        onChange={() => undefined}
+        groups={[]}
         countLabel={`${rows.length} penulis`}
-        sortOptions={[
+        sort={{ options: [
           { value: "az", label: "Penulis A–Z" },
           { value: "kalimat", label: "Kalimat Terpanjang" },
           { value: "kata", label: "Kata Terpanjang" },
-        ]}
-        sortValue={sort}
-        onSortChange={(v) => setSort(v as "az" | "kalimat" | "kata")}
+        ], value: sort, onChange: (v) => setSort(v as "az" | "kalimat" | "kata") }}
       />
       <RowList empty="Coba nama penulis lain.">
         {rows.map((a) => (
           <Row
             key={a.author}
             label={a.author}
-            meta={`${a.workTitle} · ${a.stats.avgSentenceWords} kata/kalimat · sampel ${a.stats.words} kata`}
+            meta={`${a.workTitle} · ${formatToolDecimal(a.stats.avgSentenceWords)} kata/kalimat · sampel ${a.stats.words} kata`}
             pressed={selected.author === a.author}
             onClick={() => { setSelected(a); setPopupOpen(true); }}
           />
@@ -690,7 +675,7 @@ export function GayaPenulisKlasikSection() {
           </p>
           {mine ? (
             <p role="status" className="mt-2 text-sm font-semibold text-ink/70 dark:text-white/70">
-              {`Teksmu: ${mine.words} kata, ${mine.sentences} kalimat, ${mine.avgSentenceWords} kata/kalimat, dialog ${mine.dialoguePct}%.`}
+              {`Teksmu: ${mine.words} kata, ${mine.sentences} kalimat, ${formatToolDecimal(mine.avgSentenceWords)} kata/kalimat, dialog ${Math.floor(mine.dialoguePct)}%.`}
             </p>
           ) : null}
           <CompareBars author={selected.stats} mine={mine} />
@@ -740,7 +725,6 @@ export function GayaPenulisKlasikSection() {
           </button>
         ) : null}
       </div>
-      <Attribution />
     </section>
   );
 }
@@ -764,40 +748,37 @@ export function BankKutipanSection() {
         sub="Kutipan domain publik bertema, siap salin untuk epigraf atau latihan menulis."
       />
       <SearchInput id="kutipan-search" label="Cari kutipan" value={query} onChange={setQuery} placeholder="Cari isi, penulis, atau tema…" />
-      <CategoryFilter
+      <ToolFilterBar
         title="Filter Bank Kutipan"
-        categories={KUTIPAN_THEMES}
-        value={theme}
-        onChange={setTheme}
+        groups={[{
+          id: "kategori", label: "Tema",
+          options: (KUTIPAN_THEMES).map((c) => ({ value: c, label: c })),
+          value: theme, onChange: setTheme,
+          allLabel: "Semua Tema",
+        }]}
         countLabel={`${rows.length} kutipan`}
-        filterLabel="Tema"
-        allLabel="Semua Tema"
-        sortOptions={[
+        sort={{ options: [
           { value: "penulis", label: "Penulis" },
           { value: "tema", label: "Tema" },
           { value: "az", label: "Isi A–Z" },
-        ]}
-        sortValue={sort}
-        onSortChange={(v) => setSort(v as "penulis" | "tema" | "az")}
+        ], value: sort, onChange: (v) => setSort(v as "penulis" | "tema" | "az") }}
       />
       <RowList empty="Coba kata atau tema lain.">
         {rows.map((q) => (
           <Row
             key={`${q.author}-${q.text}`}
-            label={q.text}
-            meta={`${q.author} · ${q.theme}`}
+            label={q.author}
+            meta={q.theme}
             onClick={() => setSelected(q)}
           />
         ))}
       </RowList>
-      <Attribution />
       {selected ? (
         <DictionaryPopup eyebrow={`Kutipan · ${selected.theme}`} title={selected.author} onClose={() => setSelected(null)}>
           <Body>
             <blockquote className="font-reader text-[19px] leading-8 text-ink dark:text-white">
               {`“${selected.text}”`}
             </blockquote>
-            <Attribution text={kutipanAttribution(selected)} />
           </Body>
           <CopyButton
             text={`“${selected.text}” — ${selected.author}`}

@@ -7,7 +7,7 @@ import { DropdownDismiss } from "@/components/DropdownDismiss";
 import { ChunkRecovery } from "@/components/ChunkRecovery";
 import { PwaRegister } from "@/components/PwaRegister";
 import { MustChangePasswordGate } from "@/components/MustChangePasswordGate";
-import { PengumumanPopup } from "@/components/PengumumanPopup";
+import { LazyPengumumanPopup } from "@/components/LazyPengumumanPopup";
 import { ScraperDeterrent } from "@/components/ScraperDeterrent";
 import { SCRAPER_NOTICE_HTML } from "@/lib/scraperDeterrent";
 import { AuthProvider } from "@/lib/auth";
@@ -36,6 +36,12 @@ const reader = Newsreader({
   style: ["normal", "italic"],
   variable: "--font-reader",
   display: "swap",
+  // Tanpa preload: Newsreader (normal+italic, dua berkas)
+  // tidak boleh merebut bandwidth/prioritas dari Plus Jakarta
+  // Sans di semua halaman; browser tetap mengambilnya begitu
+  // teks font-reader dirender, display swap + fallback
+  // ter-adjust next/font menjaga CLS tetap kecil.
+  preload: false,
 });
 
 // Satu bahasa saja: Indonesia (Rizieq, 2026-12-25). No
@@ -60,6 +66,7 @@ export async function generateMetadata(): Promise<Metadata> {
       siteName: "AKSPEN RUSA",
       type: "website",
       locale: "id_ID",
+      url: SITE_URL,
     },
     twitter: { card: "summary_large_image" },
   };
@@ -102,6 +109,29 @@ const themeInitScript = `(function(){try{var ck=function(n){var m=document.cooki
 // lib/chunkRecovery) fetches a consistent HTML + chunk pair.
 const hydrationGuardScript = `(function(){try{window.addEventListener("error",function(e){var m=String((e&&e.message)||"");if(!/Minified React error #(418|423|425)\\b|Hydration failed|server rendered HTML didn't match|Text content does not match/i.test(m))return;try{var k="novelovia_chunk_reload_at";var last=Number(sessionStorage.getItem(k)||0);if(last&&Date.now()-last<30000)return;sessionStorage.setItem(k,String(Date.now()));}catch(_){}location.reload();},true);}catch(_){}})();`;
 
+// JSON-LD dasar buat Google: organisasi + situs, URL apex
+// kanonis (SITE_URL), tanpa data pribadi/member apa pun.
+const siteJsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": `${SITE_URL}/#organization`,
+      name: "AKSPEN RUSA",
+      url: SITE_URL,
+      logo: `${SITE_URL}/icon.svg`,
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#website`,
+      name: "AKSPEN RUSA",
+      url: SITE_URL,
+      inLanguage: "id-ID",
+      publisher: { "@id": `${SITE_URL}/#organization` },
+    },
+  ],
+};
+
 export default async function RootLayout({
   children,
 }: {
@@ -118,6 +148,12 @@ export default async function RootLayout({
     >
       <head>
         <meta name="google" content="notranslate" />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(siteJsonLd).replace(/</g, "\\u003c"),
+          }}
+        />
         <script dangerouslySetInnerHTML={{ __html: hydrationGuardScript }} />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         {/* Scroll-reveal starts hidden; keep content visible without JS. */}
@@ -142,7 +178,7 @@ export default async function RootLayout({
                   <PwaRegister />
                   <ChunkRecovery />
                   <MustChangePasswordGate>
-                    <PengumumanPopup />
+                    <LazyPengumumanPopup />
                     <AppShell>{children}</AppShell>
                   </MustChangePasswordGate>
                 </ConfirmProvider>

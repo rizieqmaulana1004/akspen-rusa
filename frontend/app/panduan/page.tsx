@@ -1,4 +1,7 @@
-export const generateMetadata = () => ({ title: "Panduan Belajar — AKSPEN RUSA" });
+export const generateMetadata = () => ({
+  title: "Panduan Belajar — AKSPEN RUSA",
+  alternates: { canonical: "/panduan" },
+});
 
 import { ReaderGuideClient } from "@/components/ReaderGuideClient";
 

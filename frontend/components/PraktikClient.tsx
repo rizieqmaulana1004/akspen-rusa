@@ -15,6 +15,7 @@ import {
   type PracticeListItem,
 } from "@/lib/akspenUjian";
 import { useAuth } from "@/lib/auth";
+import { TamuCta } from "@/components/TamuCta";
 
 const STATUS_CLASS: Record<string, string> = {
   passed:
@@ -122,18 +123,17 @@ export function PraktikClient() {
           Memuat…
         </p>
       ) : !user ? (
-        <div className="mt-10 rounded-[24px] border border-ink/10 bg-white/70 p-6 text-center shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/70">
-          <p className="text-sm leading-6 text-ink/70 dark:text-white/70">
-            Masuk dulu untuk melihat dan mengerjakan Ujian Praktik.
-            Sesudah masuk kamu kembali ke halaman ini. Praktik terbuka
-            setelah Tes Pemahaman materinya lulus.
-          </p>
-          <Link
-            href="/login?next=/praktik"
-            className="mt-4 inline-flex min-h-[44px] items-center rounded-full bg-ice-calm px-5 text-sm font-bold text-white"
-          >
-            Masuk
-          </Link>
+        <div className="mt-10">
+          <TamuCta
+            next="/praktik"
+            judul="Ujian Praktik untuk member"
+            teks="Masuk atau daftar dulu untuk melihat dan mengerjakan Ujian Praktik. Sesudahnya kamu kembali ke halaman ini."
+            pratinjau={[
+              "Baca materi sampai selesai",
+              "Lulus Tes Pemahaman materinya",
+              "Kerjakan praktik, dinilai admin",
+            ]}
+          />
         </div>
       ) : error ? (
         <div className="mt-10 text-center">

@@ -40,6 +40,7 @@ const GENERIC_IMAGE_ALT = new Set(["gambar materi", "gambar", "image"]);
  */
 function MateriReaderImage({ url, alt }: { url: string; alt: string }) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   if (failed) return null;
   const caption = GENERIC_IMAGE_ALT.has(alt.trim().toLowerCase())
     ? ""
@@ -51,9 +52,17 @@ function MateriReaderImage({ url, alt }: { url: string; alt: string }) {
         src={akspenImageUrl(url)}
         alt={caption}
         draggable={false}
+        width={768}
+        height={1088}
+        sizes="(max-width: 768px) 100vw, 672px"
         loading="lazy"
+        decoding="async"
+        fetchPriority="low"
         onError={() => setFailed(true)}
-        className="mx-auto h-auto max-h-[70dvh] w-full rounded-lg border border-ink/10 object-contain dark:border-white/10"
+        onLoad={() => setLoaded(true)}
+        className={`mx-auto h-auto max-h-[70dvh] w-full rounded-lg border border-ink/10 bg-ink/[0.03] object-contain dark:border-white/10 dark:bg-white/[0.03] ${
+          loaded ? "" : "aspect-[3/4]"
+        }`}
       />
       {caption ? (
         <figcaption className="mt-2 text-center font-sans text-[13px] font-medium leading-5 text-ink/55 dark:text-white/55">
@@ -226,7 +235,7 @@ export function MateriReaderClient({ slug }: { slug: string }) {
   };
 
   return (
-    <div className="mx-auto w-full max-w-2xl pb-28 pt-8 sm:pt-12">
+    <div className="mx-auto w-full max-w-2xl pb-[calc(10rem+env(safe-area-inset-bottom))] pt-8 sm:pt-12">
       <article aria-label={materi.title} className="relative">
         <MateriWatermark />
         <div className="relative z-10">
@@ -244,7 +253,7 @@ export function MateriReaderClient({ slug }: { slug: string }) {
               2026-12-26: spam); cover tetap di kartu daftar.
               Gambar sisipan di isi artikel tetap tampil. */}
           <div
-            className="mt-8 select-none break-words font-reader text-pretty text-ink/92 [-webkit-touch-callout:none] dark:text-white/92 sm:mt-10"
+            className="mt-8 select-none break-words font-reader text-pretty text-ink/92 [-webkit-touch-callout:none] [&_li]:[hyphens:none] [&_p]:[hyphens:none] dark:text-white/92 sm:mt-10"
             style={{
               fontSize: `calc(clamp(1.05rem, 4.7vw, 1.22rem) * ${fontScale})`,
               fontWeight: 450,

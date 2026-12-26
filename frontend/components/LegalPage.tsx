@@ -57,13 +57,20 @@ export function LegalIndex() {
   useEffect(() => {
     const applyHash = () => {
       const hash = window.location.hash.replace(/^#/, "");
-      if (!isLegalDocId(hash)) return;
-      setOpen(hash);
-      // Tunggu accordion terbuka sebelum scroll ke bagiannya.
+      // Anchor yang sah: #terms (dokumen) dan #legal-terms-3
+      // (bagian di daftar isi). Keduanya membuka dokumennya;
+      // anchor bagian menggulir ke bagiannya, bukan ke atas.
+      const bagian = /^legal-(terms|privacy|dmca|community)-\d+$/.exec(hash);
+      const doc = isLegalDocId(hash) ? hash : bagian?.[1];
+      if (!doc || !isLegalDocId(doc)) return;
+      setOpen(doc);
+      // Tunggu accordion terbuka sebelum scroll ke tujuannya.
       requestAnimationFrame(() => {
-        document
-          .getElementById(`legal-${hash}`)
-          ?.scrollIntoView({ block: "start" });
+        requestAnimationFrame(() => {
+          document
+            .getElementById(bagian ? hash : `legal-${doc}`)
+            ?.scrollIntoView({ block: "start" });
+        });
       });
     };
     applyHash();
@@ -90,7 +97,7 @@ export function LegalIndex() {
         title="Legal"
         sub={
           id
-            ? "Empat dokumen yang menjaga ruang belajar ini: Syarat Layanan, Kebijakan Privasi, DMCA & Hak Cipta, dan Pedoman Komunitas. Versi yang tampil di halaman ini adalah versi yang sedang berlaku."
+            ? "Syarat Layanan, Kebijakan Privasi, DMCA & Hak Cipta, dan Pedoman Komunitas. Versi di halaman ini yang sedang berlaku."
             : "AKSPEN RUSA's Terms of Service, Privacy Policy, DMCA & Copyright, and Community Guidelines — the version shown here is the one currently in force."
         }
       />

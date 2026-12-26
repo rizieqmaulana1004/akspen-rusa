@@ -8,6 +8,20 @@ import { BerandaBelajar } from "@/components/BerandaBelajar";
 // pencariannya ikut dibawa.
 export const dynamic = "force-dynamic";
 
+export const metadata = {
+  alternates: { canonical: "/" },
+};
+
+// Popup pengumuman adalah elemen terbesar di Beranda, jadi
+// gambarnya praktis jadi LCP: kalau fetch-nya baru mulai
+// sesudah hidrasi/idle, LCP ikut telat detik-detik (audit
+// 2026-12-27 popup ~5,4 dtk). Script kecil ini mulai fetch
+// pengumuman + preload varian gambar pertamanya sejak HTML
+// diparse, paralel dengan unduhan JS; PengumumanPopup tinggal
+// memakai promise-nya. Pengumuman yang disembunyikan hari ini
+// tidak di-preload gambarnya.
+const pengumumanEarlyScript = `(function(){try{var h=location.hostname.toLowerCase();var api=(h==="localhost"||h.slice(-10)===".localhost")?"http://localhost:8080":"";var p=fetch(api+"/api/v1/akspen-announcements",{headers:{Accept:"application/json"}}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;});window.__akspenPengumuman=p;p.then(function(d){try{var items=(d&&d.items)||[];var now=new Date();var pad=function(n){return String(n).padStart(2,"0");};var today=now.getFullYear()+"-"+pad(now.getMonth()+1)+"-"+pad(now.getDate());for(var i=0;i<items.length;i++){var it=items[i];if(!it||!it.image_url)continue;var key="akspen-pengumuman-sembunyi:"+it.id+":"+(it.updated_at||it.created_at||"");try{if(localStorage.getItem(key)===today)continue;}catch(e){}var m=String(it.image_url).match(/^\\/uploads\\/[a-z][a-z0-9_-]*\\/[a-f0-9]{32}\\.(jpg|png|webp)$/);if(!m)break;var base=api+String(it.image_url).replace(/\\.(jpg|png|webp)$/,"");var l=document.createElement("link");l.rel="preload";l.as="image";l.imageSrcset=base+"-480.webp 480w, "+base+"-960.webp 960w, "+base+".webp 1600w";l.imageSizes="(max-width: 640px) 92vw, 560px";l.fetchPriority="high";document.head.appendChild(l);break;}}catch(e){}});}catch(e){}})();`;
+
 export default async function HomePage({
   searchParams,
 }: {
@@ -22,5 +36,10 @@ export default async function HomePage({
     const q = typeof params.q === "string" ? params.q.trim() : "";
     redirect(q ? `/materi?q=${encodeURIComponent(q)}` : "/materi");
   }
-  return <BerandaBelajar />;
+  return (
+    <>
+      <script dangerouslySetInnerHTML={{ __html: pengumumanEarlyScript }} />
+      <BerandaBelajar />
+    </>
+  );
 }

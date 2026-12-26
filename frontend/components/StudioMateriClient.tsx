@@ -61,6 +61,9 @@ type Draft = {
 export function StudioMateriClient() {
   const confirm = useConfirm();
   const [allowed, setAllowed] = useState<boolean | null>(null);
+  // Mode editor cover: masuk Studio Materi tapi hanya cover
+  // yang boleh diganti (backend menolak perubahan lain).
+  const [coverOnly, setCoverOnly] = useState(false);
   // Cek akses gagal (jaringan/server) bukan berarti tidak
   // berizin: tampilkan retry, bukan vonis "hanya admin".
   const [accessError, setAccessError] = useState(false);
@@ -180,8 +183,9 @@ export function StudioMateriClient() {
     fetchMateriAccess()
       .then((a) => {
         setAccessError(false);
-        setAllowed(a.can_write_materials);
-        if (a.can_write_materials) {
+        setAllowed(a.can_write_materials || Boolean(a.can_edit_cover));
+        setCoverOnly(!a.can_write_materials && Boolean(a.can_edit_cover));
+        if (a.can_write_materials || a.can_edit_cover) {
           void reloadTypes();
           void reload().then(restoreFromUrl);
         }
@@ -295,7 +299,9 @@ export function StudioMateriClient() {
     if (!editing.title.trim()) { setEditError("Judul materi wajib diisi."); return; }
     setEditBusy(true); setEditError("");
     try {
-      await adminPatchAkspenMaterial(editing.id, {
+      await adminPatchAkspenMaterial(editing.id, coverOnly
+        ? { image_url: editing.image_url.trim() }
+        : {
         title: editing.title.trim(), slug: editing.slug.trim(),
         theme: editing.theme.trim(), type_id: editing.type_id ?? "",
         summary: editing.summary.trim(), image_url: editing.image_url.trim(),
@@ -362,7 +368,7 @@ export function StudioMateriClient() {
     };
     try {
       const saved = sent.id
-        ? await adminPatchAkspenMaterial(sent.id, input)
+        ? await adminPatchAkspenMaterial(sent.id, coverOnly ? { image_url: sent.image_url.trim() } : input)
         : await adminCreateAkspenMaterial(input);
       const savedTypeId = materiTypeId(saved) || sent.type_id;
       const snapshot: Draft = {
@@ -632,7 +638,7 @@ export function StudioMateriClient() {
   if (!allowed) return (
     <div className="aks-card aks-card-pad mx-auto my-16 max-w-md text-center">
       <h1 className="font-reader text-[24px] font-bold text-ink dark:text-white">Studio Materi</h1>
-      <p className="mt-2 text-sm leading-6 text-ink/65 dark:text-white/65">Studio ini hanya untuk Super User, Admin Utama, dan Admin yang diberi akses nulis materi.</p>
+      <p className="mt-2 text-sm leading-6 text-ink/65 dark:text-white/65">Studio Materi hanya untuk admin berizin bidang Materi atau Editor Cover. Minta Super User mencentang bidang itu di Panel Admin, section Member.</p>
       <Link href="/" className="aks-btn-secondary aks-btn-sm mt-4 inline-flex">Kembali ke Beranda</Link>
     </div>
   );
@@ -671,10 +677,17 @@ export function StudioMateriClient() {
           <h1 className="aks-section-title mt-1.5 text-[32px] sm:text-[38px]">Materi Saya</h1>
           <span aria-hidden="true" className="mt-2.5 block h-[2px] w-14 rounded-full bg-ice" />
         </div>
-        <button type="button" disabled={listState !== "ready"}
-          title={listState !== "ready" ? "Tunggu daftar materi termuat dulu" : undefined}
-          className="aks-btn-primary shadow-lift disabled:opacity-60" onClick={() => open()}>+ Materi Baru</button>
+        {coverOnly ? null : (
+          <button type="button" disabled={listState !== "ready"}
+            title={listState !== "ready" ? "Tunggu daftar materi termuat dulu" : undefined}
+            className="aks-btn-primary shadow-lift disabled:opacity-60" onClick={() => open()}>+ Materi Baru</button>
+        )}
       </header>
+      {coverOnly ? (
+        <p role="status" className="mt-4 rounded-[16px] bg-ice-soft/70 px-4 py-3 text-sm font-semibold leading-6 text-ink/75 dark:bg-white/[0.06] dark:text-white/80">
+          Mode Editor Cover: kamu hanya bisa mengganti cover materi. Judul, isi, dan pengaturan lain tidak ikut berubah saat disimpan.
+        </p>
+      ) : null}
       {error ? (
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <p role="alert" className="text-sm font-semibold text-danger">{error}</p>

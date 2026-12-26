@@ -17,7 +17,7 @@ import { useAuth } from "@/lib/auth";
 import { ModalShell } from "@/components/ModalShell";
 import { DictionaryPopup } from "@/components/DictionaryPopup";
 import { AiResultPopup } from "@/components/AiResultCard";
-import { CategoryFilter } from "@/components/CategoryFilter";
+import { ToolFilterBar, ToolPicker } from "@/components/ToolFilter";
 import { SaveToFlashcardButton } from "@/components/FlashcardTools";
 import {
   CEFR_QUESTIONS,
@@ -53,12 +53,14 @@ export function FonetikIpaSection() {
   const [submitted, setSubmitted] = useState("");
   const [popupOpen, setPopupOpen] = useState(false);
   const [symbol, setSymbol] = useState<(typeof IPA_PHONEMES)[number] | null>(null);
+  const [emptyHint, setEmptyHint] = useState(false);
   const entry = submitted ? lookupIpa(submitted) : null;
   const list = useMemo(() => searchIpa(word), [word]);
 
   function open(raw: string) {
     const q = raw.trim();
-    if (!q) return;
+    if (!q) { setEmptyHint(true); return; }
+    setEmptyHint(false);
     setSubmitted(q);
     setPopupOpen(true);
   }
@@ -66,7 +68,7 @@ export function FonetikIpaSection() {
   return (
     <section aria-labelledby="fonetik-ipa-title">
       <Title id="fonetik-ipa-title" sub="Transkripsi bunyi IPA kata Inggris populer dalam bentuk teks. Penjelasan tetap Bahasa Indonesia.">
-        Fonetik IPA &amp; Pengucapan
+        Fonetik IPA
       </Title>
       <div className="aks-card aks-card-pad mt-4">
         <form
@@ -75,7 +77,7 @@ export function FonetikIpaSection() {
         >
           <label className="min-w-0 flex-1">
             <span className="aks-label mb-1.5">Kata Bahasa Inggris</span>
-            <input value={word} onChange={(e) => setWord(e.target.value)}
+            <input value={word} onChange={(e) => { setWord(e.target.value); setEmptyHint(false); }}
               placeholder="Contoh: beautiful, island, Wednesday…"
               className="aks-input mt-0 w-full min-w-0"
               aria-label="Kata Bahasa Inggris yang dicari fonetiknya" />
@@ -84,9 +86,15 @@ export function FonetikIpaSection() {
             Cek Fonetik
           </button>
         </form>
-        <p className="mt-2 text-[13px] text-ink/55 dark:text-white/55">
-Kata populer dan yang ejaannya menipu.
-        </p>
+        {emptyHint ? (
+          <p role="alert" className="mt-2 text-sm font-semibold text-danger">
+            Tulis kata Bahasa Inggris dulu, baru cek fonetiknya.
+          </p>
+        ) : (
+          <p className="mt-2 text-[13px] text-ink/55 dark:text-white/55">
+            Kata populer dan yang ejaannya menipu.
+          </p>
+        )}
 
         {popupOpen ? (
           <ModalShell
@@ -221,18 +229,6 @@ export function KonjugasiSection() {
         Konjugasi Kata Kerja
       </Title>
       <div className="aks-card aks-card-pad mt-4">
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Pilih bahasa konjugasi">
-          {KONJUGASI.map((l) => (
-            <button key={l.code} type="button"
-              aria-pressed={code === l.code}
-              onClick={() => { setCode(l.code); setSelectedVerb(null); }}
-              className={code === l.code
-                ? "inline-flex min-h-[44px] items-center rounded-full bg-ice-calm px-4 py-1.5 text-sm font-semibold text-white"
-                : chip}>
-              {l.name}
-            </button>
-          ))}
-        </div>
         <label className="mt-4 block">
           <span className="aks-label mb-1.5">Cari kata kerja</span>
           <input value={query} onChange={(e) => setQuery(e.target.value)}
@@ -241,11 +237,17 @@ export function KonjugasiSection() {
             aria-label="Cari kata kerja konjugasi" />
         </label>
 
-        <CategoryFilter title="Urutkan Konjugasi" categories={[]} value=""
-          onChange={() => undefined}
-          countLabel={`${verbs.length} kata kerja`}
-          sortOptions={[{ value: "az", label: "A–Z" }, { value: "za", label: "Z–A" }]}
-          sortValue={sort} onSortChange={setSort} />
+        <ToolFilterBar
+          title="Filter Konjugasi"
+          groups={[{
+            id: "bahasa", label: "Bahasa",
+            options: KONJUGASI.map((l) => ({ value: l.code, label: l.name })),
+            value: code, defaultValue: "en",
+            onChange: (v) => { setCode(v); setSelectedVerb(null); },
+          }]}
+          countLabel={`${verbs.length} kata kerja · ${lang.name}`}
+          sort={{ options: [{ value: "az", label: "A–Z" }, { value: "za", label: "Z–A" }], value: sort, onChange: setSort }}
+        />
         <ul className="mt-3 grid max-h-[520px] gap-2 overflow-y-auto overscroll-contain pr-1 sm:grid-cols-2">
           {verbs.map((verb) => (
             <li key={verb.dasar}>
@@ -306,9 +308,13 @@ export function TesCefrSection() {
   const [answers, setAnswers] = useState<(number | null)[]>(
     () => CEFR_QUESTIONS.map(() => null),
   );
+  const [index, setIndex] = useState(0);
   const [result, setResult] = useState<CefrResult | null>(null);
   const [showReview, setShowReview] = useState(false);
   const answered = answers.filter((a) => a !== null).length;
+  const total = CEFR_QUESTIONS.length;
+  const q = CEFR_QUESTIONS[index];
+  const isLast = index === total - 1;
 
   function submit() {
     setResult(scoreCefr(answers));
@@ -316,90 +322,105 @@ export function TesCefrSection() {
   }
   function reset() {
     setAnswers(CEFR_QUESTIONS.map(() => null));
+    setIndex(0);
     setResult(null);
     setShowReview(false);
+  }
+  function choose(oi: number) {
+    if (showReview) return;
+    setAnswers((prev) => {
+      const next = [...prev];
+      next[index] = oi;
+      return next;
+    });
   }
 
   return (
     <section aria-labelledby="tes-cefr-title">
-      <Title id="tes-cefr-title" sub="25 soal A1 sampai C1. Jawab semua, lihat levelmu.">
+      <Title id="tes-cefr-title" sub="25 soal, satu soal per layar. Jawab semua, lihat levelmu.">
         Tes Level CEFR
       </Title>
       <div className="aks-card aks-card-pad mt-4">
-        <div className="sticky top-[76px] z-20 -mx-1 rounded-2xl bg-white/80 px-3 py-2.5 shadow-card backdrop-blur-xl dark:bg-graphite-surface/80">
         <p className="text-sm font-semibold text-ink/70 dark:text-white/70" aria-live="polite">
-          {`Terjawab ${answered} dari ${CEFR_QUESTIONS.length} soal.`}
+          {showReview
+            ? `Pembahasan soal ${index + 1} dari ${total}.`
+            : `Soal ${index + 1} dari ${total} · terjawab ${answered}.`}
         </p>
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-ink/[0.07] dark:bg-white/[0.08]" aria-hidden="true">
           <div
             className="h-full rounded-full bg-ice-calm transition-all"
-            style={{ width: `${(answered / CEFR_QUESTIONS.length) * 100}%` }}
+            style={{ width: `${((index + 1) / total) * 100}%` }}
           />
         </div>
+
+        <div className="mt-5">
+          <p className="flex flex-wrap items-baseline gap-x-2.5">
+            {showReview ? (
+              <span className="rounded-md bg-ice-soft px-2 py-0.5 text-[12px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                {`${q.level} `}
+              </span>
+            ) : null}
+            <span className="font-reader text-[19px] font-bold leading-7 text-ink dark:text-white">
+              {q.soal}
+            </span>
+          </p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2" role="radiogroup"
+            aria-label={`Pilihan soal ${index + 1}`}>
+            {q.pilihan.map((opt, oi) => {
+              const selected = answers[index] === oi;
+              const reviewState = showReview
+                ? oi === q.jawaban
+                  ? "border-emerald-500/60 bg-emerald-500/10"
+                  : selected
+                    ? "border-danger/60 bg-danger/10"
+                    : "border-ink/10 dark:border-white/10"
+                : selected
+                  ? "border-ice bg-ice-soft/80 dark:bg-ice/15"
+                  : "border-ink/10 hover:border-ice/50 dark:border-white/10";
+              return (
+                <button key={oi} type="button" role="radio"
+                  aria-checked={selected}
+                  disabled={showReview}
+                  onClick={() => choose(oi)}
+                  className={`flex min-h-[48px] items-center rounded-xl border px-3.5 py-2 text-left text-sm font-semibold text-ink transition dark:text-white ${reviewState}`}>
+                  {opt}
+                </button>
+              );
+            })}
+          </div>
+          {showReview ? (
+            <p className="mt-3 text-sm leading-6 text-ink/70 dark:text-white/70">
+              {answers[index] === q.jawaban ? "Benar. " : `Jawaban benar: ${q.pilihan[q.jawaban]}. `}
+              {q.penjelasan}
+            </p>
+          ) : null}
         </div>
 
-        <ol className="mt-5 space-y-5">
-          {CEFR_QUESTIONS.map((q, qi) => (
-            <li key={qi}>
-              <p className="flex flex-wrap items-baseline gap-x-2.5">
-                <span className="rounded-md bg-ice-soft px-2 py-0.5 text-[12px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                  {`${q.level} `}
-                </span>
-                <span className="font-reader text-[17px] font-bold leading-6 text-ink dark:text-white">
-                  {qi + 1}. {q.soal}
-                </span>
-              </p>
-              <div className="mt-2 grid gap-2 sm:grid-cols-2" role="radiogroup"
-                aria-label={`Pilihan soal ${qi + 1}`}>
-                {q.pilihan.map((opt, oi) => {
-                  const selected = answers[qi] === oi;
-                  const reviewState = showReview
-                    ? oi === q.jawaban
-                      ? "border-emerald-500/60 bg-emerald-500/10"
-                      : selected
-                        ? "border-danger/60 bg-danger/10"
-                        : "border-ink/10 dark:border-white/10"
-                    : selected
-                      ? "border-ice bg-ice-soft/80 dark:bg-ice/15"
-                      : "border-ink/10 hover:border-ice/50 dark:border-white/10";
-                  return (
-                    <button key={oi} type="button" role="radio"
-                      aria-checked={selected}
-                      disabled={showReview}
-                      onClick={() => setAnswers((prev) => {
-                        const next = [...prev];
-                        next[qi] = oi;
-                        return next;
-                      })}
-                      className={`flex min-h-[44px] items-center rounded-xl border px-3.5 py-2 text-left text-sm font-semibold text-ink transition dark:text-white ${reviewState}`}>
-                      {opt}
-                    </button>
-                  );
-                })}
-              </div>
-              {showReview ? (
-                <p className="mt-2 text-sm leading-6 text-ink/70 dark:text-white/70">
-                  {answers[qi] === q.jawaban ? "Benar. " : `Jawaban benar: ${q.pilihan[q.jawaban]}. `}
-                  {q.penjelasan}
-                </p>
-              ) : null}
-            </li>
-          ))}
-        </ol>
-
-        <div className="mt-6 flex flex-wrap gap-2">
-          <button type="button" className="aks-btn-primary"
-            disabled={answered < CEFR_QUESTIONS.length}
-            onClick={submit}>
-            Lihat Hasil
+        <div className="mt-6 flex flex-wrap items-center gap-2">
+          <button type="button" className="aks-btn-secondary"
+            disabled={index === 0}
+            onClick={() => setIndex((i) => Math.max(0, i - 1))}>
+            Sebelumnya
           </button>
-          <button type="button" className="aks-btn-secondary" onClick={reset}>
+          {!isLast ? (
+            <button type="button" className="aks-btn-primary"
+              onClick={() => setIndex((i) => Math.min(total - 1, i + 1))}>
+              Berikutnya
+            </button>
+          ) : !showReview ? (
+            <button type="button" className="aks-btn-primary"
+              disabled={answered < total}
+              onClick={submit}>
+              Lihat Hasil
+            </button>
+          ) : null}
+          <button type="button" className="aks-btn-ghost" onClick={reset}>
             Ulangi Tes
           </button>
         </div>
-        {answered < CEFR_QUESTIONS.length ? (
+        {isLast && !showReview && answered < total ? (
           <p className="mt-2 text-[13px] text-ink/55 dark:text-white/55">
-            Tombol hasil aktif sesudah semua soal terjawab.
+            {`Masih ada ${total - answered} soal belum terjawab. Pakai tombol Sebelumnya buat melengkapinya.`}
           </p>
         ) : null}
 
@@ -452,7 +473,7 @@ export function TesCefrSection() {
             </p>
             <div className="mt-5 flex flex-wrap gap-2">
               <button type="button" className="aks-btn-primary flex-1"
-                onClick={() => { setShowReview(true); setResult(null); }}>
+                onClick={() => { setShowReview(true); setIndex(0); setResult(null); }}>
                 Lihat Pembahasan
               </button>
               <button type="button" className="aks-btn-secondary flex-1"
@@ -491,6 +512,7 @@ export function KoreksiKalimatSection() {
   const [result, setResult] = useState<KoreksiResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [emptyHint, setEmptyHint] = useState(false);
   const reqRef = useRef(0);
   const langName = KOREKSI_LANGUAGES.find(([c]) => c === language)?.[1] ?? language;
 
@@ -504,7 +526,9 @@ export function KoreksiKalimatSection() {
 
   async function runAi() {
     const kalimat = text.trim();
-    if (!kalimat || busy) return;
+    if (busy) return;
+    if (kalimat.length < 3) { setEmptyHint(true); return; }
+    setEmptyHint(false);
     if (!user) {
       runLocal("Kamu belum masuk, jadi ini pemeriksaan cepat. Masuk untuk koreksi AI yang lebih dalam.");
       return;
@@ -550,21 +574,14 @@ export function KoreksiKalimatSection() {
         Koreksi Kalimat
       </Title>
       <div className="aks-card aks-card-pad mt-4">
-        <label className="block max-w-xs">
-          <span className="aks-label mb-1.5">Bahasa kalimat</span>
-          <select value={language}
-            onChange={(e) => { setLanguage(e.target.value); setResult(null); }}
-            className="aks-input mt-0 min-h-[44px] w-full"
-            aria-label="Bahasa kalimat yang dikoreksi">
-            {KOREKSI_LANGUAGES.map(([code, name]) => (
-              <option key={code} value={code}>{name}</option>
-            ))}
-          </select>
-        </label>
+        <ToolPicker label="Bahasa kalimat" title="Pilih Bahasa Kalimat" className="max-w-xs"
+          options={KOREKSI_LANGUAGES.map(([code, name]) => ({ value: code, label: name }))}
+          value={language}
+          onChange={(v) => { setLanguage(v); setResult(null); }} />
         <label className="mt-3 block">
           <span className="aks-label mb-1.5">Kalimat Bahasa {langName}</span>
           <textarea value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => { setText(e.target.value); setEmptyHint(false); }}
             rows={3} maxLength={2000}
             placeholder={language === "en"
               ? "Contoh: I goes to school yesterday and he don't know."
@@ -572,16 +589,21 @@ export function KoreksiKalimatSection() {
             className="aks-input mt-0 w-full resize-y leading-7"
             aria-label={`Kalimat Bahasa ${langName} yang dikoreksi`} />
         </label>
+        {emptyHint ? (
+          <p role="alert" className="mt-2 text-sm font-semibold text-danger">
+            Tulis kalimatnya dulu (minimal 3 huruf), baru koreksi.
+          </p>
+        ) : null}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button type="button" className="aks-btn-primary"
-            disabled={busy || text.trim().length < 3 || authLoading}
+            disabled={busy || authLoading}
             onClick={() => void runAi()}>
             {busy ? "Mengoreksi…" : user ? "Koreksi dengan AI" : "Koreksi Kalimat"}
           </button>
           {user ? (
           <button type="button" className="aks-btn-secondary"
-            disabled={busy || text.trim().length < 3}
-            onClick={() => runLocal("Pemeriksaan cepat: pola kesalahan umum saja, tanpa AI dan tanpa memakai jatah.")}>
+            disabled={busy}
+            onClick={() => { if (text.trim().length < 3) { setEmptyHint(true); return; } runLocal("Pemeriksaan cepat: pola kesalahan umum saja, tanpa AI dan tanpa memakai jatah."); }}>
             Cek Lokal Saja
           </button>
           ) : null}

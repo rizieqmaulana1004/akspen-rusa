@@ -69,13 +69,11 @@ type akspenToolsAPIConfig struct {
 	ClearToken bool   `json:"clear_token,omitempty"`
 }
 
-// canManageToolsAPI: Super User (super_admin) + Admin Utama
-// (admin dengan set izin bawaan, Permissions == nil). Admin
-// biasa (custom permission set, termasuk set kosong) ditolak —
-// pola yang sama dengan pembedaan akspen_role di admin.go.
+// canManageToolsAPI: bidang dataset (2026-12-27) — Super User
+// + Admin Utama (set default) selalu, Admin biasa hanya dengan
+// izin dataset_manage eksplisit.
 func canManageToolsAPI(u user) bool {
-	return u.Role == "super_admin" ||
-		(u.Role == "admin" && u.Permissions == nil)
+	return userCan(u, actionDatasetManage)
 }
 
 func requireToolsAPIManager(w http.ResponseWriter, r *http.Request) bool {
@@ -214,13 +212,33 @@ func (s *server) prepareToolsAPIConfigForStorage(
 	return body, true, nil
 }
 
+// toolsAPITransportSecure: token panel hanya aman di jalan
+// bila base URL https. Panel Pterodactyl polos umumnya http
+// di port khusus (token melintas teks terang — siapa pun di
+// jalur jaringan bisa membacanya), jadi http tetap diterima
+// supaya panel live tidak putus, tapi status/config admin
+// menandainya terang-terangan + docs/api-tools-panel.md
+// mewajibkan https (reverse proxy/tunnel) sebagai target dan
+// rotasi token setelah pindah. Jangan pernah kirim token ke
+// base URL http yang tidak dikenal.
+func toolsAPITransportSecure(baseURL string) bool {
+	u, err := url.Parse(normalizeToolsAPIBaseURL(baseURL))
+	return err == nil && strings.EqualFold(u.Scheme, "https")
+}
+
 func toolsAPIConfigPayload(cfg akspenToolsAPIConfig) map[string]any {
-	return map[string]any{
+	secure := toolsAPITransportSecure(cfg.BaseURL)
+	out := map[string]any{
 		"enabled":          cfg.Enabled,
 		"base_url":         cfg.BaseURL,
 		"token_configured": cfg.Token != "",
+		"transport_secure": secure,
 		"timeout_ms":       int(toolsAPITimeout / time.Millisecond),
 	}
+	if cfg.BaseURL != "" && !secure {
+		out["transport_warning"] = "Base URL panel masih http: token panel melintas tanpa enkripsi. Pindahkan panel ke https (reverse proxy/tunnel), lalu ganti token."
+	}
+	return out
 }
 
 // GET /api/v1/admin/tools-api/config — token tidak tampil.
@@ -348,14 +366,19 @@ func (s *server) fetchToolsAPI(ctx context.Context,
 // yang butuh token, supaya status membedakan panel mati vs
 // token salah/kosong. Token tidak pernah ikut respons.
 func (s *server) probeToolsAPI(r *http.Request, cfg akspenToolsAPIConfig) map[string]any {
+	secure := toolsAPITransportSecure(cfg.BaseURL)
 	out := map[string]any{
 		"configured":       cfg.BaseURL != "",
 		"enabled":          cfg.Enabled,
 		"base_url":         cfg.BaseURL,
 		"token_configured": cfg.Token != "",
+		"transport_secure": secure,
 		"reachable":        false,
 		"auth_ok":          false,
 		"timeout_ms":       int(toolsAPITimeout / time.Millisecond),
+	}
+	if cfg.BaseURL != "" && !secure {
+		out["transport_warning"] = "Base URL panel masih http: token panel melintas tanpa enkripsi. Pindahkan panel ke https (reverse proxy/tunnel), lalu ganti token."
 	}
 	if cfg.BaseURL == "" {
 		out["error"] = "not_configured"
@@ -644,8 +667,22 @@ func (s *server) proxyToolsAPI(r *http.Request, path string,
 			}
 		}
 	}
-	body["source"] = "panel"
-	return body
+	// Respons publik hanya field kontrak entri. Body panel
+	// tidak diteruskan mentah: field internal panel (versi,
+	// hitungan dataset, path, dsb. dari /v1/health atau
+	// endpoint lain) tidak boleh bocor ke publik lewat proxy
+	// ini — detail panel hanya untuk status admin.
+	allowed := []string{"ok", "query", "type", "total", "count",
+		"offset", "limit", "has_more", "next_offset", "results",
+		"found", "entry"}
+	clean := make(map[string]any, len(allowed)+1)
+	for _, k := range allowed {
+		if v, ok := body[k]; ok {
+			clean[k] = v
+		}
+	}
+	clean["source"] = "panel"
+	return clean
 }
 
 // GET /api/v1/tools/entries?q=&type=&limit=&offset=

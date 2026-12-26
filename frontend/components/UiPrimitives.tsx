@@ -295,7 +295,8 @@ export function Popover({
       }
     }
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") close();
+      // Escape sintetis (tap) bukan perintah tutup.
+      if (e.key === "Escape" && e.isTrusted) close();
     }
     document.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("keydown", onKeyDown);
@@ -311,7 +312,6 @@ export function Popover({
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open && !closing}
-        aria-label={label}
         onClick={toggle}
         className="aks-btn-secondary"
       >

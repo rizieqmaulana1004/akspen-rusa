@@ -262,10 +262,12 @@ func TestP0LicenseErrorShapeAndEarningsConsistency(t *testing.T) {
 		t.Fatalf("stats counters: %s", st.raw)
 	}
 
-	// Health exposes migration state for restart verification.
+	// Health publik miskin detail: tanpa versi/jumlah migrasi.
 	res = do(t, "GET", "/health", "", nil)
-	if res.status != 200 || res.body["latest_migration"] == nil ||
-		res.body["migrations_applied"] == float64(0) {
-		t.Fatalf("health migrations: %d %s", res.status, res.raw)
+	if res.status != 200 || res.body["status"] != "ok" ||
+		res.body["database"] != "ok" ||
+		res.body["latest_migration"] != nil ||
+		res.body["migrations_applied"] != nil {
+		t.Fatalf("health: %d %s", res.status, res.raw)
 	}
 }

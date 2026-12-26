@@ -135,7 +135,7 @@ func (s *server) listAkspenMaterialTypes(w http.ResponseWriter, r *http.Request)
 // semua status (termasuk draft) untuk keputusan hapus/pindah.
 func (s *server) adminListAkspenMaterialTypes(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireAnyStaffAction(w, u, actionMaterialsWrite, actionEditorCoverManage) {
 		return
 	}
 	types, err := queryAkspenMaterialTypes(r.Context(), s.pool, false)

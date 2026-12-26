@@ -562,7 +562,7 @@ export function AdminBeranda() {
 
   return (
     <Kotak
-      judul="Beranda"
+      judul="Hero & Section Beranda"
       keterangan="Pengumuman dan section Beranda: isi, urutan, tampil/sembunyi."
       error={error}
       notice={notice}
@@ -610,11 +610,11 @@ export function AdminBeranda() {
       <div className="mt-2">
         <AdminList
           labelHeader="Nama Section"
-          searchPlaceholder="Cari section\u2026"
+          searchPlaceholder="Cari section…"
           filterLabel="Semua isi"
           countLabel="section"
           loading={sections === null}
-          loadingText="Memuat section\u2026"
+          loadingText="Memuat section…"
           emptyText="Belum ada section Beranda."
           defaultSort="urutan"
           items={(sections ?? []).map((sec, i) => ({

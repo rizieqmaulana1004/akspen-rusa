@@ -111,11 +111,12 @@ func (s *server) listAkspenGlossary(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := s.pool.Query(r.Context(),
 		`SELECT `+akspenGlossaryCols+` FROM akspen_glossary_terms
-		  WHERE kind = $2 AND ($1 = '' OR term ILIKE '%' || $1 || '%'
-		     OR category ILIKE '%' || $1 || '%'
-		     OR definition ILIKE '%' || $1 || '%'
-		     OR example ILIKE '%' || $1 || '%')
-		  ORDER BY sort_order, lower(term), id LIMIT 500`, q, kind)
+		  WHERE kind = $2 AND ($1 = '' OR term ILIKE '%' || $3 || '%' ESCAPE '\'
+		     OR category ILIKE '%' || $3 || '%' ESCAPE '\'
+		     OR definition ILIKE '%' || $3 || '%' ESCAPE '\'
+		     OR example ILIKE '%' || $3 || '%' ESCAPE '\')
+		  ORDER BY sort_order, lower(term), id LIMIT 500`,
+		q, kind, escapeLikePattern(q))
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -187,7 +188,7 @@ func (b *akspenGlossaryBody) applyTo(t *akspenGlossaryTerm) bool {
 
 func (s *server) adminListAkspenGlossary(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionKamusManage) {
 		return
 	}
 	s.listAkspenGlossary(w, r)
@@ -195,7 +196,7 @@ func (s *server) adminListAkspenGlossary(w http.ResponseWriter, r *http.Request)
 
 func (s *server) adminCreateAkspenGlossary(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionKamusManage) {
 		return
 	}
 	var body akspenGlossaryBody
@@ -236,7 +237,7 @@ func (s *server) adminCreateAkspenGlossary(w http.ResponseWriter, r *http.Reques
 
 func (s *server) adminPatchAkspenGlossary(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionKamusManage) {
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -298,7 +299,7 @@ func (s *server) adminPatchAkspenGlossary(w http.ResponseWriter, r *http.Request
 
 func (s *server) adminDeleteAkspenGlossary(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionKamusManage) {
 		return
 	}
 	id := chi.URLParam(r, "id")

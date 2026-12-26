@@ -1,12 +1,13 @@
 module novelovia/backend
 
-go 1.23.0
-
+go 1.24.0
 
 require (
+	github.com/gen2brain/vpx v0.4.1
 	github.com/go-chi/chi/v5 v5.1.0
 	github.com/jackc/pgx/v5 v5.7.5
 	golang.org/x/crypto v0.37.0
+	golang.org/x/image v0.24.0
 )
 
 require (

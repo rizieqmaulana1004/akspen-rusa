@@ -13,6 +13,7 @@ import Link from "@/components/LocaleLink";
 import { MateriCover } from "@/components/MateriCover";
 import { materiTypeLabel, type AkspenMaterial } from "@/lib/akspen";
 import { MATERI_AUTHOR, materiBodyWordCount, materiDurationLabel } from "@/lib/akspenMateri";
+import { useMateriWordCount } from "@/components/useMateriWordCount";
 
 function ClockIcon() {
   return (
@@ -58,7 +59,15 @@ export function MateriCard({ materi }: { materi: AkspenMaterial }) {
     materi.theme.trim() && materi.theme.trim() !== typeLabel
       ? `${MATERI_AUTHOR} · ${materi.theme.trim()}`
       : MATERI_AUTHOR;
-  const duration = materiDurationLabel(materiBodyWordCount(materi.body), materi.duration);
+  // Durasi dari isi, sama dengan detail/baca: body bila ada,
+  // word_count daftar bila backend mengirimnya, selain itu
+  // detail diambil saat kartu mendekati layar (hook).
+  const bodyWords = materiBodyWordCount(materi.body);
+  const { words: isiWords, ref: cardRef } = useMateriWordCount(
+    materi.slug,
+    bodyWords > 0 ? bodyWords : materi.word_count,
+  );
+  const duration = materiDurationLabel(isiWords, materi.duration);
   const ariaLabel = [
     materi.title.trim() || "Materi AKSPEN RUSA",
     `tipe ${typeLabel}`,
@@ -70,7 +79,7 @@ export function MateriCard({ materi }: { materi: AkspenMaterial }) {
     .filter(Boolean)
     .join(", ");
   return (
-    <article className="aks-novel-card group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-ink/10 bg-white shadow-card dark:border-white/10 dark:bg-graphite-surface">
+    <article ref={cardRef} className="aks-novel-card group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-ink/10 bg-white shadow-card dark:border-white/10 dark:bg-graphite-surface">
       <Link
         href={`/materi/${materi.slug}`}
         aria-label={ariaLabel}
@@ -82,17 +91,6 @@ export function MateriCard({ materi }: { materi: AkspenMaterial }) {
             alt=""
             className="aks-novel-cover aspect-[2/3] w-full"
           />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 overflow-hidden"
-          >
-            {/* Level: pill kanan atas, posisi pill rating novel. */}
-            {materi.level && (
-              <span className="absolute right-2 top-2 max-w-[calc(100%-1rem)] break-words rounded-2xl bg-ice-calm px-2 py-1 text-center text-[11px] font-bold leading-tight text-white">
-                {materi.level}
-              </span>
-            )}
-          </span>
         </span>
         <span className="flex flex-1 flex-col px-3 pb-3 pt-2.5">
           <span className="line-clamp-3 min-h-[2.625rem] break-words text-[15px] font-semibold leading-snug text-ink dark:text-white">
@@ -102,14 +100,14 @@ export function MateriCard({ materi }: { materi: AkspenMaterial }) {
               turun baris seutuhnya, durasi/tipe membungkus di
               kolomnya masing-masing. Kartu HP sempit sebelumnya
               memotong ketiganya. */}
-          <span className="mt-0.5 block break-words text-[12px] leading-snug text-ink/55 dark:text-white/55">
+          <span className="mt-0.5 block break-words text-[12px] leading-snug text-ink/70 dark:text-white/65">
             {metaLine}
           </span>
           {/* Statistik materi, posisi like/view kartu novel:
               durasi kiri, tipe materi kanan. */}
           {/* Durasi dan tipe bertumpuk selebar kartu: berdampingan
               di kartu HP sempit membuat kata terbelah di tengah. */}
-          <span className="mt-auto flex flex-col items-start gap-1 pt-1.5 text-[13px] tabular-nums text-ink/60 dark:text-white/60">
+          <span className="mt-auto flex flex-col items-start gap-1 pt-1.5 text-[13px] tabular-nums text-ink/70 dark:text-white/65">
             <span className="flex min-w-0 items-start gap-1.5">
               <span className="mt-px shrink-0 text-ice-deep dark:text-ice">
                 <ClockIcon />
@@ -120,7 +118,11 @@ export function MateriCard({ materi }: { materi: AkspenMaterial }) {
               <span className="mt-px shrink-0 text-ice-deep dark:text-ice">
                 <TagIcon />
               </span>
-              <span className="min-w-0 break-words">{typeLabel}</span>
+              <span className="min-w-0 break-words">
+                {materi.level.trim() && materi.level.trim() !== typeLabel
+                  ? `${typeLabel} · ${materi.level.trim()}`
+                  : typeLabel}
+              </span>
             </span>
           </span>
         </span>

@@ -65,7 +65,7 @@ export const KEPENULISAN_TOOLS: KepenulisanToolDef[] = [
     aiKind: "plothole", adminKind: "bab", generative: false,
   },
   {
-    id: "showtell", slug: "show-dont-tell", name: "Show, Don't Tell",
+    id: "showtell", slug: "show-dont-tell", name: "Show Don't Tell",
     desc: "Kata lemah, kalimat pasif, ritme, dan keterbacaan teksmu.",
     aiKind: "showtell", adminKind: "narasi", generative: false,
   },
@@ -124,7 +124,7 @@ export function splitSentences(text: string): string[] {
 }
 
 function pct(part: number, whole: number): number {
-  return whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0;
+  return whole > 0 ? Math.floor((part / whole) * 100) : 0;
 }
 
 /* ---------------- kemiripan teks (shingle + Jaccard) ---------------- */
@@ -326,20 +326,33 @@ export interface ConsistencyResult {
 }
 
 const TIMELINE_RE =
-  /\b(pagi|siang|sore|malam|subuh|fajar|senja|tengah malam|kemarin|besok|lusa|seminggu kemudian|sebulan kemudian|setahun kemudian|beberapa (?:hari|minggu|bulan|tahun) kemudian|keesokan harinya|malam itu|hari itu|pukul \d{1,2}(?:[.:]\d{2})?|jam \d{1,2}|tahun \d{4}|\d{1,3} tahun(?: yang lalu| kemudian)?)\b/gi;
+  /\b(tengah malam|kemarin|besok|lusa|seminggu kemudian|sebulan kemudian|setahun kemudian|beberapa (?:hari|minggu|bulan|tahun) kemudian|keesokan harinya|(?:pagi|siang|sore|malam|subuh|fajar|senja) itu|hari itu|pukul \d{1,2}(?:[.:]\d{2})?|jam \d{1,2}|tahun \d{4}|\d{1,3} tahun(?: yang lalu| kemudian))\b/gi;
 
-/** Nama kandidat: kata berkapital di tengah kalimat, sering muncul. */
+const NAME_STOPWORDS = new Set([
+  "pagi", "siang", "sore", "malam", "subuh", "fajar", "senja",
+  "kemarin", "besok", "lusa", "hari", "tahun", "ketika", "setelah",
+  "sebelum", "namun", "tetapi", "lalu", "kemudian", "dia", "ia",
+  "aku", "saya", "kamu", "mereka", "kami", "kita", "ini", "itu",
+  "dan", "atau", "karena", "sehingga", "sementara", "akhirnya",
+  "tiba", "entah", "mungkin", "ternyata", "rupanya", "sejak",
+  "sampai", "hingga", "tanpa", "dengan", "untuk", "dari", "pada",
+  "dalam", "luar", "atas", "bawah", "antara", "selama", "setiap",
+  "semua", "beberapa", "banyak", "sedikit", "sangat", "lebih",
+  "paling", "sudah", "belum", "akan", "sedang", "pernah", "selalu",
+]);
+
+/** Nama kandidat: kata berkapital yang berulang, termasuk di
+ *  awal kalimat ("Rani membuka pintu. ... Rani tersenyum."),
+ *  asal bukan kata pembuka umum. */
 export function detectNames(text: string, limit = 8): string[] {
   const counts = new Map<string, number>();
   for (const sentence of splitSentences(text)) {
-    const tokens = wordTokens(sentence);
-    tokens.forEach((t, i) => {
-      if (i === 0) return; // awal kalimat selalu kapital
-      if (/^\p{Lu}/u.test(t.word) && t.word.length >= 3 &&
-        !/^\p{Lu}+$/u.test(t.word)) {
-        counts.set(t.word, (counts.get(t.word) ?? 0) + 1);
-      }
-    });
+    for (const t of wordTokens(sentence)) {
+      if (!/^\p{Lu}/u.test(t.word) || t.word.length < 3) continue;
+      if (/^\p{Lu}+$/u.test(t.word)) continue;
+      if (NAME_STOPWORDS.has(t.word.toLowerCase())) continue;
+      counts.set(t.word, (counts.get(t.word) ?? 0) + 1);
+    }
   }
   return [...counts.entries()]
     .filter(([, c]) => c >= 2)
@@ -360,6 +373,9 @@ export function characterConsistency(
     ? namesInput.map((n) => n.trim()).filter(Boolean)
     : detectNames(text)).slice(0, 12);
   const findings: string[] = [];
+  const ageMentionsByName = new Map<
+    string, { age: number; index: number }[]
+  >();
 
   const characters: CharacterStat[] = names.map((name) => {
     const re = new RegExp(`\\b${escapeRe(name)}\\b`, "gi");
@@ -367,17 +383,26 @@ export function characterConsistency(
     for (const m of text.matchAll(re)) {
       positions.push(text.length ? (m.index / text.length) * 100 : 0);
     }
-    // Umur: "Nama ... 17 tahun" atau "17 tahun ... Nama" dalam
-    // jendela 60 karakter; beda angka = calon inkonsistensi.
+    // Umur: "Nama ... 17 tahun", "17 tahun ... Nama", atau
+    // "umur/usia Nama 17" dalam jendela 60 karakter. Urutan
+    // sebutan disimpan buat cek lompat waktu di bawah.
     const ages = new Set<number>();
+    const ageMentions: { age: number; index: number }[] = [];
     const ageRe = new RegExp(
-      `(?:${escapeRe(name)}[^.!?]{0,60}?(\\d{1,3})\\s*tahun| (\\d{1,3})\\s*tahun[^.!?]{0,60}?${escapeRe(name)})`,
+      `(?:${escapeRe(name)}[^.!?]{0,60}?(\\d{1,3})\\s*tahun` +
+      `|(\\d{1,3})\\s*tahun[^.!?]{0,60}?${escapeRe(name)}` +
+      `|${escapeRe(name)}[^.!?]{0,40}?(?:umur|usia|berumur|berusia)(?:nya)?\\s+(\\d{1,3})\\b` +
+      `|(?:umur|usia)\\s+${escapeRe(name)}\\s+(\\d{1,3})\\b)`,
       "gi",
     );
     for (const m of text.matchAll(ageRe)) {
-      const age = Number(m[1] ?? m[2]);
-      if (age >= 1 && age <= 120) ages.add(age);
+      const age = Number(m[1] ?? m[2] ?? m[3] ?? m[4]);
+      if (age >= 1 && age <= 120) {
+        ages.add(age);
+        ageMentions.push({ age, index: m.index });
+      }
     }
+    ageMentionsByName.set(name, ageMentions);
     const tagRe = new RegExp(
       `\\b(?:kata|ujar|tanya|jawab|seru|bisik|teriak)\\s+${escapeRe(name)}\\b`,
       "gi",
@@ -403,6 +428,29 @@ export function characterConsistency(
         `Umur ${c.name} disebut beda-beda: ${c.ages.join(", ")} tahun. ` +
         "Pastikan bukan lompat waktu yang memang disengaja.",
       );
+    }
+    // Lompat waktu eksplisit di antara dua sebutan umur:
+    // 17 -> "+3 tahun" -> 25 itu tidak masuk akal (harusnya 20).
+    const mentions = ageMentionsByName.get(c.name) ?? [];
+    const WORD_NUM: Record<string, number> = {
+      satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5,
+      enam: 6, tujuh: 7, delapan: 8, sembilan: 9, sepuluh: 10,
+    };
+    for (let i = 1; i < mentions.length; i++) {
+      const between = text.slice(mentions[i - 1].index, mentions[i].index);
+      const skip = between.match(
+        /\b(\d{1,2}|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh)\s+tahun\s+(?:kemudian|berlalu|setelahnya|sesudahnya)\b/i,
+      );
+      if (!skip) continue;
+      const years = WORD_NUM[skip[1].toLowerCase()] ?? Number(skip[1]);
+      const expected = mentions[i - 1].age + years;
+      if (mentions[i].age !== expected) {
+        findings.push(
+          `Umur ${c.name} tidak klop: ${mentions[i - 1].age} tahun, ` +
+          `lompat ${years} tahun, lalu disebut ${mentions[i].age} tahun ` +
+          `(harusnya sekitar ${expected}).`,
+        );
+      }
     }
     if (c.mentions >= 3 && c.lastPct - c.firstPct < 25 && c.firstPct > 10) {
       findings.push(
@@ -707,7 +755,12 @@ export interface PovResult {
 }
 
 export function povCheck(text: string): PovResult {
-  const lowers = wordTokens(text).map((t) => t.lower);
+  // POV dinilai dari narasi saja: "aku" di dalam dialog tokoh
+  // bukan sudut pandang narator.
+  const narration = text
+    .replace(/[“"][^”"]*[”"]/g, " ")
+    .replace(/«[^»]*»/g, " ");
+  const lowers = wordTokens(narration).map((t) => t.lower);
   const countOf = (words: string[]) =>
     lowers.filter((w) => words.includes(w)).length;
   const firstPerson = countOf(["aku", "saya", "gue", "gw", "kami", "kita"]);
@@ -726,7 +779,7 @@ export function povCheck(text: string): PovResult {
   // langsung ("dalam hati Rani", "Rani merasa...") di teks
   // orang pertama/terbatas.
   const mindMap = new Map<string, number>();
-  for (const m of text.matchAll(
+  for (const m of narration.matchAll(
     /\b(dalam hati|di dalam hatinya|pikirnya|batinnya|ia merasa|dia merasa|ia tahu bahwa|dia tahu bahwa)\b/gi,
   )) {
     const key = m[0].toLowerCase();
@@ -761,7 +814,7 @@ export function povCheck(text: string): PovResult {
   if (!findings.length && lowers.length) {
     findings.push(
       total
-        ? `POV terbaca konsisten: ${dominant} (${dominantPct}% kata ganti).`
+        ? `POV narasi terbaca konsisten: ${dominant} (${dominantPct}% kata ganti narasi, dialog tidak dihitung).`
         : "Kata ganti sedikit, POV belum bisa dibaca dari hitungan. Pakai diagnosis AI/admin.",
     );
   }

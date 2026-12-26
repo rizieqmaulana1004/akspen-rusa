@@ -118,11 +118,11 @@ export function SearchCard({
             </button>
           </div>
         ) : materials === null ? (
-          <p role="status" className="px-2 py-6 text-center text-sm font-semibold text-ink/60 dark:text-white/60">
+          <p role="status" className="px-2 py-6 text-center text-sm font-semibold text-ink/70 dark:text-white/65">
             {t.searchSearching}
           </p>
         ) : results.length === 0 ? (
-          <p className="px-2 py-6 text-center text-sm leading-6 text-ink/65 dark:text-white/65">
+          <p className="px-2 py-6 text-center text-sm leading-6 text-ink/70 dark:text-white/65">
             {query.trim() ? t.searchEmpty : "Materi pertama sedang disiapkan admin."}
           </p>
         ) : (
@@ -155,7 +155,7 @@ export function SearchCard({
           </>
         )}
       </div>
-      <p className="mt-2 px-2 text-[12px] text-ink/50 dark:text-white/50">
+      <p className="mt-2 px-2 text-[12px] text-ink/70 dark:text-white/65">
         {t.searchHint}
       </p>
     </ModalShell>
