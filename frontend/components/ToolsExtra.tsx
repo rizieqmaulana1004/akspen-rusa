@@ -147,10 +147,11 @@ const LANGUAGES: [string, string][] = [
 ];
 
 /* ---------------- Kamus Bahasa Dunia + Translate ----------------
-   Kamus beneran: Inggris dataset lokal subset Wiktionary/
-   Kaikki di server, bahasa lain API Wiktionary. Definisi
-   tampil apa adanya, tidak diterjemahkan (Rizieq 2026-12-26).
-   Translate tetap ada, terpisah di tool sendiri. */
+   Kata tampil dalam bahasa yang dipilih (mis. Bengali),
+   penjelasan kamus tetap Bahasa Indonesia (Rizieq
+   2026-12-26): arti dari KBBI lokal server, cadangan
+   Wiktionary Indonesia, terakhir definisi Inggris yang
+   diterjemahkan ke Indonesia. Translate tetap terpisah. */
 
 const COMMON_WORDS: Record<string, string[]> = {
   id: ["cinta", "rumah", "buku", "air", "makan", "tidur", "jalan", "waktu", "hati", "cerita", "malam", "pagi"],
@@ -278,6 +279,76 @@ async function translateText(text: string, from: string, to: string): Promise<st
   return /MYMEMORY WARNING/i.test(out) ? "" : out;
 }
 
+const POS_ID: Record<string, string> = {
+  noun: "Kata benda", verb: "Kata kerja", adjective: "Kata sifat",
+  adverb: "Kata keterangan", pronoun: "Kata ganti", preposition: "Kata depan",
+  conjunction: "Kata hubung", interjection: "Kata seru", numeral: "Kata bilangan",
+  article: "Kata sandang", particle: "Partikel", symbol: "Simbol",
+  "proper noun": "Nama diri", phrase: "Frasa", prefix: "Awalan", suffix: "Akhiran",
+};
+
+/** Penjelasan kamus selalu Bahasa Indonesia, apa pun bahasa
+ * kata yang dipilih. Urutan: KBBI lokal server, Wiktionary
+ * edisi Indonesia, definisi Wiktionary Inggris diterjemahkan. */
+async function fetchIndonesianExplanation(word: string): Promise<DictSense[]> {
+  try {
+    const kbbi = await lookupKbbi(word);
+    if (kbbi.kind === "found" && kbbi.entry.meanings.length > 0) {
+      const byClass = new Map<string, DictSense>();
+      for (const m of kbbi.entry.meanings.slice(0, 8)) {
+        const pos = m.wordClass || "";
+        if (!byClass.has(pos)) byClass.set(pos, { pos, definitions: [] });
+        byClass.get(pos)!.definitions.push({
+          text: m.definition,
+          examples: (m.examples ?? []).slice(0, 2).map((text) => ({ text, gloss: "" })),
+        });
+      }
+      return [...byClass.values()];
+    }
+  } catch { /* lanjut Wiktionary Indonesia */ }
+  try {
+    const res = await fetch(
+      `https://id.wiktionary.org/w/api.php?action=query&prop=extracts&explaintext=1&format=json&origin=*&titles=${encodeURIComponent(word)}`,
+    );
+    if (res.ok) {
+      const data = (await res.json()) as { query?: { pages?: Record<string, { extract?: string }> } };
+      const extract = Object.values(data.query?.pages ?? {})[0]?.extract ?? "";
+      const section = extract.split(/==\s*Bahasa Indonesia\s*==/)[1]?.split(/\n==[^=]/)[0] ?? "";
+      const lines = section.split("\n").map((l) => l.trim()).filter((l) =>
+        l.length > 3 && !l.startsWith("==") &&
+        !/Kamus Besar Bahasa Indonesia/i.test(l) &&
+        !/^(Dari bahasa|Serapan)\b/i.test(l) &&
+        !/\(posesif/i.test(l)).slice(0, 6);
+      if (lines.length > 0) {
+        return [{ pos: "", definitions: lines.map((text) => ({ text, examples: [] })) }];
+      }
+    }
+  } catch { /* lanjut definisi diterjemahkan */ }
+  const dict = await fetchDictionary(word, "id");
+  if (dict.senses.length === 0 || dict.defLang === "id") return dict.senses;
+  const texts: string[] = [];
+  for (const s of dict.senses) for (const d of s.definitions) {
+    texts.push(d.text);
+    for (const e of d.examples) texts.push(e.text);
+  }
+  let out: string[] = [];
+  try {
+    out = (await translateText(texts.join("\n"), dict.defLang, "id"))
+      .split("\n").map((t) => t.trim());
+  } catch { /* per baris di bawah */ }
+  if (out.length !== texts.length || out.some((t) => !t)) {
+    out = await Promise.all(texts.map((t) => translateText(t, dict.defLang, "id").catch(() => t)));
+  }
+  let i = 0;
+  return dict.senses.map((s) => ({
+    pos: POS_ID[s.pos.toLowerCase()] ?? s.pos,
+    definitions: s.definitions.map((d) => ({
+      text: out[i++] || d.text,
+      examples: d.examples.map((e) => ({ text: out[i++] || e.text, gloss: "" })),
+    })),
+  }));
+}
+
 const BILINGUAL_WORDS: [string, string][] = [
   ["cinta","love"],["hati","heart"],["rumah","house"],["buku","book"],["air","water"],["api","fire"],["tanah","earth"],["angin","wind"],["langit","sky"],["bulan","moon"],["matahari","sun"],["bintang","star"],["malam","night"],["pagi","morning"],["siang","noon"],["senja","dusk"],["hujan","rain"],["laut","sea"],["sungai","river"],["gunung","mountain"],["hutan","forest"],["pohon","tree"],["bunga","flower"],["daun","leaf"],["jalan","road"],["kota","city"],["desa","village"],["waktu","time"],["hari","day"],["tahun","year"],["hidup","life"],["mati","death"],["mimpi","dream"],["cerita","story"],["kata","word"],["bahasa","language"],["suara","voice"],["mata","eye"],["tangan","hand"],["kaki","foot"],["kepala","head"],["wajah","face"],["senyum","smile"],["tangis","cry"],["tawa","laugh"],["takut","fear"],["berani","brave"],["kuat","strong"],["lemah","weak"],["cepat","fast"],["lambat","slow"],["besar","big"],["kecil","small"],["panjang","long"],["pendek","short"],["tinggi","tall"],["rendah","low"],["jauh","far"],["dekat","near"],["baru","new"],["lama","old"],["baik","good"],["buruk","bad"],["benar","true"],["salah","wrong"],["terang","bright"],["gelap","dark"],["panas","hot"],["dingin","cold"],["manis","sweet"],["pahit","bitter"],["makan","eat"],["minum","drink"],["tidur","sleep"],["bangun","wake"],["lari","run"],["jalan kaki","walk"],["duduk","sit"],["berdiri","stand"],["bicara","speak"],["dengar","listen"],["lihat","see"],["tulis","write"],["baca","read"],["pikir","think"],["rasa","feel"],["ingat","remember"],["lupa","forget"],["datang","come"],["pergi","go"],["pulang","return"],["tinggal","stay"],["cari","search"],["temu","meet"],["beri","give"],["ambil","take"],["buat","make"],["kerja","work"],["main","play"],["belajar","learn"],["ajar","teach"],["tanya","ask"],["jawab","answer"],["mulai","begin"],["akhir","end"],["awal","start"],["tengah","middle"],["atas","above"],["bawah","below"],["dalam","inside"],["luar","outside"],["depan","front"],["belakang","back"],["kiri","left"],["kanan","right"],["teman","friend"],["keluarga","family"],["anak","child"],["ibu","mother"],["ayah","father"],["kakak","sibling"],["orang","person"],["nama","name"],["dunia","world"],["negeri","country"],["raja","king"],["ratu","queen"],["pahlawan","hero"],["musuh","enemy"],["perang","war"],["damai","peace"],["bebas","free"],["adil","fair"],["jujur","honest"],["setia","loyal"],["sabar","patient"],["marah","angry"],["sedih","sad"],["senang","happy"],["rindu","longing"],["harap","hope"],["janji","promise"],["rahasia","secret"],["kenangan","memory"],["masa depan","future"],["masa lalu","past"],["sekarang","now"],["besok","tomorrow"],["kemarin","yesterday"],["selalu","always"],["tidak pernah","never"],["mungkin","maybe"],["pasti","certain"],["sama","same"],["beda","different"],["lain","other"],["semua","all"],["setiap","every"],["banyak","many"],["sedikit","few"],["lebih","more"],["kurang","less"],["cukup","enough"],["penuh","full"],["kosong","empty"],["berat","heavy"],["ringan","light"],["keras","hard"],["lembut","soft"],["tajam","sharp"],["halus","smooth"],["kasar","rough"],["bersih","clean"],["kotor","dirty"],["aman","safe"],["bahaya","danger"],["sakit","sick"],["sehat","healthy"],["lelah","tired"],["lapar","hungry"],["haus","thirsty"],["kenyang","full"],["cantik","beautiful"],["tampan","handsome"],["jelek","ugly"],["muda","young"],["tua","old"],["kaya","rich"],["miskin","poor"],["pintar","smart"],["bodoh","stupid"],["lucu","funny"],["serius","serious"],["diam","silent"],["ramai","crowded"],["sepi","quiet"],["indah","beautiful"],["ajaib","magical"],["aneh","strange"],["biasa","ordinary"],["istimewa","special"],["penting","important"],["sulit","difficult"],["mudah","easy"],["mahal","expensive"],["murah","cheap"],["gratis","free"],["bayar","pay"],["jual","sell"],["beli","buy"],["pasar","market"],["toko","shop"],["uang","money"],["harga","price"],
 ];
@@ -299,7 +370,6 @@ export function KamusBahasaSection() {
   const [popupWord, setPopupWord] = useState("");
   const [langSort, setLangSort] = useState("az");
   const [langQuery, setLangQuery] = useState("");
-  const [to, setTo] = useState("id");
   const [listQuery, setListQuery] = useState("");
   const [listSort, setListSort] = useState("az");
   const [listCategory, setListCategory] = useState("");
@@ -308,9 +378,11 @@ export function KamusBahasaSection() {
   const listSentinelRef = useRef<HTMLLIElement | null>(null);
   const reqRef = useRef(0);
 
+  // Kata dicari dalam Bahasa Indonesia; hasilnya kata dalam
+  // bahasa yang dipilih + penjelasan tetap Bahasa Indonesia.
   async function search(raw?: string, lang?: string) {
     const q = (raw ?? word).trim();
-    const src = lang ?? from;
+    const chosen = lang ?? from;
     if (!q) return;
     const req = ++reqRef.current;
     setWord(q);
@@ -320,14 +392,16 @@ export function KamusBahasaSection() {
     setSenses(null);
     setTranslation("");
     try {
-      const [dict, trans] = await Promise.all([
-        fetchDictionary(q, src),
-        src !== to ? translateText(q, src, to).catch(() => "") : Promise.resolve(""),
+      const [explanation, trans] = await Promise.all([
+        fetchIndonesianExplanation(q).catch(() => [] as DictSense[]),
+        chosen !== "id"
+          ? translateText(q, "id", chosen).catch(() => "")
+          : Promise.resolve(q),
       ]);
       if (reqRef.current !== req) return;
-      setSenses(dict.senses);
+      setSenses(explanation);
       setTranslation(trans);
-      setState(dict.senses.length > 0 ? "idle" : "notfound");
+      setState(explanation.length > 0 || trans ? "idle" : "notfound");
     } catch {
       if (reqRef.current === req) setState("error");
     }
@@ -339,13 +413,13 @@ export function KamusBahasaSection() {
     reqRef.current += 1;
     setFrom(nextFrom);
     setSenses(null);
+    setTranslation("");
     setState("idle");
     setPopupOpen(false);
   };
 
   const selectCls = "aks-input mt-0 min-h-[44px] min-w-0 flex-1";
   const fromName = LANGUAGES.find(([c]) => c === from)?.[1] ?? from;
-  const toName = LANGUAGES.find(([c]) => c === to)?.[1] ?? to;
   const bilingual = useMemo(() => {
     const needle = listQuery.trim().toLowerCase();
     const rows = BILINGUAL_WORDS.filter(([id, en]) =>
@@ -366,22 +440,21 @@ export function KamusBahasaSection() {
   }, [bilingual.length, listLimit]);
   return (
     <section aria-labelledby="kamus-bahasa-title">
-      <Title sub="Kamus beneran: arti, kelas kata, dan contoh, tampil apa adanya.">
+      <Title sub="Kata dalam bahasa yang dipilih, penjelasan tetap Bahasa Indonesia.">
         Kamus Bahasa Dunia
       </Title>
       <div className="aks-card aks-card-pad mt-4">
         <div className="flex items-center gap-2">
-          <select value={from} onChange={(e) => changeLang(e.target.value)} className={selectCls} aria-label="Bahasa kamus">
+          <select value={from} onChange={(e) => changeLang(e.target.value)} className={selectCls} aria-label="Bahasa kata yang dipilih">
             {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
           </select>
-          <span aria-hidden="true" className="shrink-0 text-ink/40 dark:text-white/40">→</span>
-          <select value={to} onChange={(e) => setTo(e.target.value)} className={selectCls} aria-label="Bahasa tujuan terjemahan">
-            {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-          </select>
+          <span className="shrink-0 rounded-full bg-ice-soft px-3 py-1.5 text-[13px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+            Penjelasan: Indonesia
+          </span>
         </div>
         <form onSubmit={(e) => { e.preventDefault(); void search(); }} className="mt-3 flex flex-wrap gap-2">
           <input value={word} onChange={(e) => setWord(e.target.value)}
-            placeholder="Kata yang mau dicari di kamus…"
+            placeholder="Kata Bahasa Indonesia yang mau dicari…"
             className="aks-input mt-0 min-w-[160px] flex-1" aria-label="Kata yang dicari di kamus" />
           <button type="submit" className="aks-btn-primary shrink-0" disabled={state === "loading"}>
             {state === "loading" ? "Mencari…" : "Cari di Kamus"}
@@ -390,7 +463,7 @@ export function KamusBahasaSection() {
         {popupOpen ? (
           <DictionaryPopup
             eyebrow={`Kamus Bahasa ${fromName}`}
-            title={popupWord}
+            title={translation || popupWord}
             onClose={() => setPopupOpen(false)}
           >
             {state === "loading" ? (
@@ -399,18 +472,23 @@ export function KamusBahasaSection() {
               </p>
             ) : state === "notfound" ? (
               <p className="text-sm leading-6 text-ink/65 dark:text-white/65">
-                Kata itu belum ada di kamus {fromName}. Coba bentuk dasarnya.
+                Kata itu belum ada di kamus. Coba bentuk dasar Bahasa Indonesianya.
               </p>
             ) : state === "error" ? (
               <p className="text-sm font-semibold text-danger">
                 Kamus belum bisa dihubungi. Coba lagi sebentar.
               </p>
-            ) : senses && senses.length > 0 ? (
+            ) : senses ? (
           <article>
             <p className="text-[13px] font-semibold text-ink/55 dark:text-white/55">
               Bahasa {fromName}
-              {translation ? <> · {toName}: <span className="text-ice-deep dark:text-ice-bright">{translation}</span></> : null}
+              {from !== "id" ? <> · Indonesia: <span className="text-ice-deep dark:text-ice-bright">{popupWord}</span></> : null}
             </p>
+            {senses.length === 0 ? (
+              <p className="mt-3 text-sm leading-6 text-ink/65 dark:text-white/65">
+                Penjelasan Bahasa Indonesianya belum ada untuk kata ini.
+              </p>
+            ) : null}
             {senses.map((sense, i) => (
               <div key={i} className="mt-4">
                 {sense.pos && (
@@ -433,17 +511,17 @@ export function KamusBahasaSection() {
               </div>
             ))}
             <p className="mt-4 border-t border-ink/10 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/10 dark:text-white/50">
-              Arti dari Wiktionary (CC BY-SA), tampil apa adanya.
+              Penjelasan Bahasa Indonesia dari KBBI / Wiktionary (CC BY-SA).
             </p>
           </article>
             ) : null}
           </DictionaryPopup>
         ) : null}
         <div className="mt-6 border-t border-ink/10 pt-4 dark:border-white/10">
-          <h3 className="text-sm font-bold">Daftar Kata Indonesia – Inggris</h3>
+          <h3 className="text-sm font-bold">Daftar Kata Indonesia – {fromName}</h3>
           <input value={listQuery} onChange={(e) => setListQuery(e.target.value)}
-            placeholder="Cari kata Indonesia atau Inggris…"
-            className="aks-input mt-3 min-w-0 w-full" aria-label="Cari daftar kata Indonesia Inggris" />
+            placeholder="Cari kata Indonesia…"
+            className="aks-input mt-3 min-w-0 w-full" aria-label="Cari daftar kata Indonesia" />
           <CategoryFilter
             title="Filter Daftar Kata"
             categories={["Kata Benda", "Kata Kerja", "Kata Sifat", "Percakapan"]}
@@ -459,11 +537,11 @@ export function KamusBahasaSection() {
           />
           <div data-scroll-box className="mt-3 max-h-[420px] overflow-y-auto overscroll-contain rounded-2xl border border-ink/10 px-2 dark:border-white/10 sm:max-h-[520px]">
             <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
-              {bilingual.slice(0, listLimit).map(([id, en]) => (
+              {bilingual.slice(0, listLimit).map(([id]) => (
                 <li key={id}>
                   <button type="button"
-                    onClick={() => { setFrom("en"); void search(en, "en"); }}
-                    aria-label={`Lihat ${id} / ${en}`}
+                    onClick={() => void search(id)}
+                    aria-label={`Lihat ${id} dalam Bahasa ${fromName}`}
                     className="flex min-h-[48px] w-full items-center gap-3 px-1 py-2.5 text-left transition hover:bg-ice-soft/50 dark:hover:bg-white/[0.04]">
                     <span className="min-w-0 flex-1 truncate font-reader text-[16px] font-bold text-ink dark:text-white">{id}</span>
                     <span aria-hidden="true" className="shrink-0 text-ink/35 dark:text-white/35">›</span>
@@ -480,25 +558,21 @@ export function KamusBahasaSection() {
               ) : null}
             </ul>
           </div>
-          {COMMON_WORDS[from] ? (
-            <>
-              <h3 className="text-sm font-bold">Kata Umum Bahasa {fromName}</h3>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {COMMON_WORDS[from].map((w) => (
-                  <button key={w} type="button" className={chip}
-                    onClick={() => void search(w)}>
-                    {w}
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : null}
+          <h3 className="mt-5 text-sm font-bold">Kata Umum</h3>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {COMMON_WORDS.id.map((w) => (
+              <button key={w} type="button" className={chip}
+                onClick={() => void search(w)}>
+                {w}
+              </button>
+            ))}
+          </div>
           <details className="mt-5">
             <summary className="flex min-h-[44px] cursor-pointer items-center text-sm font-bold">
               {`Daftar Bahasa (${LANGUAGES.length})`}
             </summary>
             <p className="mt-1 text-[13px] text-ink/55 dark:text-white/55">
-              Klik buat jadi bahasa asal.
+              Klik buat memilih bahasa kata.
             </p>
             <input value={langQuery} onChange={(e) => setLangQuery(e.target.value)}
               placeholder="Cari bahasa…"
