@@ -719,7 +719,6 @@ export function ConflictGraphEditor({
           desktop, clear of the floating top row and node panel. */}
       <nav
         aria-label={t.wrGraphToolsLabel}
-        aria-hidden={!toolbarVisible}
         inert={!toolbarVisible}
         style={{
           transform: toolbarVisible

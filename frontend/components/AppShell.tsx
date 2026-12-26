@@ -411,7 +411,6 @@ function MobileBottomNav() {
   return (
     <nav
       aria-label={t.navLabel}
-      aria-hidden={!visible || drawerOpen}
       inert={!visible || drawerOpen}
       style={{
         transform: visible && !drawerOpen
@@ -850,7 +849,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             Sticky sub-bars offset 72px (phones) / 76px
             (desktop) to clear the pill. */}
         <header
-          aria-hidden={!headerShown}
           inert={!headerShown}
           onFocusCapture={() => setHeaderVisible(true)}
           style={{ transform: headerShown ? "translateY(0)" : "translateY(-110%)" }}

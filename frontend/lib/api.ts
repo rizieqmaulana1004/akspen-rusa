@@ -616,6 +616,29 @@ async function fetchJson<T>(
 // ---------------------------------------------------------------------------
 
 const USER_KEY = "novelovia_user";
+// Kapan access token (15 menit) kedaluwarsa, epoch ms. Cookie
+// novelovia_access_exp dari API yang utama (domain-wide, kebaca
+// root + studio); localStorage cadangan buat host yang cookie-nya
+// tidak kebaca JS (studio.localhost). Dipakai ensureFreshSession
+// supaya refresh jalan SEBELUM request, bukan sesudah 401 yang
+// ke-log merah di console tiap siklus token (Rizieq, 2026-12-26).
+const ACCESS_EXP_KEY = "novelovia_access_exp_ms";
+const ACCESS_TTL_MS = 15 * 60 * 1000;
+
+function accessExpiresAtMs(): number | null {
+  if (typeof document !== "undefined") {
+    const match = document.cookie.match(
+      /(?:^|;\s*)novelovia_access_exp=(\d+)/,
+    );
+    if (match) return Number(match[1]) * 1000;
+  }
+  if (typeof window !== "undefined") {
+    const raw = window.localStorage.getItem(ACCESS_EXP_KEY);
+    const value = raw ? Number(raw) : NaN;
+    if (Number.isFinite(value) && value > 0) return value;
+  }
+  return null;
+}
 const LOGGED_OUT_KEY = "novelovia_logged_out";
 // Pre-SSO token keys: read once for migration, then deleted.
 const LEGACY_ACCESS_KEYS = ["novelovia_access_token", "aksara_access_token"];
@@ -681,6 +704,10 @@ export function saveSession(auth: AuthResponse): void {
   deleteLegacyTokens();
   window.localStorage.removeItem(LOGGED_OUT_KEY);
   window.localStorage.setItem(USER_KEY, JSON.stringify(auth.user));
+  window.localStorage.setItem(
+    ACCESS_EXP_KEY,
+    String(Date.now() + ACCESS_TTL_MS),
+  );
   emitAuthChanged();
 }
 
@@ -696,6 +723,7 @@ export function clearSession(): void {
   deleteLegacyTokens();
   window.localStorage.removeItem(USER_KEY);
   window.localStorage.removeItem(LEGACY_USER_KEY);
+  window.localStorage.removeItem(ACCESS_EXP_KEY);
   // Delete the readable hint/csrf cookies host-only and
   // domain-wide (parent of studio./www.), so a dead session does
   // not keep triggering bootstrap attempts on every load. The
@@ -704,7 +732,7 @@ export function clearSession(): void {
   try {
     const host = window.location.hostname;
     const parent = host.replace(/^(studio|www)\./, "");
-    for (const name of ["novelovia_has_session", "novelovia_csrf"]) {
+    for (const name of ["novelovia_has_session", "novelovia_csrf", "novelovia_access_exp"]) {
       document.cookie = `${name}=; path=/; max-age=0; SameSite=Lax`;
       if (parent !== host || parent.includes(".")) {
         document.cookie =
@@ -1245,6 +1273,55 @@ export async function updateShareCard(
  * the mutation once; the server refused it before the handler,
  * so replaying cannot double-apply.
  */
+
+/**
+ * Preflight sebelum request terautentikasi (console bersih,
+ * Rizieq 2026-12-26):
+ * - Tamu murni (tidak ada cache profil, hint cookie, maupun
+ *   token legacy, dan bukan host studio yang hint-nya tidak
+ *   kebaca JS): lempar 401 lokal TANPA request — polling
+ *   notifikasi/me tamu tidak lagi menembak API dan console
+ *   tidak merah.
+ * - Access token mau/sudah kedaluwarsa: refresh dulu
+ *   (single-flight), baru request jalan sekali dengan token
+ *   segar. Dulu request pertama selalu 401 (ke-log browser)
+ *   lalu refresh + retry, berulang tiap 15 menit.
+ * Refresh gagal definitif (sesi mati): sesi lokal dibersihkan
+ * dan 401 dilempar tanpa request sia-sia berikutnya. Gagal
+ * transient: lanjut request seperti biasa, jalur 401 lama
+ * tetap jadi pengaman.
+ */
+async function ensureFreshSession(): Promise<void> {
+  if (typeof window === "undefined") return;
+  const stored = getStoredUser();
+  const hint = sessionHintPresent();
+  if (!stored && !hint && !hasLegacySession()) {
+    const host = window.location.hostname;
+    if (host !== "studio.localhost" && !host.startsWith("studio.")) {
+      throw new ApiError(401, {
+        error: "unauthorized",
+        message: "Silakan masuk terlebih dahulu.",
+      });
+    }
+    return;
+  }
+  const exp = accessExpiresAtMs();
+  if (!exp || exp - Date.now() > 60_000) return;
+  const userAtStart = stored?.id ?? null;
+  try {
+    await refreshTokens();
+  } catch (err) {
+    if (isSessionGone(err)) {
+      if ((getStoredUser()?.id ?? null) === userAtStart) clearSession();
+      throw new ApiError(401, {
+        error: "unauthorized",
+        message: "Sesi berakhir. Silakan masuk lagi.",
+      });
+    }
+    // Transient: biar request aslinya yang memutuskan.
+  }
+}
+
 export async function authFetch<T>(
   path: string,
   init: RequestInit = {},
@@ -1271,6 +1348,7 @@ export async function authFetch<T>(
       timeoutMs,
     );
   };
+  await ensureFreshSession();
   const userAtStart = getStoredUser()?.id ?? null;
   const sessionChanged = () =>
     (getStoredUser()?.id ?? null) !== userAtStart;
@@ -3089,6 +3167,7 @@ export function novelExportUrl(slug: string, format: NovelExportFormat = "txt"):
  * cross-origin. Callers own the response body.
  */
 export async function fetchSessionResponse(url: string): Promise<Response> {
+  await ensureFreshSession();
   const attempt = async () => {
     const legacy = sessionHintPresent() ? null : getLegacyAccessToken();
     return fetch(url, {

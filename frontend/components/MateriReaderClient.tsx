@@ -294,7 +294,6 @@ export function MateriReaderClient({ slug }: { slug: string }) {
 
       <nav
         aria-label="Kontrol membaca"
-        aria-hidden={!barVisible}
         inert={!barVisible}
         style={{
           transform: barVisible

@@ -325,7 +325,6 @@ export function StudioFloatingNav({
       {/* HP: floating pill bawah, hide/show ikut arah scroll. */}
       <nav
         aria-label={label}
-        aria-hidden={!visible}
         inert={!visible}
         style={{
           transform: visible

@@ -644,7 +644,6 @@ export function AdminBankData() {
       {/* HP: drawer selalu ter-mount supaya animasi tutupnya
           jalan juga; tertutup = inert + visibility hidden. */}
       <div
-        aria-hidden={!sidebarBuka}
         inert={!sidebarBuka}
         className="fixed inset-0 z-drawer lg:hidden"
       >

@@ -12,6 +12,11 @@ package app
 //   novelovia_has_session readable "1", Path=/, refresh TTL
 //                      (presence hint for middleware/frontend;
 //                      carries no identity)
+//   novelovia_access_exp readable unix seconds, Path=/, refresh
+//                      TTL (when the access JWT expires, so the
+//                      frontend refreshes BEFORE a request 401s
+//                      instead of logging a console 401 every
+//                      access-TTL cycle; carries no identity)
 //
 // Domain is the parent domain (dunianaskah.my.id, later
 // novelovia.com) so root + studio + api all share one session:
@@ -52,6 +57,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -61,6 +67,7 @@ const (
 	refreshCookieName = "novelovia_refresh"
 	csrfCookieName    = "novelovia_csrf"
 	sessionHintCookie = "novelovia_has_session"
+	accessExpCookie   = "novelovia_access_exp"
 	csrfHeaderName    = "X-CSRF-Token"
 )
 
@@ -244,6 +251,9 @@ func (s *server) writeAuthResponse(w http.ResponseWriter, r *http.Request,
 		"/", refreshMaxAge, false)
 	s.setSessionCookie(w, r, sessionHintCookie, "1",
 		"/", refreshMaxAge, false)
+	s.setSessionCookie(w, r, accessExpCookie,
+		strconv.FormatInt(time.Now().Add(accessTokenTTL).Unix(), 10),
+		"/", refreshMaxAge, false)
 	resp.CSRFToken = csrf
 	writeJSON(w, status, resp)
 }
@@ -255,6 +265,7 @@ func (s *server) clearSessionCookies(w http.ResponseWriter, r *http.Request) {
 	s.clearSessionCookie(w, r, refreshCookieName, "/api/v1/auth", true)
 	s.clearSessionCookie(w, r, csrfCookieName, "/", false)
 	s.clearSessionCookie(w, r, sessionHintCookie, "/", false)
+	s.clearSessionCookie(w, r, accessExpCookie, "/", false)
 }
 
 func cookieValue(r *http.Request, name string) string {

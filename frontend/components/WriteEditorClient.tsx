@@ -1195,7 +1195,7 @@ function DrawerGroup({
           <path d="m6 9 6 6 6-6" />
         </svg>
       </button>
-      <div aria-hidden={!open} inert={!open} className={`aks-accordion grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+      <div inert={!open} className={`aks-accordion grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
         <div className="min-h-0 overflow-hidden">
           <div className={`px-1 pb-2 pt-2 ${contentClassName}`}>{children}</div>
         </div>
@@ -1923,7 +1923,6 @@ onClick={() => loadDocBody(meta)}
           role={isDesktop ? undefined : "dialog"}
           aria-modal={isDesktop ? undefined : true}
           aria-label={t.wrOpenChapterList}
-          aria-hidden={!sidebarVisible}
           inert={!sidebarVisible}
           data-open={sidebarVisible}
           className="aks-drawer-panel absolute inset-y-0 left-0 z-50 flex h-full w-[320px] max-w-[92vw] shrink-0 flex-col overflow-hidden rounded-r-[28px] border-r border-ink/[0.06] bg-white/85 text-ink shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/85 dark:text-white lg:static lg:w-[340px] lg:rounded-none lg:shadow-none"
@@ -9512,7 +9511,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         {!focusMode && !isStructureDoc && (
           <nav
             aria-label={selectedBox ? t.wrBoxToolbar : t.wrMobileBarLabel}
-            aria-hidden={!(toolbarVisible || selectedBox)}
             inert={!(toolbarVisible || selectedBox)}
             style={{
               transform: `translateY(calc(-${keyboardInset}px + ${
@@ -10587,7 +10585,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
       {/* Overlay chapter sidebar */}
       <div
-        aria-hidden={!sidebarOpen}
+        inert={!sidebarOpen}
         className={`fixed inset-0 z-50 ${sidebarOpen ? "" : "pointer-events-none"}`}
       >
         <button
@@ -11032,7 +11030,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
       {/* Right slide-over: settings / story bible */}
       <div
-        aria-hidden={!rightPanel}
+        inert={!rightPanel}
         className={`fixed inset-0 z-50 ${rightPanel ? "" : "pointer-events-none"}`}
       >
         <button

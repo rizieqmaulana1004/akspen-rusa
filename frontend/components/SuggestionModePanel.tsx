@@ -1754,7 +1754,6 @@ export function SuggestionModePanel({
           aria-label={
             historyDrawer ? L("Riwayat", "History") : undefined
           }
-          aria-hidden={historyDrawer ? !historyOpen : undefined}
           inert={historyDrawer ? !historyOpen : undefined}
           data-open={historyDrawer ? historyOpen : undefined}
           className={

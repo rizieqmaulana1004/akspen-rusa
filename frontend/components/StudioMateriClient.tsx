@@ -534,7 +534,7 @@ export function StudioMateriClient() {
     <div data-allow-select className="fixed inset-0 z-[70] flex flex-col bg-[#f7f9fc] text-ink dark:bg-graphite dark:text-white">
       {/* Header pill melayang: hide scroll turun, muncul scroll
           naik, kayak editor penulis. */}
-      <div aria-hidden={!chromeVisible} className={`absolute inset-x-0 top-0 z-30 flex flex-col items-center transition-all duration-300 ${chromeVisible ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-[130%] opacity-0"}`}>
+      <div inert={!chromeVisible} className={`absolute inset-x-0 top-0 z-30 flex flex-col items-center transition-all duration-300 ${chromeVisible ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-[130%] opacity-0"}`}>
       <header className="relative mx-auto mt-3 flex w-[calc(100vw-1.5rem)] max-w-[980px] items-center gap-1 rounded-full border border-ink/10 bg-white/75 py-1.5 pl-1.5 pr-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/80 sm:gap-2 sm:pl-2 sm:pr-2">
         <button
           type="button"
@@ -724,7 +724,7 @@ export function StudioMateriClient() {
       {/* Toolbar bawah melayang kayak editor novel: format
           inline, subjudul, pemisah, sisip gambar, drawer detail,
           pratinjau, hitungan kata. Ikon saja di HP biar muat. */}
-      <footer aria-label="Toolbar editor materi" aria-hidden={!chromeVisible} className={`absolute inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mx-auto grid w-[calc(100vw-1rem)] max-w-[720px] grid-cols-6 gap-1 rounded-[24px] border border-ink/10 bg-white/85 p-1.5 shadow-lift backdrop-blur-xl transition-all duration-300 dark:border-white/10 dark:bg-graphite-raised/85 sm:flex sm:w-fit sm:max-w-[calc(100vw-1.5rem)] sm:items-center sm:rounded-full ${chromeVisible ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-[150%] opacity-0"}`}>
+      <footer aria-label="Toolbar editor materi" inert={!chromeVisible} className={`absolute inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mx-auto grid w-[calc(100vw-1rem)] max-w-[720px] grid-cols-6 gap-1 rounded-[24px] border border-ink/10 bg-white/85 p-1.5 shadow-lift backdrop-blur-xl transition-all duration-300 dark:border-white/10 dark:bg-graphite-raised/85 sm:flex sm:w-fit sm:max-w-[calc(100vw-1.5rem)] sm:items-center sm:rounded-full ${chromeVisible ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-[150%] opacity-0"}`}>
         {!preview ? (
           <>
             {([

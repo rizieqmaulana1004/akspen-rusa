@@ -7,6 +7,7 @@
 import Link from "@/components/LocaleLink";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ApiError,
   fetchNotificationPreferences,
   fetchNotifications,
   markNotificationsRead,
@@ -64,25 +65,32 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
   const [actionError, setActionError] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
+  // Sesi mati (401 definitif): berhenti polling selamanya di
+  // mount ini — tamu/sesi basi tidak menembak API tiap menit
+  // dan console tidak merah berulang (Rizieq, 2026-12-26).
+  const [sessionDead, setSessionDead] = useState(false);
   const refresh = useCallback(async () => {
-    if (!user) return;
+    if (!user || sessionDead) return;
     try {
       const data = await fetchNotifications();
       setItems(data.notifications);
       setUnread(data.unreadCount);
-    } catch {
-      // Bell stays quiet on transient API failure.
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setSessionDead(true);
+      }
+      // Transient API failure: bell stays quiet, next poll retries.
     }
-  }, [user]);
+  }, [user, sessionDead]);
 
   useEffect(() => {
     void refresh();
-    if (!user) return;
+    if (!user || sessionDead) return;
     const timer = window.setInterval(() => {
       if (!document.hidden) void refresh();
     }, 60_000);
     return () => window.clearInterval(timer);
-  }, [refresh, user]);
+  }, [refresh, user, sessionDead]);
 
   useEffect(() => {
     if (!open) return;

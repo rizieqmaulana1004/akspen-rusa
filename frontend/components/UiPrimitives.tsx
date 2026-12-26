@@ -319,7 +319,6 @@ export function AccordionPanel({
     <div
       id={id}
       data-open={open}
-      aria-hidden={!open}
       inert={!open}
       className="aks-accordion"
     >

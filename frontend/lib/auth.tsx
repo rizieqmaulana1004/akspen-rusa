@@ -18,6 +18,7 @@ import {
 import {
   ApiError,
   AUTH_CHANGED_EVENT,
+  clearSession,
   fetchMe,
   getStoredUser,
   hasLegacySession,
@@ -105,6 +106,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     const stored = getStoredUser();
+    if (
+      stored &&
+      !sessionHintPresent() &&
+      !hasLegacySession() &&
+      !isStudioHostname(window.location.hostname)
+    ) {
+      // Cache profil sisa tapi cookie sesi sudah tidak ada
+      // (logout di subdomain lain / sesi dicabut): sesi mati.
+      // Buang cache tanpa menembak /me yang pasti 401 dan
+      // mengotori console (Rizieq, 2026-12-26).
+      clearSession();
+      setCurrentUser(null);
+      setLoading(false);
+      return;
+    }
     if (stored) {
       // Profile cache renders instantly; /me validates it against
       // the cookie session. A logout on the other subdomain
@@ -184,10 +200,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       lastCheck = now;
       const currentId = currentUserIdRef.current;
       if (
-        !currentId &&
         !sessionHintPresent() &&
         !isStudioHostname(window.location.hostname)
       ) {
+        if (currentId) {
+          // Hint cookie hilang = logout/sesi mati di tempat
+          // lain. Keluar lokal saja, jangan /me 401.
+          clearSession();
+          setCurrentUser(null);
+        }
         return;
       }
       fetchMe()

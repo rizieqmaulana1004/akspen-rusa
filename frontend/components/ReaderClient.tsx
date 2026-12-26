@@ -2194,7 +2194,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       </div>
       <nav
         aria-label={lang === "id" ? "Kontrol membaca" : "Reading controls"}
-        aria-hidden={!barVisible}
         inert={!barVisible}
         style={{
           transform: barVisible

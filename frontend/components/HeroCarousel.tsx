@@ -380,8 +380,8 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
   const rows: { label: string; hint: string; href?: string }[] =
     slide.ctaHref.startsWith("/register") || slide.id.includes("event") || slide.id.includes("lomba")
       ? [
-          { label: id ? "Tulis bab pertama" : "Write the first chapter", hint: id ? "Untuk semua member" : "For every member", href: "/studio" },
-          { label: id ? "Terbitkan per bab" : "Publish chapter by chapter", hint: id ? "Semua bab bisa dibaca member" : "Every chapter is open to members", href: "/panduan/studio#terbit" },
+          { label: id ? "Baca materi" : "Read materials", hint: id ? "Untuk semua member" : "For every member", href: "/materi" },
+          { label: id ? "Kerjakan praktik" : "Do the practice", hint: id ? "Dapatkan badge belajar" : "Earn learning badges", href: "/praktik" },
         ]
       : [
           { label: slide.ctaLabel[lang], hint: slide.kicker[lang], href: slide.ctaHref },
@@ -655,7 +655,6 @@ export function HeroCarousel({ slides: inputSlides }: { slides: HeroSlide[] }) {
               role="group"
               aria-roledescription="slide"
               aria-label={slideLabel(slide, i)}
-              aria-hidden={i !== index}
               inert={i !== index}
               className={`flex h-[320px] w-full shrink-0 overflow-hidden sm:h-[340px] lg:h-[360px] ${
                 i === index || i === prevIndex || dragX !== null
