@@ -68,38 +68,39 @@ export function PengumumanPopup() {
 
   const link = (kini.link_url ?? "").trim();
   const luar = /^https?:\/\//i.test(link);
-  const isi = (
+  const bergambar = Boolean(kini.image_url);
+  // Rizieq 2026-12-26: popup bergambar full gambar saja +
+  // tombol silang, blur backdrop tipis. Tanpa judul/kicker/
+  // tombol Mengerti. Tanpa gambar: teks + silang saja.
+  const isi = bergambar ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={akspenImageUrl(kini.image_url as string)}
+      alt={kini.title}
+      className="block h-auto max-h-[90dvh] w-[min(92vw,560px)] rounded-[24px] object-contain shadow-lift"
+    />
+  ) : (
     <>
-      {kini.image_url ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={akspenImageUrl(kini.image_url)}
-          alt={kini.title}
-          className="mb-4 max-h-[58dvh] w-full rounded-[20px] object-contain ring-1 ring-ink/10 dark:ring-white/10"
-        />
-      ) : null}
-      <p className="aks-kicker">Pengumuman</p>
-      <h2 className="mt-2 break-words font-reader text-[24px] font-bold leading-tight text-ink dark:text-white">
+      <h2 className="break-words pr-10 font-reader text-[24px] font-bold leading-tight text-ink dark:text-white">
         {kini.title}
       </h2>
-      {kini.category ? (
-        <p className="aks-meta mt-1.5">{kini.category}</p>
-      ) : null}
       {kini.detail ? (
         <p className="mt-3 whitespace-pre-line break-words text-[15px] leading-7 text-ink/80 dark:text-white/80">
           {kini.detail}
-        </p>
-      ) : null}
-      {link ? (
-        <p className="mt-3 text-sm font-bold text-ice-deep dark:text-ice-bright">
-          Ketuk untuk membuka tautan
         </p>
       ) : null}
     </>
   );
 
   return (
-    <ModalShell label={`Pengumuman: ${kini.title}`} onClose={tutup} frosted closeOnBack>
+    <ModalShell
+      label={`Pengumuman: ${kini.title}`}
+      onClose={tutup}
+      frosted={!bergambar}
+      barePanel={bergambar}
+      backdropClassName={bergambar ? "bg-ink/25 backdrop-blur-[2px] dark:bg-black/35" : undefined}
+      closeOnBack
+    >
       <button
         type="button"
         aria-label="Tutup pengumuman"
@@ -115,22 +116,12 @@ export function PengumumanPopup() {
           href={link}
           {...(luar ? { target: "_blank", rel: "noopener noreferrer" } : {})}
           onClick={tutup}
-          className="block cursor-pointer rounded-[20px] outline-none focus-visible:ring-2 focus-visible:ring-ice"
+          className="block cursor-pointer rounded-[24px] outline-none focus-visible:ring-2 focus-visible:ring-ice"
           aria-label={`${kini.title} — buka tautan`}
         >
           {isi}
         </a>
       ) : isi}
-      <div className="mt-5 flex flex-wrap items-center gap-2">
-        <button type="button" className="aks-btn-primary" onClick={tutup}>
-          {antre.length > 1 ? "Berikutnya" : "Mengerti"}
-        </button>
-        {antre.length > 1 ? (
-          <span className="text-sm font-semibold text-ink/55 dark:text-white/55">
-            {antre.length} pengumuman
-          </span>
-        ) : null}
-      </div>
     </ModalShell>
   );
 }

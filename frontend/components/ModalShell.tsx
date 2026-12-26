@@ -20,6 +20,8 @@ export function ModalShell({
   closeOnBackdrop = true,
   layer = "modal",
   panelClassName = "max-w-md",
+  backdropClassName,
+  barePanel = false,
   frosted = false,
   closing = false,
   children,
@@ -48,6 +50,12 @@ export function ModalShell({
    */
   layer?: "modal" | "confirm";
   panelClassName?: string;
+  /** Override backdrop tint/blur (popup pengumuman gambar:
+   *  blur tipis saja, Rizieq 2026-12-26). */
+  backdropClassName?: string;
+  /** Panel polos tanpa padding/kartu: isi (gambar popup)
+   *  memenuhi panel apa adanya. */
+  barePanel?: boolean;
   /** iPhone-style frosted glass: blurred backdrop + translucent
    *  panel (create-choice modal, Rizieq 2026-12-23). */
   frosted?: boolean;
@@ -160,7 +168,7 @@ export function ModalShell({
   if (!mounted) return null;
   return createPortal(
     <div
-      className={`${closing ? "aks-modal-out" : "aks-modal-backdrop"} fixed inset-0 ${layer === "confirm" ? "z-confirm" : "z-modal"} flex items-center justify-center overflow-y-auto bg-ink/45 p-3 backdrop-blur-md dark:bg-black/60 sm:p-6`}
+      className={`${closing ? "aks-modal-out" : "aks-modal-backdrop"} fixed inset-0 ${layer === "confirm" ? "z-confirm" : "z-modal"} flex items-center justify-center overflow-y-auto p-3 sm:p-6 ${backdropClassName ?? "bg-ink/45 backdrop-blur-md dark:bg-black/60"}`}
       role="dialog"
       aria-modal="true"
       aria-label={label}
@@ -174,7 +182,9 @@ export function ModalShell({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`aks-modal-panel relative max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto overscroll-contain border border-ink/10 p-5 ${frosted ? "rounded-[28px] bg-white/85 backdrop-blur-2xl dark:bg-graphite-surface/85" : "rounded-[24px] bg-white/95 backdrop-blur-2xl dark:bg-graphite-surface/95"} pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lift outline-none dark:border-white/10 sm:max-h-[92dvh] sm:p-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] [@media(max-height:600px)]:my-auto [@media(max-height:600px)]:max-h-[calc(100dvh-1.5rem)] [@media(max-height:600px)]:p-4 [@media(max-height:600px)]:pb-[max(1rem,env(safe-area-inset-bottom))] ${panelClassName}`}
+        className={barePanel
+          ? `aks-modal-panel relative max-h-[calc(100dvh-1.5rem)] w-auto overflow-visible bg-transparent outline-none sm:max-h-[92dvh] ${panelClassName}`
+          : `aks-modal-panel relative max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto overscroll-contain border border-ink/10 p-5 ${frosted ? "rounded-[28px] bg-white/85 backdrop-blur-2xl dark:bg-graphite-surface/85" : "rounded-[24px] bg-white/95 backdrop-blur-2xl dark:bg-graphite-surface/95"} pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lift outline-none dark:border-white/10 sm:max-h-[92dvh] sm:p-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] [@media(max-height:600px)]:my-auto [@media(max-height:600px)]:max-h-[calc(100dvh-1.5rem)] [@media(max-height:600px)]:p-4 [@media(max-height:600px)]:pb-[max(1rem,env(safe-area-inset-bottom))] ${panelClassName}`}
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
         style={{ touchAction: "manipulation" }}
