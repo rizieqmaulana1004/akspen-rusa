@@ -156,7 +156,8 @@ func (ds *kbbiDataset) entryPayload(lemma string) map[string]any {
 	return map[string]any{
 		"lemma": lemma, "syllables": e.Syllables, "phonetic": "",
 		"meanings": meanings, "synonyms": syn, "antonyms": ant,
-		"etymology": "", "source": "lokal",
+		"etymology": "", "source": "Data kamus \u00a9 Badan Pengembangan dan Pembinaan Bahasa.",
+		"license": "Tidak ada lisensi terbuka terverifikasi; dipakai atas keputusan Rizieq, kill switch tersedia.", "source_id": "kbbi-lokal",
 	}
 }
 
@@ -164,6 +165,9 @@ func (ds *kbbiDataset) entryPayload(lemma string) map[string]any {
 // (dimana -> di mana) sekalian entri bentuk bakunya, jadi hasil
 // tidak pernah "gagal total" selama kata/bentuk bakunya dikenal.
 func (s *server) lookupKbbi(w http.ResponseWriter, r *http.Request) {
+	// Kill switch KBBI: dataset lokal berhenti disajikan;
+	// entri custom admin (sumber lain) tetap jalan di bawah.
+	kbbiKilled := s.sourceKilled(r.Context(), "kbbi-lokal")
 	ds, err := loadKbbi()
 	if err != nil {
 		s.serverError(w, err)
@@ -175,6 +179,12 @@ func (s *server) lookupKbbi(w http.ResponseWriter, r *http.Request) {
 			"found": false, "query": q, "suggestions": []string{},
 		})
 		return
+	}
+	if kbbiKilled {
+		if custom := s.kamusCustomEntry(r.Context(), q); custom == nil {
+			writeDatasetDisabled(w, "kbbi-lokal")
+			return
+		}
 	}
 	if custom := s.kamusCustomEntry(r.Context(), q); custom != nil {
 		meanings := []map[string]any{}
@@ -195,7 +205,7 @@ func (s *server) lookupKbbi(w http.ResponseWriter, r *http.Request) {
 				"synonyms": custom.Synonyms, "antonyms": custom.Antonyms,
 				"etymology": "", "source": "admin",
 			},
-			"suggestions": ds.suggestions(q, 6),
+			"suggestions": kbbiSuggestions(ds, q, 6, kbbiKilled),
 		})
 		return
 	}
@@ -226,6 +236,10 @@ func (s *server) lookupKbbi(w http.ResponseWriter, r *http.Request) {
 
 // GET /kbbi/autocomplete?q=... — indeks lokal, tanpa jaringan.
 func (s *server) autocompleteKbbi(w http.ResponseWriter, r *http.Request) {
+	if s.sourceKilled(r.Context(), "kbbi-lokal") {
+		writeDatasetDisabled(w, "kbbi-lokal")
+		return
+	}
 	ds, err := loadKbbi()
 	if err != nil {
 		s.serverError(w, err)
@@ -246,6 +260,10 @@ func (s *server) autocompleteKbbi(w http.ResponseWriter, r *http.Request) {
 // Daftar kata buat dijelajahi, bukan cuma cari (Rizieq
 // 2026-12-25). Tesaurus hanya kata yang punya sinonim/antonim.
 func (s *server) listKbbi(w http.ResponseWriter, r *http.Request) {
+	if s.sourceKilled(r.Context(), "kbbi-lokal") {
+		writeDatasetDisabled(w, "kbbi-lokal")
+		return
+	}
 	ds, err := loadKbbi()
 	if err != nil {
 		s.serverError(w, err)
@@ -427,4 +445,11 @@ func (s *server) listKbbi(w http.ResponseWriter, r *http.Request) {
 		"kind": kind, "query": q, "page": page, "per_page": perPage,
 		"total": total, "items": items, "classes": classes,
 	})
+}
+
+func kbbiSuggestions(ds *kbbiDataset, q string, n int, killed bool) []string {
+	if killed {
+		return []string{}
+	}
+	return ds.suggestions(q, n)
 }

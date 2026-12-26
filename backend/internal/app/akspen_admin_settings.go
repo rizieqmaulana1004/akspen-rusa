@@ -26,10 +26,15 @@ type akspenToolSetting struct {
 }
 
 var akspenToolSlugs = []string{
-	"tanya-ai", "kbbi", "tesaurus", "kamus-bahasa",
+	"tanya-ai", "kbbi", "tesaurus", "kamus-bahasa", "translate",
 	"kosakata-sastra", "kamus-istilah", "cek-ejaan",
-	"hitung-kata", "analisis-bab", "analisis-dialog", "nama-tokoh",
-	"prompt-latihan",
+	"hitung-kata", "analisis-bab", "analisis-dialog", "analisis-narasi",
+	"riwayat-analisis", "nama-tokoh", "prompt-latihan",
+	"cek-kemiripan", "konsistensi-tokoh", "plot-hole", "show-dont-tell",
+	"cek-pov", "judul-blurb", "outline-beat",
+	"tata-bahasa", "struktur-kalimat", "idiom-peribahasa-majas", "puisi",
+	"fonetik-ipa", "konjugasi", "tes-cefr", "koreksi-kalimat", "flashcard-srs",
+	"etimologi-keluarga-kata", "contoh-kalimat", "kolokasi-frekuensi", "konkordansi-klasik", "perpustakaan-klasik", "gaya-penulis-klasik", "bank-kutipan", "pacing-cliffhanger", "suara-tokoh-dialog", "sinopsis-pitch-query", "riset-sitasi-pustaka", "kosakata-bacaan-flashcard", "kuis-pemahaman-teks", "false-friends-phrasal-irregular", "alfabet-aksara-transliterasi", "linimasa-sastra", "close-reading-klasik",
 }
 
 func defaultAkspenTools() []akspenToolSetting {
@@ -141,7 +146,17 @@ func (s *server) getAkspenToolsConfig(w http.ResponseWriter, r *http.Request) {
 	if s.pool != nil {
 		var saved []akspenToolSetting
 		if err := s.akspenSetting(r.Context(), "tools", &saved); err == nil && len(saved) > 0 {
-			tools = saved
+			// Gabung config lama dengan slug baru: tool baru tampil
+			// di urutan default, pilihan tampil/urutan lama utuh.
+			bySlug := map[string]akspenToolSetting{}
+			for _, t := range saved {
+				bySlug[t.Slug] = t
+			}
+			for i, t := range tools {
+				if old, ok := bySlug[t.Slug]; ok {
+					tools[i] = old
+				}
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"tools": tools})

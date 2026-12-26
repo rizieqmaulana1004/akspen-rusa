@@ -149,7 +149,7 @@ type catalogWork struct {
 }
 
 // catalogBranchNovels: plain public novels (not fanfic, not a
-// translation). $1 = viewer shows adult, $2 = language ('' = any).
+// translation). $1 = viewer shows adult, $2 = language (” = any).
 const catalogBranchNovels = `
 SELECT 'novel'::text AS work_kind, n.id::text AS id, n.slug AS slug_or_id,
        n.title, n.synopsis, n.cover_url,

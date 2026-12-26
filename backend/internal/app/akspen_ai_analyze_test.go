@@ -69,3 +69,39 @@ func TestAkspenAIAnalyzeInvalid(t *testing.T) {
 		t.Fatalf("kind ngaco harus 400, dapat %d", rec.Code)
 	}
 }
+
+// Tools Kepenulisan tahap 1: kind diagnosis/generatif baru
+// diterima handler yang sama (kuota bersama), format blurb
+// terkunci supaya frontend bisa merendernya rapi.
+func TestAkspenAIAnalyzeKepenulisanKinds(t *testing.T) {
+	text := strings.Repeat("Rani menatap hujan di jendela kamar sambil memegang surat lama. ", 3)
+	for _, kind := range []string{
+		"kemiripan", "konsistensi", "plothole", "showtell", "pov",
+		"blurb", "outline",
+	} {
+		s := aiTestServer(&fakeAIStore{}, newMockGemini(t), 5)
+		rec, body := aiAnalyzeRequest(t, s,
+			map[string]string{"kind": kind, "text": text})
+		if rec.Code != http.StatusOK || body["reply"] == "" {
+			t.Fatalf("kind %s: %d %v", kind, rec.Code, body)
+		}
+		if body["kind"] != kind {
+			t.Fatalf("kind %s: balasan kind %v", kind, body["kind"])
+		}
+	}
+	gemini := newMockGemini(t)
+	s := aiTestServer(&fakeAIStore{}, gemini, 5)
+	rec, _ := aiAnalyzeRequest(t, s,
+		map[string]string{"kind": "blurb", "text": text})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("blurb: %d", rec.Code)
+	}
+	system, _ := gemini.lastBody["systemInstruction"].(map[string]any)
+	parts, _ := system["parts"].([]any)
+	prompt, _ := parts[0].(map[string]any)["text"].(string)
+	for _, want := range []string{"Judul:", "Logline:", "Blurb:", "Hook:", "tanpa spoiler"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("prompt blurb tidak memuat %q", want)
+		}
+	}
+}

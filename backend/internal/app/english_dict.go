@@ -60,6 +60,11 @@ func loadEnglishDict() (map[string][]englishSense, error) {
 
 // GET /english-dict?q=love
 func (s *server) lookupEnglishDict(w http.ResponseWriter, r *http.Request) {
+	if s.sourceKilled(r.Context(), "english-dict") ||
+		s.sourceKilled(r.Context(), "open-english-wordnet") {
+		writeDatasetDisabled(w, "english-dict")
+		return
+	}
 	entries, err := loadEnglishDict()
 	if err != nil {
 		s.serverError(w, err)
@@ -68,6 +73,6 @@ func (s *server) lookupEnglishDict(w http.ResponseWriter, r *http.Request) {
 	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 	senses, ok := entries[q]
 	writeJSON(w, http.StatusOK, map[string]any{
-		"found": ok, "query": q, "senses": senses, "source": "lokal",
+		"found": ok, "query": q, "senses": senses, "source": "Dataset lokal AKSPEN RUSA.", "license": "Subset lokal; lihat Kredit dan Lisensi.", "source_id": "english-dict",
 	})
 }

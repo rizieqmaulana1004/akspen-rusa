@@ -132,8 +132,8 @@ func TestValidComicPages(t *testing.T) {
 		{upload},
 		{coverUpload, "https://cdn.example.com/comic/p2.png"},
 		{"https://cdn.example.com/comic/p1.JPG?w=1200"}, // signed CDN query ok
-		{"https://images.example.co.id/abc123"},          // extensionless CDN ok
-		{"https://localhost:8443/pages/p1.jpeg"},         // dev host
+		{"https://images.example.co.id/abc123"},         // extensionless CDN ok
+		{"https://localhost:8443/pages/p1.jpeg"},        // dev host
 	}
 	for _, pages := range valid {
 		if !validComicPages(pages) {
@@ -157,22 +157,22 @@ func TestValidComicPages(t *testing.T) {
 		{},
 		{""},
 		{" " + upload},
-		{"http://cdn.example.com/p1.jpg"},              // https only
-		{"//cdn.example.com/p1.jpg"},                   // protocol-relative
+		{"http://cdn.example.com/p1.jpg"}, // https only
+		{"//cdn.example.com/p1.jpg"},      // protocol-relative
 		{"javascript:alert(1)"},
 		{"data:image/png;base64,iVBORw0KGgo="},
-		{"https://user:pass@cdn.example.com/p1.jpg"},   // credentials
-		{"https://intranet/p1.jpg"},                    // bare hostname
-		{"https://cdn.example.com/p1.svg"},             // scriptable image
+		{"https://user:pass@cdn.example.com/p1.jpg"}, // credentials
+		{"https://intranet/p1.jpg"},                  // bare hostname
+		{"https://cdn.example.com/p1.svg"},           // scriptable image
 		{"https://cdn.example.com/p1.html"},
 		{"https://cdn.example.com/p1.php"},
-		{"/uploads/comics/../../etc/passwd"},           // traversal
+		{"/uploads/comics/../../etc/passwd"}, // traversal
 		{"/uploads/comics/" + strings.Repeat("a", 32) + ".svg"},
 		{"/uploads/comics/" + strings.Repeat("a", 32) + ".php"},
-		{"/uploads/comics/page1.jpg"},                  // invented name
+		{"/uploads/comics/page1.jpg"},                           // invented name
 		{"/uploads/comics/" + strings.Repeat("A", 32) + ".jpg"}, // uploads are lowercase hex
 		{"/etc/passwd"},
-		{upload, "http://cdn.example.com/p2.jpg"}, // one bad page poisons the list
+		{upload, "http://cdn.example.com/p2.jpg"},                         // one bad page poisons the list
 		{"https://cdn.example.com/" + strings.Repeat("a", 2048) + ".jpg"}, // too long
 	}
 	for _, pages := range invalid {
