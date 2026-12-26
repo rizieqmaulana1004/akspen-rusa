@@ -56,10 +56,36 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: new URL(SITE_URL),
     title: t.homeTabTitle,
     description: t.homeTabDescription,
+    applicationName: "AKSPEN RUSA",
+    authors: [{ name: "AKSPEN RUSA", url: SITE_URL }],
+    keywords: [
+      "AKSPEN RUSA",
+      "Komunitas Aksara Pena Seluruh Indonesia",
+      "komunitas menulis",
+      "belajar menulis",
+      "kepenulisan",
+      "sastra",
+      "bahasa Indonesia",
+      "tools belajar",
+      "KBBI",
+    ],
     manifest: "/manifest.webmanifest",
     appleWebApp: { capable: true, title: "AKSPEN RUSA", statusBarStyle: "default" },
-    // Icons come from file conventions: app/icon.svg (favicon),
-    // app/apple-icon.tsx (Apple touch), app/opengraph-image.tsx (OG).
+    // Ikon eksplisit semua ukuran: Google Search mengambil
+    // favicon PNG kelipatan 48px (dulu cuma icon.svg +
+    // favicon.ico 404, hasil pencarian ikon generik).
+    icons: {
+      icon: [
+        { url: "/favicon.ico", sizes: "48x48", type: "image/x-icon" },
+        { url: "/pwa-icon/48", sizes: "48x48", type: "image/png" },
+        { url: "/pwa-icon/96", sizes: "96x96", type: "image/png" },
+        { url: "/pwa-icon/192", sizes: "192x192", type: "image/png" },
+        { url: "/pwa-icon/512", sizes: "512x512", type: "image/png" },
+        { url: "/icon.svg", type: "image/svg+xml" },
+      ],
+      shortcut: [{ url: "/favicon.ico", type: "image/x-icon" }],
+      apple: [{ url: "/apple-icon", sizes: "180x180", type: "image/png" }],
+    },
     openGraph: {
       title: t.homeTabTitle,
       description: t.homeTabDescription,
@@ -67,8 +93,22 @@ export async function generateMetadata(): Promise<Metadata> {
       type: "website",
       locale: "id_ID",
       url: SITE_URL,
+      images: [
+        {
+          url: "/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "AKSPEN RUSA, Komunitas Aksara Pena Seluruh Indonesia",
+          type: "image/png",
+        },
+      ],
     },
-    twitter: { card: "summary_large_image" },
+    twitter: {
+      card: "summary_large_image",
+      title: t.homeTabTitle,
+      description: t.homeTabDescription,
+      images: ["/opengraph-image"],
+    },
   };
 }
 
@@ -118,13 +158,34 @@ const siteJsonLd = {
       "@type": "Organization",
       "@id": `${SITE_URL}/#organization`,
       name: "AKSPEN RUSA",
+      alternateName: [
+        "Komunitas Aksara Pena Seluruh Indonesia",
+        "AKSPENRUSA",
+      ],
+      description:
+        "Komunitas belajar menulis dan bahasa: materi kepenulisan dan sastra, tools belajar, praktik, badge, dan Studio Sastra.",
       url: SITE_URL,
-      logo: `${SITE_URL}/icon.svg`,
+      logo: {
+        "@type": "ImageObject",
+        url: `${SITE_URL}/pwa-icon/512`,
+        width: 512,
+        height: 512,
+      },
+      image: `${SITE_URL}/opengraph-image`,
+      // Akun resmi terverifikasi dari hasil pencarian
+      // 2026-12-27: @akspen.rusa (titik, bukan underscore).
+      sameAs: ["https://www.instagram.com/akspen.rusa/"],
     },
     {
       "@type": "WebSite",
       "@id": `${SITE_URL}/#website`,
       name: "AKSPEN RUSA",
+      alternateName: [
+        "Komunitas Aksara Pena Seluruh Indonesia",
+        "akspenrusa.my.id",
+      ],
+      description:
+        "Belajar menulis dan bahasa lewat materi, 48 tools belajar, praktik, badge, dan Studio Sastra.",
       url: SITE_URL,
       inLanguage: "id-ID",
       publisher: { "@id": `${SITE_URL}/#organization` },

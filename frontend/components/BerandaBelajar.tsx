@@ -61,7 +61,7 @@ function HeroBelajar() {
       <div className="relative">
         <div className="min-w-0">
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ice-bright sm:text-[13px]">
-            AKSPEN RUSA<span className="hidden sm:inline"> · Komunitas Menulis &amp; Bahasa</span>
+            AKSPEN RUSA<span className="hidden sm:inline"> · Komunitas Aksara Pena Seluruh Indonesia</span>
           </p>
           <h1
             id="beranda-hero-title"

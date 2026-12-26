@@ -1,19 +1,24 @@
 import { ImageResponse } from "next/og";
 import { LOGO_DATA_URI } from "@/lib/logoImage";
 
-// PWA install icons (192/512): transparent AKSPEN RUSA emblem,
-// no backing fill, maskable-safe padding, 409x456 ratio. Any
+// Brand icons: favicon Google (48/96, kelipatan 48 sesuai
+// syarat favicon Search) + PWA install (192/512). Transparent
+// AKSPEN RUSA emblem, no backing fill, 409x456 ratio. Ikon
+// kecil mark-nya lebih penuh biar emblem tetap kebaca di
+// hasil pencarian; ikon besar maskable-safe padding. Any
 // other size is a 404 — this is not a general image resizer.
+const SIZES = [48, 96, 192, 512] as const;
+
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ size: string }> },
 ) {
   const { size: raw } = await params;
-  const size = raw === "192" ? 192 : raw === "512" ? 512 : null;
+  const size = SIZES.find((s) => String(s) === raw) ?? null;
   if (size === null) {
     return new Response("not found", { status: 404 });
   }
-  const markHeight = Math.round(size * 0.78);
+  const markHeight = Math.round(size * (size <= 96 ? 0.94 : 0.78));
   const markWidth = Math.round(markHeight * (409 / 456));
   return new ImageResponse(
     (

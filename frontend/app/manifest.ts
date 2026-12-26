@@ -9,7 +9,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "AKSPEN RUSA",
     short_name: "AKSPEN RUSA",
     description:
-      "Komunitas Aksara Pena Seluruh Indonesia.",
+      "AKSPEN RUSA, Komunitas Aksara Pena Seluruh Indonesia: belajar menulis dan bahasa lewat materi, tools belajar, praktik, dan Studio Sastra.",
     start_url: "/",
     scope: "/",
     display: "standalone",
