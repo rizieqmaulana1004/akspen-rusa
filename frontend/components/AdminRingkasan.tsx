@@ -8,9 +8,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { authFetch } from "@/lib/api";
+import { ModalShell } from "@/components/ModalShell";
 
 type Stats = Record<string, number>;
 type Online = { nama: string; username: string; terakhir: string };
+type CopasTempat = { path: string; judul: string; cuplikan: string; jenis: string; jumlah: number; terakhir: string };
+type Copas = { nama_lengkap: string; username: string; email: string; total: number; terakhir: string; tempat: CopasTempat[] };
+const JENIS: Record<string, string> = { copy_attempt: "Coba menyalin", context_menu: "Klik kanan", devtools: "Inspect element" };
+const tgl = (v: string) => new Date(v).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 const fmt = (n?: number) => (n ?? 0).toLocaleString("id-ID");
 
@@ -39,12 +44,15 @@ function Judul({ children }: { children: string }) {
 export function AdminRingkasan({ pilih }: { pilih: (id: string) => void }) {
   const [stats, setStats] = useState<Stats | null>(null);
   const [online, setOnline] = useState<Online[]>([]);
+  const [copas, setCopas] = useState<Copas[]>([]);
+  const [detail, setDetail] = useState<Copas | null>(null);
   const [error, setError] = useState(false);
   const load = useCallback(async () => {
     try {
-      const d = await authFetch<{ stats: Stats; online: Online[] }>("/api/v1/admin/akspen-dashboard");
+      const d = await authFetch<{ stats: Stats; online: Online[]; copas: Copas[] }>("/api/v1/admin/akspen-dashboard");
       setStats(d.stats);
       setOnline(d.online ?? []);
+      setCopas(d.copas ?? []);
       setError(false);
     } catch {
       setError(true);
@@ -72,7 +80,7 @@ export function AdminRingkasan({ pilih }: { pilih: (id: string) => void }) {
         <Kartu label="Member Online" nilai={fmt(s.member_online)} sub={`Aktif 24 jam: ${fmt(s.member_aktif_24jam)}`} onClick={() => pilih("member")} />
         <Kartu label="Member Terdaftar" nilai={fmt(s.member_total)} sub={`Baru 7 hari: ${fmt(s.member_baru_7hari)} · Banned: ${fmt(s.member_banned)}`} onClick={() => pilih("member")} />
         <Kartu label="Deteksi Bot" nilai={fmt(s.bot_flag_terbuka)} sub={`Throttle IP aktif: ${fmt(s.throttle_aktif)}`} bahaya={(s.bot_flag_terbuka ?? 0) > 0} />
-        <Kartu label="Deteksi Copas" nilai={fmt(s.copas_sinyal_7hari)} sub={`${fmt(s.copas_member_7hari)} member · 7 hari`} bahaya={(s.copas_sinyal_7hari ?? 0) > 0} />
+        <Kartu label="Deteksi Copas" nilai={fmt(s.copas_member_7hari)} sub={`${fmt(s.copas_sinyal_7hari)} percobaan · member 3+ kali · 7 hari`} bahaya={(s.copas_member_7hari ?? 0) > 0} />
       </div>
 
       <Judul>Belajar</Judul>
@@ -90,6 +98,28 @@ export function AdminRingkasan({ pilih }: { pilih: (id: string) => void }) {
         <Kartu label="Email Belum Dibaca" nilai={fmt(s.email_belum_dibaca)} bahaya={(s.email_belum_dibaca ?? 0) > 0} onClick={() => pilih("email")} />
         <Kartu label="Pengajuan Menunggu" nilai={fmt(s.pengajuan_menunggu)} sub={`Flag plagiarisme: ${fmt(s.plagiat_flag_terbuka)}`} bahaya={(s.pengajuan_menunggu ?? 0) > 0} onClick={() => pilih("pengajuan")} />
       </div>
+
+      <Judul>Deteksi Copas (3+ percobaan)</Judul>
+      <section className="aks-admin-glass aks-admin-card mt-3 rounded-[20px] p-2">
+        {copas.length === 0 ? (
+          <p className="px-3 py-3 text-sm text-ink/55 dark:text-white/55">Belum ada member yang 3 kali atau lebih mencoba menyalin dalam 7 hari terakhir.</p>
+        ) : (
+          <ul className="max-h-[420px] divide-y divide-ink/[0.06] overflow-y-auto dark:divide-white/[0.06]">
+            {copas.map((c, i) => (
+              <li key={i}>
+                <button type="button" onClick={() => setDetail(c)} className="flex min-h-[52px] w-full items-center gap-3 px-3 py-2 text-left transition-transform active:scale-[0.99]">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-semibold text-ink dark:text-white">{c.nama_lengkap}</span>
+                    <span className="block truncate text-[12px] text-ink/50 dark:text-white/50">{c.email}</span>
+                  </span>
+                  <span className="shrink-0 rounded-full bg-danger-soft px-2.5 py-1 text-[12px] font-bold text-danger dark:bg-danger/15 dark:text-danger-bright">{fmt(c.total)}×</span>
+                  <span aria-hidden="true" className="shrink-0 text-ink/35 dark:text-white/35">›</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <Judul>Aktif Terakhir</Judul>
       <section className="aks-admin-glass aks-admin-card mt-3 rounded-[20px] p-2">
@@ -111,6 +141,33 @@ export function AdminRingkasan({ pilih }: { pilih: (id: string) => void }) {
           </ul>
         )}
       </section>
+      {detail ? (
+        <ModalShell label={`Deteksi copas ${detail.nama_lengkap}`} onClose={() => setDetail(null)} closeOnBack frosted panelClassName="max-w-lg">
+          <div className="p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="truncate font-reader text-[20px] font-bold text-ink dark:text-white">{detail.nama_lengkap}</h3>
+                <p className="truncate text-[13px] text-ink/55 dark:text-white/55">{detail.email}{detail.username ? ` · @${detail.username}` : ""}</p>
+              </div>
+              <button type="button" aria-label="Tutup" onClick={() => setDetail(null)} className="aks-btn-secondary aks-btn-sm shrink-0">✕</button>
+            </div>
+            <p className="mt-3 text-sm text-ink/70 dark:text-white/70">
+              <b className="text-danger dark:text-danger-bright">{fmt(detail.total)}× percobaan</b> dalam 7 hari · terakhir {tgl(detail.terakhir)}
+            </p>
+            <h4 className="mt-4 text-[12px] font-bold uppercase tracking-wide text-ink/55 dark:text-white/55">Tempat copas</h4>
+            <ul className="mt-2 max-h-[320px] space-y-2 overflow-y-auto pr-1">
+              {detail.tempat.map((t, i) => (
+                <li key={i} className="rounded-[14px] bg-ink/[0.04] px-3 py-2.5 dark:bg-white/[0.06]">
+                  <p className="text-[13px] font-semibold text-ink dark:text-white">{t.judul || t.path || "Halaman tidak tercatat"}</p>
+                  <p className="mt-0.5 break-all text-[12px] text-ink/50 dark:text-white/50">{t.path} · {JENIS[t.jenis] ?? t.jenis} · {fmt(t.jumlah)}× · {tgl(t.terakhir)}</p>
+                  {t.cuplikan ? <p className="mt-1.5 line-clamp-3 text-[13px] leading-5 text-ink/70 dark:text-white/70">“{t.cuplikan}”</p> : null}
+                </li>
+              ))}
+            </ul>
+            <button type="button" onClick={() => setDetail(null)} className="aks-btn-primary mt-4 w-full">Tutup</button>
+          </div>
+        </ModalShell>
+      ) : null}
     </div>
   );
 }

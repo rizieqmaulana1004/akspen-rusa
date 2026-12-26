@@ -16,7 +16,10 @@ package app
 // - lain: kode akses aktif, email belum dibaca, pengajuan
 //   menunggu, komentar materi 7 hari.
 
-import "net/http"
+import (
+	"encoding/json"
+	"net/http"
+)
 
 func (s *server) adminAkspenDashboard(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
@@ -57,8 +60,18 @@ SELECT
  (SELECT count(DISTINCT user_id) FROM user_signals WHERE last_seen_at > now() - interval '15 minutes'),
  (SELECT count(DISTINCT user_id) FROM user_signals WHERE last_seen_at > now() - interval '24 hours'),
  (SELECT count(*) FROM coin_abuse_flags WHERE status='open' AND reason='scraper_bot'),
- (SELECT coalesce(sum(seen_count),0) FROM user_signals WHERE signal_type IN ('copy_attempt','context_menu','devtools') AND last_seen_at > now() - interval '7 days'),
- (SELECT count(DISTINCT user_id) FROM user_signals WHERE signal_type IN ('copy_attempt','context_menu','devtools') AND last_seen_at > now() - interval '7 days'),
+ (SELECT coalesce(sum(total),0) FROM (
+    SELECT count(*) AS total FROM akspen_copas_events WHERE created_at > now() - interval '7 days' GROUP BY user_id HAVING count(*) >= 3
+    UNION ALL
+    SELECT sum(seen_count) FROM user_signals WHERE signal_type IN ('copy_attempt','context_menu','devtools') AND last_seen_at > now() - interval '7 days'
+      AND user_id NOT IN (SELECT user_id FROM akspen_copas_events WHERE created_at > now() - interval '7 days')
+    GROUP BY user_id HAVING sum(seen_count) >= 3) t),
+ (SELECT count(*) FROM (
+    SELECT user_id FROM akspen_copas_events WHERE created_at > now() - interval '7 days' GROUP BY user_id HAVING count(*) >= 3
+    UNION
+    SELECT user_id FROM user_signals WHERE signal_type IN ('copy_attempt','context_menu','devtools') AND last_seen_at > now() - interval '7 days'
+      AND user_id NOT IN (SELECT user_id FROM akspen_copas_events WHERE created_at > now() - interval '7 days')
+    GROUP BY user_id HAVING sum(seen_count) >= 3) t),
  (SELECT count(*) FROM coin_abuse_flags WHERE status='open' AND reason='plagiarism'),
  (SELECT count(*) FROM abuse_throttles WHERE expires_at > now()),
  (SELECT count(*) FROM akspen_materials),
@@ -106,5 +119,91 @@ ORDER BY max(s.last_seen_at) DESC LIMIT 8`)
 			}
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"stats": d, "online": daftar})
+	writeJSON(w, http.StatusOK, map[string]any{"stats": d, "online": daftar, "copas": s.copasTerdeteksi(r)})
+}
+
+// copasTerdeteksi: member dengan >= 3 percobaan copas 7 hari
+// terakhir (Rizieq, 2026-12-26), lengkap nama lengkap, email,
+// tempat copas + cuplikan yang dicoba disalin. Sinyal lama
+// (user_signals, tanpa lokasi) jadi cadangan buat member yang
+// belum punya event tercatat.
+func (s *server) copasTerdeteksi(r *http.Request) []map[string]any {
+	type tempat struct {
+		Path      string `json:"path"`
+		Judul     string `json:"judul"`
+		Cuplikan  string `json:"cuplikan"`
+		Jenis     string `json:"jenis"`
+		Jumlah    int64  `json:"jumlah"`
+		Terakhir  string `json:"terakhir"`
+	}
+	type orang struct {
+		NamaLengkap string   `json:"nama_lengkap"`
+		Username    string   `json:"username"`
+		Email       string   `json:"email"`
+		Total       int64    `json:"total"`
+		Terakhir    string   `json:"terakhir"`
+		Tempat      []tempat `json:"tempat"`
+	}
+	hasil := []map[string]any{}
+	rows, err := s.pool.Query(r.Context(), `
+WITH per_user AS (
+  SELECT user_id, count(*) AS total, max(created_at) AS terakhir
+  FROM akspen_copas_events
+  WHERE created_at > now() - interval '7 days'
+  GROUP BY user_id HAVING count(*) >= 3
+)
+SELECT coalesce(nullif(u.full_name,''), u.display_name), coalesce(u.username,''),
+       u.email::text, p.total, p.terakhir::text,
+       coalesce((SELECT json_agg(x ORDER BY x.terakhir DESC) FROM (
+         SELECT e.path, e.page_title AS judul, e.snippet AS cuplikan,
+                e.kind AS jenis, count(*) AS jumlah, max(e.created_at)::text AS terakhir
+         FROM akspen_copas_events e
+         WHERE e.user_id = p.user_id AND e.created_at > now() - interval '7 days'
+         GROUP BY e.path, e.page_title, e.snippet, e.kind
+         ORDER BY max(e.created_at) DESC LIMIT 10) x), '[]'::json)::text
+FROM per_user p JOIN users u ON u.id = p.user_id
+WHERE u.deleted_at IS NULL
+ORDER BY p.total DESC, p.terakhir DESC LIMIT 50`)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var o orang
+			var tempatJSON string
+			if rows.Scan(&o.NamaLengkap, &o.Username, &o.Email, &o.Total, &o.Terakhir, &tempatJSON) == nil {
+				o.Tempat = []tempat{}
+				_ = json.Unmarshal([]byte(tempatJSON), &o.Tempat)
+				hasil = append(hasil, map[string]any{
+					"nama_lengkap": o.NamaLengkap, "username": o.Username,
+					"email": o.Email, "total": o.Total, "terakhir": o.Terakhir,
+					"tempat": o.Tempat,
+				})
+			}
+		}
+	}
+	// Cadangan sinyal lama: >= 3, belum ada event, lokasi tidak
+	// tercatat (jujur, bukan dikarang).
+	rows2, err := s.pool.Query(r.Context(), `
+SELECT coalesce(nullif(u.full_name,''), u.display_name), coalesce(u.username,''),
+       u.email::text, sum(s.seen_count), max(s.last_seen_at)::text
+FROM user_signals s JOIN users u ON u.id = s.user_id
+WHERE s.signal_type IN ('copy_attempt','context_menu','devtools')
+  AND s.last_seen_at > now() - interval '7 days' AND u.deleted_at IS NULL
+  AND s.user_id NOT IN (SELECT user_id FROM akspen_copas_events WHERE created_at > now() - interval '7 days')
+GROUP BY u.id, u.full_name, u.display_name, u.username, u.email
+HAVING sum(s.seen_count) >= 3
+ORDER BY sum(s.seen_count) DESC LIMIT 50`)
+	if err == nil {
+		defer rows2.Close()
+		for rows2.Next() {
+			var o orang
+			if rows2.Scan(&o.NamaLengkap, &o.Username, &o.Email, &o.Total, &o.Terakhir) == nil {
+				hasil = append(hasil, map[string]any{
+					"nama_lengkap": o.NamaLengkap, "username": o.Username,
+					"email": o.Email, "total": o.Total, "terakhir": o.Terakhir,
+					"tempat": []tempat{{Path: "", Judul: "Tidak tercatat (sinyal lama)", Cuplikan: "", Jenis: "copy_attempt", Jumlah: o.Total, Terakhir: o.Terakhir}},
+				})
+			}
+		}
+	}
+	return hasil
 }

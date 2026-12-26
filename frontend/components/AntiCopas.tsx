@@ -16,6 +16,7 @@
 // teknis, jadi materi sensitif tetap harus dijaga di sisi server.
 
 import { usePathname } from "next/navigation";
+import { reportBehaviorSignal } from "@/lib/api";
 import { useEffect, useRef, useState } from "react";
 
 const PESAN = "Konten AKSPEN RUSA tidak bisa disalin. Silakan baca langsung di sini ya.";
@@ -43,6 +44,25 @@ export function AntiCopas() {
   useEffect(() => {
     if (exempt) return;
 
+    // Catat percobaan copas buat deteksi admin (hanya member
+    // login yang tercatat server; tamu gagal diam-diam).
+    // Dibatasi 1 laporan per 1,5 detik biar tidak spam.
+    let lastReport = 0;
+    const report = (kind: "copy_attempt" | "context_menu", target: EventTarget | null) => {
+      const now = Date.now();
+      if (now - lastReport < 1500) return;
+      lastReport = now;
+      const selection = window.getSelection()?.toString().trim() ?? "";
+      const el = target instanceof HTMLElement ? target : null;
+      const snippet = (selection || el?.closest("p,li,h1,h2,h3,article,section,div")?.textContent || "")
+        .replace(/\s+/g, " ").trim().slice(0, 500);
+      void reportBehaviorSignal(kind, undefined, {
+        path: window.location.pathname,
+        pageTitle: document.title.slice(0, 200),
+        snippet,
+      }).catch(() => undefined);
+    };
+
     const notify = () => {
       setShowNotice(true);
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
@@ -53,6 +73,7 @@ export function AntiCopas() {
       if (isEditable(event.target)) return;
       event.preventDefault();
       notify();
+      report(event.type === "contextmenu" ? "context_menu" : "copy_attempt", event.target);
     };
     const blockQuiet = (event: Event) => {
       if (isEditable(event.target)) return;
@@ -65,6 +86,7 @@ export function AntiCopas() {
       if (key === "c" || key === "x") {
         event.preventDefault();
         notify();
+        report("copy_attempt", event.target);
       }
     };
 

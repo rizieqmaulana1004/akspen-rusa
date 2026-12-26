@@ -1971,10 +1971,17 @@ export async function fetchChapterContent(
 export async function reportBehaviorSignal(
   kind: "copy_attempt" | "context_menu" | "devtools",
   chapterId?: string,
+  tempat?: { path: string; pageTitle: string; snippet: string },
 ): Promise<void> {
   await authFetch("/api/v1/me/behavior-signal", {
     method: "POST",
-    body: JSON.stringify({ kind, chapter_id: chapterId ?? "" }),
+    body: JSON.stringify({
+      kind,
+      chapter_id: chapterId ?? "",
+      path: tempat?.path ?? "",
+      page_title: tempat?.pageTitle ?? "",
+      snippet: tempat?.snippet ?? "",
+    }),
   });
 }
 

@@ -104,6 +104,11 @@ func (s *server) adminWatermarkLookup(w http.ResponseWriter, r *http.Request) {
 type behaviorSignalBody struct {
 	Kind      string `json:"kind"`
 	ChapterID string `json:"chapter_id"`
+	// AKSPEN RUSA: tempat percobaan copas + cuplikan teks yang
+	// dicoba disalin, buat deteksi copas dashboard admin.
+	Path      string `json:"path"`
+	PageTitle string `json:"page_title"`
+	Snippet   string `json:"snippet"`
 }
 
 // behaviorSignal: POST /me/behavior-signal
@@ -118,7 +123,7 @@ func (s *server) behaviorSignal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body behaviorSignalBody
-	if !decodeStrict(w, r, &body, 4096, false) {
+	if !decodeStrict(w, r, &body, 8192, false) {
 		return
 	}
 	switch body.Kind {
@@ -140,5 +145,18 @@ func (s *server) behaviorSignal(w http.ResponseWriter, r *http.Request) {
 	s.recordSignal(ctx, u.ID, body.Kind, value,
 		requestCountry(r), vpnSuspected(r),
 		r.Header.Get("X-Adblock-Suspected") == "1")
+	// Log event copas (best-effort): lokasi + cuplikan buat
+	// dashboard admin. Dipotong keras di server.
+	clip := func(v string, n int) string {
+		v = strings.Join(strings.Fields(v), " ")
+		if len([]rune(v)) > n {
+			v = string([]rune(v)[:n])
+		}
+		return v
+	}
+	_, _ = s.pool.Exec(ctx,
+		`INSERT INTO akspen_copas_events (user_id, kind, path, page_title, snippet)
+		 VALUES ($1::uuid, $2, $3, $4, $5)`,
+		u.ID, body.Kind, clip(body.Path, 300), clip(body.PageTitle, 200), clip(body.Snippet, 500))
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
