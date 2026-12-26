@@ -67,6 +67,10 @@ export function StudioMateriClient() {
   const [savedDraft, setSavedDraft] = useState<Draft | null>(null);
   const [menu, setMenu] = useState(false);
   const [meta, setMeta] = useState(false);
+  // Chrome editor (navbar atas + toolbar bawah) hide saat
+  // scroll turun, muncul scroll naik, kayak editor penulis.
+  const [chromeVisible, setChromeVisible] = useState(true);
+  const lastScrollYRef = useRef(0);
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -331,6 +335,18 @@ export function StudioMateriClient() {
     return () => window.removeEventListener("resize", grow);
   }, [draft?.body, preview, editorOpen]);
 
+  // Buka editor / buka menu / drawer: chrome selalu tampil.
+  useEffect(() => { setChromeVisible(true); lastScrollYRef.current = 0; }, [editorOpen, draft?.id]);
+  useEffect(() => { if (menu || meta) setChromeVisible(true); }, [menu, meta]);
+  const onEditorScroll = (e: React.UIEvent<HTMLElement>) => {
+    const y = e.currentTarget.scrollTop;
+    const delta = y - lastScrollYRef.current;
+    if (y < 80) setChromeVisible(true);
+    else if (delta > 8 && !menu && !meta) setChromeVisible(false);
+    else if (delta < -8) setChromeVisible(true);
+    if (Math.abs(delta) > 8) lastScrollYRef.current = y;
+  };
+
   // Esc menutup lapisan teratas dulu: menu ⋯, lalu drawer Detail.
   useEffect(() => {
     if (!menu && !meta) return;
@@ -489,10 +505,10 @@ export function StudioMateriClient() {
 
   return (
     <div className="fixed inset-0 z-[70] flex flex-col bg-[#f7f9fc] text-ink dark:bg-graphite dark:text-white">
-      {/* Header pill ringkas: kembali, judul truncate, menu ...,
-          satu aksi utama Simpan (langsung terbit). Semua muat di HP 320px,
-          tidak ada label kepotong di kanan. */}
-      <header className="relative z-30 mx-auto shrink-0 mt-3 flex w-[calc(100vw-1.5rem)] max-w-[980px] items-center gap-1 rounded-full border border-ink/10 bg-white/75 py-1.5 pl-1.5 pr-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/80 sm:gap-2 sm:pl-2 sm:pr-2">
+      {/* Header pill melayang: hide scroll turun, muncul scroll
+          naik, kayak editor penulis. */}
+      <div aria-hidden={!chromeVisible} className={`absolute inset-x-0 top-0 z-30 flex flex-col items-center transition-all duration-300 ${chromeVisible ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-[130%] opacity-0"}`}>
+      <header className="relative mx-auto mt-3 flex w-[calc(100vw-1.5rem)] max-w-[980px] items-center gap-1 rounded-full border border-ink/10 bg-white/75 py-1.5 pl-1.5 pr-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/80 sm:gap-2 sm:pl-2 sm:pr-2">
         <button
           type="button"
           aria-label="Kembali ke daftar materi"
@@ -561,6 +577,7 @@ export function StudioMateriClient() {
       <p className="mx-auto mt-2 max-w-[calc(100vw-2rem)] shrink-0 break-words rounded-full bg-white/80 px-3 py-1 text-center text-[12px] font-semibold tabular-nums text-ink/60 shadow-sm backdrop-blur dark:bg-graphite-raised/90 dark:text-white/60 sm:hidden">{`${words} kata${dirty ? " · belum tersimpan" : ""}`}</p>
       {notice ? <p role="status" className="mx-auto mt-2 max-w-[calc(100vw-2rem)] break-words rounded-[18px] bg-success-soft px-3.5 py-1.5 text-center text-[12px] font-bold text-success">{notice}</p> : null}
       {error ? <p role="alert" className="mx-auto mt-2 max-w-[calc(100vw-2rem)] break-words rounded-[18px] bg-danger-soft px-3.5 py-1.5 text-center text-[12px] font-bold text-danger">{error}</p> : null}
+      </div>
 
       <div className="relative flex min-h-0 w-full flex-1 overflow-hidden">
         {meta ? (
@@ -571,7 +588,7 @@ export function StudioMateriClient() {
             className="absolute inset-0 z-10 cursor-default bg-ink/[0.04] dark:bg-black/20"
             onClick={() => setMeta(false)}
           />
-          <aside className="aks-panel-in absolute right-[max(0.75rem,calc(50vw_-_490px))] top-3 z-20 max-h-[calc(100%-1.5rem)] w-[min(86vw,340px)] space-y-3 overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/90 p-4 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/95">
+          <aside className="aks-panel-in absolute right-[max(0.75rem,calc(50vw_-_490px))] top-24 z-20 max-h-[calc(100%-7rem)] w-[min(86vw,340px)] space-y-3 overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/90 p-4 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/95">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-reader text-[18px] font-bold">Detail Materi</h2>
               <button
@@ -623,8 +640,8 @@ export function StudioMateriClient() {
 
         {/* Satu-satunya scroll editor: selebar layar, scrollbar
             di tepi kanan; kolom tulisnya yang dibatasi 720. */}
-        <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
-         <div className="mx-auto w-full max-w-[720px] px-5 pb-32 pt-5 sm:pt-8">
+        <main onScroll={onEditorScroll} className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
+         <div className="mx-auto w-full max-w-[720px] px-5 pb-40 pt-32 sm:pt-28">
           <input
             aria-label="Judul materi"
             value={draft.title}
@@ -680,7 +697,7 @@ export function StudioMateriClient() {
       {/* Toolbar bawah melayang kayak editor novel: format
           inline, subjudul, pemisah, sisip gambar, drawer detail,
           pratinjau, hitungan kata. Ikon saja di HP biar muat. */}
-      <footer aria-label="Toolbar editor materi" className="mx-auto mb-[max(0.75rem,env(safe-area-inset-bottom))] grid w-[calc(100vw-1rem)] max-w-[720px] grid-cols-6 gap-1 rounded-[24px] border border-ink/10 bg-white/85 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/85 sm:flex sm:w-auto sm:max-w-[calc(100vw-1.5rem)] sm:items-center sm:rounded-full">
+      <footer aria-label="Toolbar editor materi" aria-hidden={!chromeVisible} className={`absolute inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mx-auto grid w-[calc(100vw-1rem)] max-w-[720px] grid-cols-6 gap-1 rounded-[24px] border border-ink/10 bg-white/85 p-1.5 shadow-lift backdrop-blur-xl transition-all duration-300 dark:border-white/10 dark:bg-graphite-raised/85 sm:flex sm:w-fit sm:max-w-[calc(100vw-1.5rem)] sm:items-center sm:rounded-full ${chromeVisible ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-[150%] opacity-0"}`}>
         {!preview ? (
           <>
             {([
