@@ -1485,8 +1485,8 @@
   }
   .aks-hero-stage {
     position: relative;
-    width: 108px;
-    height: 100px;
+    width: 120px;
+    height: 112px;
     perspective: 800px;
   }
   .aks-hero-orbit {
@@ -1507,11 +1507,16 @@
     position: absolute;
     left: 50%;
     top: 50%;
-    width: 52px;
-    height: 78px;
-    margin: -39px 0 0 -26px;
+    width: 60px;
+    height: 90px;
+    margin: -45px 0 0 -30px;
     backface-visibility: hidden;
-    transform: rotateY(var(--aks-ry, 0deg)) translateZ(32px);
+    -webkit-backface-visibility: hidden;
+    transform: rotateY(var(--aks-ry, 0deg)) translateZ(37px);
+  }
+  .aks-hero-cover * {
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
   }
   .aks-hero-cover-swap {
     animation: aks-fade-in 0.6s ease-out both;

@@ -12,6 +12,7 @@ import { MateriCard } from "@/components/MateriCard";
 import { MateriCover } from "@/components/MateriCover";
 import { LOGO_DATA_URI } from "@/lib/logoImage";
 import {
+  akspenImageUrl,
   fetchAkspenHome,
   fetchAkspenMaterials,
   type AkspenMaterial,
@@ -74,7 +75,7 @@ function HeroBelajar() {
   }, []);
 
   useEffect(() => {
-    if (pool.length <= 5) return;
+    if (pool.length <= 1) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const id = window.setInterval(() => setTick((t) => t + 1), 3200);
     return () => window.clearInterval(id);
@@ -92,7 +93,7 @@ function HeroBelajar() {
   return (
     <section
       aria-labelledby="beranda-hero-title"
-      className="relative overflow-hidden rounded-[28px] bg-ice-calmHover px-5 py-8 text-white sm:px-10 sm:py-14"
+      className="relative overflow-hidden rounded-[28px] bg-ice-calmHover px-5 py-7 text-white sm:px-10 sm:py-14"
     >
       {/* Emblem samar di tengah, berdenyut pelan. Siluet putih
           (brightness-0 invert) supaya kebaca samar di navy. */}
@@ -107,11 +108,11 @@ function HeroBelajar() {
       <div className="relative flex items-center gap-3 sm:gap-8">
         <div className="min-w-0 flex-1">
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ice-bright sm:text-[13px]">
-            AKSPEN RUSA · Komunitas Menulis &amp; Bahasa
+            AKSPEN RUSA<span className="hidden sm:inline"> · Komunitas Menulis &amp; Bahasa</span>
           </p>
           <h1
             id="beranda-hero-title"
-            className="mt-3 break-words font-reader text-[30px] font-bold leading-[1.12] sm:text-[46px]"
+            className="mt-3 break-words font-reader text-[28px] font-bold leading-[1.12] sm:text-[46px]"
           >
             {user
               ? `Lanjut belajar, ${user.displayName.split(/\s+/)[0]}.`
@@ -133,11 +134,22 @@ function HeroBelajar() {
               >
                 {slot ? (
                   <span key={slot.raw} className="aks-hero-cover-swap block h-full w-full">
-                    <MateriCover
-                      materi={slot.materi}
-                      alt=""
-                      className="h-full w-full shadow-lift"
-                    />
+                    {slot.materi.image_url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={akspenImageUrl(slot.materi.image_url)}
+                        alt=""
+                        draggable={false}
+                        loading="eager"
+                        className="h-full w-full rounded-r-md rounded-l-[3px] bg-navy object-cover shadow-lift ring-1 ring-black/10"
+                      />
+                    ) : (
+                      <MateriCover
+                        materi={slot.materi}
+                        alt=""
+                        className="h-full w-full shadow-lift"
+                      />
+                    )}
                   </span>
                 ) : (
                   <span className="block h-full w-full rounded-r-md rounded-l-[3px] bg-navy ring-1 ring-white/20" />
