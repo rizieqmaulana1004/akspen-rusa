@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
 	"novelovia/backend/internal/config"
@@ -79,6 +80,12 @@ type user struct {
 	// responses) expose it, so other user payloads never claim a
 	// false "unverified".
 	EmailVerified *bool `json:"email_verified,omitempty"`
+	// PendingEmail: alamat baru yang belum terverifikasi (000119).
+	// Email utama tetap Email sampai token ke alamat baru dipakai.
+	PendingEmail *string `json:"pending_email,omitempty"`
+	// MustChangePassword: akun buatan admin wajib ganti password
+	// awal sebelum memakai fitur lain (000119, gate di requireAuth).
+	MustChangePassword bool `json:"must_change_password,omitempty"`
 	// Staff shape: admin/super_admin are members like everyone
 	// (landing Beranda, console_only always false). Filled by
 	// decorateUser on every auth load.
@@ -100,6 +107,17 @@ func userFromContext(ctx context.Context) (user, bool) {
 // sessionFamilyFromContext is the refresh-token family of the
 // access token that authenticated this request ("" for legacy
 // tokens minted before the family claim existed).
+// passwordChangeExemptPath: rute yang tetap boleh dipakai akun
+// must_change_password supaya dia bisa keluar dari gerbangnya.
+func passwordChangeExemptPath(r *http.Request) bool {
+	switch r.URL.Path {
+	case "/api/v1/me", "/api/v1/me/change-password",
+		"/api/v1/auth/logout":
+		return true
+	}
+	return false
+}
+
 func sessionFamilyFromContext(ctx context.Context) string {
 	family, _ := ctx.Value(sessionFamilyCtxKey).(string)
 	return family
@@ -135,6 +153,7 @@ func (s *server) requireAuth(next http.Handler) http.Handler {
 			`SELECT id::text, display_name, full_name, account_type,
 			        email::text, role, preferred_language,
 			        show_adult_content, suspended_until,
+			        pending_email::text, must_change_password,
 			        ($2 = '' OR EXISTS (
 			           SELECT 1 FROM refresh_tokens
 			            WHERE family_id::text = $2
@@ -144,7 +163,8 @@ func (s *server) requireAuth(next http.Handler) http.Handler {
 			claims.Subject, claims.Family).
 			Scan(&u.ID, &u.DisplayName, &u.FullName, &u.AccountType,
 				&u.Email, &u.Role, &u.PreferredLanguage,
-				&u.ShowAdultContent, &suspendedUntil, &sessionAlive)
+				&u.ShowAdultContent, &suspendedUntil,
+				&u.PendingEmail, &u.MustChangePassword, &sessionAlive)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// Account deleted: session really is over.
 			writeError(w, http.StatusUnauthorized, "unauthorized")
@@ -187,6 +207,14 @@ func (s *server) requireAuth(next http.Handler) http.Handler {
 			u.Permissions = perms
 		}
 		u = decorateUser(u)
+		// Akun buatan admin: password awal diketahui pembuatnya.
+		// Sampai diganti, hanya /me (buat UI tahu statusnya),
+		// ganti password, dan logout yang boleh; sisanya 403
+		// password_change_required, termasuk panel admin.
+		if u.MustChangePassword && !passwordChangeExemptPath(r) {
+			writeError(w, http.StatusForbidden, "password_change_required")
+			return
+		}
 		go s.recordRequestSignals(r, u)
 		ctx := context.WithValue(r.Context(), userCtxKey, u)
 		ctx = context.WithValue(ctx, sessionFamilyCtxKey, claims.Family)
@@ -269,13 +297,30 @@ const (
 	actionSuspendUser          adminAction = "suspend_user"
 	actionTaxonomyManage       adminAction = "taxonomy_manage"
 	actionContentModeration    adminAction = "content_moderation"
-	// Studio Materi AKSPEN RUSA: menulis/mengelola materi.
-	// Admin ke atas langsung boleh, tanpa izin khusus
-	// (Rizieq, 2026-12-26: izin Studio Materi dihapus).
+	// Area sensitif AKSPEN RUSA: Super User + Admin Utama
+	// (set default, tanpa baris admin_permissions) selalu
+	// boleh; Admin biasa (set kustom/sentinel) hanya bila
+	// izin eksplisit ini ada di grant set-nya. Semua masuk
+	// defaultEmployeeActions supaya Admin Utama lolos dan
+	// izinnya bisa diberikan ke Admin biasa.
+	// Studio Materi: menulis/mengelola materi, tipe, kamus.
 	actionMaterialsWrite adminAction = "can_write_materials"
+	// Ujian/praktik: soal tes, konfigurasi praktik, antrean
+	// penilaian praktik member.
+	actionExamsManage adminAction = "exams_manage"
+	// Jalur badge ujian.
+	actionBadgesManage adminAction = "badges_manage"
+	// Panel Email: kirim + inbox (isi email member/orang luar).
+	// Status/routing Cloudflare tetap Super User saja (route).
+	actionEmailManage adminAction = "email_manage"
+	// Bank data panel: pengumuman/pengajuan/arsip.
+	actionBankManage adminAction = "bank_manage"
+	// Dashboard Ringkasan: nama/email member + deteksi copas.
+	// Bukan "overview" (itu selalu boleh buat landing konsol).
+	actionDashboardRead adminAction = "dashboard_read"
 	// Kode akses registrasi AKSPEN RUSA: membuat/mengubah/
-	// menonaktifkan kode undangan member. Sama seperti materi:
-	// Super User + Admin Utama selalu, Admin biasa hanya bila
+	// menonaktifkan kode undangan member. Pola sama: Super
+	// User + Admin Utama selalu, Admin biasa hanya bila
 	// diberi izin manage_access_codes ini.
 	actionAccessCodesManage adminAction = "manage_access_codes"
 	actionPayoutsManage     adminAction = "payouts_manage"
@@ -303,8 +348,10 @@ var allAdminActionsList = []adminAction{
 	actionHeroManage, actionAuditLogRead, actionCoinPackagesRead,
 	actionPlatformSettingsRead, actionUsersList, actionUsersManage,
 	actionCoinAdjust, actionSuspendUser, actionTaxonomyManage,
-	actionContentModeration, actionAccessCodesManage,
-	actionPayoutsManage,
+	actionContentModeration, actionMaterialsWrite,
+	actionExamsManage, actionBadgesManage, actionEmailManage,
+	actionBankManage, actionDashboardRead,
+	actionAccessCodesManage, actionPayoutsManage,
 	actionChatManage,
 	actionRoleChange, actionPartnerChange, actionRetainersBatch,
 	actionAdminsManage, actionCoinPackagesManage,
@@ -313,7 +360,11 @@ var allAdminActionsList = []adminAction{
 }
 
 // defaultEmployeeActions is what an admin may do when the owner has
-// not set a custom grant set (no admin_permissions rows).
+// not set a custom grant set (no admin_permissions rows). In AKSPEN
+// terms that admin IS Admin Utama: full employee set. An Admin
+// biasa always carries a custom set (sentinel row, possibly empty)
+// and may do only what is explicitly granted. This map doubles as
+// the grantable set (grantableToEmployee).
 var defaultEmployeeActions = map[adminAction]bool{
 	actionAdminOverview: true, actionReportsRead: true,
 	actionReportsResolve: true, actionDisputesResolve: true,
@@ -323,6 +374,9 @@ var defaultEmployeeActions = map[adminAction]bool{
 	actionUsersList: true, actionUsersManage: true,
 	actionCoinAdjust: true, actionSuspendUser: true,
 	actionTaxonomyManage: true, actionContentModeration: true,
+	actionMaterialsWrite: true, actionExamsManage: true,
+	actionBadgesManage: true, actionEmailManage: true,
+	actionBankManage: true, actionDashboardRead: true,
 	actionAccessCodesManage: true,
 	actionPayoutsManage:     true, actionChatManage: true,
 }
@@ -365,11 +419,6 @@ func staffCan(actorRole string, action adminAction) bool {
 // always allowed for staff so a stripped admin can still land on
 // the console and see why everything else is closed.
 func userCan(u user, action adminAction) bool {
-	// Studio Materi: admin ke atas langsung boleh, bukan izin
-	// yang bisa diberikan/dicabut.
-	if action == actionMaterialsWrite {
-		return isAdmin(u)
-	}
 	if u.Role == "super_admin" {
 		return knownAdminAction(action)
 	}
@@ -1111,13 +1160,15 @@ func (s *server) auditStaff(action, targetType string) func(http.Handler) http.H
 			// middleware, and the action has committed either way.
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			targetID := ""
-			if i := strings.LastIndex(r.URL.Path, "/"); i >= 0 {
-				// /admin/studio-disputes/{refType}/{id}/resolve:
-				// the id is the segment before the verb.
-				parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-				if len(parts) >= 2 {
-					targetID = parts[len(parts)-2]
+			targetID := chi.URLParam(r, "id")
+			if targetID == "" {
+				if i := strings.LastIndex(r.URL.Path, "/"); i >= 0 {
+					// /admin/studio-disputes/{refType}/{id}/resolve:
+					// the id is the segment before the verb.
+					parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+					if len(parts) >= 2 {
+						targetID = parts[len(parts)-2]
+					}
 				}
 			}
 			if err := auditAdmin(ctx, s.pool, u.ID, action, targetType, targetID,

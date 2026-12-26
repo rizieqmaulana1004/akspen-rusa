@@ -32,6 +32,7 @@ import {
   type NovelFormValue,
 } from "./StudioUi";
 import { PendingLink } from "./PendingLink";
+import { AdminSelect } from "@/components/AdminUi";
 
 const COVER_TONE = "bg-[#1D6FA5]";
 
@@ -144,27 +145,21 @@ export function StudioNovelsClient() {
               className="min-h-[44px] w-full rounded-full border border-ink/15 bg-transparent px-3 text-sm font-semibold text-ink outline-none transition focus:border-ice-deep focus:ring-2 focus:ring-ice/25 dark:border-white/20 dark:text-white sm:max-w-xs"
             />
             <div className="flex gap-2">
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                aria-label={t.statusLabel}
-                className="min-h-[44px] flex-1 rounded-full border border-ink/15 bg-transparent px-3 text-sm font-semibold text-ink dark:border-white/20 dark:bg-graphite dark:text-white sm:flex-none"
-              >
-                <option value="all">{t.studioFilterAll}</option>
-                <option value="ongoing">{t.ongoing}</option>
-                <option value="completed">{t.completed}</option>
-                <option value="hiatus">{t.statusHiatus}</option>
-                <option value="draft">{t.studioFilterDraft}</option>
-              </select>
-              <select
-                value={sort}
-                onChange={(e) => setSort(e.target.value)}
-                aria-label={t.studioSortUpdated}
-                className="min-h-[44px] flex-1 rounded-full border border-ink/15 bg-transparent px-3 text-sm font-semibold text-ink dark:border-white/20 dark:bg-graphite dark:text-white sm:flex-none"
-              >
-                <option value="updated">{t.studioSortUpdated}</option>
-                <option value="title">{t.studioSortTitle}</option>
-              </select>
+              <AdminSelect ariaLabel={t.statusLabel} className="min-w-0 flex-1 sm:w-44 sm:flex-none"
+                value={statusFilter} onChange={setStatusFilter}
+                options={[
+                  { value: "all", label: t.studioFilterAll },
+                  { value: "ongoing", label: t.ongoing },
+                  { value: "completed", label: t.completed },
+                  { value: "hiatus", label: t.statusHiatus },
+                  { value: "draft", label: t.studioFilterDraft },
+                ]} />
+              <AdminSelect ariaLabel={t.studioSortUpdated} className="min-w-0 flex-1 sm:w-44 sm:flex-none"
+                value={sort} onChange={setSort}
+                options={[
+                  { value: "updated", label: t.studioSortUpdated },
+                  { value: "title", label: t.studioSortTitle },
+                ]} />
             </div>
             <span className="aks-meta font-semibold sm:ml-auto">
               {visible.length} / {novels.length}
@@ -291,10 +286,10 @@ export function StudioNewNovelClient() {
         tags: value.tags,
       });
       setCreated(true);
+      // Selesai buat langsung menulis bab pertama, bukan mendarat
+      // di modal Kelola (area C 2026-12-27).
       router.push(
-        localizedHref(
-          `/studio/writer?tab=works&manage=${encodeURIComponent(novel.slug)}`,
-        ),
+        localizedHref(`/studio/write/${encodeURIComponent(novel.slug)}/new`),
       );
     } catch (err) {
       setError(studioErrorMessage(t, err));
@@ -305,17 +300,26 @@ export function StudioNewNovelClient() {
   return (
     <div className="pb-4 pt-6 sm:pt-8">
       {created && <SuccessBox message={t.studioSaved} />}
-      <form onSubmit={onSubmit} noValidate className="max-w-4xl">
+      <form onSubmit={onSubmit} noValidate className="max-w-2xl">
+        <h1 className="aks-page-title">Karya Baru</h1>
+        <p className="aks-page-sub">
+          Karya pribadi, cuma kamu yang lihat dan tidak diterbitkan.
+          Isi judulnya, lalu langsung menulis. Cover dan detail lain
+          bisa menyusul di Kelola Karya.
+        </p>
+        <div className="mt-6">
         <NovelFormFields
           value={value}
           onChange={(patch) => setValue((v) => ({ ...v, ...patch }))}
           facets={facets}
+          compact
           idPrefix="new-novel"
         />
+        </div>
         {error && <ErrorBox message={error} />}
         <div className="mt-6 flex flex-wrap gap-2">
-          <button type="submit" disabled={busy} className={primaryButtonClass}>
-            {busy ? t.studioCreating : t.studioCreateNovel}
+          <button type="submit" disabled={busy || !value.title.trim()} className={primaryButtonClass}>
+            {busy ? "Membuat karya…" : "Buat & Mulai Menulis"}
           </button>
           <PendingLink
             href="/studio/writer?tab=works"

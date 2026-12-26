@@ -14,6 +14,7 @@ import (
 )
 
 func TestReusableCampaignsAndFansartContest(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	ownerAccess, _ := makeStaff(t, "super_admin")
 	authorToken, _, _ := register(t, "author", "id")

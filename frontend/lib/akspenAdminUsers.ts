@@ -27,12 +27,12 @@ export const AKSPEN_ACCOUNT_ROLES: {
   {
     id: "admin",
     label: "Admin",
-    keterangan: "Membantu mengelola komunitas dan panel admin.",
+    keterangan: "Admin biasa: akses panel sesuai izin yang diberikan Super User.",
   },
   {
     id: "admin_utama",
     label: "Admin Utama",
-    keterangan: "Admin senior, termasuk mengelola izin Studio Materi.",
+    keterangan: "Akses admin penuh, termasuk Email, Bank Data, Ringkasan, Studio Materi, ujian, dan badge.",
   },
   {
     id: "super_admin",

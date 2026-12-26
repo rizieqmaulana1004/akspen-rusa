@@ -253,7 +253,8 @@ func (s *server) changePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	if _, err := tx.Exec(r.Context(),
-		`UPDATE users SET password_hash = $2, updated_at = now()
+		`UPDATE users SET password_hash = $2, must_change_password = false,
+		        updated_at = now()
 		  WHERE id = $1`, u.ID, string(hash)); err != nil {
 		s.serverError(w, err)
 		return
@@ -284,9 +285,14 @@ type changeEmailBody struct {
 	CurrentPassword string `json:"current_password"`
 }
 
-// changeEmail: PATCH /me/email {email, password}. Password-confirmed;
-// the new address starts unverified (email_verified_at cleared,
-// 000021) and other sessions are revoked.
+// changeEmail: PATCH /me/email {email, password}. Password-confirmed.
+// Alamat baru TIDAK langsung berlaku (000119): disimpan sebagai
+// pending_email, token verifikasi dikirim ke alamat baru, dan
+// email utama baru berganti setelah token itu dipakai
+// (verifyEmail). Sampai saat itu login/reset tetap memakai email
+// lama, jadi salah ketik alamat tidak mengunci akun. Sesi lain
+// tidak dicabut pada tahap permintaan (belum ada yang berubah);
+// konfirmasi password + verifikasi inbox baru adalah gerbangnya.
 func (s *server) changeEmail(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	var body changeEmailBody
@@ -301,6 +307,10 @@ func (s *server) changeEmail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
+	if strings.EqualFold(body.Email, u.Email) {
+		writeError(w, http.StatusBadRequest, "email_unchanged")
+		return
+	}
 	if !s.verifyCurrentPassword(w, r, u, body.Password) {
 		return
 	}
@@ -310,38 +320,45 @@ func (s *server) changeEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	// Alamat yang sudah jadi email utama akun lain, atau sedang
+	// diminta akun lain sebagai pending, tidak bisa diminta.
+	var taken bool
+	if err := tx.QueryRow(r.Context(),
+		`SELECT EXISTS (SELECT 1 FROM users
+		                 WHERE id <> $1
+		                   AND (email = $2 OR pending_email = $2))`,
+		u.ID, body.Email).Scan(&taken); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if taken {
+		writeError(w, http.StatusConflict, "email_taken")
+		return
+	}
 	var updated user
 	err = tx.QueryRow(r.Context(),
-		`UPDATE users SET email = $2, email_verified_at = NULL,
-		        updated_at = now()
+		`UPDATE users SET pending_email = $2,
+		        pending_email_requested_at = now(), updated_at = now()
 		  WHERE id = $1
 		  RETURNING id::text, display_name, full_name, account_type,
 		            username::text, email::text, role,
-		            preferred_language, show_adult_content`,
+		            preferred_language, show_adult_content,
+		            pending_email::text`,
 		u.ID, body.Email).
 		Scan(&updated.ID, &updated.DisplayName, &updated.FullName,
 			&updated.AccountType, &updated.Username, &updated.Email,
 			&updated.Role, &updated.PreferredLanguage,
-			&updated.ShowAdultContent)
+			&updated.ShowAdultContent, &updated.PendingEmail)
 	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			writeError(w, http.StatusConflict, "email_taken")
+		if code := uniqueViolationCode(err); code != "" {
+			writeError(w, http.StatusConflict, code)
 			return
 		}
 		s.serverError(w, err)
 		return
 	}
-	kept, err := revokeOtherSessions(r.Context(), tx, u.ID,
-		sessionFamilyFromContext(r.Context()))
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	// The new address starts unverified: issue its verification
-	// token in the same tx and email it (best-effort; the raw
-	// token is never returned in the response here).
-	verifyToken, err := issueEmailVerificationToken(r.Context(), tx, u.ID)
+	verifyToken, err := issueEmailVerificationTokenFor(
+		r.Context(), tx, u.ID, &body.Email)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -350,11 +367,45 @@ func (s *server) changeEmail(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	sendVerificationEmail(updated.Email, verifyToken, s.frontendOriginForRequest(r))
-	if !kept {
-		s.clearSessionCookies(w, r)
+	sendVerificationEmail(body.Email, verifyToken,
+		s.frontendOriginForRequest(r))
+	writeJSON(w, http.StatusOK, map[string]any{
+		"user":                        decorateUser(updated),
+		"pending_email":               body.Email,
+		"email_verification_required": true,
+	})
+}
+
+// cancelPendingEmail: DELETE /me/email/pending — batalkan
+// permintaan ganti email yang belum terverifikasi; token
+// bertargetnya ikut dimatikan.
+func (s *server) cancelPendingEmail(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"user": decorateUser(updated)})
+	defer tx.Rollback(r.Context())
+	if _, err := tx.Exec(r.Context(),
+		`UPDATE users SET pending_email = NULL,
+		        pending_email_requested_at = NULL, updated_at = now()
+		  WHERE id = $1`, u.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.Exec(r.Context(),
+		`UPDATE email_verification_tokens SET used_at = now()
+		  WHERE user_id = $1 AND used_at IS NULL
+		    AND target_email IS NOT NULL`, u.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 // --- Public profile -------------------------------------------------------

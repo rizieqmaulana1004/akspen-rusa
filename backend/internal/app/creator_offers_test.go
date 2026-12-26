@@ -79,6 +79,7 @@ func placeCoverBid(t *testing.T, token, jobID string, price int) string {
 }
 
 func TestMyCoverBidsOwnOffersOnly(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, author := register(t, "author", "id")
 	illustratorToken, _ := makeIllustrator(t)
@@ -176,6 +177,7 @@ func applyAudiobook(t *testing.T, token, jobID string) string {
 }
 
 func TestMyAudiobookApplicationsOwnOffersOnly(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, author := register(t, "author", "id")
 	voiceToken, _ := makeVoiceActor(t)

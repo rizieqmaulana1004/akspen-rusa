@@ -19,18 +19,73 @@ import { MateriUjian } from "@/components/MateriUjian";
 import { MateriWatermark } from "@/components/MateriWatermark";
 import { useAkspenMaterial } from "@/components/useAkspenMaterial";
 import { akspenImageUrl } from "@/lib/akspen";
-import { MATERI_AUTHOR, materiWordCount } from "@/lib/akspenMateri";
+import { MATERI_AUTHOR, materiDurationLabel, materiWordCount } from "@/lib/akspenMateri";
 import { formatCompactCount } from "@/lib/compactCount";
-import { FormattedParagraph } from "@/lib/formatChapter";
+import { FormattedParagraph, renderInline } from "@/lib/formatChapter";
 
 const FONT_SCALES = [0.92, 1, 1.1, 1.22];
 
 const BAR_ACTION_CLASS =
   "flex min-h-12 min-w-0 flex-1 items-center justify-center rounded-full bg-ice-calm px-3 text-center text-[13px] font-bold text-white shadow-lift transition hover:brightness-110 min-[360px]:text-sm";
 
+// Alt bawaan sisip gambar editor ("Gambar materi") bukan
+// keterangan sungguhan: jangan tampilkan sebagai caption.
+const GENERIC_IMAGE_ALT = new Set(["gambar materi", "gambar", "image"]);
+
+/**
+ * Gambar sisipan artikel. Gagal dimuat (placeholder/URL mati)
+ * = figure hilang seluruhnya, bukan ikon rusak + alt yang
+ * menimpa/memotong kata di sekitarnya. Tinggi dibatasi supaya
+ * gambar sangat tinggi tidak menelan satu layar penuh.
+ */
+function MateriReaderImage({ url, alt }: { url: string; alt: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  const caption = GENERIC_IMAGE_ALT.has(alt.trim().toLowerCase())
+    ? ""
+    : alt.trim();
+  return (
+    <figure className="my-6">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={akspenImageUrl(url)}
+        alt={caption}
+        draggable={false}
+        loading="lazy"
+        onError={() => setFailed(true)}
+        className="mx-auto h-auto max-h-[70dvh] w-full rounded-lg border border-ink/10 object-contain dark:border-white/10"
+      />
+      {caption ? (
+        <figcaption className="mt-2 text-center font-sans text-[13px] font-medium leading-5 text-ink/55 dark:text-white/55">
+          {caption}
+        </figcaption>
+      ) : null}
+    </figure>
+  );
+}
+
 export function MateriReaderClient({ slug }: { slug: string }) {
-  const { materi, blocks, loading, error } = useAkspenMaterial(slug);
+  const { materi, blocks, loading, error, reload } = useAkspenMaterial(slug);
   const [fontStep, setFontStep] = useState(1);
+
+  // Ukuran huruf pilihan pembaca diingat antar materi/kunjungan.
+  useEffect(() => {
+    try {
+      const saved = Number(window.localStorage.getItem("akspen-materi-font"));
+      if (Number.isInteger(saved) && saved >= 0 && saved < FONT_SCALES.length) {
+        setFontStep(saved);
+      }
+    } catch { /* penyimpanan diblokir: ukuran bawaan */ }
+  }, []);
+  const cycleFontStep = () => {
+    setFontStep((step) => {
+      const next = (step + 1) % FONT_SCALES.length;
+      try {
+        window.localStorage.setItem("akspen-materi-font", String(next));
+      } catch { /* abaikan */ }
+      return next;
+    });
+  };
   const [scrollPercent, setScrollPercent] = useState(0);
   const [barVisible, setBarVisible] = useState(true);
   const lastYRef = useRef(0);
@@ -101,7 +156,7 @@ export function MateriReaderClient({ slug }: { slug: string }) {
   if (loading) {
     return (
       <div className="mx-auto w-full max-w-2xl py-16">
-        <p className="text-center text-sm font-semibold text-ink/60 dark:text-white/60">
+        <p role="status" className="text-center text-sm font-semibold text-ink/60 dark:text-white/60">
           Memuat materi…
         </p>
       </div>
@@ -119,19 +174,26 @@ export function MateriReaderClient({ slug }: { slug: string }) {
             ? error || "Materi ini belum bisa dibuka."
             : "Admin belum mengisi isi materi ini."}
         </p>
-        <Link
-          href={materi ? `/materi/${materi.slug}` : "/materi"}
-          className="aks-btn-primary mt-7"
-        >
-          {materi ? "← Detail materi" : "← Semua materi"}
-        </Link>
+        <span className="mt-7 flex flex-wrap justify-center gap-2">
+          {!materi ? (
+            <button type="button" onClick={reload} className="aks-btn-primary">Coba Lagi</button>
+          ) : null}
+          <Link
+            href={materi ? `/materi/${materi.slug}` : "/materi"}
+            className={materi ? "aks-btn-primary" : "aks-btn-secondary"}
+          >
+            {materi ? "Detail Materi" : "Semua Materi"}
+          </Link>
+        </span>
       </div>
     );
   }
 
   const fontScale = FONT_SCALES[fontStep];
   const totalWords = materiWordCount(blocks);
-  let firstTextSeen = false;
+  // Indent paragraf hanya sesudah paragraf: awal artikel dan
+  // paragraf sesudah subjudul/gambar/daftar/kutipan rata kiri.
+  let indentNext = false;
 
   // Kecepatan baca dihitung sekali, saat tombol Tes Pemahaman
   // pertama diklik: total kata artikel dibagi menit sejak
@@ -167,7 +229,7 @@ export function MateriReaderClient({ slug }: { slug: string }) {
     <div className="mx-auto w-full max-w-2xl pb-28 pt-8 sm:pt-12">
       <article aria-label={materi.title} className="relative">
         <MateriWatermark />
-        <div className="relative">
+        <div className="relative z-10">
           <p className="text-center text-[11px] font-bold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
             {materi.theme}
           </p>
@@ -175,7 +237,7 @@ export function MateriReaderClient({ slug }: { slug: string }) {
             {materi.title}
           </h1>
           <p className="aks-meta mt-3 text-center tabular-nums">
-            {`oleh ${MATERI_AUTHOR} · ${formatCompactCount(totalWords)} kata${materi.duration ? ` · ${materi.duration}` : ""}`}
+            {`oleh ${MATERI_AUTHOR} · ${formatCompactCount(totalWords)} kata${materiDurationLabel(totalWords, materi.duration) ? ` · ${materiDurationLabel(totalWords, materi.duration)}` : ""}`}
           </p>
 
           {/* Cover tidak ditampilkan di halaman baca (Rizieq,
@@ -191,35 +253,28 @@ export function MateriReaderClient({ slug }: { slug: string }) {
           >
             {blocks.map((block, index) => {
               if (block.type === "heading") {
+                indentNext = false;
                 return (
                   <h2
                     key={index}
                     className="mb-4 mt-10 font-reader text-[1.35em] font-bold leading-snug text-ink first:mt-0 dark:text-white"
                   >
-                    {block.text}
+                    {renderInline(block.text, `h${index}`, true)}
                   </h2>
                 );
               }
               if (block.type === "image") {
+                indentNext = false;
                 return (
-                  <figure key={index} className="my-6">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={akspenImageUrl(block.url)}
-                      alt={block.alt}
-                      draggable={false}
-                      loading="lazy"
-                      className="h-auto w-full rounded-lg border border-ink/10 dark:border-white/10"
-                    />
-                    {block.alt ? (
-                      <figcaption className="mt-2 text-center font-sans text-[13px] font-medium leading-5 text-ink/55 dark:text-white/55">
-                        {block.alt}
-                      </figcaption>
-                    ) : null}
-                  </figure>
+                  <MateriReaderImage
+                    key={index}
+                    url={block.url}
+                    alt={block.alt}
+                  />
                 );
               }
               if (block.type === "list") {
+                indentNext = false;
                 const ListTag = block.ordered ? "ol" : "ul";
                 return (
                   <ListTag key={index} className={`mb-5 space-y-2 pl-6 sm:mb-6 ${block.ordered ? "list-decimal" : "list-disc"}`}>
@@ -230,14 +285,15 @@ export function MateriReaderClient({ slug }: { slug: string }) {
                 );
               }
               if (block.type === "quote") {
+                indentNext = false;
                 return (
                   <blockquote key={index} className="mb-5 border-l-4 border-ice-calm/50 pl-4 italic text-ink/75 dark:border-ice/50 dark:text-white/75 sm:mb-6">
                     <FormattedParagraph text={block.text} lang="id" obfuscate />
                   </blockquote>
                 );
               }
-              const indent = firstTextSeen;
-              firstTextSeen = true;
+              const indent = indentNext;
+              indentNext = true;
               return (
                 <div key={index} className="mb-5 sm:mb-6">
                   <FormattedParagraph
@@ -269,6 +325,7 @@ export function MateriReaderClient({ slug }: { slug: string }) {
           pintu masuk praktik di akhir artikel setelah lulus.
           key per slug supaya state ujian tidak nyangkut antar
           materi. */}
+      <div id="tes-praktik" className="scroll-mt-24">
       <MateriUjian
         key={materi.slug}
         slug={materi.slug}
@@ -277,6 +334,7 @@ export function MateriReaderClient({ slug }: { slug: string }) {
         onHasQuizChange={setHasQuiz}
         onCloseQuiz={closeQuiz}
       />
+      </div>
 
       <div
         className="fixed inset-x-0 bottom-0 z-40 h-[3px] bg-ink/[0.08] dark:bg-white/10"
@@ -309,10 +367,8 @@ export function MateriReaderClient({ slug }: { slug: string }) {
             type="button"
             aria-label="Ukuran huruf"
             title="Ukuran huruf"
-            onClick={() =>
-              setFontStep((step) => (step + 1) % FONT_SCALES.length)
-            }
-            className="flex h-12 w-11 items-center justify-center rounded-full text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
+            onClick={cycleFontStep}
+            className="flex h-12 w-11 min-w-[44px] items-center justify-center rounded-full text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
           >
             <span aria-hidden="true" className="font-reader text-[17px] font-bold leading-none">
               Aa
@@ -322,7 +378,7 @@ export function MateriReaderClient({ slug }: { slug: string }) {
             href={`/materi/${materi.slug}`}
             aria-label="Detail Materi"
             title="Detail Materi"
-            className="flex h-12 w-11 items-center justify-center rounded-full text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
+            className="flex h-12 w-11 min-w-[44px] items-center justify-center rounded-full text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-[22px] w-[22px]">
               <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z" />

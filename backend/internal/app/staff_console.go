@@ -106,6 +106,11 @@ func decorateUser(u user) user {
 // so the UI can hide the cards instead of rendering zeroes.
 func (s *server) adminDashboardConsole(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	// Dashboard = nama/email/copas member: Admin biasa hanya
+	// dengan izin dashboard_read eksplisit.
+	if !requireStaffAction(w, u, actionDashboardRead) {
+		return
+	}
 	if isSuperAdmin(u) {
 		s.adminDashboard(w, r)
 		return
@@ -1225,7 +1230,8 @@ func (s *server) adminUserDetail(w http.ResponseWriter, r *http.Request) {
 		id, coins.PlatformUserID).
 		Scan(&usr.ID, &usr.DisplayName, &usr.FullName, &usr.AccountType,
 			&usr.Username, &usr.Email, &usr.Role,
-			&usr.Capabilities, &usr.CreatedAt, &suspendedAt, &suspendReason,
+			&usr.Capabilities, &usr.CreatedAt, &usr.PermissionsCustom,
+			&suspendedAt, &suspendReason,
 			&verifiedAt, &deletedAt, &coinBalance, &paidBalance, &freeBalance,
 			&novelsCount, &chaptersCount, &publishedChapters)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -1269,10 +1275,12 @@ func (s *server) adminUserDetail(w http.ResponseWriter, r *http.Request) {
 		"full_name": usr.FullName, "account_type": usr.AccountType,
 		"email": usr.Email,
 		"role":  usr.Role, "roles": usr.Roles,
-		"stored_role":    usr.StoredRole,
-		"classification": usr.Classification,
-		"capabilities":   usr.Capabilities,
-		"created_at":     usr.CreatedAt, "suspended_at": suspendedAt,
+		"stored_role":        usr.StoredRole,
+		"akspen_role":        usr.AkspenRole,
+		"permissions_custom": usr.PermissionsCustom,
+		"classification":     usr.Classification,
+		"capabilities":       usr.Capabilities,
+		"created_at":         usr.CreatedAt, "suspended_at": suspendedAt,
 		"suspend_reason": suspendReason, "email_verified": verifiedAt != nil,
 		"email_verified_at": verifiedAt, "deleted_at": deletedAt,
 		"coin_balance": coinBalance, "paid_balance": paidBalance,

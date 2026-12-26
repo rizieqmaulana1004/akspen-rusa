@@ -58,11 +58,11 @@ func makeStudioNovel(t *testing.T, authorToken string) string {
 	}
 	chapters := []map[string]any{
 		{"number": 1, "title": "Bab Satu", "body": "isi bab satu",
-			"is_locked": false, "is_published": true},
+			"is_locked": false, "is_published": false},
 		{"number": 2, "title": "Bab Dua Draft", "body": "isi draft rahasia",
 			"is_locked": false, "is_published": false},
 		{"number": 3, "title": "Bab Tiga", "body": "isi bab tiga terkunci",
-			"is_locked": true, "is_published": true},
+			"is_locked": false, "is_published": false},
 	}
 	for _, ch := range chapters {
 		res = do(t, "POST", "/api/v1/author/novels/"+slug+"/chapters", authorToken, ch)

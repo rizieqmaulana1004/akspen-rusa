@@ -32,6 +32,7 @@ func getProfile(t *testing.T, token, userID string) map[string]any {
 }
 
 func TestPublicProfileVoiceAndIllustratorFields(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	viewerToken, _, _ := register(t, "reader", "id")
 
@@ -103,6 +104,7 @@ func TestPublicProfileVoiceAndIllustratorFields(t *testing.T) {
 }
 
 func TestPublicProfileAuthorNovelsPublicOnly(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, author := register(t, "author", "id")
 	publicSlug := makeNovel(t, authorToken, []int{100}, []bool{false})
@@ -131,6 +133,7 @@ func TestPublicProfileAuthorNovelsPublicOnly(t *testing.T) {
 // Anonymous visitors can read a public profile (discovery), and the
 // payload carries no private fields. Unknown / malformed ids 404.
 func TestPublicProfileAnonymous(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	token, _, worker := register(t, "reader", "id")
 	res := do(t, "PUT", "/api/v1/me/worker-profile/translator", token,
@@ -168,6 +171,7 @@ func TestPublicProfileAnonymous(t *testing.T) {
 // and the public profile — even with the stored capability row
 // deleted (legacy/seed data), because status derives from activity.
 func TestCapabilityMatrixProfileImpliesActive(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	cases := []struct {
 		capability string
@@ -272,6 +276,7 @@ func uploadAvatar(t *testing.T, token string, data []byte) response {
 }
 
 func TestCompleteProfileUsernameSocialAvatarAndFollowStats(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, author := register(t, "author", "id")
 	readerToken, _, _ := register(t, "reader", "id")

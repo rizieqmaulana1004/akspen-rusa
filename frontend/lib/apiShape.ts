@@ -95,6 +95,8 @@ const KEY_TOKEN_ID: Record<string, string> = {
   hours: "jam",
   recorded: "terekam",
   earned: "diperoleh",
+  coin: "koin",
+  coins: "koin",
   earnings: "penghasilan",
   contracts: "kontrak",
   active: "aktif",

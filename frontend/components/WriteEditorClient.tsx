@@ -64,11 +64,6 @@ import {
 } from "@/lib/apiRetry";
 import { LoginPrompt } from "@/components/MarketplaceUi";
 import { studioErrorMessage } from "@/components/StudioUi";
-import {
-  MIN_CHAPTER_WORDS,
-  missingChapterWords,
-  schedulePartsToIso,
-} from "@/lib/chapterPublish";
 import { chapterPreviewKey } from "@/lib/chapterPreview";
 import { StructuredDocEditor } from "@/components/StructuredDocEditor";
 import {
@@ -2487,6 +2482,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const [restoreBackup, setRestoreBackup] = useState<LocalBackup | null>(null);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Cari bab/dokumen di drawer (area C): menyaring daftar saja,
+  // urutkan/pilih massal dimatikan selama pencarian aktif supaya
+  // reorder tidak memindah baris yang sedang tersembunyi.
+  const [drawerQuery, setDrawerQuery] = useState("");
+  const drawerPanelRef = useRef<HTMLDivElement>(null);
+  const drawerTriggerRef = useRef<HTMLElement | null>(null);
   // Drawer: chapter list directly in the scroll area up top (no
   // section header); Alat Tulis / Novel Ini sit pinned at the
   // bottom above the back link, one open at a time, expanding
@@ -2527,6 +2528,54 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   }, [chapterMenu]);
   useEffect(() => {
     if (!sidebarOpen) setChapterMenu(null);
+  }, [sidebarOpen]);
+  // Drawer trap/Esc/fokus (area C): buka = fokus masuk panel,
+  // Tab berputar di dalam, tutup = fokus balik ke pemicu.
+  // Escape ditangani handler keyboard global yang sudah ada.
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    drawerTriggerRef.current = document.activeElement as HTMLElement | null;
+    const panel = drawerPanelRef.current;
+    const focusTimer = window.setTimeout(() => {
+      panel
+        ?.querySelector<HTMLElement>("[data-drawer-search]")
+        ?.focus({ preventScroll: true });
+    }, 60);
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== "Tab" || !drawerPanelRef.current) return;
+      const focusables = Array.from(
+        drawerPanelRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((el) => el.getClientRects().length > 0);
+      if (focusables.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      const inside = active !== null && drawerPanelRef.current.contains(active);
+      if (!inside) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus({ preventScroll: true });
+      } else if (e.shiftKey && active === first) {
+        e.preventDefault();
+        last.focus({ preventScroll: true });
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus({ preventScroll: true });
+      }
+    }
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener("keydown", onKeyDown, true);
+      const trigger = drawerTriggerRef.current;
+      if (trigger?.isConnected && document.activeElement !== trigger) {
+        trigger.focus({ preventScroll: true });
+      }
+    };
   }, [sidebarOpen]);
   const [rightPanel, setRightPanel] = useState<RightPanel>(null);
   const [focusMode, setFocusMode] = useState(false);
@@ -4870,11 +4919,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     })),
   );
 
-  const isScheduled =
-    settings.isPublished &&
-    !!settings.scheduledAt &&
-    new Date(settings.scheduledAt).getTime() > Date.now();
-
   const publishToggle = useCallback(async () => {
     if (pageKindRef.current !== "chapter") return;
     await saveNow({ manual: true });
@@ -4912,8 +4956,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     const ok = await confirm(
       s2(
         "pendingDiscardConfirm",
-        "Buang perubahan yang belum diterbitkan? Editor akan kembali ke versi terbit yang dibaca pembaca.",
-        "Discard the unpublished changes? The editor will return to the published version readers see.",
+        "Buang perubahan terakhir? Editor akan kembali ke versi tersimpan sebelumnya di akunmu.",
+        "Discard the latest changes? The editor will return to the previously saved version in your account.",
       ),
       { destructive: true },
     );
@@ -9200,11 +9244,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </p>
             )}
             <span
-              title={
-                pageKind === "chapter" && settings.scheduledAt
-                  ? t.wrScheduledAt.replace("{date}", new Date(settings.scheduledAt).toLocaleString(lang === "id" ? "id-ID" : "en-US"))
-                  : undefined
-              }
+              title={lang === "id" ? "Karya pribadi, tidak diterbitkan" : "Private work, never published"}
               className="shrink-0 rounded-full bg-ice-soft px-2 py-0.5 text-[11px] font-semibold leading-tight text-ice-deep dark:bg-ice/15 dark:text-ice-bright max-[360px]:hidden"
             >
               {pageKind === "document"
@@ -9280,12 +9320,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   : "top-[52px] max-h-[calc(100dvh-64px)]"
               }`}
             >
-              {pageKind === "chapter" && settings.isPublished && !isScheduled && (
-              <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); void publishToggle(); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
-                <span aria-hidden="true" className="w-6 shrink-0 text-center text-base">↩</span>
-                <span className="min-w-0 flex-1">{t.wrUnpublish}</span>
+              <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); void flushAndNavigate("/studio/writer?tab=works", lang === "id" ? "Ekspor Karya" : "Export Work"); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
+                <span aria-hidden="true" className="w-6 shrink-0 text-center text-base">{"↓"}</span>
+                <span className="min-w-0 flex-1">{lang === "id" ? "Ekspor karya (PDF/DOC/TXT/MD/EPUB)" : "Export work (PDF/DOC/TXT/MD/EPUB)"}</span>
               </button>
-              )}
               {pageKind === "chapter" && (
               <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); openPreview(); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
                 <span aria-hidden="true" className="w-6 shrink-0 text-center text-base">◉</span>
@@ -9331,10 +9369,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 {`${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words}`} · {t.wrReadMinutes.replace("{count}", String(readMinutes))}
                 {pageKind === "chapter" && settings.wordTarget > 0 &&
                   ` · ${t.wrTargetProgress.replace("{count}", String(wordCount)).replace("{target}", String(settings.wordTarget))} (${targetPercent}%)`}
-                {pageKind === "chapter" &&
-                  !settings.isPublished &&
-                  missingChapterWords(wordCount) > 0 &&
-                  ` · ${t.pubMinWordsShort.replace("{missing}", missingChapterWords(wordCount).toLocaleString(lang === "id" ? "id-ID" : "en-US"))}`}
               </p>
             </div>
           </details>
@@ -9342,21 +9376,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           <button
             type="button"
             onClick={() => void publishToggle()}
-            aria-label={
-              settings.isPublished && !isScheduled
-                ? "Draf pribadi: ⋯"
-                : undefined
-            }
-            title={
-              !settings.isPublished && missingChapterWords(wordCount) > 0
-                ? t.pubMinWordsShort.replace(
-                    "{missing}",
-                    missingChapterWords(wordCount).toLocaleString(
-                      lang === "id" ? "id-ID" : "en-US",
-                    ),
-                  )
-                : undefined
-            }
+            aria-label={lang === "id" ? "Simpan draf pribadi" : "Save private draft"}
+            title={lang === "id" ? "Karya pribadi, tidak diterbitkan. Klik untuk menyimpan sekarang." : "Private work, never published. Click to save now."}
             className="inline-flex min-h-[44px] shrink-0 items-center justify-center whitespace-nowrap px-2 text-sm font-bold leading-none text-ice-deep transition hover:text-ice-calm active:scale-[0.98] dark:text-ice-bright"
           >
             {"✓ Pribadi"}
@@ -9403,7 +9424,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             type="button"
             disabled={pendingBusy}
             onClick={() => void discardChanges()}
-            className="inline-flex min-h-[36px] items-center rounded-full px-3 text-[13px] font-semibold text-ink/70 transition hover:bg-white/60 active:scale-[0.98] disabled:opacity-50 dark:text-white/70 dark:hover:bg-white/10"
+            className="inline-flex min-h-[44px] items-center rounded-full px-3 text-[13px] font-semibold text-ink/70 transition hover:bg-white/60 active:scale-[0.98] disabled:opacity-50 dark:text-white/70 dark:hover:bg-white/10"
           >
             {s2("pendingDiscard", "Buang Perubahan", "Discard Changes")}
           </button>
@@ -9411,7 +9432,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             type="button"
             disabled={pendingBusy}
             onClick={() => void publishChanges()}
-            className="inline-flex min-h-[36px] items-center rounded-full bg-ice-deep px-3.5 text-[13px] font-bold text-white transition hover:bg-ice-calm active:scale-[0.98] disabled:opacity-50"
+            className="inline-flex min-h-[44px] items-center rounded-full bg-ice-deep px-3.5 text-[13px] font-bold text-white transition hover:bg-ice-calm active:scale-[0.98] disabled:opacity-50"
           >
             {pendingBusy
               ? s2("pendingPublishing", "Menyimpan…", "Saving…")
@@ -10597,12 +10618,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           className="aks-drawer-backdrop absolute inset-0 h-full w-full cursor-default bg-navy-deeper/50 backdrop-blur-sm dark:bg-black/60"
         />
         <div
+          ref={drawerPanelRef}
           role="dialog"
           aria-modal="true"
           aria-label={t.wrOpenChapterList}
           inert={!sidebarOpen}
           data-open={sidebarOpen}
-          className="aks-drawer-panel absolute inset-y-2 left-2 flex h-auto max-h-[calc(100dvh-1rem)] w-[320px] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-[28px] border border-ink/[0.06] bg-white/80 text-ink shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/80 dark:text-white lg:inset-y-3 lg:left-3 lg:w-[340px]"
+          className="aks-drawer-panel absolute inset-y-2 left-2 flex h-auto max-h-[calc(100dvh-1rem)] w-[320px] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-[28px] border border-ink/[0.06] bg-white/70 text-ink shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70 dark:text-white lg:inset-y-3 lg:left-3 lg:w-[340px]"
         >
           {/* Logo headline stays (Rizieq corrected 2026-12-18:
               the "Bab & Dokumen" header goes, not the logo). */}
@@ -10646,6 +10668,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               scroll area: inside the chapter group it painted over
               the novel title / group header while scrolling. */}
           <div className="shrink-0 px-5 pb-3 pt-4">
+            <input
+              type="search"
+              data-drawer-search
+              value={drawerQuery}
+              onChange={(e) => setDrawerQuery(e.target.value)}
+              placeholder={lang === "id" ? "Cari bab atau dokumen…" : "Search chapters or documents…"}
+              aria-label={lang === "id" ? "Cari bab atau dokumen" : "Search chapters or documents"}
+              className="mb-2 min-h-[44px] w-full rounded-full border border-transparent bg-ink/[0.04] px-4 text-sm font-medium text-ink outline-none backdrop-blur transition focus:border-ice/40 focus:ring-2 focus:ring-ice/25 dark:bg-white/[0.06] dark:text-white"
+            />
             <button
               type="button"
               onClick={openNewPagePicker}
@@ -10742,6 +10773,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   <button
                     type="button"
                     aria-pressed={reorderMode}
+                    disabled={drawerQuery.trim() !== ""}
+                    title={drawerQuery.trim() !== "" ? (lang === "id" ? "Kosongkan pencarian dulu untuk mengurutkan" : "Clear search to reorder") : undefined}
                     onClick={() => setReorderMode((prev) => !prev)}
                     className={`inline-flex min-h-[32px] items-center rounded-full px-3 text-xs font-semibold leading-none transition duration-200 active:scale-[0.98] ${
                       reorderMode
@@ -10754,6 +10787,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   <button
                     type="button"
                     aria-pressed={bulkMode}
+                    disabled={drawerQuery.trim() !== ""}
+                    title={drawerQuery.trim() !== "" ? (lang === "id" ? "Kosongkan pencarian dulu untuk memilih" : "Clear search to select") : undefined}
                     onClick={() => {
                       setBulkMode((prev) => !prev);
                       setBulkSelected([]);
@@ -10789,7 +10824,23 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     </div>
                   </div>
                 )}
-                <ul className="space-y-1">{chapters.map(chapterListItem)}</ul>
+                {(() => {
+                  const q = drawerQuery.trim().toLowerCase();
+                  const visible = q
+                    ? chapters.filter((c) =>
+                        formatChapterTitle(c.chapterLabel, c.number, c.title)
+                          .toLowerCase()
+                          .includes(q),
+                      )
+                    : chapters;
+                  return visible.length === 0 ? (
+                    <p className="px-2 py-3 text-sm font-medium text-ink/55 dark:text-white/55">
+                      {lang === "id" ? "Tidak ada bab yang cocok." : "No chapters match."}
+                    </p>
+                  ) : (
+                    <ul className="space-y-1">{visible.map(chapterListItem)}</ul>
+                  );
+                })()}
               </>
             )}
             {chapters.length === 0 && chapterNumber !== null && !chaptersError && (
@@ -10815,7 +10866,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                         {documentKindLabel(t, kind)}
                       </p>
                       <ul className="space-y-0.5">
-                        {docs.map((doc) => {
+                        {docs
+                          .filter((doc) =>
+                            (doc.title.trim() || documentKindLabel(t, doc.kind))
+                              .toLowerCase()
+                              .includes(drawerQuery.trim().toLowerCase()),
+                          )
+                          .map((doc) => {
                           const active =
                             pageKind === "document" && doc.id === documentId;
                           const isPinned =
@@ -12174,7 +12231,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 setPinnedMobileOpen(false);
               }
             }}
-            className="aks-drawer-panel-right absolute inset-y-0 right-0 flex h-dvh w-full flex-col overflow-hidden min-[480px]:w-[min(88vw,380px)] border-l border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
+            className="aks-drawer-panel-right absolute inset-y-0 right-0 flex h-dvh w-full flex-col overflow-hidden min-[480px]:w-[min(88vw,380px)] border-l border-ice-deep/15 bg-white/70 text-ink shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70 dark:text-white"
             data-open="true"
           >
             {pinnedHeader(() => setPinnedMobileOpen(false))}

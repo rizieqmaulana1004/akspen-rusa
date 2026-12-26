@@ -19,7 +19,6 @@ const read = (rel: string) => readFileSync(join(root, rel), "utf8");
 const globals = read("app/globals.css");
 
 const TABLE_FILES = [
-  "app/admin/users/page.tsx",
   "components/AdminDashboardClient.tsx",
   "components/AdminDynamicSections.tsx",
   "components/AdminUserDetailPanel.tsx",
@@ -72,7 +71,6 @@ test("long console lists are bounded with show-more", () => {
         "reports.slice(0, reportPages.visible)",
       ],
     ],
-    ["app/admin/hero/page.tsx", ["slides.slice(0, slidePages.visible)"]],
     [
       "components/AdminUserDetailPanel.tsx",
       [
@@ -88,7 +86,6 @@ test("long console lists are bounded with show-more", () => {
         "visibleFacets",
         ".slice(0, facetPages.visible)",
         "signals.slice(0, pages.visible)",
-        "payouts.slice(0, payoutPages.visible)",
         "items.slice(0, moderationPages.visible)",
         "admins.slice(0, adminPages.visible)",
       ],
@@ -106,12 +103,11 @@ test("long console lists are bounded with show-more", () => {
       "components/AdminDashboardClient.tsx",
       [
         "events.slice(0, eventPages.visible)",
-        "orders.slice(0, orderPages.visible)",
-        "entries.slice(0, ledgerPages.visible)",
-        "packages.slice(0, packagePages.visible)",
       ],
     ],
-    ["app/admin/users/page.tsx", ["users.slice(0, userPages.visible)"]],
+    // Panel aktif: daftar label+aksi scroll di dalam box-nya,
+    // baris dibatasi slice + tombol tampil berikutnya.
+    ["components/AdminList.tsx", ["filtered.slice(0, visible)", "max-h-[420px]", "overflow-auto"]],
     [
       "components/AdminMonitoringSection.tsx",
       ["summary.queue.slice(0, queuePages.visible)"],
@@ -122,12 +118,13 @@ test("long console lists are bounded with show-more", () => {
     for (const needle of needles) {
       assert.ok(src.includes(needle), `${file}: missing bounded ${needle}`);
     }
-    assert.ok(src.includes("AdminShowMore"), `${file}: no AdminShowMore`);
+    if (file !== "components/AdminList.tsx") {
+      assert.ok(src.includes("AdminShowMore"), `${file}: no AdminShowMore`);
+    }
   }
   // No unbounded render of the known long collections remains.
   const unbounded: [string, RegExp][] = [
     ["components/AdminOperationsClient.tsx", /\{disputes\.map\(|\{contractDisputes\.map\(|\{holdGroups\.map\(/],
-    ["app/admin/hero/page.tsx", /\{slides\.map\(/],
     ["components/AdminUserDetailPanel.tsx", /\{detail\.(signals|relatedAccounts|sessions|flags)\.map\(/],
     ["components/PlagiarismAdminSection.tsx", /\{evidence\.(notes|pairs)\.map\(|\{pair\.excerpts\.map\(/],
   ];
@@ -144,14 +141,10 @@ test("shared show-more hook starts phones at 10 rows", () => {
   assert.match(ui, /overflow-x-auto overscroll-x-contain/);
 });
 
-test("creator payout panel shows chargeback debt with numbers", () => {
-  const panel = read("components/PayoutPanel.tsx");
-  assert.ok(panel.includes("summary.chargebackDebtCoins"));
-  assert.ok(panel.includes('t["payout.chargebackDebtTitle"]'));
-  assert.ok(panel.includes('t["payout.availableBreakdown"]'));
-  assert.ok(panel.includes("payouts.slice(0, historyVisible)"));
-  const api = read("lib/payoutApi.ts");
-  assert.ok(api.includes('"chargeback_debt_coins"'));
+test("payout/koin mati: panel + api stub kosong", () => {
+  assert.ok(read("components/PayoutPanel.tsx").includes("export {};"));
+  assert.ok(read("lib/payoutApi.ts").includes("export {};"));
+  assert.ok(read("app/coins/page.tsx").includes("notFound()"));
 });
 
 test("anti-abuse flags: phone accordion + actions wrap in viewport", () => {

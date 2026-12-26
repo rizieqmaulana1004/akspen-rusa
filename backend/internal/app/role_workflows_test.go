@@ -12,6 +12,7 @@ import (
 )
 
 func TestEditorChapterHandover(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, _ := register(t, "author", "id")
 	editorToken, _, _ := register(t, "reader", "id")
@@ -109,6 +110,7 @@ func TestEditorChapterHandover(t *testing.T) {
 }
 
 func TestCoverSketchTrancheAndStudioDealExtras(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, author := register(t, "author", "id")
 	illustratorToken, illustrator := makeIllustrator(t)
@@ -237,6 +239,7 @@ func TestCoverSketchTrancheAndStudioDealExtras(t *testing.T) {
 }
 
 func TestVoiceCounterOfferCompleteReleasesEscrow(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, author := register(t, "author", "id")
 	voiceToken, voice := makeVoiceActor(t)
@@ -330,6 +333,7 @@ func TestVoiceCounterOfferCompleteReleasesEscrow(t *testing.T) {
 }
 
 func TestTalentPackagesAvailabilityAndSearch(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	editorToken, _, editor := register(t, "reader", "id")
 	res := do(t, "PUT", "/api/v1/me/worker-profile/editor", editorToken,

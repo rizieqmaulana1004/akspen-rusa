@@ -14,6 +14,7 @@ import (
 )
 
 func TestListChaptersAuthorNoteRedaction(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorAccess, _, _ := register(t, "author", "id")
 	slug := makeStudioNovel(t, authorAccess)
@@ -51,6 +52,7 @@ func TestListChaptersAuthorNoteRedaction(t *testing.T) {
 }
 
 func TestCreateChapterScheduleNormalization(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorAccess, _, _ := register(t, "author", "id")
 	slug := makeStudioNovel(t, authorAccess)
@@ -107,6 +109,7 @@ func TestCreateChapterScheduleNormalization(t *testing.T) {
 }
 
 func TestAdminPartnerGrantRevoke(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	adminAccess, adminID := makeStaff(t, "super_admin")
 	targetAccess, _, target := register(t, "reader", "id")
@@ -139,6 +142,7 @@ func TestAdminPartnerGrantRevoke(t *testing.T) {
 }
 
 func TestResolveDisputeReleasesHolds(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	ctx := context.Background()
 	adminAccess, adminID := makeStaff(t, "admin")

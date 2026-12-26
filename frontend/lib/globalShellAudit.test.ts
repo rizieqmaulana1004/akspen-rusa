@@ -46,7 +46,7 @@ test("gateway: explanation without a creator role, no triple nav", () => {
   assert.ok(sidebar.includes('aria-current="page"'));
   assert.ok(sidebar.includes("hubSidebarOpen ? ("), "open = marker, closed = expand");
   // Buku yang terbit / performa hanya untuk Penulis aktif.
-  assert.ok(hub.includes("activeSections.writer ? ("));
+  assert.ok(hub.includes("active: activeSections.writer"));
   assert.ok(hub.includes("if (activeSections.writer) {"), "published books gated on writer");
 });
 
@@ -68,13 +68,12 @@ test("dead code gone, hero anchor real, pill leaves tab order", () => {
     "StudioShell.tsx deleted",
   );
   const coins = read("components/CoinsClient.tsx");
-  assert.ok(!coins.includes("isEvents"), "events variant deleted");
-  assert.ok(coins.includes("LEGACY_EVENT_SECTIONS"), "legacy links still redirect");
+  assert.ok(coins.includes("export {};"), "CoinsClient stub kosong");
+  assert.ok(read("app/acara/page.tsx").includes('redirect("/materi")'), "legacy event ke Materi");
   const hero = read("components/HeroCarousel.tsx");
-  assert.ok(hero.includes('"/panduan/studio#terbit"'));
-  assert.ok(!hero.includes('"/panduan#terbit"'));
+  assert.ok(hero.includes('href: "/materi"'), "hero CTA materi nyata");
+  assert.ok(!hero.includes("#terbit"), "anchor terbit novel hilang");
   const pill = read("components/StudioFloatingNav.tsx");
   assert.ok(pill.includes("inert={!visible}"), "hidden pill not tabbable");
-  const frame = read("components/CreatorStudioFrame.tsx");
-  assert.ok(!frame.includes("-mr-2"), "chevron not pushed out of the frame");
+  assert.ok(read("components/CreatorStudioFrame.tsx").includes("export {};"), "frame role creator stub");
 });

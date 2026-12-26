@@ -150,7 +150,7 @@ function ChipSiap({ label, siap }: { label: string; siap: boolean }) {
       }`}
     >
       <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
-      {label}: {siap ? "Siap" : "Belum diatur"}
+      {`${label}: ${siap ? "Siap" : "Belum diatur"}`}
     </span>
   );
 }
@@ -225,7 +225,7 @@ function TombolMuatUlang({
       className="aks-btn-secondary aks-btn-sm shrink-0"
     >
       {sibuk ? <span aria-hidden="true" className="aks-spinner" /> : null}
-      Muat ulang
+      <span>Muat ulang</span>
     </button>
   );
 }
@@ -698,16 +698,13 @@ export function AdminEmail() {
             !status.inbox_configured ||
             !status.routing_configured ? (
               <Banner jenis="peringatan">
-                {[
+                {`${[
                   !status.sending_configured ? "pengiriman" : null,
                   !status.inbox_configured ? "kotak masuk" : null,
                   !status.routing_configured ? "penerusan Cloudflare" : null,
                 ]
                   .filter(Boolean)
-                  .join(", ")}{" "}
-                belum dikonfigurasi di server, jadi bagian itu belum bisa
-                dipakai. Selesaikan konfigurasi Cloudflare Email di server,
-                lalu muat ulang halaman ini.
+                  .join(", ")} belum dikonfigurasi di server, jadi bagian itu belum bisa dipakai. Selesaikan konfigurasi Cloudflare Email di server, lalu muat ulang halaman ini.`}
               </Banner>
             ) : null}
           </>
@@ -727,13 +724,32 @@ export function AdminEmail() {
         aria-label="Bagian Email"
         className="aks-admin-glass flex rounded-full p-1.5"
       >
-        {TAB.filter((t) => isSuper || t.id !== "penerusan").map((t) => (
+        {TAB.filter((t) => isSuper || t.id !== "penerusan").map((t, tabIdx, tabs) => (
           <button
             key={t.id}
+            id={`email-tab-${t.id}`}
             type="button"
             role="tab"
             aria-selected={tab === t.id}
+            aria-controls="email-panel"
+            tabIndex={tab === t.id ? 0 : -1}
             onClick={() => setTab(t.id)}
+            onKeyDown={(e) => {
+              const keys = ["ArrowRight", "ArrowLeft", "Home", "End"];
+              if (!keys.includes(e.key)) return;
+              e.preventDefault();
+              const nextIdx =
+                e.key === "Home" ? 0
+                : e.key === "End" ? tabs.length - 1
+                : e.key === "ArrowRight"
+                  ? (tabIdx + 1) % tabs.length
+                  : (tabIdx - 1 + tabs.length) % tabs.length;
+              const next = tabs[nextIdx];
+              setTab(next.id);
+              window.requestAnimationFrame(() => {
+                document.getElementById(`email-tab-${next.id}`)?.focus({ preventScroll: true });
+              });
+            }}
             className={`relative flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full px-3 text-sm transition-colors duration-200 ${
               tab === t.id
                 ? "bg-ice-calm font-bold text-white shadow-lift dark:bg-ice-calmDark"
@@ -757,7 +773,7 @@ export function AdminEmail() {
         ))}
       </div>
 
-      <div key={tab} className="aks-panel-in space-y-4">
+      <div key={tab} id="email-panel" role="tabpanel" aria-labelledby={`email-tab-${tab}`} className="aks-panel-in space-y-4">
         {tab === "kirim" ? (
           <>
             <section aria-labelledby="email-kirim" className={KELAS_KARTU}>
@@ -869,6 +885,7 @@ export function AdminEmail() {
                     items={terkirim.map((m, idx) => ({
                       id: String(m.id),
                       label: m.subject || "(tanpa subjek)",
+                      sublabel: [m.to_address, formatTanggal(m.created_at), statusPesan(m.status).label].filter(Boolean).join(" · "),
                       search: `${m.to_address} ${m.body}`,
                       filter: statusPesan(m.status).label,
                       order: idx,
@@ -939,6 +956,7 @@ export function AdminEmail() {
                   items={inbox.map((m, idx) => ({
                     id: String(m.id),
                     label: m.subject || "(tanpa subjek)",
+                    sublabel: [m.from_address, formatTanggal(m.created_at), m.is_read ? "Sudah dibaca" : "Belum dibaca"].filter(Boolean).join(" · "),
                     search: `${m.from_address} ${m.to_address} ${m.body}`,
                     filter: m.is_read ? "Sudah dibaca" : "Belum dibaca",
                     order: idx,
@@ -995,15 +1013,11 @@ export function AdminEmail() {
             ) : null}
             {routing && !routing.configured ? (
               <Banner jenis="peringatan">
-                Penerusan belum terhubung ke Cloudflare Email Routing, jadi
-                destination dan aturan belum bisa diubah dari sini.
-                {routing.error ? ` Detail dari Cloudflare: ${routing.error}` : ""}{" "}
-                Selesaikan konfigurasi Cloudflare di server, lalu muat ulang.
+                {`Penerusan belum terhubung ke Cloudflare Email Routing, jadi destination dan aturan belum bisa diubah dari sini.${routing.error ? ` Detail dari Cloudflare: ${routing.error}` : ""} Selesaikan konfigurasi Cloudflare di server, lalu muat ulang.`}
               </Banner>
             ) : routing?.error ? (
               <Banner jenis="error">
-                Cloudflare mengembalikan error saat memuat penerusan:{" "}
-                {routing.error}
+                {`Cloudflare mengembalikan error saat memuat penerusan: ${routing.error}`}
               </Banner>
             ) : null}
             {routingAksiError ? (
@@ -1082,7 +1096,7 @@ export function AdminEmail() {
                   {routingSibukAksi === "dest-tambah" ? (
                     <span aria-hidden="true" className="aks-spinner" />
                   ) : null}
-                  Tambah
+                  <span>Tambah</span>
                 </button>
               </form>
             </section>
@@ -1180,7 +1194,7 @@ export function AdminEmail() {
                   {routingSibukAksi === "aturan-tambah" ? (
                     <span aria-hidden="true" className="aks-spinner" />
                   ) : null}
-                  Buat Aturan
+                  <span>Buat Aturan</span>
                 </button>
               </form>
             </section>

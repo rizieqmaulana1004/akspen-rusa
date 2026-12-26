@@ -13,6 +13,7 @@ import (
 )
 
 func TestAdminEndpointPermissionsBatchAC(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	readerAccess, _, _ := register(t, "reader", "id")
 	employeeAccess, _ := makeStaff(t, "admin")
@@ -107,6 +108,7 @@ func TestAdminEndpointPermissionsBatchAC(t *testing.T) {
 }
 
 func TestSandboxOrderPaidFreeSplit(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	access, _, reader := register(t, "reader", "id")
 	// Free coins first: check-in +10 free.
@@ -200,6 +202,7 @@ func TestSandboxOrderPaidFreeSplit(t *testing.T) {
 }
 
 func TestCheckInOnePathNoDouble(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	access, _, _ := register(t, "reader", "id")
 	res := do(t, "POST", "/api/v1/coins/check-in", access, map[string]any{})
@@ -267,6 +270,7 @@ func TestTakedownRestoreKeepsPrivate(t *testing.T) {
 }
 
 func TestEventReadingProofIgnoresPercentAndLocked(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	ctx := context.Background()
 	ownerAccess, _ := makeStaff(t, "super_admin")

@@ -29,6 +29,7 @@ function sortTerms(list: GlossaryTerm[], sort: string): GlossaryTerm[] {
 export function GlossarySection() {
   const [terms, setTerms] = useState<GlossaryTerm[] | null>(null);
   const [error, setError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [selected, setSelected] = useState<GlossaryTerm | null>(null);
@@ -38,6 +39,7 @@ export function GlossarySection() {
 
   useEffect(() => {
     let cancelled = false;
+    setError(false);
     fetchGlossaryTerms()
       .then((data) => {
         if (!cancelled) setTerms(data);
@@ -48,7 +50,7 @@ export function GlossarySection() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   const categories = useMemo(
     () => [...new Set((terms ?? []).map((t) => t.category))].sort(),
@@ -73,9 +75,9 @@ export function GlossarySection() {
   return (
     <section id="kamus-istilah" aria-labelledby="kamus-istilah-title" className="scroll-mt-24">
       <div>
-        <h2 id="kamus-istilah-title" className="aks-section-title">
+        <h1 id="kamus-istilah-title" className="aks-section-title">
           Kamus Istilah Kepenulisan
-        </h2>
+        </h1>
         <span aria-hidden="true" className="mt-2 block h-[2px] w-14 rounded-full bg-ice" />
         <p className="mt-2.5 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">
           Istilah menulis, dijelaskan singkat pakai contoh.
@@ -112,9 +114,10 @@ export function GlossarySection() {
             Memuat kamus istilah…
           </p>
         ) : error ? (
-          <p role="alert" className="py-8 text-center text-sm font-semibold text-danger">
-            Kamus istilah belum bisa dimuat. Coba muat ulang halaman.
-          </p>
+          <div role="alert" className="py-8 text-center">
+            <p className="text-sm font-semibold text-danger">Kamus istilah belum bisa dimuat.</p>
+            <button type="button" className="aks-btn-secondary mt-3" onClick={() => setReloadKey((k) => k + 1)}>Coba Lagi</button>
+          </div>
         ) : visible.length === 0 ? (
           <p className="py-8 text-center text-sm leading-6 text-ink/65 dark:text-white/65">
             {query.trim()

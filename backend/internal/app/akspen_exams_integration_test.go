@@ -30,6 +30,48 @@ func badgePathsOf(t *testing.T, res response) []map[string]any {
 	return out
 }
 
+// seedQuizCorrectTexts: teks jawaban benar soal seed 000101.
+// Urutan pilihan diacak per sesi (000109), jadi test memilih
+// jawaban dari TEKS opsi yang dilihat member + session_id,
+// bukan indeks kunci tersimpan.
+var seedQuizCorrectTexts = []string{
+	"Menerapkan gagasan utamanya dalam latihan menulis sendiri",
+	"Mencoba, membaca ulang, lalu memperbaiki bagian yang lemah",
+	"Dari kemampuan menjelaskan dan menerapkannya dalam tulisan sendiri",
+}
+
+// submitQuizByText GET quiz lalu submit memilih opsi berteks
+// correctTexts (atau opsi salah pertama bila correct=false).
+func submitQuizByText(t *testing.T, token, slug string,
+	correctTexts []string, correct bool) response {
+	t.Helper()
+	res := do(t, "GET", "/api/v1/akspen-materials/"+slug+"/quiz", token, nil)
+	if res.status != 200 {
+		t.Fatalf("get quiz %s: %d %s", slug, res.status, res.raw)
+	}
+	quiz, _ := res.body["quiz"].(map[string]any)
+	questions, _ := quiz["questions"].([]any)
+	answers := make([]int, len(questions))
+	for i, raw := range questions {
+		options, _ := raw.(map[string]any)["options"].([]any)
+		answers[i] = -1
+		for j, opt := range options {
+			isCorrect := i < len(correctTexts) && opt == correctTexts[i]
+			if isCorrect == correct {
+				answers[i] = j
+				break
+			}
+		}
+		if answers[i] < 0 {
+			t.Fatalf("opsi jawaban soal %d tidak ketemu: %s", i, res.raw)
+		}
+	}
+	return do(t, "POST", "/api/v1/akspen-materials/"+slug+"/quiz/submit",
+		token, map[string]any{
+			"answers": answers, "session_id": res.body["session_id"],
+		})
+}
+
 func TestAkspenExamSeedQuizPracticeBadgeFlow(t *testing.T) {
 	setup(t)
 
@@ -87,9 +129,9 @@ func TestAkspenExamSeedQuizPracticeBadgeFlow(t *testing.T) {
 		"", nil); res.status != 401 {
 		t.Fatalf("guest quiz: %d, want 401", res.status)
 	}
-	// Jawaban salah semua (kunci seed 0,1,2), lalu benar semua.
-	res = do(t, "POST", "/api/v1/akspen-materials/"+slugs[0]+"/quiz/submit",
-		memberToken, map[string]any{"answers": []int{1, 0, 0}})
+	// Jawaban salah semua, lalu benar semua (per teks opsi).
+	res = submitQuizByText(t, memberToken, slugs[0],
+		seedQuizCorrectTexts, false)
 	if res.status != 200 || res.body["passed"] != false ||
 		res.body["score_percent"] != float64(0) {
 		t.Fatalf("wrong answers: %d %s", res.status, res.raw)
@@ -117,9 +159,8 @@ func TestAkspenExamSeedQuizPracticeBadgeFlow(t *testing.T) {
 
 	// Luluskan semua quiz jalur.
 	for _, slug := range slugs {
-		res = do(t, "POST",
-			"/api/v1/akspen-materials/"+slug+"/quiz/submit",
-			memberToken, map[string]any{"answers": []int{0, 1, 2}})
+		res = submitQuizByText(t, memberToken, slug,
+			seedQuizCorrectTexts, true)
 		if res.status != 200 || res.body["passed"] != true ||
 			res.body["score_percent"] != float64(100) {
 			t.Fatalf("pass quiz %s: %d %s", slug, res.status, res.raw)
@@ -323,9 +364,8 @@ func TestAkspenExamAdminCRUD(t *testing.T) {
 	if res.status != 403 || res.body["error"] != "quiz_not_passed" {
 		t.Fatalf("practice gated by quiz: %d %s", res.status, res.raw)
 	}
-	res = do(t, "POST",
-		"/api/v1/akspen-materials/"+materialSlug+"/quiz/submit",
-		memberToken, map[string]any{"answers": []int{1}})
+	res = submitQuizByText(t, memberToken, materialSlug,
+		[]string{"Dua"}, true)
 	if res.status != 200 || res.body["passed"] != true {
 		t.Fatalf("pass custom quiz: %d %s", res.status, res.raw)
 	}

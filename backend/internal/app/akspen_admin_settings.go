@@ -2,7 +2,8 @@ package app
 
 // Panel admin rombak (000110): pengaturan Tools (tampil/urutan),
 // konfigurasi AI (provider/model/key/batas harian; key write-only,
-// tidak pernah dikembalikan API), dan entri kamus kustom admin
+// tidak pernah dikembalikan API, tersimpan terenkripsi at-rest —
+// akspen_ai_security.go), dan entri kamus kustom admin
 // sebagai overlay dataset KBBI lokal (KBBI + tesaurus).
 // Kamus bahasa dunia memakai API gratis dari browser; admin
 // mengatur bahasa bawaan lewat settings kamus_bahasa.
@@ -12,7 +13,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -111,7 +111,10 @@ func (s *server) effectiveAIConfig(ctx context.Context) akspenAIConfig {
 		cfg.Model = saved.Model
 	}
 	if saved.APIKey != "" {
-		cfg.APIKey = saved.APIKey
+		// Terenkripsi (enc:v1:) didekripsi; plaintext lama
+		// diteruskan; ciphertext tak terbaca = kosong (panel
+		// menampilkan key_configured=false, bukan key rusak).
+		cfg.APIKey = s.decryptAIStoredKey("primary", saved.APIKey)
 	}
 	if saved.BaseURL != "" {
 		cfg.BaseURL = saved.BaseURL
@@ -123,11 +126,11 @@ func (s *server) effectiveAIConfig(ctx context.Context) akspenAIConfig {
 	}
 	cfg.FallbackProvider = saved.FallbackProvider
 	cfg.FallbackModel = saved.FallbackModel
-	cfg.FallbackAPIKey = saved.FallbackAPIKey
+	cfg.FallbackAPIKey = s.decryptAIStoredKey("fallback", saved.FallbackAPIKey)
 	cfg.FallbackBaseURL = saved.FallbackBaseURL
 	cfg.Fallback2Provider = saved.Fallback2Provider
 	cfg.Fallback2Model = saved.Fallback2Model
-	cfg.Fallback2APIKey = saved.Fallback2APIKey
+	cfg.Fallback2APIKey = s.decryptAIStoredKey("fallback2", saved.Fallback2APIKey)
 	cfg.Fallback2BaseURL = saved.Fallback2BaseURL
 	return cfg
 }
@@ -201,13 +204,8 @@ func (s *server) adminGetAkspenAIConfig(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
-func validAIBaseURL(raw string) bool {
-	if raw == "" {
-		return true
-	}
-	u, err := url.Parse(raw)
-	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""
-}
+// validAIBaseURL ada di akspen_ai_security.go (https + host
+// publik saja, anti-SSRF).
 
 func (s *server) adminPutAkspenAIConfig(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
@@ -226,7 +224,8 @@ func (s *server) adminPutAkspenAIConfig(w http.ResponseWriter, r *http.Request) 
 	if (body.Provider != "gemini" && body.Provider != "openai") ||
 		body.Model == "" || len(body.Model) > 120 ||
 		body.DailyLimit < 0 || body.DailyLimit > 1000 ||
-		len(body.APIKey) > 512 || len(body.BaseURL) > 300 || !validAIBaseURL(body.BaseURL) {
+		len(body.APIKey) > 512 || len(body.BaseURL) > 300 || !validAIBaseURL(body.BaseURL) ||
+		strings.HasPrefix(body.APIKey, aiStoredKeyPrefix) {
 		writeError(w, http.StatusBadRequest, "invalid_ai_config")
 		return
 	}
@@ -238,6 +237,7 @@ func (s *server) adminPutAkspenAIConfig(w http.ResponseWriter, r *http.Request) 
 		body.FallbackProvider != "openai") ||
 		len(body.FallbackModel) > 120 || len(body.FallbackAPIKey) > 512 ||
 		len(body.FallbackBaseURL) > 300 || !validAIBaseURL(body.FallbackBaseURL) ||
+		strings.HasPrefix(body.FallbackAPIKey, aiStoredKeyPrefix) ||
 		(body.FallbackProvider != "" && body.FallbackModel == "") {
 		writeError(w, http.StatusBadRequest, "invalid_ai_config")
 		return
@@ -250,14 +250,29 @@ func (s *server) adminPutAkspenAIConfig(w http.ResponseWriter, r *http.Request) 
 		body.Fallback2Provider != "openai") ||
 		len(body.Fallback2Model) > 120 || len(body.Fallback2APIKey) > 512 ||
 		len(body.Fallback2BaseURL) > 300 || !validAIBaseURL(body.Fallback2BaseURL) ||
+		strings.HasPrefix(body.Fallback2APIKey, aiStoredKeyPrefix) ||
 		(body.Fallback2Provider != "" && body.Fallback2Model == "") {
+		writeError(w, http.StatusBadRequest, "invalid_ai_config")
+		return
+	}
+	// Hostname yang resolve ke alamat privat/metadata ditolak
+	// saat simpan bila DNS menjawab (dialer request tetap
+	// penjaga akhir anti-rebinding, akspen_ai_security.go).
+	if aiBaseURLResolvesPrivate(r.Context(), body.BaseURL) ||
+		aiBaseURLResolvesPrivate(r.Context(), body.FallbackBaseURL) ||
+		aiBaseURLResolvesPrivate(r.Context(), body.Fallback2BaseURL) {
 		writeError(w, http.StatusBadRequest, "invalid_ai_config")
 		return
 	}
 	// Key kosong = pertahankan key tersimpan. Cadangan yang tidak
 	// dikirim panel (field kosong semua) juga dipertahankan.
+	// saved dibaca apa adanya (terenkripsi/plaintext lama);
+	// encode di bawah mengenkripsi yang masih plaintext.
 	var saved akspenAIConfig
-	_ = s.akspenSetting(r.Context(), "ai", &saved)
+	if err := s.akspenSetting(r.Context(), "ai", &saved); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	if body.APIKey == "" {
 		body.APIKey = saved.APIKey
 	}
@@ -288,6 +303,12 @@ func (s *server) adminPutAkspenAIConfig(w http.ResponseWriter, r *http.Request) 
 	}
 	body.ClearFallback2 = false
 	body.DailyLimitSet = true
+	// Key ditulis terenkripsi at-rest; gagal enkripsi = gagal
+	// simpan (tidak pernah jatuh ke plaintext).
+	if err := s.encodeAIConfigKeysForStorage(&body); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	if err := s.putAkspenSetting(r.Context(), "ai", body); err != nil {
 		s.serverError(w, err)
 		return

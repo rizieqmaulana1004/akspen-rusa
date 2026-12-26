@@ -60,12 +60,24 @@ function JalurBadgeKartu({ path }: { path: BadgePath }) {
         all.findIndex((c) => c.toLowerCase() === chip.toLowerCase()) === i,
     );
   const praktikLulus = path.practice?.status === "passed";
+  // Denominator jujur: langkah yang benar-benar dihitung =
+  // materi ber-tes + praktik akhir. Materi tanpa tes tidak
+  // menggelembungkan penyebut.
+  const langkahTotal =
+    path.materials.filter((m) => m.has_quiz).length + (path.practice ? 1 : 0);
+  const langkahSelesai =
+    path.materials.filter((m) => m.has_quiz && m.quiz_passed).length +
+    (praktikLulus ? 1 : 0);
+  const tesBelumLulus = path.materials.some((m) => m.has_quiz && !m.quiz_passed);
+  const praktikTerkunci = Boolean(path.practice) && tesBelumLulus && !praktikLulus;
+  const lanjutMateri = path.materials.find((m) => m.has_quiz && !m.quiz_passed)
+    ?? path.materials[0];
   return (
     <article
       className={`flex h-full w-full flex-col rounded-[24px] border p-5 shadow-lift backdrop-blur-xl transition ${
         path.earned
           ? "border-ice/50 bg-ice-soft/60 dark:border-ice/40 dark:bg-ice/[0.08]"
-          : "border-ink/10 bg-white/75 dark:border-white/10 dark:bg-graphite-raised/80"
+          : "border-ink/10 bg-white/70 dark:border-white/10 dark:bg-graphite-raised/70"
       }`}
     >
       <div className="flex items-start gap-3">
@@ -90,8 +102,13 @@ function JalurBadgeKartu({ path }: { path: BadgePath }) {
             <p className="aks-meta mt-0.5">{chips.join(" · ")}</p>
           ) : null}
         </div>
-        <span className="shrink-0 text-sm font-bold tabular-nums text-ice-deep dark:text-ice-bright">
+        <span className="shrink-0 text-right text-sm font-bold tabular-nums text-ice-deep dark:text-ice-bright">
           {`${Math.floor(path.progress_percent)}%`}
+          {langkahTotal > 0 ? (
+            <span className="block text-[12px] font-semibold text-ink/50 dark:text-white/50">
+              {`${langkahSelesai} dari ${langkahTotal} langkah`}
+            </span>
+          ) : null}
         </span>
       </div>
 
@@ -134,6 +151,21 @@ function JalurBadgeKartu({ path }: { path: BadgePath }) {
         ))}
         {path.practice ? (
           <li>
+            {praktikTerkunci ? (
+              <span
+                aria-disabled="true"
+                title="Lulus semua Tes Pemahaman di jalur ini dulu"
+                className="flex min-h-[44px] cursor-not-allowed items-center gap-2.5 rounded-lg px-2 py-1.5 opacity-60"
+              >
+                <CekIkon selesai={false} netral />
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink/85 dark:text-white/85">
+                  Praktik akhir
+                </span>
+                <span className="shrink-0 text-[12px] font-bold text-ink/50 dark:text-white/50">
+                  Terkunci · lulus tes dulu
+                </span>
+              </span>
+            ) : (
             <Link
               href={
                 path.practice.material_slug
@@ -153,6 +185,7 @@ function JalurBadgeKartu({ path }: { path: BadgePath }) {
                 <path d="m9 6 6 6-6 6" />
               </svg>
             </Link>
+            )}
           </li>
         ) : null}
       </ul>
@@ -161,6 +194,19 @@ function JalurBadgeKartu({ path }: { path: BadgePath }) {
         <p className="mt-4 break-words rounded-lg bg-ice-calm px-4 py-2.5 text-center text-sm font-bold text-white">
           {`Badge didapat${path.earned_at ? ` · ${formatTanggal(path.earned_at)}` : ""}`}
         </p>
+      ) : lanjutMateri ? (
+        <Link
+          href={
+            !tesBelumLulus && path.practice?.material_slug
+              ? `/materi/${path.practice.material_slug}/baca?praktik=1`
+              : `/materi/${lanjutMateri.slug}/baca`
+          }
+          className="aks-btn-primary mt-4 w-full"
+        >
+          {!tesBelumLulus && path.practice
+            ? "Lanjut ke Praktik Akhir"
+            : `Lanjut: ${lanjutMateri.title}`}
+        </Link>
       ) : null}
     </article>
   );
@@ -172,10 +218,13 @@ export function MisiClient() {
   const [error, setError] = useState(false);
   const [paths, setPaths] = useState<BadgePath[] | null>(null);
   const [pathsError, setPathsError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
+    setError(false);
+    setPathsError(false);
     fetchMyAchievements()
       .then((data) => {
         if (!cancelled) setMine(data);
@@ -195,7 +244,7 @@ export function MisiClient() {
     };
     // user?.id saja: refresh profil akun sama tidak refetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id]);
+  }, [user?.id, reloadKey]);
 
   if (authLoading) {
     return (
@@ -238,7 +287,7 @@ export function MisiClient() {
         {mine && (
           <div className="mt-4 flex flex-wrap gap-2">
             <span className="rounded-full bg-ice-soft px-3 py-1.5 text-[13px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-              {`${unlocked} dari ${items.length} misi tercapai`}
+              {`${unlocked} dari ${items.length} misi tercapai${mine.items.length !== items.length ? ` (dari ${mine.items.length} total)` : ""}`}
             </span>
             <span className="rounded-full bg-ink/[0.06] px-3 py-1.5 text-[13px] font-bold text-ink/75 dark:bg-white/[0.08] dark:text-white/75">
               {`Bingkai: ${FRAME_LABELS_ID[mine.summary.frameTier]}`}
@@ -250,9 +299,14 @@ export function MisiClient() {
       <section aria-labelledby="jalur-badge" className="mt-10">
         <h2 id="jalur-badge" className="aks-section-title">Jalur Badge</h2>
         {pathsError ? (
-          <p role="alert" className="mt-4 text-sm font-semibold text-danger">
-            Jalur badge belum bisa dimuat. Coba lagi sebentar lagi.
-          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <p role="alert" className="text-sm font-semibold text-danger">
+              Jalur badge belum bisa dimuat. Jumlah jalur belum diketahui.
+            </p>
+            <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => setReloadKey((k) => k + 1)}>
+              Muat Ulang
+            </button>
+          </div>
         ) : !paths ? (
           <p className="mt-4 text-sm font-semibold text-ink/60 dark:text-white/60">
             Memuat jalur badge…
@@ -272,9 +326,14 @@ export function MisiClient() {
       </section>
 
       {error && (
-        <p role="alert" className="mt-8 text-sm font-semibold text-danger">
-          Misi belum bisa dimuat. Coba lagi sebentar lagi.
-        </p>
+        <div className="mt-8 flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-sm font-semibold text-danger">
+            Misi belum bisa dimuat. Jumlah misi belum diketahui.
+          </p>
+          <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => setReloadKey((k) => k + 1)}>
+            Muat Ulang
+          </button>
+        </div>
       )}
       {!mine && !error && (
         <p className="mt-8 text-sm font-semibold text-ink/60 dark:text-white/60">

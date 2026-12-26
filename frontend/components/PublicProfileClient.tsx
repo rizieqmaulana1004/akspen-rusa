@@ -8,7 +8,6 @@
 // GET /users/{id}/profile (public).
 import Link from "@/components/LocaleLink";
 import { PasswordInput } from "@/components/PasswordInput";
-import { profileHref } from "@/lib/profileHref";
 import {
   useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -16,7 +15,7 @@ import { ReportButton } from "@/components/ReportButton";
 import { ModalShell } from "@/components/ModalShell";
 import { AchievementsSection } from "@/components/AchievementsSection";
 import { FramedAvatar, NameBadges } from "@/components/AchievementBadge";
-import { Alert, StateBlock } from "@/components/UiPrimitives";
+import { StateBlock } from "@/components/UiPrimitives";
 import { useAuth } from "@/lib/auth";
 import { ApiError } from "@/lib/api";
 import { useStudioHost } from "@/components/useStudioHost";
@@ -29,7 +28,6 @@ import {
 import {
   deleteMyAccount,
   fetchPublicProfile,
-  setFollowing,
   type PublicProfile,
 } from "@/lib/platformApi";
 
@@ -81,8 +79,6 @@ export function PublicProfileClient({ userId }: { userId: string }) {
   const [state, setState] = useState<
     "loading" | "ready" | "notFound" | "error"
   >("loading");
-  const [followPending, setFollowPending] = useState(false);
-  const [followError, setFollowError] = useState("");
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [bannerFailed, setBannerFailed] = useState(false);
   const [bannerMenuOpen, setBannerMenuOpen] = useState(false);
@@ -262,7 +258,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               <div
                 role="menu"
                 aria-label={t.moreActions}
-                className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+4px)] z-50 w-56 max-w-[calc(100vw-32px)] rounded-lg border border-ink/10 bg-white p-1.5 text-ink shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface dark:text-white"
+                className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+4px)] z-50 w-56 max-w-[calc(100vw-32px)] rounded-lg border border-ink/10 bg-white/70 p-1.5 text-ink backdrop-blur-xl shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface/70 dark:text-white"
               >
                 {isSelf ? (
                   <>
@@ -320,8 +316,8 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             other profiles: avatar overlaps the banner's bottom
             edge, then name / @username · role · joined / bio
             stacked full-width, action row, stats. Only the
-            actions differ (Ubah profil + Tools Belajar for
-            self, Ikuti for others). */}
+            actions only for self (Ubah profil + Tools Belajar);
+            no Ikuti/follow button in AKSPEN RUSA. */}
         <FramedAvatar summary={profile.achievements} className="-mt-[34px] ml-1 sm:-mt-10">
         {profile.avatarUrl && !avatarFailed ? (
           /* eslint-disable-next-line @next/next/no-img-element */
@@ -389,70 +385,10 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               {t.navToolsBelajar}
             </Link>
           </div>
-        ) : (
-          <div className="mt-3.5 flex w-full flex-wrap gap-2 sm:max-w-[520px]">
-            {user ? (
-              <button
-                type="button"
-                disabled={followPending}
-                aria-pressed={profile.isFollowing}
-                onClick={async () => {
-                  const next = !profile.isFollowing;
-                  setFollowPending(true);
-                  setFollowError("");
-                  try {
-                    const res = await setFollowing(profile.id, next);
-                    setProfile((prev) =>
-                      prev
-                        ? { ...prev, isFollowing: res.following, stats: res.stats }
-                        : prev,
-                    );
-                  } catch {
-                    setFollowError(
-                      lang === "id"
-                        ? "Gagal memperbarui. Coba lagi."
-                        : "Could not update. Please try again.",
-                    );
-                  } finally {
-                    setFollowPending(false);
-                  }
-                }}
-                aria-busy={followPending}
-                className={`${profile.isFollowing ? "aks-btn-secondary" : "aks-btn-primary"} order-1 min-w-0 flex-1 !px-2 sm:!px-5`}
-              >
-                {followPending && (
-                  <span aria-hidden="true" className="aks-spinner" />
-                )}
-                {followPending
-                  ? lang === "id"
-                    ? "Memproses…"
-                    : "Working…"
-                  : profile.isFollowing
-                    ? lang === "id"
-                      ? "Mengikuti"
-                      : "Following"
-                    : lang === "id"
-                      ? "Ikuti"
-                      : "Follow"}
-              </button>
-            ) : (
-              <Link
-                href={`/login?next=${encodeURIComponent(profileHref(profile.username, profile.id))}`}
-                className="aks-btn-primary order-1 min-w-0 flex-1 !px-2 sm:!px-5"
-              >
-                {lang === "id" ? "Ikuti" : "Follow"}
-              </Link>
-            )}
-          </div>
-        )}
-        {followError && (
-          <Alert tone="danger" className="mt-4">
-            {followError}
-          </Alert>
-        )}
-        {/* Statistik belajar + sosial saja: pengikut, mengikuti,
-            badge jalur materi, pencapaian. Tanpa novel/karya
-            dan tanpa suka (pivot belajar). */}
+        ) : null}
+        {/* Statistik belajar saja: lulus praktik, rating, badge
+            jalur materi, pencapaian. Tanpa pengikut/mengikuti,
+            novel/karya, dan suka (pivot belajar). */}
         <dl className="mt-4 grid grid-cols-2 items-stretch gap-x-2 gap-y-3 border-y border-ink/10 py-3.5 text-center dark:border-white/10 min-[420px]:grid-cols-4 sm:gap-x-3">
           {[
             [profile.stats.practicePassed ?? 0, "Lulus Praktik"],

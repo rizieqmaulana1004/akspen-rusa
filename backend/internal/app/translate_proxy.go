@@ -6,6 +6,7 @@ package app
 // mencoba Google lalu MyMemory, hasil di-cache di memori.
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -26,7 +27,11 @@ var (
 var translateHTTPClient = &http.Client{Timeout: 8 * time.Second}
 
 func fetchTranslateURL(rawURL string) ([]byte, bool) {
-	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+	// Anggaran total per panggilan upstream; dua provider
+	// berurutan tetap di bawah timeout request 15 detik.
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, false
 	}

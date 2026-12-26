@@ -45,6 +45,7 @@ func seedIncomeLedger(t *testing.T, userID string, amount int64,
 }
 
 func TestAuthorEarningsSeriesAndAnalysis(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, author := register(t, "author", "id")
 	otherToken, _, _ := register(t, "author", "id")

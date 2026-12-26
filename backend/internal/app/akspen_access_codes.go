@@ -10,13 +10,22 @@ package app
 //
 // Admins manage codes at /admin/akspen-access-codes (permission
 // manage_access_codes: Super User + Admin Utama by default, Admin
-// biasa only when granted).
+// biasa only when granted). Sejak 000118 kode hanya tersimpan
+// sebagai hash SHA-256 (pola token existing) + hint ekor untuk
+// identifikasi admin; plaintext hanya tampil sekali di respons
+// POST create, daftar/patch menampilkan bentuk termasker, dan
+// audit log tidak pernah menulis plaintext. Baris plaintext lama
+// (code_hash NULL) tetap bisa dipakai dan ter-upgrade ke hash
+// saat pertama kali cocok/patch.
 // Existing accounts are untouched: login/Google login never ask
 // for a code, only account creation does.
 
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"math/big"
 	"net/http"
@@ -40,12 +49,50 @@ const (
 	errAccessCodeExhausted = "access_code_exhausted"
 )
 
-// Codes are typed by humans from a group chat, so they are stored
-// and compared upper-cased with surrounding space trimmed.
+// Codes are typed by humans from a group chat, so they are
+// compared upper-cased with surrounding space trimmed (hash
+// dihitung dari bentuk ternormalisasi ini).
+// akspenAccessCodeRe = bentuk yang diterima saat registrasi
+// (4-64, termasuk kode lama yang pendek supaya tidak rusak);
+// kode BARU (create / patch ganti kode) wajib minimal 8 karakter
+// (akspenAccessCodeNewRe) karena hash tanpa salt hanya sekuat
+// entropi kodenya.
 var akspenAccessCodeRe = regexp.MustCompile(`^[A-Z0-9][A-Z0-9_-]{3,63}$`)
+var akspenAccessCodeNewRe = regexp.MustCompile(`^[A-Z0-9][A-Z0-9_-]{7,63}$`)
 
 func normalizeAccessCode(raw string) string {
 	return strings.ToUpper(strings.TrimSpace(raw))
+}
+
+// hashAccessCode: satu-satunya bentuk kode yang tersimpan
+// (000118), domain-separated seperti signalHash. Lookup
+// registrasi mencari hash ini, sama seperti refresh/reset token.
+func hashAccessCode(normalized string) string {
+	sum := sha256.Sum256([]byte("akspen-access-code:v1:" + normalized))
+	return hex.EncodeToString(sum[:])
+}
+
+// accessCodeHint: ekor kode untuk identifikasi di daftar admin
+// (4 karakter terakhir; 2 untuk kode pendek lama supaya tidak
+// membocorkan separuh kode).
+func accessCodeHint(normalized string) string {
+	n := 4
+	if len(normalized) < 12 {
+		n = 2
+	}
+	if len(normalized) <= n {
+		return normalized
+	}
+	return normalized[len(normalized)-n:]
+}
+
+// maskedAccessCode adalah satu-satunya bentuk kode di respons
+// daftar/patch: plaintext tidak bisa ditampilkan lagi.
+func maskedAccessCode(hint string) string {
+	if hint == "" {
+		return "••••"
+	}
+	return "••••" + hint
 }
 
 // Generated codes avoid look-alike characters (0/O, 1/I/L) so a
@@ -93,16 +140,50 @@ func lockAccessCodeTx(ctx context.Context, tx pgx.Tx,
 	var maxUses *int
 	var usedCount int
 	var isActive, expired bool
+	var legacyCode, storedHash *string
+	hash := hashAccessCode(code)
 	err = tx.QueryRow(ctx,
 		`SELECT id::text, max_uses, used_count, is_active,
-		        expires_at IS NOT NULL AND expires_at <= now()
-		   FROM akspen_access_codes WHERE code = $1 FOR UPDATE`,
-		code).Scan(&codeID, &maxUses, &usedCount, &isActive, &expired)
+		        expires_at IS NOT NULL AND expires_at <= now(),
+		        code, code_hash
+		   FROM akspen_access_codes
+		  WHERE code_hash = $1
+		     OR (code_hash IS NULL AND code = $2)
+		  FOR UPDATE`,
+		hash, code).Scan(&codeID, &maxUses, &usedCount, &isActive,
+		&expired, &legacyCode, &storedHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", errAccessCodeInvalid, nil
 	}
 	if err != nil {
 		return "", "", err
+	}
+	if storedHash != nil {
+		// Baris ter-hash: cocokkan ulang constant-time (lookup
+		// DB sudah menyaring, ini sabuk pengaman).
+		if subtle.ConstantTimeCompare([]byte(*storedHash),
+			[]byte(hash)) != 1 {
+			return "", errAccessCodeInvalid, nil
+		}
+	} else if legacyCode != nil {
+		// Baris plaintext lama: cocok constant-time, lalu
+		// upgrade ke hash di transaksi yang sama (rollback
+		// registrasi ikut membatalkan upgrade, plaintext
+		// bertahan sampai pemakaian sukses/patch berikutnya;
+		// migrasi 000118 sudah meng-hash baris live).
+		if subtle.ConstantTimeCompare(
+			[]byte(normalizeAccessCode(*legacyCode)),
+			[]byte(code)) != 1 {
+			return "", errAccessCodeInvalid, nil
+		}
+		if _, err := tx.Exec(ctx,
+			`UPDATE akspen_access_codes
+			    SET code = NULL, code_hash = $2, code_hint = $3,
+			        updated_at = now()
+			  WHERE id = $1`,
+			codeID, hash, accessCodeHint(code)); err != nil {
+			return "", "", err
+		}
 	}
 	switch {
 	case !isActive:
@@ -144,8 +225,13 @@ type akspenAccessCodeUse struct {
 }
 
 type akspenAccessCode struct {
-	ID             string                `json:"id"`
+	ID string `json:"id"`
+	// Code: plaintext HANYA di respons POST create (sekali,
+	// untuk dibagikan admin); daftar/patch berisi bentuk
+	// termasker (maskedAccessCode) karena DB hanya menyimpan
+	// hash. CodeHint = ekor kode untuk identifikasi.
 	Code           string                `json:"code"`
+	CodeHint       string                `json:"code_hint"`
 	Label          string                `json:"label"`
 	MaxUses        *int                  `json:"max_uses"` // null = tanpa batas
 	UsedCount      int                   `json:"used_count"`
@@ -158,9 +244,17 @@ type akspenAccessCode struct {
 	CreatedAt      time.Time             `json:"created_at"`
 	UpdatedAt      time.Time             `json:"updated_at"`
 	Uses           []akspenAccessCodeUse `json:"uses"`
+
+	// Internal, tidak pernah diserialisasi: hash tersimpan,
+	// plaintext baris lama (sebelum 000118, untuk upgrade saat
+	// patch), dan penanda body patch mengganti kode.
+	codeHash    string `json:"-"`
+	legacyCode  string `json:"-"`
+	codeChanged bool   `json:"-"`
 }
 
-const akspenAccessCodeCols = `c.id::text, c.code, c.label, c.max_uses,
+const akspenAccessCodeCols = `c.id::text, c.code, c.code_hash,
+	c.code_hint, c.label, c.max_uses,
 	c.used_count, c.expires_at, c.is_active, c.created_by::text,
 	creator.username::text, creator.email::text, c.created_at, c.updated_at`
 
@@ -169,10 +263,24 @@ const akspenAccessCodeFrom = `FROM akspen_access_codes c
 
 func scanAkspenAccessCode(row pgx.Row) (akspenAccessCode, error) {
 	var c akspenAccessCode
-	err := row.Scan(&c.ID, &c.Code, &c.Label, &c.MaxUses, &c.UsedCount,
+	var legacyCode, codeHash *string
+	err := row.Scan(&c.ID, &legacyCode, &codeHash, &c.CodeHint,
+		&c.Label, &c.MaxUses, &c.UsedCount,
 		&c.ExpiresAt, &c.IsActive, &c.CreatedBy, &c.CreatedByName,
 		&c.CreatedByEmail, &c.CreatedAt, &c.UpdatedAt)
 	if err == nil {
+		if codeHash != nil {
+			c.codeHash = *codeHash
+		}
+		if legacyCode != nil {
+			// Plaintext lama tidak pernah keluar API; hanya
+			// dipakai internal untuk upgrade ke hash.
+			c.legacyCode = normalizeAccessCode(*legacyCode)
+			if c.CodeHint == "" {
+				c.CodeHint = accessCodeHint(c.legacyCode)
+			}
+		}
+		c.Code = maskedAccessCode(c.CodeHint)
 		if c.MaxUses != nil {
 			remaining := *c.MaxUses - c.UsedCount
 			if remaining < 0 {
@@ -284,6 +392,7 @@ func (b *akspenAccessCodeBody) applyTo(c *akspenAccessCode) string {
 			return "invalid_access_code_format"
 		}
 		c.Code = normalizeAccessCode(*b.Code.Value)
+		c.codeChanged = true
 	}
 	if b.Label.Set {
 		if b.Label.Value == nil {
@@ -319,9 +428,13 @@ func (b *akspenAccessCodeBody) applyTo(c *akspenAccessCode) string {
 // validateAkspenAccessCode checks the merged row. checkExpiry is
 // false on a PATCH that does not touch expires_at, so an already
 // expired code can still be relabelled/deactivated without being
-// forced to extend its expiry first.
+// forced to extend its expiry first. Format kode hanya dicek
+// bila kode baru/diganti (create selalu, patch bila body.code
+// dikirim) dengan aturan minimal 8 karakter; kode lama yang
+// lebih pendek tetap bisa di-relabel/dinonaktifkan dan tetap
+// bisa dipakai registrasi.
 func validateAkspenAccessCode(c *akspenAccessCode, checkExpiry bool) string {
-	if !akspenAccessCodeRe.MatchString(c.Code) {
+	if c.codeChanged && !akspenAccessCodeNewRe.MatchString(c.Code) {
 		return "invalid_access_code_format"
 	}
 	if utf8.RuneCountInString(c.Label) > 120 {
@@ -336,6 +449,21 @@ func validateAkspenAccessCode(c *akspenAccessCode, checkExpiry bool) string {
 		return "invalid_expires_at"
 	}
 	return ""
+}
+
+// accessCodeTakenTx: kode yang sama sudah ada dalam bentuk hash
+// maupun plaintext lama (unique index hanya menutup sesama hash,
+// jadi baris legacy harus dicek eksplisit supaya tidak lahir
+// dua baris untuk kode yang sama).
+func accessCodeTakenTx(ctx context.Context, tx pgx.Tx,
+	plain, excludeID string) (bool, error) {
+	var taken bool
+	err := tx.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM akspen_access_codes
+		  WHERE (code_hash = $1 OR code = $2)
+		    AND ($3 = '' OR id::text <> $3))`,
+		hashAccessCode(plain), plain, excludeID).Scan(&taken)
+	return taken, err
 }
 
 // POST /admin/akspen-access-codes — code kosong dibuatkan acak
@@ -358,6 +486,7 @@ func (s *server) adminCreateAkspenAccessCode(w http.ResponseWriter,
 		return
 	}
 	generated := c.Code == ""
+	c.codeChanged = true // create selalu kode baru (min 8)
 	// A generated code that collides is retried with a fresh one;
 	// a hand-picked duplicate is a 409 for the admin to fix.
 	for attempt := 0; ; attempt++ {
@@ -379,18 +508,36 @@ func (s *server) adminCreateAkspenAccessCode(w http.ResponseWriter,
 			s.serverError(w, err)
 			return
 		}
+		if taken, err := accessCodeTakenTx(ctx, tx, c.Code, ""); err != nil {
+			_ = tx.Rollback(ctx)
+			s.serverError(w, err)
+			return
+		} else if taken {
+			_ = tx.Rollback(ctx)
+			if generated && attempt < 4 {
+				continue
+			}
+			writeError(w, http.StatusConflict, "access_code_taken")
+			return
+		}
+		// Hanya hash + hint yang tersimpan; plaintext c.Code
+		// hidup di memori request ini saja.
 		created, err := scanAkspenAccessCode(tx.QueryRow(ctx,
 			`INSERT INTO akspen_access_codes
-			   (code, label, max_uses, expires_at, is_active, created_by)
-			 VALUES ($1, $2, $3, $4, $5, $6)
-			 RETURNING id::text, code, label, max_uses, used_count,
+			   (code, code_hash, code_hint, label, max_uses,
+			    expires_at, is_active, created_by)
+			 VALUES (NULL, $1, $2, $3, $4, $5, $6, $7)
+			 RETURNING id::text, code, code_hash, code_hint, label,
+			           max_uses, used_count,
 			           expires_at, is_active, created_by::text,
 			           NULL::text, NULL::text, created_at, updated_at`,
-			c.Code, c.Label, c.MaxUses, c.ExpiresAt, c.IsActive, u.ID))
+			hashAccessCode(c.Code), accessCodeHint(c.Code),
+			c.Label, c.MaxUses, c.ExpiresAt, c.IsActive, u.ID))
 		if err == nil {
 			err = auditAdminTx(ctx, tx, u.ID, "access_code.create",
 				"akspen_access_code", created.ID,
-				map[string]any{"code": created.Code, "label": created.Label,
+				map[string]any{"code_hint": created.CodeHint,
+					"label":    created.Label,
 					"max_uses": created.MaxUses, "is_active": created.IsActive})
 		}
 		if err == nil {
@@ -399,6 +546,9 @@ func (s *server) adminCreateAkspenAccessCode(w http.ResponseWriter,
 			_ = tx.Rollback(ctx)
 		}
 		if err == nil {
+			// Satu-satunya penampilan plaintext: respons
+			// create ini, untuk disalin admin ke grup.
+			created.Code = c.Code
 			created.CreatedByName = u.Username
 			email := u.Email
 			created.CreatedByEmail = &email
@@ -462,12 +612,41 @@ func (s *server) adminPatchAkspenAccessCode(w http.ResponseWriter,
 		writeError(w, http.StatusBadRequest, code)
 		return
 	}
+	// Hash/hint efektif: kode baru bila diganti, upgrade dari
+	// plaintext lama bila barisnya masih legacy, selain itu
+	// hash tersimpan dipertahankan. Kolom code selalu NULL.
+	codeHash, codeHint := c.codeHash, c.CodeHint
+	switch {
+	case c.codeChanged:
+		codeHash = hashAccessCode(c.Code)
+		codeHint = accessCodeHint(c.Code)
+	case codeHash == "" && c.legacyCode != "":
+		codeHash = hashAccessCode(c.legacyCode)
+		codeHint = accessCodeHint(c.legacyCode)
+	}
+	if codeHash == "" {
+		s.serverError(w, errors.New("access code row without hash or legacy code"))
+		return
+	}
+	if c.codeChanged {
+		taken, err := accessCodeTakenTx(ctx, tx, c.Code, id)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if taken {
+			writeError(w, http.StatusConflict, "access_code_taken")
+			return
+		}
+	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE akspen_access_codes
-		    SET code = $2, label = $3, max_uses = $4, expires_at = $5,
-		        is_active = $6, updated_at = now()
+		    SET code = NULL, code_hash = $2, code_hint = $3,
+		        label = $4, max_uses = $5, expires_at = $6,
+		        is_active = $7, updated_at = now()
 		  WHERE id = $1`,
-		id, c.Code, c.Label, c.MaxUses, c.ExpiresAt, c.IsActive); err != nil {
+		id, codeHash, codeHint, c.Label, c.MaxUses, c.ExpiresAt,
+		c.IsActive); err != nil {
 		if isUniqueViolation(err) {
 			writeError(w, http.StatusConflict, "access_code_taken")
 			return
@@ -477,7 +656,7 @@ func (s *server) adminPatchAkspenAccessCode(w http.ResponseWriter,
 	}
 	if err := auditAdminTx(ctx, tx, u.ID, "access_code.update",
 		"akspen_access_code", id,
-		map[string]any{"code": c.Code, "label": c.Label,
+		map[string]any{"code_hint": codeHint, "label": c.Label,
 			"max_uses": c.MaxUses, "is_active": c.IsActive}); err != nil {
 		s.serverError(w, err)
 		return
@@ -523,10 +702,11 @@ func (s *server) adminDeleteAkspenAccessCode(w http.ResponseWriter,
 		return
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var code string
+	var codeHint string
 	err = tx.QueryRow(ctx,
-		`DELETE FROM akspen_access_codes WHERE id = $1 RETURNING code`,
-		id).Scan(&code)
+		`DELETE FROM akspen_access_codes WHERE id = $1
+		 RETURNING code_hint`,
+		id).Scan(&codeHint)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "access_code_not_found")
 		return
@@ -537,7 +717,7 @@ func (s *server) adminDeleteAkspenAccessCode(w http.ResponseWriter,
 	}
 	if err := auditAdminTx(ctx, tx, u.ID, "access_code.delete",
 		"akspen_access_code", id,
-		map[string]any{"code": code}); err != nil {
+		map[string]any{"code_hint": codeHint}); err != nil {
 		s.serverError(w, err)
 		return
 	}

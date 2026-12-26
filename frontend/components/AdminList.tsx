@@ -12,6 +12,8 @@ export type AdminListItem = {
   id: string;
   /** Label nama satu-satunya teks di baris. */
   label: string;
+  /** Baris kedua ringkas di bawah label (pengirim/tanggal/status). */
+  sublabel?: string;
   /** Teks yang ikut dicari (tidak tampil di baris). */
   search?: string;
   /** Nilai filter; opsi filter diturunkan dari nilai unik. */
@@ -39,8 +41,12 @@ export function AdminList({
   loading = false,
   loadingText = "Memuat data…",
   countLabel = "data",
+  countText,
   defaultSort = "az",
   onOpenDetail,
+  onSearchChange,
+  onViewChange,
+  belowList,
 }: {
   items: AdminListItem[];
   labelHeader: string;
@@ -50,9 +56,21 @@ export function AdminList({
   loading?: boolean;
   loadingText?: string;
   countLabel?: string;
+  /** Teks hitungan jujur dari parent (mis. "200 dari 350 member
+   *  termuat"); menggantikan hitungan baris lokal. */
+  countText?: string;
   defaultSort?: "az" | "za" | "urutan";
   /** Dipanggil saat popup detail dibuka (mis. tandai email dibaca). */
   onOpenDetail?: (id: string) => void;
+  /** Pencarian server: parent yang memuat ulang items per query,
+   *  filter query lokal dimatikan (items sudah hasil server). */
+  onSearchChange?: (query: string) => void;
+  /** Lapor tampilan lagi disaring/diurutkan bukan "urutan":
+   *  parent mematikan tombol reorder supaya naik/turun tidak
+   *  memindah baris yang tidak terlihat bersebelahan. */
+  onViewChange?: (view: { filtered: boolean; sort: string }) => void;
+  /** Konten di bawah tabel (mis. tombol Muat Berikutnya). */
+  belowList?: ReactNode;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
@@ -61,6 +79,11 @@ export function AdminList({
   const [detailId, setDetailId] = useState<string | null>(null);
 
   useEffect(() => { setVisible(PAGE); }, [query, filter, sort]);
+  useEffect(() => {
+    onViewChange?.({ filtered: query.trim() !== "" || filter !== "all", sort });
+    // onViewChange dari parent (stabil via useCallback di pemakai).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, filter, sort]);
 
   const filterOptions = useMemo(() => {
     const seen = [...new Set(items.map((i) => i.filter).filter(Boolean))] as string[];
@@ -71,13 +94,16 @@ export function AdminList({
     const q = query.trim().toLowerCase();
     const out = items.filter((i) =>
       (filter === "all" || i.filter === filter) &&
-      (!q || `${i.label} ${i.search ?? ""}`.toLowerCase().includes(q)),
+      // Pencarian server: items sudah disaring server, jangan
+      // saring ulang lokal (hasil server bisa cocok lewat field
+      // yang tidak ikut teks search lokal).
+      (onSearchChange || !q || `${i.label} ${i.search ?? ""}`.toLowerCase().includes(q)),
     );
     if (sort === "az") out.sort((a, b) => a.label.localeCompare(b.label, "id"));
     else if (sort === "za") out.sort((a, b) => b.label.localeCompare(a.label, "id"));
     else out.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.label.localeCompare(b.label, "id"));
     return out;
-  }, [items, query, filter, sort]);
+  }, [items, query, filter, sort, onSearchChange]);
 
   const rows = filtered.slice(0, visible);
   const detail = items.find((i) => i.id === detailId) ?? null;
@@ -89,7 +115,7 @@ export function AdminList({
   return (
     <div>
       <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
+        <input type="search" value={query} onChange={(e) => { setQuery(e.target.value); onSearchChange?.(e.target.value); }}
           placeholder={searchPlaceholder} aria-label={searchPlaceholder}
           className="aks-input col-span-2 min-w-0 flex-1 rounded-full sm:col-span-1 sm:min-w-[180px]" />
         {filterOptions.length > 0 ? (
@@ -139,6 +165,9 @@ export function AdminList({
                   <button type="button" onClick={() => bukaDetail(i.id)}
                     className="block max-w-full text-left">
                     <span className="line-clamp-2 break-words" title={i.label}>{i.label}</span>
+                    {i.sublabel ? (
+                      <span className="mt-0.5 block truncate text-[12px] font-medium text-ink/50 dark:text-white/50">{i.sublabel}</span>
+                    ) : null}
                   </button>
                 </td>
                 <td className="whitespace-nowrap px-3.5 py-2 text-right">
@@ -152,9 +181,14 @@ export function AdminList({
         </table>
       </div>
 
-      <p className="mt-3 text-sm text-ink/60 dark:text-white/60">
-        {filtered.length} {countLabel}
+      <p className="mt-3 text-sm text-ink/60 dark:text-white/60" role="status">
+        {countText ?? (loading
+          ? `Jumlah ${countLabel} belum diketahui`
+          : query || filter !== "all"
+            ? `${filtered.length} dari ${items.length} ${countLabel}`
+            : `${filtered.length} ${countLabel}`)}
       </p>
+      {belowList}
 
       <AdminSheet open={detail !== null} title={detail?.detailTitle ?? detail?.label ?? "Detail"}
         onClose={() => setDetailId(null)}>

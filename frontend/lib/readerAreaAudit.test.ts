@@ -36,23 +36,14 @@ test("komunitas limits match backend (body 2000, comment 1000, image JPG/PNG/Web
   assert.equal(postImageProblem({ type: "image/jpeg", size: 1024 }), null);
 });
 
-test("notification bell: community/chat templates + chapters/community preferences", () => {
+test("notification bell: AKSPEN saja, tanpa kategori/template Novelovia", () => {
   const bell = read("components/NotificationBell.tsx");
-  for (const needle of [
-    "post_like: t.notifPostLike",
-    "post_comment: t.notifPostComment",
-    "chat_message: t.notifChatMessage",
-    '"chapters"',
-    '"community"',
-    "notifCatCommunity",
-  ]) {
-    assert.ok(bell.includes(needle), needle);
+  assert.ok(bell.includes('const CATEGORIES: NotificationCategory[] = ["materi", "praktik", "system"]'));
+  for (const dead of ["notifPostLike", "notifChatMessage", "notifGiftReceived", "notifContractStarted"]) {
+    assert.ok(!bell.includes(dead), dead);
   }
-  assert.ok(read("lib/api.ts").includes('| "community"'), "category type");
   const dict = read("lib/dictionaries.ts");
-  for (const key of ["notifPostLike", "notifPostComment", "notifChatMessage"]) {
-    assert.equal(dict.split(`${key}:`).length - 1, 1, `${key} ID saja`);
-  }
+  assert.match(dict, /notifEmptyHint: "Kabar komentar dan info dari tim AKSPEN RUSA/);
 });
 
 test("fitur Pesan dihapus total, komentar tetap", () => {
@@ -62,24 +53,18 @@ test("fitur Pesan dihapus total, komentar tetap", () => {
   assert.ok(adminPage.includes("notFound()"), "/admin/chat 404");
   const profile = read("components/PublicProfileClient.tsx");
   assert.ok(!profile.includes("startDirectChat"), "tidak ada tombol pesan di profil");
-  assert.ok(profile.includes("setFollowing"), "follow tetap ada");
+  assert.ok(!profile.includes("setFollowing"), "tombol Ikuti/follow dihapus AKSPEN");
 });
 
-test("320px tab bars: decorative icons yield, labels and toolbar stay", () => {
+test("320px tab bars: decorative icons yield; koin/event sudah mati", () => {
   const ui = read("components/MarketplaceUi.tsx");
   assert.ok(
     ui.includes('trailing ? "hidden min-[420px]:block" : ""'),
-    "event/pekerjaan tab icons hide under 420px with toolbar present",
+    "tab icons hide under 420px with toolbar present",
   );
-  const coins = read("components/CoinsClient.tsx");
-  assert.ok(
-    coins.includes("hidden h-5 w-5 shrink-0 place-items-center min-[480px]:grid"),
-    "coin tab icons hide under 480px so all three labels fit 320px",
-  );
-  // Retired events variant deleted (audit 2026-12-24): the coins
-  // page fetches no streak/referral/events data at all; legacy
-  // ?section= links redirect to /acara.
-  assert.ok(!coins.includes("fetchStreak"));
-  assert.ok(!coins.includes("fetchReferral"));
-  assert.ok(coins.includes("LEGACY_EVENT_SECTIONS"));
+  // Koin dihapus total: rute 404, klien stub kosong tidak
+  // diimpor rute mana pun. Event dihapus: /acara ke Materi.
+  assert.ok(read("app/coins/page.tsx").includes("notFound()"), "/coins 404");
+  assert.ok(read("components/CoinsClient.tsx").includes("export {};"), "CoinsClient stub");
+  assert.ok(read("app/acara/page.tsx").includes('redirect("/materi")'), "/acara redirect");
 });

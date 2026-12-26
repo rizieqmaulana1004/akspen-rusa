@@ -1,0 +1,9 @@
+[Unit]
+Description=Backup AKSPEN RUSA (pg_dump + uploads)
+After=network.target postgresql.service
+
+[Service]
+Type=oneshot
+User=akspen
+EnvironmentFile=/etc/akspen/ops.env
+ExecStart=/opt/akspen-rusa/ops/backup.sh

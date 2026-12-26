@@ -103,8 +103,10 @@ test("extras Beranda tidak merender welcome/materi/novel", () => {
 });
 
 test("admin Beranda tidak menawarkan field mati", () => {
-  const admin = read("../components/AdminAkspen.tsx");
-  const home = admin.slice(admin.indexOf("export function AdminAkspenHome"));
+  // Konfigurasi Beranda digabung ke AdminBeranda (2026-12-26,
+  // jangan dobel); AdminAkspenHome sudah tidak ada.
+  const admin = read("../components/AdminNovelsSections.tsx");
+  const home = admin.slice(admin.indexOf("export function AdminBeranda"));
   for (const dead of [
     "Judul hero",
     "Teks sambutan",
@@ -123,9 +125,9 @@ test("admin Beranda tidak menawarkan field mati", () => {
   }
   // Yang tetap bisa diatur.
   for (const live of [
-    "Pengumuman",
-    "Tampilkan pengumuman",
-    "Section Beranda (tampil + urutan)",
+    "Teks pengumuman",
+    "Simpan Pengumuman",
+    "Section Beranda",
   ]) {
     assert.ok(home.includes(live), `admin kehilangan ${live}`);
   }

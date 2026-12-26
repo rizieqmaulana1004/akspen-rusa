@@ -14,7 +14,6 @@ const novel = (over: Partial<Parameters<typeof topNovels>[0][number]>) => ({
   likesCount: 0,
   publishedChapters: 0,
   draftChapters: 0,
-  earningsCoins: 0,
   likeRating: null,
   updatedAt: "2026-12-01",
   ...over,
@@ -41,18 +40,16 @@ test("novelTotals sums real fields, zero stays zero", () => {
     likes: 0,
     publishedChapters: 0,
     draftChapters: 0,
-    earningsCoins: 0,
   });
   const totals = novelTotals([
-    novel({ readsCount: 3, likesCount: 2, publishedChapters: 4, draftChapters: 1, earningsCoins: 50 }),
-    novel({ readsCount: 7, likesCount: 1, publishedChapters: 6, draftChapters: 0, earningsCoins: 10 }),
+    novel({ readsCount: 3, likesCount: 2, publishedChapters: 4, draftChapters: 1 }),
+    novel({ readsCount: 7, likesCount: 1, publishedChapters: 6, draftChapters: 0 }),
   ]);
   assert.deepEqual(totals, {
     readers: 10,
     likes: 3,
     publishedChapters: 10,
     draftChapters: 1,
-    earningsCoins: 60,
   });
 });
 

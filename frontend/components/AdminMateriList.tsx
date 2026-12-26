@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useConfirm } from "@/components/ConfirmDialog";
 import {
   adminDeleteAkspenMaterial,
-  adminListAkspenMaterials,
+  adminListAkspenMaterialsPage,
   adminListAkspenMaterialTypes,
   adminPatchAkspenMaterial,
   adminUploadAkspenMaterialImage,
@@ -38,16 +38,31 @@ export function AdminMateriList() {
   const [msg, setMsg] = useState("");
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Gagal muat bukan daftar kosong: bedakan loading/error/ready
+  // supaya tidak tampil "tidak ada materi" + 0 materi palsu.
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [totalMateri, setTotalMateri] = useState<number | null>(null);
+  const [lastLoadedAt, setLastLoadedAt] = useState<Date | null>(null);
+  const [editingAwal, setEditingAwal] = useState<string | null>(null);
+  const [masihAda, setMasihAda] = useState(false);
 
   const load = async () => {
-    try {
-      const [m, t] = await Promise.all([
-        adminListAkspenMaterials(),
-        adminListAkspenMaterialTypes().catch(() => []),
-      ]);
-      setMaterials(m);
-      setTypes(t);
-    } catch {
+    setLoadState((s) => (s === "ready" ? s : "loading"));
+    const [m, t] = await Promise.allSettled([
+      adminListAkspenMaterialsPage(),
+      adminListAkspenMaterialTypes(),
+    ]);
+    if (t.status === "fulfilled") setTypes(t.value);
+    if (m.status === "fulfilled") {
+      setMaterials(m.value.materials);
+      setTotalMateri(m.value.total);
+      setMasihAda(m.value.hasMore);
+      setLoadState("ready");
+      setLastLoadedAt(new Date());
+      if (t.status === "rejected")
+        setMsg("Daftar tipe materi belum bisa dimuat; filter tipe terbatas.");
+    } else {
+      setLoadState("error");
       setMsg("Daftar materi belum bisa dimuat.");
     }
   };
@@ -71,6 +86,7 @@ export function AdminMateriList() {
   const openEdit = (m: AkspenMaterial) => {
     setEditing({ ...m });
     setKeywords(m.keywords.join(", "));
+    setEditingAwal(JSON.stringify({ ...m, keywordsText: m.keywords.join(", ") }));
     setMsg("");
     setFormError("");
   };
@@ -111,7 +127,14 @@ export function AdminMateriList() {
         Daftar Materi
       </h2>
       <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
-      {msg ? <p role="status" className="mt-3 text-sm font-semibold">{msg}</p> : null}
+      {msg ? (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <p role={loadState === "error" ? "alert" : "status"} className="text-sm font-semibold">{msg}</p>
+          {loadState === "error" ? (
+            <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => void load()}>Muat Ulang</button>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
@@ -132,14 +155,14 @@ export function AdminMateriList() {
           ]} />
       </div>
 
-      <div className="mt-4 max-h-[420px] max-w-full overflow-auto overscroll-contain rounded-[20px] border border-ink/10 bg-white/45 dark:border-white/10 dark:bg-black/20"
+      <div className="mt-4 max-h-[420px] max-w-full overflow-auto overscroll-contain rounded-[20px] border border-ink/10 bg-white/70 backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/70"
         onScroll={(e) => {
           const el = e.currentTarget;
           if (el.scrollHeight - el.scrollTop - el.clientHeight < 240)
             setVisible((v) => Math.min(v + PAGE, filtered.length));
         }}>
         <table className="w-full border-collapse text-left text-sm">
-          <thead className="sticky top-0 bg-ice-soft/85 backdrop-blur-xl dark:bg-graphite-raised/90">
+          <thead className="sticky top-0 bg-ice-soft/70 backdrop-blur-xl dark:bg-graphite-raised/70">
             <tr>
               <th scope="col" className="px-3.5 py-2.5 text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60">Nama Materi</th>
               <th scope="col" className="px-3.5 py-2.5 text-right text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60">Aksi</th>
@@ -148,7 +171,11 @@ export function AdminMateriList() {
           <tbody>
             {rows.length === 0 ? (
               <tr><td colSpan={2} className="px-4 py-8 text-center text-ink/55 dark:text-white/55">
-                Tidak ada materi yang cocok.</td></tr>
+                {loadState === "loading"
+                  ? "Memuat daftar materi…"
+                  : loadState === "error"
+                    ? "Daftar materi belum termuat. Coba Muat Ulang di atas."
+                    : "Tidak ada materi yang cocok."}</td></tr>
             ) : rows.map((m) => (
               <tr key={m.id} onClick={(e) => { if (!(e.target as HTMLElement).closest("button, a")) setDetail(m); }}
                 className="cursor-pointer border-t border-ink/[0.07] hover:bg-ice-soft/50 dark:border-white/[0.07] dark:hover:bg-white/[0.05]">
@@ -159,7 +186,7 @@ export function AdminMateriList() {
                       </button></td>
                 <td className="whitespace-nowrap px-3.5 py-2 text-right">
                   <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => openEdit(m)}>Edit</button>
-                  <a href="/studio/materi" className="aks-btn-ghost aks-btn-sm">Isi</a>
+                  <a href={`/studio/materi?materi=${encodeURIComponent(m.id)}`} className="aks-btn-ghost aks-btn-sm">Isi</a>
                   <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={async () => {
                     if (!await confirm(`Hapus materi "${m.title}"?`, { title: "Hapus Materi?", destructive: true, confirmLabel: "Hapus" })) return;
                     try {
@@ -177,8 +204,22 @@ export function AdminMateriList() {
         </table>
       </div>
 
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        {lastLoadedAt ? (
+          <span className="text-[12px] text-ink/50 dark:text-white/50" role="status">
+            {`Terakhir dimuat ${lastLoadedAt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`}
+          </span>
+        ) : null}
+        <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => void load()}>Muat Ulang</button>
+      </div>
       <p className="mt-3 text-sm text-ink/60 dark:text-white/60">
-        {filtered.length} materi
+        {loadState === "ready"
+          ? masihAda
+            ? `${filtered.length} materi tampil dari ${totalMateri ?? "lebih dari 500"} materi — daftar dibatasi 500 pertama, pencarian hanya di yang termuat.`
+            : `${filtered.length} materi`
+          : loadState === "loading"
+            ? "Memuat materi…"
+            : "Jumlah materi belum diketahui."}
       </p>
 
       <AdminSheet open={detail !== null} title={detail?.title ?? "Detail Materi"} onClose={() => setDetail(null)}>
@@ -206,7 +247,10 @@ export function AdminMateriList() {
       </AdminSheet>
 
       {editing ? (
-        <AdminSheet open title="Edit materi" onClose={() => setEditing(null)}>
+        <AdminSheet open title="Edit materi"
+          dirty={editingAwal !== null && JSON.stringify({ ...editing, keywordsText: keywords }) !== editingAwal}
+          closeDisabled={busy}
+          onClose={() => setEditing(null)}>
         <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="block sm:col-span-2"><span className="aks-label">Judul</span>
@@ -220,6 +264,9 @@ export function AdminMateriList() {
                 onChange={(v) => set({ type_id: v })}
                 options={[
                   { value: "", label: "Tanpa tipe" },
+                  ...(editing.type_id && !types.some((t) => t.id === editing.type_id)
+                    ? [{ value: editing.type_id, label: "Tipe saat ini" }]
+                    : []),
                   ...types.map((t) => ({ value: t.id, label: t.name })),
                 ]} /></div>
             <label className="block"><span className="aks-label">Level</span>
@@ -267,7 +314,11 @@ export function AdminMateriList() {
           {formError ? <p role="alert" className="mt-3 text-sm font-semibold text-danger dark:text-danger-bright">{formError}</p> : null}
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="submit" disabled={busy} className="aks-btn-primary shadow-lift">
-              {busy ? "Menyimpan…" : "Simpan materi"}</button>
+              {busy
+                ? "Menyimpan…"
+                : editing.scheduled_at && new Date(editing.scheduled_at).getTime() > Date.now()
+                  ? "Simpan & Jadwalkan"
+                  : "Simpan & Terbitkan"}</button>
             <button type="button" className="aks-btn-ghost" onClick={() => setEditing(null)}>Batal</button>
           </div>
         </form>

@@ -53,6 +53,7 @@ func makePaywallNovel(t *testing.T, authorToken string) string {
 }
 
 func TestPaywallPricedChapterNeverServedFree(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorAccess, _, _ := register(t, "author", "id")
 	readerAccess, _, readerUser := register(t, "reader", "id")
@@ -181,6 +182,7 @@ func TestPaywallPricedChapterNeverServedFree(t *testing.T) {
 }
 
 func TestPaywallInvariantWritePaths(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorAccess, _, _ := register(t, "author", "id")
 	readerAccess, _, _ := register(t, "reader", "id")

@@ -1,12 +1,15 @@
-// Notification deep links. Older suggestion_new rows point at
-// /studio?view=comments (reader-comments inbox, no chapter
-// context); rewrite them from the payload so existing
-// notifications land in the chapter itself (AKSPEN has no
-// editor suggestion mode). Hrefs into removed creator surfaces
-// (marketplace/contracts/worker studios) land on Studio.
-// Seed comment_reply rows pointed at /chat?tab=fanshub — the
-// Fanshub tab left Pesan (2026-12-20), so stale hrefs land on
-// the novel chapter from the payload, else Komunitas.
+// Deep link notifikasi AKSPEN RUSA. Baris lama warisan
+// Novelovia (bab novel, Komunitas, Pesan/Fanshub, kontrak,
+// marketplace, studio pekerja, koin) tidak boleh mendaratkan
+// member di route mati/redirect: semuanya dialihkan ke
+// permukaan AKSPEN yang hidup. Saran suntingan di tulisan
+// pribadi tetap masuk Studio Sastra. Href non-internal
+// (skema/host lain) tidak pernah diikuti dari notifikasi.
+
+const DEAD_PREFIX =
+  /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:novel|jelajahi|library|komunitas|acara|chat|coins|marketplace|contracts|jobs|editor|translator|illustrator|voice|adaptasi|lists)(?:\/|\?|#|$)/;
+const DEAD_STUDIO =
+  /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?studio\/(?:editor|translator|illustrator|voice)(?:\/|\?|#|$)/;
 
 export function notificationHref(notification: {
   kind: string;
@@ -15,37 +18,49 @@ export function notificationHref(notification: {
     novel_slug?: string;
     novel_id?: string;
     chapter_number?: number;
+    materi_slug?: string;
+    // Nama payload backend AKSPEN (material_comment/praktik).
+    material_slug?: string;
   };
 }): string {
+  const { kind, href, payload } = notification;
+  // Kiriman praktik baru menunggu penilaian staff: langsung ke
+  // antrean praktik panel admin, bukan Beranda panel.
+  if (kind === "practice_submitted") {
+    return "/admin#antrean-praktik";
+  }
+  const materiSlug = payload.material_slug ?? payload.materi_slug;
   if (
-    notification.kind === "suggestion_new" &&
-    notification.payload.novel_slug &&
-    typeof notification.payload.chapter_number === "number" &&
-    notification.payload.chapter_number >= 1
+    materiSlug &&
+    (kind === "material_comment" ||
+      kind === "material_comment_reply" ||
+      kind === "practice_reviewed" ||
+      payload.materi_slug)
   ) {
-    return `/studio/write/${encodeURIComponent(notification.payload.novel_slug)}/${notification.payload.chapter_number}`;
+    return `/materi/${encodeURIComponent(materiSlug)}`;
   }
   if (
-    notification.href.includes("tab=fanshub") ||
-    notification.href.includes("view=comments")
+    kind === "suggestion_new" &&
+    payload.novel_slug &&
+    typeof payload.chapter_number === "number" &&
+    payload.chapter_number >= 1
   ) {
-    const novel = notification.payload.novel_id || notification.payload.novel_slug;
-    if (novel && typeof notification.payload.chapter_number === "number") {
-      return `/novel/${encodeURIComponent(novel)}/chapter/${notification.payload.chapter_number}`;
-    }
-    return "/komunitas";
+    return `/studio/write/${encodeURIComponent(payload.novel_slug)}/${payload.chapter_number}`;
   }
-  // Removed AKSPEN creator surfaces: never deep-link a member
-  // into the marketplace, contracts, or a worker studio 404.
   if (
-    /^\/(?:[a-z]{2}\/)?(?:marketplace|contracts|jobs|editor|translator|illustrator|voice)(\/|\?|$)/.test(
-      notification.href,
-    ) ||
-    /^\/(?:[a-z]{2}\/)?studio\/(?:editor|translator|illustrator|voice)(\/|\?|$)/.test(
-      notification.href,
-    )
+    !href ||
+    !href.startsWith("/") ||
+    href.startsWith("//") ||
+    href.includes("tab=fanshub") ||
+    href.includes("view=comments") ||
+    DEAD_PREFIX.test(href) ||
+    DEAD_STUDIO.test(href)
   ) {
-    return "/studio";
+    return kind.startsWith("comment") || kind.startsWith("material_comment")
+      ? "/materi"
+      : kind === "practice_reviewed"
+        ? "/praktik"
+        : "/";
   }
-  return notification.href || "/studio";
+  return href;
 }

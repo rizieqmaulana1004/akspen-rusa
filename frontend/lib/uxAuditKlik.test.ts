@@ -59,7 +59,11 @@ test("no earnings chart axis on gate; private novel has no public link", () => {
   // visiblePoints/range chart di gerbang Studio.
   assert.doesNotMatch(read("components/StudioHubClient.tsx"), /visiblePoints/);
   assert.doesNotMatch(read("components/StudioHubClient.tsx"), /hubEarningsRange/);
-  assert.match(read("components/StudioNovelManagerClient.tsx"), /novel\.isPublic/);
+  // Studio Sastra = tulisan pribadi: tidak ada tautan publik
+  // /novel/... sama sekali, bukan sekadar disembunyikan flag.
+  const manager = read("components/StudioNovelManagerClient.tsx");
+  assert.doesNotMatch(manager, /href=\{`\/novel\//);
+  assert.doesNotMatch(manager, /isPublic/);
 });
 
 test("guest Event nav lands on gate explanation; all Studio redirects to login", () => {
@@ -81,7 +85,10 @@ test("chapter count label consistent and mention chips heal from bible entries",
   const dict = read("lib/dictionaries.ts");
   assert.ok(dict.includes('wr2ColChapters: "Bab terbit (+draf)"'));
   const studio = read("components/WriterStudio.tsx");
-  assert.ok((studio.match(/chapterCountLabel\(/g) ?? []).length >= 5);
+  // Definisi + dua permukaan tampil (kartu karya + lanjutkan
+  // menulis) memakai label yang sama; permukaan lain Novelovia
+  // (statistik/penawaran) sudah dihapus dari Studio Sastra.
+  assert.ok((studio.match(/chapterCountLabel\(/g) ?? []).length >= 3);
   assert.ok(!studio.includes("formatCount(novel.totalChapters"));
   const editor = read("components/WriteEditorClient.tsx");
   assert.ok(editor.includes("Heal mention chips"));

@@ -25,28 +25,17 @@ import {
 import { ApiError } from "@/lib/api";
 import { CleanAiText } from "@/components/AiResultCard";
 import { LogoMark } from "@/components/Logo";
-import { EjaanSection, KbbiSection } from "@/components/KbbiTools";
-import { GlossarySection } from "@/components/GlossaryTools";
-import {
-  KamusBahasaSection,
-  KosakataSastraSection,
-  NamaTokohSection,
-  TesaurusSection,
-} from "@/components/ToolsExtra";
-import { AnalisisBabSection, AnalisisDialogAiSection, AnalisisNarasiSection, PromptLatihanAi } from "@/components/AiAnalysisTools";
 import { useAuth } from "@/lib/auth";
 import {
   adjacentRepeats,
-  randomPracticePrompt,
   repeatedWords,
   textStats,
-  type PracticePrompt,
 } from "@/lib/toolsBelajar";
 
 function SectionTitle({ id, children, sub }: { id: string; children: string; sub?: string }) {
   return (
     <div>
-      <h2 id={id} className="aks-section-title">{children}</h2>
+      <h1 id={id} className="aks-section-title">{children}</h1>
       <span aria-hidden="true" className="mt-2 block h-[2px] w-14 rounded-full bg-ice" />
       {sub ? (
         <p className="mt-2.5 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">
@@ -187,7 +176,7 @@ export function TanyaAi() {
     state.kind === "ready"
       ? sending
         ? "sedang mengetik…"
-        : "online · pendamping belajar"
+        : "siap membantu · pendamping belajar"
       : state.kind === "loading"
         ? "memuat…"
         : "pendamping belajar";
@@ -199,7 +188,7 @@ export function TanyaAi() {
       className="flex h-dvh flex-col bg-[#e8eef6] dark:bg-[#0d151d]"
     >
       {/* Header chat ala WhatsApp: kembali, logo, nama, status. */}
-      <header className="shrink-0 border-b border-ink/10 bg-white/85 pt-[env(safe-area-inset-top)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite/90">
+      <header className="shrink-0 border-b border-ink/10 bg-white/70 pt-[env(safe-area-inset-top)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70">
         <div className="mx-auto flex w-full max-w-3xl items-center gap-1 px-2 py-2 sm:px-4">
           <Link
             href="/tools"
@@ -246,9 +235,14 @@ export function TanyaAi() {
                 Masuk dulu buat tanya-tanya soal materi, dialog, POV, dan
                 kebahasaan ke AI pendamping belajar AKSPEN RUSA.
               </p>
-              <Link href="/login?next=/tools/tanya-ai" className="aks-btn-primary mt-5">
-                Masuk
-              </Link>
+              <span className="mt-5 flex flex-col gap-2">
+                <Link href="/login?next=/tools/tanya-ai" className="aks-btn-primary w-full">
+                  Masuk
+                </Link>
+                <Link href="/register?next=/tools/tanya-ai" className="aks-btn-secondary w-full">
+                  Daftar
+                </Link>
+              </span>
             </div>
           ) : state.kind === "inactive" ? (
             <div className="m-auto w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-lift dark:bg-graphite-surface" role="status">
@@ -264,9 +258,12 @@ export function TanyaAi() {
               </Link>
             </div>
           ) : state.kind === "error" ? (
-            <p role="alert" className="m-auto max-w-sm text-center text-sm font-semibold text-danger">
-              {state.message}
-            </p>
+            <div role="alert" className="m-auto max-w-sm text-center">
+              <p className="text-sm font-semibold text-danger">{state.message}</p>
+              <button type="button" className="aks-btn-secondary mt-3" onClick={() => window.location.reload()}>
+                Coba Lagi
+              </button>
+            </div>
           ) : messages.length === 0 && !sending ? (
             <div className="m-auto w-full max-w-md text-center">
               <LogoMark className="mx-auto h-20 w-20" />
@@ -285,7 +282,7 @@ export function TanyaAi() {
                       setDraft(s);
                       inputRef.current?.focus();
                     }}
-                    className="rounded-full border border-ice/35 bg-white/85 px-3.5 py-2 text-[13px] font-semibold text-ice-deep shadow-sm transition hover:bg-white dark:border-ice/25 dark:bg-graphite-surface/90 dark:text-ice-bright"
+                    className="inline-flex min-h-[44px] items-center rounded-full border border-ice/35 bg-white/85 px-3.5 py-2 text-[13px] font-semibold text-ice-deep shadow-sm transition hover:bg-white dark:border-ice/25 dark:bg-graphite-surface/90 dark:text-ice-bright"
                   >
                     {s}
                   </button>
@@ -429,6 +426,12 @@ export function TextTools() {
           placeholder="Tempel atau tulis drafmu di sini…"
           className="aks-input resize-y leading-7"
         />
+        {!hasText ? (
+          <p role="status" className="mt-3 text-sm text-ink/60 dark:text-white/60">
+            Tulis atau tempel teks, statistiknya langsung muncul di sini.
+          </p>
+        ) : (
+        <>
         <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {statItems.map(([label, value]) => (
             <div
@@ -475,7 +478,7 @@ export function TextTools() {
                       key={r.word}
                       className="inline-flex items-center gap-1.5 rounded-full border border-ice/40 bg-ice-soft/70 px-3 py-1.5 text-sm font-semibold text-ice-deep dark:border-ice/30 dark:bg-ice/10 dark:text-ice-bright"
                     >
-                      {r.word}
+                      {`${r.word} `}
                       <span className="rounded-full bg-ice-calm px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">
                         {`${r.count}×`}
                       </span>
@@ -486,78 +489,10 @@ export function TextTools() {
             </>
           )}
         </div>
+        </>
+        )}
       </div>
     </section>
   );
 }
 
-export function PromptLatihan() {
-  // Prompt awal tetap (bukan acak) supaya render server dan
-  // klien sama; acak baru jalan saat tombol ditekan.
-  const [prompt, setPrompt] = useState<PracticePrompt>(() =>
-    randomPracticePrompt(null, () => 0),
-  );
-  return (
-    <section aria-labelledby="prompt-latihan-title">
-      <SectionTitle id="prompt-latihan-title" sub="Prompt pendek buat pemanasan menulis.">
-        Prompt Latihan Acak
-      </SectionTitle>
-      <div className="aks-card aks-card-pad mt-4">
-        <p className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-ice-soft px-3 py-1 text-[12px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-            {prompt.tema}
-          </span>
-          <span className="text-[13px] font-semibold text-ink/55 dark:text-white/55">
-            {`Target: ${prompt.target}`}
-          </span>
-        </p>
-        <p className="mt-3 max-w-3xl font-reader text-[19px] leading-relaxed text-ink dark:text-white">
-          {prompt.prompt}
-        </p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setPrompt((prev) => randomPracticePrompt(prev))}
-            className="aks-btn-primary"
-          >
-            Prompt Lain
-          </button>
-          <Link href="/misi" className="aks-btn-secondary">
-            Lanjut ke Praktik Jalur Badge
-          </Link>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-export function ToolsBelajarClient() {
-  return (
-    <div className="mx-auto w-full max-w-5xl pb-10 pt-6 sm:py-10 lg:pb-4">
-      <header>
-        <p className="aks-kicker">AKSPEN RUSA · Tools Belajar</p>
-        <h1 className="aks-section-title mt-1.5 text-[32px] sm:text-[38px]">
-          Tools Belajar
-        </h1>
-        <span aria-hidden="true" className="mt-2.5 block h-[2px] w-14 rounded-full bg-ice" />
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">
-          Alat bantu belajar dan latihan menulis.
-        </p>
-      </header>
-      <div className="mt-8 space-y-10 sm:mt-10 sm:space-y-12">
-        <KbbiSection />
-        <TesaurusSection />
-        <KamusBahasaSection />
-        <KosakataSastraSection />
-        <GlossarySection />
-        <EjaanSection />
-        <TextTools />
-        <AnalisisBabSection />
-        <AnalisisDialogAiSection />
-        <AnalisisNarasiSection />
-        <NamaTokohSection />
-        <PromptLatihanAi />
-      </div>
-    </div>
-  );
-}

@@ -27,13 +27,17 @@ export function AdminGlossary() {
   const [error, setError] = useState("");
   const [kind, setKind] = useState<"istilah" | "sastra">("istilah");
   const [tambahOpen, setTambahOpen] = useState(false);
+  const [formAwal, setFormAwal] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   async function reload() {
     try {
       setTerms(await fetchAdminGlossaryTerms(kind));
+      setLoadFailed(false);
     } catch {
       setError("Daftar istilah belum bisa dimuat.");
-      setTerms([]);
+      setLoadFailed(true);
+      setTerms((prev) => prev ?? []);
     }
   }
 
@@ -166,23 +170,35 @@ export function AdminGlossary() {
       </p>
       <div className="mt-4 flex gap-2">
         {([["istilah", "Kamus Istilah"], ["sastra", "Kosakata Sastra"]] as const).map(([k, label]) => (
-          <button key={k} type="button"
-            onClick={() => { setKind(k); setEditingId(null); setForm(EMPTY); }}
+          <button key={k} type="button" aria-pressed={kind === k}
+            onClick={() => { setKind(k); setTerms(null); setEditingId(null); setForm(EMPTY); }}
             className={`min-h-[44px] rounded-full px-4 py-2 text-sm font-semibold transition ${
               kind === k ? "bg-ice text-white" : "bg-ink/[0.06] text-ink/75 dark:bg-white/[0.08] dark:text-white/75"}`}>
             {label}
           </button>
         ))}
       </div>
-      <button type="button" className="aks-btn-primary mt-4 shadow-lift"
-        onClick={() => { setEditingId(null); setForm(EMPTY); setError(""); setTambahOpen(true); }}>
+      <button type="button" disabled={terms === null || loadFailed}
+        title={terms === null || loadFailed ? "Tunggu daftar istilah termuat dulu" : undefined}
+        className="aks-btn-primary mt-4 shadow-lift disabled:opacity-60"
+        onClick={() => { setEditingId(null); setForm(EMPTY); setFormAwal(JSON.stringify(EMPTY)); setError(""); setTambahOpen(true); }}>
         Tambah {kind === "istilah" ? "Istilah" : "Kosakata"}
       </button>
       <AdminSheet open={tambahOpen} title={kind === "istilah" ? "Tambah Istilah" : "Tambah Kosakata Sastra"}
+        dirty={formAwal !== null && JSON.stringify(form) !== formAwal}
+        closeDisabled={busy}
         onClose={() => { setTambahOpen(false); setForm(EMPTY); }}>{formEl}</AdminSheet>
-      <AdminSheet open={editingId !== null} title="Edit Istilah" onClose={() => { setEditingId(null); setForm(EMPTY); }}>{formEl}</AdminSheet>
+      <AdminSheet open={editingId !== null} title="Edit Istilah"
+        dirty={formAwal !== null && JSON.stringify(form) !== formAwal}
+        closeDisabled={busy}
+        onClose={() => { setEditingId(null); setForm(EMPTY); }}>{formEl}</AdminSheet>
       {error ? (
-        <p role="alert" className="mt-3 text-sm font-semibold text-danger">{error}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-sm font-semibold text-danger">{error}</p>
+          {loadFailed ? (
+            <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => void reload()}>Muat Ulang</button>
+          ) : null}
+        </div>
       ) : null}
 
       <div className="mt-6 border-t border-ink/10 pt-4 dark:border-white/10">
@@ -193,7 +209,8 @@ export function AdminGlossary() {
           countLabel={kind === "istilah" ? "istilah" : "kosakata"}
           loading={terms === null}
           loadingText="Memuat istilah\u2026"
-          emptyText="Belum ada data."
+          countText={loadFailed && (terms ?? []).length === 0 ? "Jumlah istilah belum diketahui" : undefined}
+          emptyText={loadFailed ? "Daftar istilah belum termuat. Coba Muat Ulang di atas." : "Belum ada data."}
           items={(terms ?? []).map((term, idx) => ({
             id: term.id,
             label: term.term,
@@ -209,7 +226,7 @@ export function AdminGlossary() {
             actions: (
               <>
                 <button type="button" disabled={busy}
-                  onClick={() => { setEditingId(term.id); setForm({ term: term.term, category: term.category, definition: term.definition, example: term.example }); }}
+                  onClick={() => { const awal = { term: term.term, category: term.category, definition: term.definition, example: term.example }; setEditingId(term.id); setForm(awal); setFormAwal(JSON.stringify(awal)); }}
                   className="aks-btn-ghost aks-btn-sm">Edit</button>
                 <button type="button" disabled={busy} onClick={() => void onDelete(term)}
                   className="aks-btn-ghost aks-btn-sm text-danger">Hapus</button>

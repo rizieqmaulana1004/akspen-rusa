@@ -25,6 +25,7 @@ import {
   type AkspenMaterial,
   type AkspenMaterialType,
 } from "@/lib/akspen";
+import { materiBodyWordCount, materiDurationMinutes } from "@/lib/akspenMateri";
 
 type MateriSort = "urutan" | "terbaru" | "judul" | "durasi-pendek" | "durasi-panjang";
 
@@ -54,14 +55,9 @@ function effectiveType(m: AkspenMaterial): string {
   return materiTypeLabel(m) || m.theme;
 }
 
-/** "±8 menit" -> 8, "1 jam" -> 60, "" -> null. */
-function durationMinutes(duration: string): number | null {
-  const match = /(\d+(?:[.,]\d+)?)\s*(jam|menit|detik)?/i.exec(duration);
-  if (!match) return null;
-  const value = Number(match[1].replace(",", "."));
-  if (!Number.isFinite(value)) return null;
-  const unit = (match[2] ?? "menit").toLowerCase();
-  return unit === "jam" ? value * 60 : unit === "detik" ? value / 60 : value;
+/** Durasi sort dari jumlah kata body (fallback teks admin). */
+function durationMinutes(m: AkspenMaterial): number | null {
+  return materiDurationMinutes(materiBodyWordCount(m.body), m.duration);
 }
 
 function sortMaterials(list: AkspenMaterial[], sort: MateriSort): AkspenMaterial[] {
@@ -83,8 +79,8 @@ function sortMaterials(list: AkspenMaterial[], sort: MateriSort): AkspenMaterial
     case "durasi-panjang": {
       const dir = sort === "durasi-pendek" ? 1 : -1;
       sorted.sort((a, b) => {
-        const da = durationMinutes(a.duration);
-        const db = durationMinutes(b.duration);
+        const da = durationMinutes(a);
+        const db = durationMinutes(b);
         // Durasi belum diketahui selalu di belakang,
         // dua arah urutan.
         if (da === null && db === null) return byOrder(a, b);
@@ -451,7 +447,7 @@ export function AkspenMateri() {
               )}
             </button>
 
-            <p aria-live="polite" className="aks-meta hidden shrink-0 whitespace-nowrap tabular-nums min-[430px]:block">
+            <p aria-live="polite" className="aks-meta shrink-0 whitespace-nowrap tabular-nums">
               {`${visible.length} materi`}
             </p>
 
@@ -462,7 +458,7 @@ export function AkspenMateri() {
                   value={sort}
                   onChange={(e) => setSort(e.target.value as MateriSort)}
                   aria-label="Urutkan materi"
-                  className="min-h-[44px] w-full min-w-0 cursor-pointer appearance-none truncate rounded-full border border-transparent bg-ink/[0.05] py-2 pl-3.5 pr-9 text-sm font-semibold text-ink outline-none transition hover:bg-ink/[0.08] focus:border-ice-deep focus:ring-2 focus:ring-ice/25 active:scale-[0.98] dark:bg-white/[0.08] dark:text-white dark:hover:bg-white/[0.12] [&>option]:bg-white [&>option]:text-ink dark:[&>option]:bg-graphite-surface dark:[&>option]:text-white"
+                  className="min-h-[44px] w-full min-w-0 cursor-pointer appearance-none truncate rounded-full [background-image:none] border border-transparent bg-ink/[0.05] py-2 pl-3.5 pr-9 text-sm font-semibold text-ink outline-none transition hover:bg-ink/[0.08] focus:border-ice-deep focus:ring-2 focus:ring-ice/25 active:scale-[0.98] dark:bg-white/[0.08] dark:text-white dark:hover:bg-white/[0.12] [&>option]:bg-white [&>option]:text-ink dark:[&>option]:bg-graphite-surface dark:[&>option]:text-white"
                 >
                   {SORT_OPTIONS.map((o) => (
                     <option key={o.value} value={o.value}>

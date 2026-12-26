@@ -28,43 +28,13 @@ const dashboard = read("components/AdminDashboardClient.tsx");
 const adminUi = read("components/AdminUi.tsx");
 const globals = read("app/globals.css");
 
-test("event payload uses backend field names; no check-in/invite coin types", () => {
-  assert.match(consoleApi, /payload\.event_type = input\.type/);
-  assert.match(consoleApi, /payload\.is_active = input\.active/);
-  assert.match(
-    consoleApi,
-    /input\.ends_at\.trim\(\) !== ""/,
-    "empty ends_at must be omitted, not sent as \"\"",
-  );
-  assert.match(consoleApi, /pickBool\(row, "is_active", "active"\)/);
-  const coinsApi = read("lib/coinsApi.ts");
-  assert.match(coinsApi, /pickString\(row, "event_type", "type", "kind"\)/);
-  // Category/genre slugs: parsed on read, sent (trimmed) on write,
-  // and the console form edits them back in.
-  assert.match(coinsApi, /category: pickString\(row, "category"\)/);
-  assert.match(coinsApi, /genre: pickString\(row, "genre"\)/);
-  assert.match(coinsApi, /startsAt: pickString\(row, "starts_at"\)/);
-  assert.match(consoleApi, /payload\.category = input\.category/);
-  assert.match(consoleApi, /payload\.genre = input\.genre/);
-  assert.match(dashboard, /id="event-category"/);
-  assert.match(dashboard, /id="event-genre"/);
-  assert.match(dashboard, /category: event\.category/);
-  assert.match(dashboard, /genre: event\.genre/);
-  // Form offers the AKSPEN event enum (Event tetap, koin dicabut):
-  // baca/suka/komentar/fanwork/kontes fansart. Check-in harian dan
-  // undang teman adalah mesin koin Novelovia, tidak ditawarkan lagi.
-  for (const type of [
-    "read_chapters",
-    "give_likes",
-    "write_comments",
-    "post_fanwork",
-    "fansart_contest",
-  ]) {
-    assert.match(dashboard, new RegExp(`value="${type}"`), type);
-  }
-  assert.doesNotMatch(dashboard, /value="checkin_days"/);
-  assert.doesNotMatch(dashboard, /value="invite_friends"/);
-  assert.doesNotMatch(dashboard, /value="streak_days"/);
+test("koin/event mati: coinsApi stub, rute koin 404, acara redirect", () => {
+  assert.ok(read("lib/coinsApi.ts").includes("export {};"), "coinsApi stub");
+  assert.ok(read("app/coins/page.tsx").includes("notFound()"), "/coins 404");
+  assert.ok(read("app/acara/page.tsx").includes('redirect("/materi")'), "/acara redirect");
+  const shell = read("components/AppShell.tsx");
+  assert.ok(!shell.includes('href: "/coins"'), "no Koin nav");
+  assert.ok(!shell.includes('href: "/acara"'), "no Event nav");
 });
 
 test("long admin operations use the long timeout", () => {
@@ -165,8 +135,13 @@ test("moderation inspect is a page, not a modal/sheet", () => {
 test("sheet form errors render inside the sheet", () => {
   assert.match(dynamic, /formError && <ErrorBox message=\{formError\} \/>/);
   assert.match(dashboard, /formError && <ErrorBox message=\{formError\} \/>/);
-  const users = read("app/admin/users/page.tsx");
-  assert.match(users, /sheetError && <ErrorBox message=\{sheetError\} \/>/);
+  // Panel aktif: error form tampil di dalam AdminSheet-nya,
+  // bukan di belakang sheet. Halaman users lama sudah 404.
+  const bank = read("components/AdminBankData.tsx");
+  const sheetAt = bank.indexOf("<AdminSheet open={form !== null}");
+  const errorAt = bank.indexOf("{formError ?");
+  assert.ok(sheetAt >= 0 && errorAt > sheetAt, "formError di dalam sheet");
+  assert.ok(read("app/admin/users/page.tsx").includes("notFound()"));
   const ops = read("components/AdminOperationsClient.tsx");
   assert.match(ops, /manualError && \(/);
 });

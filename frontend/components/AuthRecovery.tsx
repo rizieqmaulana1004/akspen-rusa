@@ -11,11 +11,12 @@ import { PasswordInput } from "@/components/PasswordInput";
 import { AuthBackdrop } from "@/components/AuthBackdrop";
 import { PageLoader } from "@/components/LogoLoader";
 import Link from "@/components/LocaleLink";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { ApiError } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { forgotPassword, resetPassword } from "@/lib/platformApi";
+import { useAuth } from "@/lib/auth";
 
 function RecoveryCard({
   title,
@@ -64,6 +65,12 @@ function SuccessNote({ text }: { text: string }) {
 
 export function ForgotPasswordForm() {
   const { t } = useI18n();
+  const { user, loading } = useAuth();
+  const router = useRouter();
+  // Sudah login: ganti sandi lewat Pengaturan, bukan email reset.
+  useEffect(() => {
+    if (!loading && user) router.replace("/pengaturan");
+  }, [loading, user, router]);
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState(false);
   const [error, setError] = useState<
@@ -81,6 +88,7 @@ export function ForgotPasswordForm() {
     setError(null);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setEmailError(true);
+      document.getElementById("forgot-email")?.focus();
       return;
     }
     setSubmitting(true);
@@ -162,7 +170,7 @@ export function ForgotPasswordForm() {
       <p className="mt-6 text-center text-sm font-semibold text-ink/65 dark:text-white/65">
         <Link
           href="/login"
-          className="font-semibold text-ice-deep hover:underline dark:text-ice-bright"
+          className="inline-flex min-h-[44px] items-center font-semibold text-ice-deep hover:underline dark:text-ice-bright"
         >
           {t.backToLogin}
         </Link>
@@ -195,10 +203,12 @@ function ResetPasswordInner() {
     setError(null);
     if (password.length < 8) {
       setFieldError("passwordTooShort");
+      document.getElementById("new-password")?.focus();
       return;
     }
     if (password !== confirm) {
       setFieldError("passwordMismatch");
+      document.getElementById("confirm-password")?.focus();
       return;
     }
     setFieldError(null);
@@ -230,7 +240,14 @@ function ResetPasswordInner() {
       <p className="mt-2 text-sm font-semibold leading-relaxed text-ink/70 dark:text-white/70">
         {t.resetBody}
       </p>
-      {done ? (
+      {!token ? (
+        <div className="mt-7 space-y-4">
+          <ErrorNote text={t.resetInvalidToken} />
+          <Link href="/forgot-password" className="aks-btn-primary w-full !py-3 text-center text-base">
+            Minta Tautan Baru
+          </Link>
+        </div>
+      ) : done ? (
         <div className="mt-7 space-y-4">
           <SuccessNote text={t.resetDone} />
           <Link href="/login" className="aks-btn-primary w-full !py-3 text-center text-base">
@@ -291,7 +308,7 @@ function ResetPasswordInner() {
       <p className="mt-6 text-center text-sm font-semibold text-ink/65 dark:text-white/65">
         <Link
           href="/forgot-password"
-          className="font-semibold text-ice-deep hover:underline dark:text-ice-bright"
+          className="inline-flex min-h-[44px] items-center font-semibold text-ice-deep hover:underline dark:text-ice-bright"
         >
           {t.forgotPassword}
         </Link>

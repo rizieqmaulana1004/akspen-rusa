@@ -4,15 +4,14 @@
 // section Kode Akses); kode dikirim sebagai access_code ke
 // POST /api/v1/auth/register (lib/api.ts).
 //
-// Backend endpoint admin ini dibuat paralel dengan frontend-nya,
-// jadi bentuk respons dibaca fleksibel di sini: daftar boleh
-// {items:[...]}, {codes:[...]}, {data:[...]}, atau array polos;
-// satu kode boleh {item:{...}}, {code:{...}}, {access_code:{...}},
-// objek polos, atau {code:"AKSPEN-..."} string saja. Nama field
-// per kode juga diterima beberapa varian (snake_case utama sesuai
-// konvensi API proyek ini). UI hanya melihat tipe ternormalisasi
-// di bawah, jadi kontrak final backend cukup disesuaikan di file
-// ini saja bila ternyata berbeda. File ini murni (tanpa fetch)
+// Kontrak backend (000118): plaintext kode hanya tampil SEKALI
+// di respons POST create; daftar/PATCH mengirim code termasker
+// ("••••" + code_hint) karena server hanya menyimpan hash.
+// Normalisasi di sini memisahkan keduanya secara eksplisit
+// (plaintextCode vs maskedCode/codeHint) supaya UI tidak pernah
+// menyalin/menampilkan masker seolah kode asli. Bentuk respons
+// tetap dibaca fleksibel ({items}/{codes}/{data}/array polos,
+// {item}/{code:{...}}/objek polos). File ini murni (tanpa fetch)
 // supaya normalisasinya bisa diuji node --test; panggilan API-nya
 // di lib/akspenAccessCodesApi.ts.
 
@@ -29,7 +28,15 @@ export interface AkspenAccessCodeUse {
 
 export interface AkspenAccessCode {
   id: string;
-  code: string;
+  /** Plaintext HANYA dari respons POST create; "" untuk
+   *  daftar/PATCH (server tidak bisa menampilkannya lagi).
+   *  UI menyimpan plaintext sesi ini terpisah per id. */
+  plaintextCode: string;
+  /** Bentuk termasker untuk identifikasi, mis. "••••WXYZ".
+   *  Bukan kode asli: jangan disalin/dibagikan. */
+  maskedCode: string;
+  /** Ekor kode dari server (code_hint) untuk identifikasi. */
+  codeHint: string;
   label: string;
   /** Batas total pemakaian; null = tanpa batas. 1 = sekali pakai. */
   maxUses: number | null;
@@ -44,6 +51,9 @@ export interface AkspenAccessCode {
 }
 
 export interface AkspenAccessCodeInput {
+  /** Kode khusus pilihan admin; kosong/absen = dibuatkan acak.
+   *  Kode baru wajib 8-64 karakter (server menolak di bawah 8). */
+  code?: string;
   label: string;
   /** 1 = sekali pakai, null = tanpa batas. */
   maxUses: number | null;
@@ -123,9 +133,26 @@ export function normalizeAkspenAccessCode(
   raw: unknown,
 ): AkspenAccessCode | null {
   if (!isRecord(raw)) return null;
-  const code = str(raw, "code", "access_code", "token");
-  const id = str(raw, "id", "access_code_id") || code;
-  if (!id && !code) return null;
+  const rawCode = str(raw, "code", "access_code", "token");
+  const id = str(raw, "id", "access_code_id") || rawCode;
+  if (!id && !rawCode) return null;
+  // Masker server selalu diawali bullet; plaintext kode hanya
+  // [A-Z0-9_-] jadi tidak pernah tertukar.
+  const termasker = rawCode.startsWith("\u2022");
+  const plaintextCode = termasker ? "" : rawCode;
+  const hintDariServer = str(raw, "code_hint", "codeHint", "hint");
+  const codeHint =
+    hintDariServer ||
+    (termasker
+      ? rawCode.replace(/^\u2022+/, "")
+      : plaintextCode
+        ? plaintextCode.slice(plaintextCode.length < 12 ? -2 : -4)
+        : "");
+  const maskedCode = termasker
+    ? rawCode
+    : codeHint
+      ? `\u2022\u2022\u2022\u2022${codeHint}`
+      : "\u2022\u2022\u2022\u2022";
   // max_uses 0/null/absen = tanpa batas (konvensi umum API ini).
   const maxUsesRaw = numOrNull(
     raw,
@@ -156,7 +183,9 @@ export function normalizeAkspenAccessCode(
   const createdBy = isRecord(raw.created_by) ? raw.created_by : null;
   return {
     id,
-    code,
+    plaintextCode,
+    maskedCode,
+    codeHint,
     label: str(raw, "label", "name", "note", "description"),
     maxUses: maxUsesRaw !== null && maxUsesRaw > 0 ? maxUsesRaw : null,
     usedCount,
@@ -202,6 +231,44 @@ export function normalizeAkspenAccessCodeResponse(
     if (nested) return nested;
   }
   return normalizeAkspenAccessCode(data);
+}
+
+/** Judul tampil satu kode: label + plaintext sesi ini bila ada,
+ *  selain itu label + hint termasker. Masker tidak pernah tampil
+ *  sendirian seolah kode asli bila label tersedia. */
+export function akspenAccessCodeTitle(
+  item: AkspenAccessCode,
+  plaintextSesi = "",
+): string {
+  const kode = plaintextSesi || item.plaintextCode || item.maskedCode;
+  return item.label ? `${item.label} \u00b7 ${kode}` : kode;
+}
+
+/** Gabung respons PATCH ke baris yang sudah tampil: field server
+ *  menang, tapi plaintext create sesi ini tidak tertimpa masker
+ *  PATCH, dan daftar pemakai lama dipertahankan bila PATCH
+ *  tidak mengirimnya. */
+export function mergeAkspenAccessCodePatch(
+  current: AkspenAccessCode,
+  updated: AkspenAccessCode | null,
+  isActive: boolean,
+): AkspenAccessCode {
+  if (!updated || updated.id !== current.id) {
+    return { ...current, isActive };
+  }
+  return {
+    ...current,
+    ...updated,
+    plaintextCode: updated.plaintextCode || current.plaintextCode,
+    uses: updated.uses.length ? updated.uses : current.uses,
+  };
+}
+
+/** Kode khusus baru valid? Sama dengan aturan server untuk kode
+ *  baru: 8-64 karakter, diawali huruf/angka, lalu huruf, angka,
+ *  strip, atau garis bawah. */
+export function isValidNewAkspenAccessCode(code: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$/.test(code.trim());
 }
 
 export type AkspenAccessCodeStatus =

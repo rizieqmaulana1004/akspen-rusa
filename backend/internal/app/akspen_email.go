@@ -2,8 +2,10 @@ package app
 
 // Panel admin Email AKSPEN RUSA: kirim lewat Cloudflare Email
 // Sending, inbox dari webhook Cloudflare Email Worker, dan atur
-// penerusan Email Routing lewat API Cloudflare. Hanya admin
-// (route group requireRole admin); webhook dijaga secret env.
+// penerusan Email Routing lewat API Cloudflare. Kirim/inbox:
+// izin email_manage (Super User + Admin Utama selalu, Admin
+// biasa hanya bila diberi). Status/routing: Super User saja
+// (route group). Webhook dijaga secret env.
 
 import (
 	"bytes"
@@ -62,6 +64,9 @@ func (s *server) adminEmailStatus(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) adminSendEmail(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionEmailManage) {
+		return
+	}
 	var body struct {
 		To      string `json:"to"`
 		Subject string `json:"subject"`
@@ -107,6 +112,10 @@ func (s *server) adminSendEmail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) adminListEmails(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionEmailManage) {
+		return
+	}
 	dir := r.URL.Query().Get("direction")
 	if dir != "in" && dir != "out" {
 		dir = "in"
@@ -136,6 +145,10 @@ func (s *server) adminListEmails(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) adminMarkEmailRead(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionEmailManage) {
+		return
+	}
 	id := chi.URLParam(r, "id")
 	if !uuidRe.MatchString(id) {
 		writeError(w, http.StatusNotFound, "not_found")

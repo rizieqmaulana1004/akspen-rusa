@@ -17,6 +17,7 @@ func commentsOf(t *testing.T, res response) []map[string]any {
 }
 
 func TestChapterAndParagraphComments(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	access, _, user := register(t, "reader", "id")
 	otherAccess, _, _ := register(t, "reader", "id")
@@ -142,6 +143,7 @@ func TestChapterAndParagraphComments(t *testing.T) {
 }
 
 func TestCommentsOnLockedChapterBlocked(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	access, _, _ := register(t, "reader", "id")
 	lockedID := chapterIDByNumber(t, "tinta-di-tengah-malam", 3)

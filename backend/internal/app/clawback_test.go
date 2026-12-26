@@ -87,6 +87,7 @@ func ageAndVerify(t *testing.T, userID string) {
 }
 
 func TestChargebackAfterUnlockClawsCreatorAndPlatform(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	ownerAccess, _ := makeStaff(t, "super_admin")
 	authorAccess, _, author := register(t, "author", "id")
@@ -182,6 +183,7 @@ func TestChargebackAfterUnlockClawsCreatorAndPlatform(t *testing.T) {
 }
 
 func TestChargebackConsumesPendingPayoutHold(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	ownerAccess, _ := makeStaff(t, "super_admin")
 	authorAccess, _, author := register(t, "author", "id")
@@ -245,6 +247,7 @@ func TestChargebackConsumesPendingPayoutHold(t *testing.T) {
 }
 
 func TestChargebackDebtBlocksPayoutUntilSwept(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	ownerAccess, _ := makeStaff(t, "super_admin")
 	authorAccess, _, author := register(t, "author", "id")
@@ -333,6 +336,7 @@ func TestChargebackDebtBlocksPayoutUntilSwept(t *testing.T) {
 }
 
 func TestChargebackFreezesUndrawnEscrowPool(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	ownerAccess, _ := makeStaff(t, "super_admin")
 	authorAccess, _, author := register(t, "author", "id")
@@ -380,6 +384,7 @@ func TestChargebackFreezesUndrawnEscrowPool(t *testing.T) {
 }
 
 func TestReadingRequiresLoginFreeAndLocked(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	_, _, author := register(t, "author", "id")
 	slug := fmt.Sprintf("guest-novel-%d", time.Now().UnixNano())

@@ -50,7 +50,8 @@ test("scraper / farming / plagiarism evidence numbers are explained", () => {
   assert.ok(!scraper.lines.join(" ").includes("abc"));
   const farm = explainAbuseFlag("coin_farming",
     JSON.stringify({ detector: "event_claim_device_chain", cluster_accounts: 4, cluster_reward_coins: 300 }), 75, "id");
-  assert.ok(farm.lines.some((l) => l.includes("4 akun") && l.includes("300")));
+  assert.ok(farm.lines.some((l) => l.includes("4 akun dalam satu kelompok")));
+  assert.ok(!farm.lines.join(" ").includes("300"), "angka koin hadiah tidak ditampilkan");
   const plag = explainAbuseFlag("plagiarism",
     JSON.stringify({ detector: "shingle_similarity", similarity: 0.82, source_novel: "asli", source_chapter: 3 }), 90, "id");
   assert.ok(plag.lines.some((l) => l.includes("82%")));

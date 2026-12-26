@@ -889,12 +889,14 @@ type adminUser struct {
 	AccountType *string `json:"account_type"`
 	Username    *string `json:"username"`
 	Email       string  `json:"email"`
-	// AkspenRole/EmailVerified are only filled by the create
-	// response (POST /admin/users), where the requested AKSPEN
-	// role (member/admin/admin_utama/super_admin) is known;
-	// list/detail rows omit them.
-	AkspenRole    string `json:"akspen_role,omitempty"`
-	EmailVerified *bool  `json:"email_verified,omitempty"`
+	// AkspenRole is the AKSPEN-facing role derived in
+	// finalizeAdminUser: member/admin (biasa, custom grant
+	// set)/admin_utama (no admin_permissions rows)/super_admin.
+	// Stored role alone cannot tell Admin biasa from Admin
+	// Utama (both users.role='admin'); PermissionsCustom can.
+	AkspenRole        string `json:"akspen_role,omitempty"`
+	PermissionsCustom bool   `json:"permissions_custom"`
+	EmailVerified     *bool  `json:"email_verified,omitempty"`
 	// Role/Roles are the activity-derived display roles (same
 	// composeRoles as /me): a fresh creator reads "creator", an
 	// editor with no book reads "editor" — never the stored
@@ -912,6 +914,10 @@ type adminUser struct {
 	Classification string    `json:"classification"`
 	Capabilities   []string  `json:"capabilities"`
 	CreatedAt      time.Time `json:"created_at"`
+	// SuspendedAt hanya diisi listAdminUsers: panel member
+	// membutuhkannya untuk status Banned/Aktif + tombol Buka
+	// Banned; tanpa ini semua member tampil Aktif.
+	SuspendedAt *time.Time `json:"suspended_at,omitempty"`
 }
 
 // adminUserCols: capabilities union stored rows with activity-derived
@@ -952,7 +958,8 @@ const adminCapabilitiesExpr = `COALESCE((SELECT array_agg(capability ORDER BY ca
 const adminUserCols = `u.id::text, u.display_name, u.full_name, u.account_type,
 	u.username::text, u.email::text, u.role,
 	` + adminCapabilitiesExpr + `,
-	u.created_at`
+	u.created_at,
+	EXISTS (SELECT 1 FROM admin_permissions ap WHERE ap.user_id = u.id)`
 
 // classifyUser maps account_type (000059, the registration
 // choice) to the console grouping. Staff keep their staff role
@@ -997,19 +1004,32 @@ func finalizeAdminUser(usr *adminUser) {
 	}
 	usr.Roles = composeRoles(usr.StoredRole, usr.AccountType, hasBook, caps)
 	usr.Role = usr.Roles[0]
+	switch {
+	case usr.StoredRole == "super_admin":
+		usr.AkspenRole = "super_admin"
+	case usr.StoredRole == "admin" && usr.PermissionsCustom:
+		usr.AkspenRole = "admin"
+	case usr.StoredRole == "admin":
+		usr.AkspenRole = "admin_utama"
+	default:
+		usr.AkspenRole = "member"
+	}
 }
 
 func scanAdminUser(row pgx.Row) (adminUser, error) {
 	var usr adminUser
 	err := row.Scan(&usr.ID, &usr.DisplayName, &usr.FullName,
 		&usr.AccountType, &usr.Username, &usr.Email, &usr.Role,
-		&usr.Capabilities, &usr.CreatedAt)
+		&usr.Capabilities, &usr.CreatedAt, &usr.PermissionsCustom)
 	finalizeAdminUser(&usr)
 	return usr, err
 }
 
-// listAdminUsers searches display_name/email (ILIKE, wildcards escaped
-// so q is always a literal substring). The platform system user is
+// listAdminUsers searches display_name/full_name/username/email
+// (ILIKE, wildcards escaped so q is always a literal substring)
+// with limit/offset paging plus the matching total, so the admin
+// panel can say honestly "200 dari N" instead of silently
+// truncating at the page cap. The platform system user is
 // excluded: it is not a person and must never be role-managed.
 func (s *server) listAdminUsers(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
@@ -1031,17 +1051,34 @@ func (s *server) listAdminUsers(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = min(n, 200)
 	}
+	offset := 0
+	if v := q.Get("offset"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return
+		}
+		offset = min(n, 100000)
+	}
 
-	query := `SELECT ` + adminUserCols + ` FROM users u WHERE u.id <> $1 AND u.deleted_at IS NULL`
+	where := ` FROM users u WHERE u.id <> $1 AND u.deleted_at IS NULL`
 	args := []any{coins.PlatformUserID}
 	if search != "" {
 		esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search)
 		args = append(args, "%"+esc+"%")
-		query += ` AND (u.display_name ILIKE $2 OR u.email::text ILIKE $2)`
+		where += ` AND (u.display_name ILIKE $2 OR u.full_name ILIKE $2` +
+			` OR u.username::text ILIKE $2 OR u.email::text ILIKE $2)`
 	}
-	args = append(args, limit)
+	var total int
+	if err := s.pool.QueryRow(r.Context(),
+		`SELECT count(*)`+where, args...).Scan(&total); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	query := `SELECT ` + adminUserCols + `, u.suspended_at` + where
+	args = append(args, limit, offset)
 	query += ` ORDER BY u.created_at DESC, u.id LIMIT $` +
-		strconv.Itoa(len(args))
+		strconv.Itoa(len(args)-1) + ` OFFSET $` + strconv.Itoa(len(args))
 
 	rows, err := s.pool.Query(r.Context(), query, args...)
 	if err != nil {
@@ -1051,18 +1088,26 @@ func (s *server) listAdminUsers(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	users := []adminUser{}
 	for rows.Next() {
-		usr, err := scanAdminUser(rows)
+		var usr adminUser
+		err := rows.Scan(&usr.ID, &usr.DisplayName, &usr.FullName,
+			&usr.AccountType, &usr.Username, &usr.Email, &usr.Role,
+			&usr.Capabilities, &usr.CreatedAt, &usr.PermissionsCustom,
+			&usr.SuspendedAt)
 		if err != nil {
 			s.serverError(w, err)
 			return
 		}
+		finalizeAdminUser(&usr)
 		users = append(users, usr)
 	}
 	if err := rows.Err(); err != nil {
 		s.serverError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"users": users})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"users": users, "total": total, "limit": limit,
+		"offset": offset, "has_more": offset+len(users) < total,
+	})
 }
 
 type patchUserFullNameBody struct {
@@ -1158,12 +1203,61 @@ type patchUserRoleBody struct {
 	Role string `json:"role"`
 }
 
-// patchUserRole changes a user's primary role. Guard rails: the new
-// role can never be super_admin here (only a Super User creating a
-// fresh account via POST /admin/users may mint one), a super
-// admin cannot change their own role, and the platform system user is
-// untouchable (404, as if it did not exist). Demoting an admin — or
-// another super admin — to a lower role is allowed.
+// patchUserRolePlan maps a requested AKSPEN role to the stored
+// role plus what must happen to admin_permissions rows. The model:
+// no rows = Admin Utama (full default set), sentinel/granular rows
+// = Admin biasa (only explicit grants). Editing someone INTO Admin
+// biasa must therefore write the sentinel — the old handler only
+// flipped users.role, so a promoted Member silently became Admin
+// Utama. Pure, unit-tested.
+//
+//	permClear      delete all rows (Admin Utama / demosi ke Member)
+//	permSentinel   replace rows with sentinel only (promosi
+//	               Member/Super -> Admin biasa: grant lama yang
+//	               nyangkut tidak boleh bangkit lagi)
+//	permEnsure     Admin -> Admin biasa: pertahankan grant kustom
+//	               yang ada; Admin Utama (tanpa baris) dapat
+//	               sentinel kosong, jadi benar-benar terbatas
+type patchUserRolePlan struct {
+	akspenRole  string
+	storedRole  string
+	accountType *string
+	permMode    string // "clear" | "sentinel" | "ensure"
+	custom      bool   // permissions_custom sesudah perubahan
+}
+
+func planPatchUserRole(oldStoredRole string, requested string) (patchUserRolePlan, bool) {
+	switch requested {
+	case "reader", "author":
+		// Legacy stored roles; AKSPEN-facing both are Member.
+		return patchUserRolePlan{akspenRole: "member", storedRole: requested,
+			accountType: accountTypeForRole(requested), permMode: "clear"}, true
+	}
+	akspenRole, storedRole, accountType, customPerms, ok := akspenCreateRole(requested)
+	if !ok || requested == "" || akspenRole == "super_admin" {
+		// Super User tidak pernah lahir dari patch peran (hanya
+		// akun baru via POST /admin/users oleh Super User).
+		return patchUserRolePlan{}, false
+	}
+	plan := patchUserRolePlan{akspenRole: akspenRole, storedRole: storedRole,
+		accountType: accountType, custom: customPerms}
+	switch {
+	case akspenRole == "admin" && oldStoredRole == "admin":
+		plan.permMode = "ensure"
+	case akspenRole == "admin":
+		plan.permMode = "sentinel"
+	default: // member / admin_utama
+		plan.permMode = "clear"
+	}
+	return plan, true
+}
+
+// patchUserRole changes a user's role (PATCH /admin/users/{id}/role,
+// Super User only via route + actionRoleChange). Accepts AKSPEN
+// roles member|admin|admin_utama plus legacy reader|author;
+// super_admin is rejected here. Guard rails: a super admin cannot
+// change their own role and the platform system user is untouchable
+// (404). Demoting an admin — or another super admin — is allowed.
 func (s *server) patchUserRole(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	if !requireStaffAction(w, u, actionRoleChange) {
@@ -1178,11 +1272,7 @@ func (s *server) patchUserRole(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &body, 4096, false) {
 		return
 	}
-	role := strings.ToLower(strings.TrimSpace(body.Role))
-	if role != "reader" && role != "author" && role != "admin" {
-		writeError(w, http.StatusBadRequest, "invalid_role")
-		return
-	}
+	requested := strings.ToLower(strings.TrimSpace(body.Role))
 	if strings.EqualFold(id, u.ID) {
 		writeError(w, http.StatusBadRequest, "cannot_change_own_role")
 		return
@@ -1195,10 +1285,14 @@ func (s *server) patchUserRole(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var oldRole string
+	var oldCustom bool
 	err = tx.QueryRow(ctx,
-		`SELECT role FROM users
+		`SELECT role,
+		        EXISTS (SELECT 1 FROM admin_permissions
+		                 WHERE user_id = users.id)
+		   FROM users
 		  WHERE id = $1 AND id <> $2 AND deleted_at IS NULL FOR UPDATE`,
-		id, coins.PlatformUserID).Scan(&oldRole)
+		id, coins.PlatformUserID).Scan(&oldRole, &oldCustom)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "user_not_found")
 		return
@@ -1207,20 +1301,50 @@ func (s *server) patchUserRole(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	plan, ok := planPatchUserRole(oldRole, requested)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid_role")
+		return
+	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE users SET role = $2, account_type = $3, updated_at = now()
 		  WHERE id = $1`,
-		id, role, accountTypeForRole(role)); err != nil {
+		id, plan.storedRole, plan.accountType); err != nil {
 		s.serverError(w, err)
 		return
 	}
-	if oldRole != role {
-		// Privilege level changed: old sessions die (a promoted
-		// reader session must not silently become a staff
-		// session with a reader-length refresh token, and a
-		// demoted admin must re-login as an ordinary user), and
-		// a demoted admin's custom grants are cleared so they
-		// cannot resurrect on a later re-promotion.
+	// Sentinel/grant rows dalam transaksi yang sama: tidak ada
+	// jendela Admin biasa tanpa baris (= Admin Utama penuh).
+	switch plan.permMode {
+	case "clear":
+		if _, err := tx.Exec(ctx,
+			`DELETE FROM admin_permissions WHERE user_id = $1`, id); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	case "sentinel":
+		if err := setAdminPermissionsTx(ctx, tx, u.ID, id, nil, false); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	case "ensure":
+		// Grant kustom yang ada dipertahankan apa adanya;
+		// sentinel disisipkan hanya bila belum ada baris sama
+		// sekali (Admin Utama -> Admin biasa) atau grant lama
+		// belum punya sentinel.
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO admin_permissions (user_id, permission, granted_by)
+			 VALUES ($1, $2, $3)
+			 ON CONFLICT (user_id, permission) DO NOTHING`,
+			id, customPermissionSentinel, u.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if oldRole != plan.storedRole || oldCustom != plan.custom {
+		// Privilege level changed (termasuk Admin Utama <->
+		// Admin biasa yang stored role-nya sama): sesi lama
+		// mati, login ulang dengan level baru.
 		if _, err := tx.Exec(ctx,
 			`UPDATE refresh_tokens SET revoked_at = now(),
 			        revoked_reason = 'logout'
@@ -1228,17 +1352,11 @@ func (s *server) patchUserRole(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
-		if oldRole == "admin" && role != "admin" {
-			if _, err := tx.Exec(ctx,
-				`DELETE FROM admin_permissions WHERE user_id = $1`,
-				id); err != nil {
-				s.serverError(w, err)
-				return
-			}
-		}
 	}
 	if err := auditAdminTx(ctx, tx, u.ID, "user.role_change", "user", id,
-		map[string]any{"from": oldRole, "to": role}); err != nil {
+		map[string]any{"from": oldRole, "to": plan.storedRole,
+			"akspen_role":        plan.akspenRole,
+			"permissions_custom": plan.custom}); err != nil {
 		s.serverError(w, err)
 		return
 	}

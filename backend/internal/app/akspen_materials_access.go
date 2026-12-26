@@ -1,10 +1,9 @@
 package app
 
-// Studio Materi AKSPEN RUSA: admin ke atas langsung boleh
-// menulis/mengelola materi, tanpa izin khusus (Rizieq,
-// 2026-12-26: kartu Izin Studio Materi dihapus). Guard tetap
-// requireStaffAction(actionMaterialsWrite) di handler CRUD;
-// userCan meloloskan semua admin untuk aksi itu.
+// Studio Materi AKSPEN RUSA: Super User + Admin Utama selalu
+// boleh menulis/mengelola materi; Admin biasa hanya dengan
+// izin can_write_materials eksplisit. Guard
+// requireStaffAction(actionMaterialsWrite) di handler CRUD.
 
 import "net/http"
 
@@ -25,7 +24,9 @@ func (s *server) uploadAkspenMaterialImage(w http.ResponseWriter, r *http.Reques
 }
 
 // getAkspenMaterialsAccess: GET /admin/akspen-materials/access —
-// aktor admin ke atas selalu boleh membuka Studio Materi.
+// staff boleh bertanya; jawabannya izin aslinya (Admin biasa
+// tanpa can_write_materials dapat false, bukan 403, supaya UI
+// bisa menampilkan keadaan terkunci).
 func (s *server) getAkspenMaterialsAccess(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	if !isAdmin(u) {
@@ -33,6 +34,6 @@ func (s *server) getAkspenMaterialsAccess(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"can_write_materials": true,
+		"can_write_materials": userCan(u, actionMaterialsWrite),
 	})
 }

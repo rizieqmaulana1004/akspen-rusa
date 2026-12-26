@@ -20,3 +20,9 @@ test("ordinary users always land on Beranda, next is ignored", () => {
   assert.equal(postLoginDestination(undefined, "/"), "/");
   assert.equal(postLoginDestination(null, "/library"), "/");
 });
+
+test("must_change_password mendarat di form kata sandi Pengaturan", () => {
+  assert.equal(postLoginDestination("reader", "/", true), "/pengaturan#kata-sandi");
+  assert.equal(postLoginDestination("admin", "/admin", true), "/pengaturan#kata-sandi");
+  assert.equal(postLoginDestination("reader", "/", false), "/");
+});

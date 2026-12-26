@@ -52,7 +52,8 @@ test("preview: satu pintu Kembali ke Studio di header pill blur, tanpa dobel di 
   assert.ok(preview.includes("const studioHref = `/studio/novels/${slug}`"));
   assert.ok(preview.includes("rounded-full border border-ink/10 bg-white/80"));
   assert.ok(preview.includes("backdrop-blur-xl"));
-  assert.ok(preview.includes("aks-badge aks-badge-success !rounded-full"));
+  assert.ok(preview.includes("aks-badge !rounded-full !px-2.5 !py-1"));
+  assert.ok(preview.includes("Draf pribadi"), "badge draf pribadi");
   assert.ok(preview.includes('className="aks-page-in mx-auto w-full max-w-[760px]'));
   assert.ok(!preview.includes("mt-14 flex flex-wrap"), "baris aksi bawah dobel hilang");
 });
@@ -154,7 +155,6 @@ test("Struktur Konflik is full-screen: no headbar/word bar/badge, floating contr
     graph.split("setToolbarVisible(false)").length - 1 >= 6,
     "pan/node-move/connect/edge/pinch/wheel hide the toolbar",
   );
-  assert.ok(graph.includes("aria-hidden={!toolbarVisible}"));
   assert.ok(graph.includes("inert={!toolbarVisible}"));
   assert.ok(
     graph.includes(
@@ -257,7 +257,7 @@ test("drawer Alat Tulis + Novel Ini pinned bottom, expand upward", () => {
   // header/+Tambah/back stay on screen even on short viewports.
   assert.equal(
     editor.split("max-h-[max(0px,min(40dvh,calc(100dvh_-_26rem)))]").length - 1,
-    2,
+    1,
   );
   // Chapter list shows directly: no "Bab & Dokumen" section
   // header/toggle (Rizieq corrected 2026-12-18 — the logo stays,
@@ -348,19 +348,15 @@ test("floating editor toolbar sinks on scroll, rises on empty tap", () => {
   assert.ok(editor.includes('"pointer-events-none opacity-0"'), "hidden state inert visually");
 });
 
-test("publish button invisible text-only in editor top bar", () => {
+test("simpan draf pribadi: tombol pending 44px, tanpa Terbitkan publik", () => {
   const editor = read("components/WriteEditorClient.tsx");
-  const at = editor.indexOf("void publishChanges();");
-  assert.ok(at > -1, "publish toggle present");
-  const btn = editor.slice(at, at + 2600);
-  assert.ok(btn.includes("min-h-[44px]"), "easy tap target despite invisible chrome");
-  assert.ok(btn.includes("px-2 text-sm font-bold"), "bold ice-blue text only");
-  assert.ok(!btn.includes("bg-ice-calm"), "no filled background");
-  assert.ok(!btn.includes("ring-1"), "no frame");
-  assert.ok(btn.includes("t.wrPublish"), "Terbitkan label stays");
-  assert.ok(btn.includes("t.wrPublishedBtn"), "published reads Terbit, not Jadikan Draf");
-  assert.ok(editor.includes("{t.wrUnpublish}</span>"), "Jadikan Draf lives in overflow menu");
-  assert.ok(btn.includes('"Terjadwal"'), "Terjadwal label stays");
+  const at = editor.indexOf("void publishChanges()}");
+  assert.ok(at > -1, "publish pending present");
+  const btn = editor.slice(Math.max(0, at - 400), at + 600);
+  assert.ok(btn.includes("min-h-[44px]"), "target sentuh 44px");
+  assert.ok(editor.includes("Simpan sebagai draf pribadi"));
+  assert.ok(!editor.includes("t.wrPublish"), "tidak ada Terbitkan publik");
+  assert.ok(!editor.includes("Terjadwal"), "tidak ada jadwal terbit publik");
 });
 
 test("removed editor features stay gone: scene goal, reader comments, sprint, quick jump", () => {
@@ -401,12 +397,12 @@ test("editor polish A+B+C: pill blur toolbar, drawer, focus chrome", () => {
   assert.ok(editor.includes("rounded-full border border-ice-deep/10 bg-white/85"), "desktop rail floating pill");
   assert.ok(editor.includes("inset-x-2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))]"), "mobile bar floating inset");
   assert.ok(editor.includes("rounded-[24px] border border-ice-deep/15 bg-white/85"), "mobile bar pill blur");
-  assert.ok(editor.includes("bg-white/85 px-2 shadow-lift backdrop-blur"), "header blur");
+  assert.ok(editor.includes("bg-white/85 px-2 shadow-[0_12px_32px_-16px"), "header blur");
   // B drawer: blur backdrop, rounded on phone, attached desktop.
   assert.ok(editor.includes("bg-navy-deeper/50 backdrop-blur-sm"), "drawer backdrop blur");
-  assert.ok(editor.includes("rounded-[28px] border border-ink/[0.06] bg-white/80"), "drawer floating blur phone");
+  assert.ok(editor.includes("rounded-[28px] border border-ink/[0.06] bg-white/70"), "drawer floating blur phone");
   assert.ok(editor.includes("lg:w-[340px]"), "drawer floating card desktop");
-  assert.ok(editor.includes("mx-2 mt-2 flex h-12"), "header floating pill");
+  assert.ok(editor.includes("mx-2 mt-2 flex min-h-[52px]"), "header floating pill");
   assert.ok(editor.includes("aks-drawer-panel-right absolute inset-y-2 right-2"), "right panel floating");
   assert.ok(!editor.includes("rounded-[10px]"), "no square chrome radius left");
   // C focus: tap/mouse reveals floating chrome, auto-hides.
@@ -418,13 +414,12 @@ test("editor polish A+B+C: pill blur toolbar, drawer, focus chrome", () => {
 
 test("editor header one line on phones: icon, truncated title, status, compact pill", () => {
   const editor = read("components/WriteEditorClient.tsx");
-  assert.ok(editor.includes('<span className="max-sm:hidden">{t.wrOpenChapterList}</span>'), "Daftar bab label hidden on phones, icon only");
+  assert.ok(editor.includes("aria-label={t.wrOpenChapterList}"), "Daftar bab ikon + aria-label");
   assert.ok(editor.includes('className="flex min-w-0 flex-1 items-center gap-1.5"'), "title + status share one line");
   assert.ok(editor.includes("max-[360px]:hidden"), "status pill drops on narrowest phones");
-  assert.ok(editor.includes("`✓ ${t.wrPublishedBtn}`"), "published state is short Terbit text");
-  assert.ok(editor.includes("settings.isPublished && !isScheduled && ("), "unpublish menu item only when live");
-  // Word bar compact: count/minimum, no long sentence.
-  assert.ok(editor.includes("/${MIN_CHAPTER_WORDS} ${t.words}"), "compact count/minimum");
+  assert.ok(!editor.includes("t.wrPublishedBtn"), "tidak ada status Terbit publik");
+  // Word bar ringkas: jumlah kata + Draf pribadi.
+  assert.ok(editor.includes("· Draf pribadi"), "word bar draf pribadi");
   assert.ok(!editor.includes("t.pubMinWords\n"), "long minimum sentence gone from word bar");
 });
 
@@ -446,7 +441,7 @@ test("struktur konflik + dokumen pribadi tema pill blur", () => {
   assert.ok(graph.includes('filter="url(#nv-node-shadow)"'), "node soft shadow");
   assert.ok(graph.includes("selected || connectSource || connectTarget ? 2 : 1"), "thin node stroke");
   // Panel + hint blur membulat.
-  assert.ok(graph.includes("rounded-[24px] border border-ice-deep/15 bg-white/90"), "node panel blur");
+  assert.ok(graph.includes("rounded-[24px] border border-ice-deep/15 bg-white/70"), "node panel blur");
   assert.ok(graph.includes("rounded-full border border-ice-deep/15 bg-white/85 px-4 py-2"), "connect hint pill blur");
   assert.ok(!graph.includes("rounded-lg"), "no square graph chrome");
   // Header struktur: judul + status pill.
@@ -462,7 +457,7 @@ test("sidebar elegan + animasi halus ala iPhone", () => {
   const editor = read("components/WriteEditorClient.tsx");
   const css = read("app/globals.css");
   // Sidebar: panel blur membulat, pemilih pill, + Tambah pill ringkas.
-  assert.ok(editor.includes("bg-white/80 text-ink shadow-lift backdrop-blur-xl"), "drawer blur panel");
+  assert.ok(editor.includes("bg-white/70 text-ink shadow-lift backdrop-blur-xl"), "drawer blur panel");
   assert.ok(editor.includes("min-h-[44px] w-full rounded-full border border-transparent bg-ink/[0.04]"), "novel picker pill");
   assert.ok(editor.includes("min-h-[42px] w-full items-center justify-center gap-1.5 rounded-full bg-ice-calm"), "+ Tambah pill ringkas");
   // Badge status pill lembut, baris bab membulat.
@@ -477,7 +472,7 @@ test("sidebar elegan + animasi halus ala iPhone", () => {
   assert.ok(css.includes("transform: translateX(-108%) scale(0.99)"), "drawer slide+scale");
   assert.ok(css.includes("cubic-bezier(0.32, 0.72, 0, 1)"), "iOS spring easing");
   assert.ok(css.includes("transform: translateY(4px) scale(0.96)"), "popover scale+fade");
-  assert.ok(css.includes("transform: translateY(28px) scale(0.98)"), "dialog rise+scale");
+  assert.ok(css.includes("transform: translateY(14px) scale(0.96)"), "dialog rise+scale");
   assert.ok(editor.includes("aks-editor-toolbar"), "toolbar sink/rise smooth");
   // Reduced motion mematikan semuanya.
   assert.ok(css.includes(".aks-accordion,\n    .aks-editor-toolbar,"), "reduced motion accordion+toolbar");
@@ -485,11 +480,11 @@ test("sidebar elegan + animasi halus ala iPhone", () => {
 
 test("draf perubahan bab terbit: badge + Terbitkan/Buang Perubahan (000082)", () => {
   // Rizieq 2026-12-20: edit bab terbit tidak langsung berubah.
-  assert.ok(editor.includes('"Ada perubahan belum diterbitkan"'));
-  assert.ok(editor.includes('"Pembaca masih membaca versi terbit."'));
-  assert.ok(editor.includes('"Terbitkan Perubahan"'));
+  assert.ok(editor.includes('"Ada perubahan tersimpan"'));
+  assert.ok(editor.includes('"Perubahan ini hanya terlihat olehmu."'));
+  assert.ok(editor.includes('"Simpan sebagai draf pribadi"'));
   assert.ok(editor.includes('"Buang Perubahan"'));
-  assert.ok(editor.includes("publishPendingEdit(slug, number)"));
+  assert.ok(editor.includes("saveNow({ manual: true })"), "simpan draf pribadi manual");
   assert.ok(editor.includes("discardPendingEdit(slug, number)"));
   assert.ok(editor.includes("setHasPendingEdit(saved.hasPendingEdit)"));
   assert.ok(editor.includes("chapter.hasPendingEdit"));

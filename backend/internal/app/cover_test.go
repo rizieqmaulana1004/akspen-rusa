@@ -40,6 +40,7 @@ func postCoverJob(t *testing.T, authorToken, slug string, budget int) map[string
 }
 
 func TestIllustratorProfileAndCapability(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	token, _, _ := register(t, "reader", "id")
 
@@ -103,6 +104,7 @@ func TestIllustratorProfileAndCapability(t *testing.T) {
 }
 
 func TestCoverCommissionFlow(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, author := register(t, "author", "id")
 	plainToken, _, _ := register(t, "reader", "id")
@@ -297,6 +299,7 @@ func TestCoverCommissionFlow(t *testing.T) {
 }
 
 func TestCoverInsufficientBalanceAndCancelRefund(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, author := register(t, "author", "id")
 	illustratorToken, _ := makeIllustrator(t)

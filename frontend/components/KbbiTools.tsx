@@ -23,7 +23,7 @@ import { CategoryFilter } from "@/components/CategoryFilter";
 function Title({ id, children, sub }: { id: string; children: string; sub: string }) {
   return (
     <div>
-      <h2 id={id} className="aks-section-title">{children}</h2>
+      <h1 id={id} className="aks-section-title">{children}</h1>
       <span aria-hidden="true" className="mt-2 block h-[2px] w-14 rounded-full bg-ice" />
       <p className="mt-2.5 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">
         {sub}
@@ -49,6 +49,7 @@ export function KbbiSection() {
   const [input, setInput] = useState("");
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [activeSuggestion, setActiveSuggestion] = useState(-1);
   const [state, setState] = useState<LookupState>({ kind: "idle" });
   const [popupOpen, setPopupOpen] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -78,6 +79,7 @@ export function KbbiSection() {
       void fetchKbbiAutocomplete(q).then((list) => {
         if (suggestRef.current !== request) return;
         setSuggestions(list);
+        setActiveSuggestion(-1);
         setShowSuggestions(list.length > 0);
       });
     }, 350);
@@ -141,24 +143,48 @@ export function KbbiSection() {
               onChange={(e) => onInputChange(e.target.value)}
               onFocus={() => setShowSuggestions(suggestions.length > 0)}
               onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
-              onKeyDown={(e) => { if (e.key === "Escape") setShowSuggestions(false); }}
-              placeholder="Contoh: merubah, dialog, abadi…"
+              role="combobox"
+              aria-expanded={showSuggestions}
+              aria-controls="kbbi-suggestions"
+              aria-activedescendant={activeSuggestion >= 0 ? `kbbi-suggestion-${activeSuggestion}` : undefined}
+              aria-autocomplete="list"
+              onKeyDown={(e) => {
+                if (e.key === "Escape") { setShowSuggestions(false); setActiveSuggestion(-1); }
+                else if (e.key === "ArrowDown" && suggestions.length > 0) {
+                  e.preventDefault(); setShowSuggestions(true);
+                  setActiveSuggestion((i) => (i + 1) % suggestions.length);
+                } else if (e.key === "ArrowUp" && suggestions.length > 0) {
+                  e.preventDefault(); setShowSuggestions(true);
+                  setActiveSuggestion((i) => (i <= 0 ? suggestions.length - 1 : i - 1));
+                } else if (e.key === "Enter" && showSuggestions && activeSuggestion >= 0) {
+                  e.preventDefault();
+                  void lookup(suggestions[activeSuggestion], false);
+                } else if (e.key === "Home" && showSuggestions) {
+                  e.preventDefault(); setActiveSuggestion(0);
+                } else if (e.key === "End" && showSuggestions) {
+                  e.preventDefault(); setActiveSuggestion(suggestions.length - 1);
+                }
+              }}
+              placeholder="Contoh: mengubah, dialog, abadi…"
               autoComplete="off"
               className="aks-input mt-0"
             />
             {showSuggestions ? (
               <ul
+                id="kbbi-suggestions"
                 aria-label="Saran kata"
                 role="listbox"
                 className="aks-dropdown absolute inset-x-0 top-[calc(100%+6px)] z-30 max-h-72 overflow-y-auto overscroll-contain rounded-xl border border-ink/10 shadow-lift dark:border-white/10"
               >
-                {suggestions.map((word) => (
-                  <li key={word}>
+                {suggestions.map((word, i) => (
+                  <li key={word} role="option" id={`kbbi-suggestion-${i}`} aria-selected={i === activeSuggestion}>
                     <button
                       type="button"
+                      tabIndex={-1}
                       onMouseDown={(e) => e.preventDefault()}
+                      onMouseEnter={() => setActiveSuggestion(i)}
                       onClick={() => void lookup(word, false)}
-                      className="flex min-h-[44px] w-full items-center break-words px-4 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft/70 dark:text-white/85 dark:hover:bg-white/[0.06]"
+                      className={`flex min-h-[44px] w-full items-center break-words px-4 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft/70 dark:text-white/85 dark:hover:bg-white/[0.06] ${i === activeSuggestion ? "bg-ice-soft/70 dark:bg-white/[0.06]" : ""}`}
                     >
                       {word}
                     </button>
@@ -191,8 +217,8 @@ export function KbbiSection() {
             {/* Status kata baku lokal: tampil apa pun hasil API. */}
             {baku ? (
               <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm leading-6 text-danger dark:bg-danger/10 dark:text-danger-bright">
-                <strong>{`“${checkedWord}” tidak baku.`}</strong>{" "}
-                {`Bentuk bakunya “${baku}”.`}{" "}
+                <strong>{`“${checkedWord}” tidak baku.`}</strong>
+                {` Bentuk bakunya “${baku}”. `}
                 <button
                   type="button"
                   onClick={() => void lookup(baku, false)}
@@ -246,7 +272,7 @@ export function KbbiSection() {
                           <button
                             type="button"
                             onClick={() => void lookup(word, false)}
-                            className="inline-flex min-h-[40px] items-center rounded-full border border-ice/40 bg-ice-soft/70 px-3.5 text-sm font-semibold text-ice-deep transition hover:border-ice dark:border-ice/30 dark:bg-ice/10 dark:text-ice-bright"
+                            className="inline-flex min-h-[44px] items-center rounded-full border border-ice/40 bg-ice-soft/70 px-3.5 text-sm font-semibold text-ice-deep transition hover:border-ice dark:border-ice/30 dark:bg-ice/10 dark:text-ice-bright"
                           >
                             {word}
                           </button>
@@ -273,7 +299,7 @@ export function KbbiSection() {
                   ) : null}
                   {state.result.entry.fromCache ? (
                     <span className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-bold text-ink/55 dark:bg-white/[0.08] dark:text-white/55">
-                      dari cache
+                      tersimpan
                     </span>
                   ) : null}
                 </h3>
@@ -306,7 +332,7 @@ export function KbbiSection() {
                           <button
                             type="button"
                             onClick={() => void lookup(word, false)}
-                            className="inline-flex min-h-[40px] items-center rounded-full border border-ice/40 bg-ice-soft/70 px-3.5 text-sm font-semibold text-ice-deep transition hover:border-ice dark:border-ice/30 dark:bg-ice/10 dark:text-ice-bright"
+                            className="inline-flex min-h-[44px] items-center rounded-full border border-ice/40 bg-ice-soft/70 px-3.5 text-sm font-semibold text-ice-deep transition hover:border-ice dark:border-ice/30 dark:bg-ice/10 dark:text-ice-bright"
                           >
                             {word}
                           </button>
@@ -322,13 +348,13 @@ export function KbbiSection() {
 
                 {state.result.entry.antonyms.length > 0 ? (
                   <p className="mt-3 text-sm leading-6 text-ink/70 dark:text-white/70">
-                    <strong className="text-ink dark:text-white">Antonim:</strong>{" "}
+                    <strong className="text-ink dark:text-white">{`Antonim: `}</strong>
                     {state.result.entry.antonyms.join(", ")}
                   </p>
                 ) : null}
                 {state.result.entry.etymology ? (
                   <p className="mt-2 text-sm leading-6 text-ink/70 dark:text-white/70">
-                    <strong className="text-ink dark:text-white">Etimologi:</strong>{" "}
+                    <strong className="text-ink dark:text-white">{`Etimologi: `}</strong>
                     {state.result.entry.etymology}
                   </p>
                 ) : null}

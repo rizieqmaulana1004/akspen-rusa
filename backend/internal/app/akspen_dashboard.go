@@ -23,7 +23,9 @@ import (
 
 func (s *server) adminAkspenDashboard(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaff(w, u) {
+	// Nama/email/copas member: Admin biasa hanya dengan
+	// izin dashboard_read eksplisit.
+	if !requireStaffAction(w, u, actionDashboardRead) {
 		return
 	}
 	var d struct {
@@ -129,12 +131,12 @@ ORDER BY max(s.last_seen_at) DESC LIMIT 8`)
 // belum punya event tercatat.
 func (s *server) copasTerdeteksi(r *http.Request) []map[string]any {
 	type tempat struct {
-		Path      string `json:"path"`
-		Judul     string `json:"judul"`
-		Cuplikan  string `json:"cuplikan"`
-		Jenis     string `json:"jenis"`
-		Jumlah    int64  `json:"jumlah"`
-		Terakhir  string `json:"terakhir"`
+		Path     string `json:"path"`
+		Judul    string `json:"judul"`
+		Cuplikan string `json:"cuplikan"`
+		Jenis    string `json:"jenis"`
+		Jumlah   int64  `json:"jumlah"`
+		Terakhir string `json:"terakhir"`
 	}
 	type orang struct {
 		NamaLengkap string   `json:"nama_lengkap"`

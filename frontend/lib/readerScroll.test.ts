@@ -130,23 +130,17 @@ test("scrollTopForPercent inverts segmentScrollPercent", () => {
   assert.equal(scrollTopForPercent(1000, 500, 800, 80), 1000); // short segment
 });
 
-test("paywall predicate is fail-closed: priced means locked", () => {
-  // The bypass row: Bab 2 priced 5 coins with is_locked lost.
-  assert.equal(isPaywalledChapter({ isLocked: false, unlockCostCoins: 5 }), true);
-  assert.equal(isPaywalledChapter({ isLocked: true, unlockCostCoins: 5 }), true);
-  assert.equal(isPaywalledChapter({ isLocked: true, unlockCostCoins: 0 }), true);
-  assert.equal(isPaywalledChapter({ isLocked: false, unlockCostCoins: 0 }), false);
+test("paywall predicate: terkunci = isLocked saja (tanpa koin)", () => {
+  assert.equal(isPaywalledChapter({ isLocked: true }), true);
+  assert.equal(isPaywalledChapter({ isLocked: false }), false);
 });
 
-test("paywalled content renders only with an explicit access grant", () => {
-  const priced = { isLocked: false, unlockCostCoins: 5 };
-  assert.equal(mayRenderChapterContent(priced), false);
-  assert.equal(mayRenderChapterContent({ ...priced, accessGranted: false }), false);
-  assert.equal(mayRenderChapterContent({ ...priced, accessGranted: true }), true);
-  assert.equal(
-    mayRenderChapterContent({ isLocked: false, unlockCostCoins: 0 }),
-    true,
-  );
+test("konten terkunci hanya render dengan access grant eksplisit", () => {
+  const locked = { isLocked: true };
+  assert.equal(mayRenderChapterContent(locked), false);
+  assert.equal(mayRenderChapterContent({ ...locked, accessGranted: false }), false);
+  assert.equal(mayRenderChapterContent({ ...locked, accessGranted: true }), true);
+  assert.equal(mayRenderChapterContent({ isLocked: false }), true);
 });
 
 test("infinite-scroll URL sync adopts the appended chapter, no reset", async () => {

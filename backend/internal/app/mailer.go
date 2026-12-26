@@ -66,13 +66,19 @@ func loadMailerConfig() (cfg mailerConfig, configured bool) {
 }
 
 // appBaseURL is the public frontend origin used for links in
-// transactional mail (APP_BASE_URL, default local dev frontend).
+// transactional mail (APP_BASE_URL). Di luar APP_ENV=dev nilai
+// kosong/localhost tidak pernah dipakai: tautan verifikasi/reset
+// di email produksi tidak boleh menunjuk localhost pembaca.
 func appBaseURL() string {
 	base := strings.TrimRight(strings.TrimSpace(os.Getenv("APP_BASE_URL")), "/")
-	if base == "" {
+	dev := strings.EqualFold(strings.TrimSpace(os.Getenv("APP_ENV")), "dev")
+	if base != "" && (dev || !isLocalhostBase(base)) {
+		return base
+	}
+	if dev {
 		return "http://localhost:3000"
 	}
-	return base
+	return akspenPublicBaseURL
 }
 
 // mailHeaderValue strips CR/LF so a display name or address can

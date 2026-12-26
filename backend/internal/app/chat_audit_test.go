@@ -104,6 +104,7 @@ func startDirect(t *testing.T, access, peerID, body string) (string, response) {
 }
 
 func TestChatInboxSearchPagination(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	tok := chatTok()
 	nameTok := "Zebra" + tok
@@ -234,6 +235,7 @@ func TestChatInboxSearchPagination(t *testing.T) {
 }
 
 func TestChatPeopleLanesAndExactUsername(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	tok := chatTok()
 	nameTok := "Qzx" + tok
@@ -388,6 +390,7 @@ func TestChatPeopleLanesAndExactUsername(t *testing.T) {
 }
 
 func TestChatPeerLastReadAndAdminUnread(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	tok := chatTok()
 	adminAccess, adminID := makeStaff(t, "admin")
@@ -516,6 +519,7 @@ func TestChatPeerLastReadAndAdminUnread(t *testing.T) {
 }
 
 func TestChatReportBlockStaffSuspendedPeer(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	tok := chatTok()
 	adminAccess, adminID := makeStaff(t, "admin")
@@ -641,6 +645,7 @@ func TestChatReportBlockStaffSuspendedPeer(t *testing.T) {
 }
 
 func TestChatNewConversationCapCountsOnlyMine(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	tok := chatTok()
 	creatorAccess, _, creator := register(t, "author", "id")

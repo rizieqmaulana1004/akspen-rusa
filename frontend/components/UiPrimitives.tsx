@@ -138,16 +138,54 @@ export function Drawer({
         e.preventDefault();
         e.stopPropagation();
         onCloseRef.current();
+        return;
+      }
+      if (e.key !== "Tab" || !panelRef.current) return;
+      // Focus trap sama seperti ModalShell: Tab tidak boleh
+      // lari ke halaman di belakang drawer.
+      const focusables = Array.from(
+        panelRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((el) => el.getClientRects().length > 0);
+      if (focusables.length === 0) {
+        e.preventDefault();
+        panelRef.current.focus({ preventScroll: true });
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      const inside = active !== null && panelRef.current.contains(active);
+      if (!inside) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus({ preventScroll: true });
+      } else if (e.shiftKey && (active === first || active === panelRef.current)) {
+        e.preventDefault();
+        last.focus({ preventScroll: true });
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus({ preventScroll: true });
       }
     }
     window.addEventListener("keydown", onKeyDown, true);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     panelRef.current?.focus({ preventScroll: true });
+    // Background inert: saudara portal drawer di <body>.
+    const root = panelRef.current?.parentElement ?? null;
+    const inertTargets = Array.from(document.body.children).filter(
+      (el): el is HTMLElement => el instanceof HTMLElement && el !== root,
+    );
+    const wasInert = inertTargets.map((el) => el.inert);
+    inertTargets.forEach((el) => { el.inert = true; });
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
       document.body.style.overflow = prevOverflow;
-      previouslyFocused?.focus?.();
+      inertTargets.forEach((el, i) => { el.inert = wasInert[i]; });
+      if (previouslyFocused?.isConnected) {
+        previouslyFocused.focus({ preventScroll: true });
+      }
     };
   }, []);
 
@@ -169,7 +207,7 @@ export function Drawer({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`aks-drawer-panel ${side === "bottom" ? "aks-sheet-in" : side === "left" ? "aks-slide-left-in" : "aks-slide-right-in"} absolute ${placement} overflow-y-auto overscroll-contain border-ink/10 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lift outline-none dark:border-white/10 dark:bg-graphite-surface ${panelClassName}`}
+        className={`aks-drawer-panel ${side === "bottom" ? "aks-sheet-in" : side === "left" ? "aks-slide-left-in" : "aks-slide-right-in"} absolute ${placement} overflow-y-auto overscroll-contain border-ink/10 bg-white/70 p-5 backdrop-blur-xl pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lift outline-none dark:border-white/10 dark:bg-graphite-surface/70 ${panelClassName}`}
       >
         <div className="flex items-start justify-between gap-4">
           <h2 className="aks-dialog-title min-w-0">{title}</h2>

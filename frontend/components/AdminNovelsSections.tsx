@@ -196,8 +196,7 @@ export function AdminNovels() {
                       {n.title}
                     </p>
                     <p className="mt-0.5 truncate text-[13px] text-ink/60 dark:text-white/60">
-                      {n.author_name} · {n.genre} · {n.published_chapters} bab ·{" "}
-                      {n.reads_count.toLocaleString("id-ID")} pembaca
+                      {`${n.author_name} · ${n.genre} · ${n.published_chapters} bab · ${n.reads_count.toLocaleString("id-ID")} pembaca`}
                     </p>
                   </div>
                   <span
@@ -352,7 +351,7 @@ function PilihanCentang({
         )}
       </div>
       <p className="mt-1.5 text-[13px] font-semibold text-ink/55 dark:text-white/55">
-        {dipilih.length} dipilih
+        {`${dipilih.length} dipilih`}
       </p>
     </div>
   );

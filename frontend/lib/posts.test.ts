@@ -167,9 +167,7 @@ test("fansart/cosplay + adult lock normalization", () => {
   assert.equal(locked?.imageUrl, null);
   assert.equal(locked?.hasImage, true);
   assert.equal(locked?.imageLocked, true);
-  assert.equal(locked?.giftCoins, 25);
   const plain = toCommunityPost(wirePost);
   assert.equal(plain?.kind, "post");
   assert.equal(plain?.isAdult, false);
-  assert.equal(plain?.giftCoins, 0);
 });

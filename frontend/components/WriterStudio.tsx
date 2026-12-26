@@ -38,6 +38,7 @@ import {
   type NovelExportFormat,
 } from "@/lib/api";
 import { ModalShell } from "./ModalShell";
+import { AdminSelect } from "@/components/AdminUi";
 import { useConfirm } from "./ConfirmDialog";
 import { formatDate, studioGenreLabel } from "./StudioUi";
 import { NovelCover } from "./NovelCover";
@@ -158,13 +159,25 @@ function WorksTable({
 }) {
   const { t, lang } = useI18n();
   const [page, setPage] = useState(1);
-  const sorted = useMemo(
-    () =>
-      [...novels].sort((a, b) =>
-        (b.updatedAt || "").localeCompare(a.updatedAt || ""),
-      ),
-    [novels],
-  );
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [sort, setSort] = useState("updated");
+  const sorted = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const rows = novels.filter((n) => {
+      if (q && !`${n.title} ${studioGenreLabel(t, n.genre)}`.toLowerCase().includes(q)) return false;
+      if (statusFilter !== "all" && n.status !== statusFilter) return false;
+      return true;
+    });
+    return [...rows].sort((a, b) =>
+      sort === "title"
+        ? a.title.localeCompare(b.title, lang)
+        : sort === "chapters"
+          ? b.publishedChapters + b.draftChapters - (a.publishedChapters + a.draftChapters)
+          : (b.updatedAt || "").localeCompare(a.updatedAt || ""),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [novels, query, statusFilter, sort, lang]);
   const current = clampPage(page, sorted.length);
   const rows = preview ? sorted.slice(0, 5) : pageSlice(sorted, current);
   // Total kata tidak ada di payload novel: jumlahkan wordCount
@@ -220,7 +233,7 @@ function WorksTable({
     // rowsKey captures slug/updatedAt/chapter-count of visible rows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rowsKey]);
-  if (sorted.length === 0) {
+  if (novels.length === 0) {
     return <p className="aks-card aks-meta mt-3 px-4 py-5 text-center">{t.wr2NoWorks}</p>;
   }
   const statusLabel = (novel: StudioNovel) =>
@@ -231,6 +244,53 @@ function WorksTable({
           : t.wr2StatusOngoing;
   return (
     <div className="mt-3 min-w-0">
+      {!preview ? (
+        <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => { setQuery(e.target.value); setPage(1); }}
+            placeholder={lang === "id" ? "Cari karya…" : "Search works…"}
+            aria-label={lang === "id" ? "Cari karya" : "Search works"}
+            className="aks-input !mt-0 min-h-[44px] w-full rounded-full sm:max-w-xs"
+          />
+          <div className="flex gap-2">
+            <AdminSelect
+              ariaLabel={lang === "id" ? "Filter status karya" : "Filter work status"}
+              className="min-w-0 flex-1 sm:w-44 sm:flex-none"
+              value={statusFilter}
+              onChange={(v) => { setStatusFilter(v); setPage(1); }}
+              options={[
+                { value: "all", label: lang === "id" ? "Semua status" : "All statuses" },
+                { value: "ongoing", label: t.wr2StatusOngoing },
+                { value: "completed", label: t.wr2StatusCompleted },
+                { value: "hiatus", label: t.wr2StatusHiatus },
+              ]} />
+            <AdminSelect
+              ariaLabel={lang === "id" ? "Urutkan karya" : "Sort works"}
+              className="min-w-0 flex-1 sm:w-44 sm:flex-none"
+              value={sort}
+              onChange={(v) => { setSort(v); setPage(1); }}
+              options={[
+                { value: "updated", label: lang === "id" ? "Terakhir diubah" : "Recently updated" },
+                { value: "title", label: lang === "id" ? "Judul A–Z" : "Title A–Z" },
+                { value: "chapters", label: lang === "id" ? "Bab terbanyak" : "Most chapters" },
+              ]} />
+          </div>
+          <span className="aks-meta font-semibold tabular-nums sm:ml-auto" role="status">
+            {`${sorted.length} / ${novels.length} ${lang === "id" ? "karya" : "works"}`}
+          </span>
+        </div>
+      ) : null}
+      {sorted.length === 0 ? (
+        <div className="aks-card px-4 py-5 text-center">
+          <p className="aks-meta">{lang === "id" ? "Tidak ada karya yang cocok." : "No works match."}</p>
+          <button type="button" className="aks-btn-secondary aks-btn-sm mt-3"
+            onClick={() => { setQuery(""); setStatusFilter("all"); setPage(1); }}>
+            {lang === "id" ? "Reset Pencarian" : "Reset Search"}
+          </button>
+        </div>
+      ) : (
       <ul className="grid gap-3">
         {rows.map((novel) => (
           <li
@@ -267,7 +327,7 @@ function WorksTable({
               </span>
               <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] tabular-nums text-ink/70 dark:text-white/70">
                 <span>
-                  {`${chapterCountLabel(novel, lang)} ${t.wr2ColChapters.toLowerCase()}`}
+                  {`${chapterCountLabel(novel, lang)} ${t.wr2ColChapters.toLowerCase()} `}
                 </span>
                 <span>
                   {(() => {
@@ -291,10 +351,28 @@ function WorksTable({
                   }`}
                 </span>
               </span>
+              {/* Aksi langsung: Buka/Tulis tanpa lewat modal Kelola. */}
+              <span className="mt-3 flex flex-wrap gap-2">
+                <PendingLink
+                  href={`/studio/write/${encodeURIComponent(novel.slug)}/${novel.latestChapterNumber ?? "new"}`}
+                  className="aks-btn-primary aks-btn-sm"
+                >
+                  <Icon d={ICONS.pen} className="h-4 w-4" />
+                  {novel.latestChapterNumber ? (lang === "id" ? "Tulis" : "Write") : (lang === "id" ? "Mulai Bab Pertama" : "Start First Chapter")}
+                </PendingLink>
+                <button
+                  type="button"
+                  onClick={() => onManage(novel)}
+                  className="aks-btn-secondary aks-btn-sm"
+                >
+                  {lang === "id" ? "Buka Detail" : "Open Details"}
+                </button>
+              </span>
             </span>
           </li>
         ))}
       </ul>
+      )}
       {!preview && <Pagination page={current} total={sorted.length} onPage={setPage} />}
     </div>
   );
@@ -317,6 +395,7 @@ function ManageNovelModal({
   const [editingDesc, setEditingDesc] = useState(false);
   const [descDraft, setDescDraft] = useState(novel.synopsis ?? "");
   const [chapters, setChapters] = useState<StudioChapterMeta[] | null>(null);
+  const [chapterQuery, setChapterQuery] = useState("");
   const [chaptersError, setChaptersError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -537,7 +616,7 @@ function ManageNovelModal({
               placeholder="Deskripsi karya pribadimu…"
               className="aks-input w-full resize-y leading-7" />
             <p className={`aks-meta mt-1 tabular-nums ${descWords > SYNOPSIS_MAX_WORDS ? "font-semibold text-danger" : ""}`}>
-              {descWords} / {SYNOPSIS_MAX_WORDS} kata
+              {`${descWords} / ${SYNOPSIS_MAX_WORDS} kata`}
             </p>
             <div className="mt-2 flex gap-2">
               <button type="button" disabled={busy || descWords > SYNOPSIS_MAX_WORDS}
@@ -589,8 +668,25 @@ function ManageNovelModal({
         ) : chapters.length === 0 ? (
           <p className="aks-meta mt-2">{t.wr2NoChapters}</p>
         ) : (
-          <ul className="mt-1 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
-            {chapters.map((chapter) => (
+          <>
+          {chapters.length > 5 ? (
+            <input
+              type="search"
+              value={chapterQuery}
+              onChange={(e) => setChapterQuery(e.target.value)}
+              placeholder={lang === "id" ? "Cari bab…" : "Search chapters…"}
+              aria-label={lang === "id" ? "Cari bab" : "Search chapters"}
+              className="aks-input mt-2 min-h-[44px] rounded-full"
+            />
+          ) : null}
+          <ul className="mt-1 max-h-64 divide-y divide-ink/[0.07] overflow-y-auto overscroll-contain dark:divide-white/[0.07]">
+            {chapters
+              .filter((chapter) =>
+                formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)
+                  .toLowerCase()
+                  .includes(chapterQuery.trim().toLowerCase()),
+              )
+              .map((chapter) => (
               <li key={chapter.id} className="flex min-w-0 flex-wrap items-center gap-1 py-1">
                 <span className="min-w-0 grow truncate text-sm font-semibold text-ink/85 dark:text-white/85">
                   {formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
@@ -622,8 +718,9 @@ function ManageNovelModal({
                   <Icon d={ICONS.trash} className="h-[18px] w-[18px]" />
                 </button>
               </li>
-            ))}
+              ))}
           </ul>
+          </>
         )}
       </div>
 
@@ -722,6 +819,10 @@ function ExportPickerModal({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const visible = novels.filter((n) =>
+    n.title.toLowerCase().includes(query.trim().toLowerCase()),
+  );
   const run = async (novel: StudioNovel, format: NovelExportFormat) => {
     setBusy(`${novel.slug}-${format}`);
     setError(false);
@@ -760,8 +861,19 @@ function ExportPickerModal({
             {notice}
           </p>
         )}
-        <ul className="mt-3 max-h-[55dvh] divide-y divide-ink/[0.07] overflow-y-auto dark:divide-white/[0.07]">
-          {novels.map((novel) => (
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={lang === "id" ? "Cari karya untuk diekspor…" : "Search works to export…"}
+          aria-label={lang === "id" ? "Cari karya untuk diekspor" : "Search works to export"}
+          className="aks-input mt-3 min-h-[44px] rounded-full"
+        />
+        {visible.length === 0 ? (
+          <p className="aks-meta mt-3 text-center">{lang === "id" ? "Tidak ada karya yang cocok." : "No works match."}</p>
+        ) : null}
+        <ul className="mt-3 max-h-[55dvh] divide-y divide-ink/[0.07] overflow-y-auto overscroll-contain dark:divide-white/[0.07]">
+          {visible.map((novel) => (
             <li key={novel.id} className="py-2.5">
               <div className="min-w-0">
               <span className="block truncate font-semibold text-ink dark:text-white">

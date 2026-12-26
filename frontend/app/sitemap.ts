@@ -12,6 +12,7 @@ import type { MetadataRoute } from "next";
 import { API_URL } from "@/lib/api";
 import { LEGAL_DOCS } from "@/lib/legalContent";
 import { SITE_URL } from "@/lib/site";
+import { TOOL_OPTIONS } from "@/lib/toolsList";
 
 export const revalidate = 3600;
 
@@ -19,7 +20,9 @@ const STATIC_PATHS: { path: string; priority: number }[] = [
   { path: "/", priority: 1 },
   { path: "/materi", priority: 0.9 },
   { path: "/tools", priority: 0.8 },
+  ...TOOL_OPTIONS.map((t) => ({ path: `/tools/${t.slug}`, priority: 0.6 })),
   { path: "/panduan", priority: 0.5 },
+  { path: "/panduan/studio", priority: 0.5 },
   { path: "/legal", priority: 0.4 },
   ...LEGAL_DOCS.map((doc) => ({ path: `/legal/${doc}`, priority: 0.3 })),
 ];

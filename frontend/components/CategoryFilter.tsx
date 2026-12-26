@@ -1,6 +1,8 @@
 "use client";
 
-// Filter kategori rapi kayak filter Materi (Rizieq, 2026-12-26):
+// Filter kategori kamus (Rizieq, 2026-12-26): tanpa tombol
+// Reset di permukaan kamus mana pun — melepas filter lewat
+// pilihan "Semua" di popup atau pill x filter aktif.
 // tombol Filter (badge jumlah aktif) + pill aktif yang bisa
 // dihapus, pilihan kategori di popup radio, bukan chip geser
 // yang kepotong kiri di HP.
@@ -71,7 +73,7 @@ export function CategoryFilter({
         </button>
         ) : null}
         {countLabel ? (
-          <p aria-live="polite" className="aks-meta hidden min-w-0 truncate tabular-nums min-[430px]:block">
+          <p aria-live="polite" className="aks-meta min-w-0 shrink truncate tabular-nums">
             {countLabel}
           </p>
         ) : null}
@@ -83,7 +85,7 @@ export function CategoryFilter({
                 value={sortValue}
                 onChange={(e) => onSortChange(e.target.value)}
                 aria-label={`Urutkan ${title.replace(/^Filter /, "").toLowerCase()}`}
-                className="min-h-[44px] w-full min-w-0 cursor-pointer appearance-none truncate rounded-full border border-transparent bg-ink/[0.05] py-2 pl-3.5 pr-9 text-sm font-semibold text-ink outline-none transition hover:bg-ink/[0.08] focus:border-ice-deep focus:ring-2 focus:ring-ice/25 active:scale-[0.98] dark:bg-white/[0.08] dark:text-white dark:hover:bg-white/[0.12] [&>option]:bg-white [&>option]:text-ink dark:[&>option]:bg-graphite-surface dark:[&>option]:text-white"
+                className="min-h-[44px] w-full min-w-0 cursor-pointer appearance-none truncate rounded-full [background-image:none] border border-transparent bg-ink/[0.05] py-2 pl-3.5 pr-9 text-sm font-semibold text-ink outline-none transition hover:bg-ink/[0.08] focus:border-ice-deep focus:ring-2 focus:ring-ice/25 active:scale-[0.98] dark:bg-white/[0.08] dark:text-white dark:hover:bg-white/[0.12] [&>option]:bg-white [&>option]:text-ink dark:[&>option]:bg-graphite-surface dark:[&>option]:text-white"
               >
                 {sortOptions.map((o) => (
                   <option key={o.value} value={o.value}>{o.label}</option>
@@ -107,13 +109,6 @@ export function CategoryFilter({
           >
             <span className="min-w-0 truncate">{value}</span>
             <span aria-hidden="true" className="shrink-0 text-base leading-none">×</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onChange("")}
-            className="inline-flex min-h-[44px] items-center rounded-md px-2.5 text-[13px] font-semibold text-ink/60 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/60 dark:hover:text-ice-bright"
-          >
-            Hapus Filter
           </button>
         </div>
       )}
@@ -172,13 +167,6 @@ export function CategoryFilter({
                 {draft ? `1 filter aktif: ${draft}` : "Belum ada filter aktif."}
               </p>
               <div className="mt-3 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDraft("")}
-                  className="aks-btn-secondary"
-                >
-                  Reset
-                </button>
                 <button
                   type="button"
                   onClick={() => {

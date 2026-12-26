@@ -27,6 +27,12 @@ export async function adminCreateAkspenAccessCode(
   const data = await authFetch<unknown>(BASE, {
     method: "POST",
     body: JSON.stringify({
+      // Kode khusus hanya dikirim bila diisi; kosong = server
+      // membuatkan kode acak. Plaintext balasan POST ini adalah
+      // satu-satunya penampilan kode asli.
+      ...(input.code?.trim()
+        ? { code: input.code.trim().toUpperCase() }
+        : {}),
       label: input.label.trim(),
       max_uses: input.maxUses,
       expires_at: input.expiresAt,

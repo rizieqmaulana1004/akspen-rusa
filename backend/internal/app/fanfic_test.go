@@ -42,6 +42,7 @@ func makeFanficOriginal(t *testing.T, authorToken string, chapters int) string {
 }
 
 func TestFanficLicensingNegotiationAndSplit(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	origToken, _, origUser := register(t, "author", "id")
 	fanToken, _, fanUser := register(t, "author", "id")
@@ -243,6 +244,7 @@ func TestFanficLicensingNegotiationAndSplit(t *testing.T) {
 }
 
 func TestFanficAcceptListedAndRejectReoffer(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	origToken, _, _ := register(t, "author", "id")
 	fanToken, _, _ := register(t, "author", "id")

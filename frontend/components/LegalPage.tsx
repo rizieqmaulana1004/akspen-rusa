@@ -90,7 +90,7 @@ export function LegalIndex() {
         title="Legal"
         sub={
           id
-            ? "Syarat Layanan, Kebijakan Privasi, DMCA & Hak Cipta, dan Pedoman Komunitas AKSPEN RUSA — versi yang tampil di halaman ini adalah yang sedang berlaku."
+            ? "Empat dokumen yang menjaga ruang belajar ini: Syarat Layanan, Kebijakan Privasi, DMCA & Hak Cipta, dan Pedoman Komunitas. Versi yang tampil di halaman ini adalah versi yang sedang berlaku."
             : "AKSPEN RUSA's Terms of Service, Privacy Policy, DMCA & Copyright, and Community Guidelines — the version shown here is the one currently in force."
         }
       />
@@ -139,18 +139,48 @@ export function LegalIndex() {
                 id={`legal-panel-${doc}`}
                 className="max-w-3xl px-1 pb-8 sm:pl-10"
               >
-                  <p className="font-reader text-[17px] leading-[1.75] text-ink/90 dark:text-white/90">
+                  <p className="max-w-3xl font-reader text-[17px] leading-[1.8] text-ink/90 dark:text-white/90">
                     {document_.intro}
                   </p>
-                  {document_.sections.map((section) => (
-                    <div key={section.heading} className="mt-8">
-                      <h3 className="aks-section-title border-t border-ink/10 pt-5 dark:border-white/10">
+                  <nav
+                    aria-label={`Daftar isi ${document_.title}`}
+                    className="mt-6 max-w-3xl border-y border-ink/10 py-4 dark:border-white/10"
+                  >
+                    <p className="aks-stat-label">Daftar isi</p>
+                    <ol className="mt-2 grid gap-x-8 sm:grid-cols-2">
+                      {document_.sections.map((section, s) => (
+                        <li key={section.heading}>
+                          <a
+                            href={`#legal-${doc}-${s + 1}`}
+                            className="flex min-h-[44px] items-center gap-2.5 py-1 text-sm font-medium text-ink/75 underline-offset-4 transition-colors hover:text-ice-deep hover:underline dark:text-white/75 dark:hover:text-ice-bright"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="shrink-0 text-xs font-semibold tabular-nums text-ink/40 dark:text-white/40"
+                            >
+                              {String(s + 1).padStart(2, "0")}
+                            </span>
+                            <span className="min-w-0">
+                              {section.heading.replace(/^\d+\.\s*/, "")}
+                            </span>
+                          </a>
+                        </li>
+                      ))}
+                    </ol>
+                  </nav>
+                  {document_.sections.map((section, s) => (
+                    <div
+                      key={section.heading}
+                      id={`legal-${doc}-${s + 1}`}
+                      className="mt-9 scroll-mt-24"
+                    >
+                      <h3 className="aks-section-title">
                         {section.heading}
                       </h3>
                       {section.paragraphs.map((paragraph, j) => (
                         <p
                           key={j}
-                          className="mt-3 text-[15px] leading-[1.8] text-ink/85 dark:text-white/85"
+                          className="mt-3 max-w-3xl text-[15px] leading-[1.85] text-ink/85 [hyphens:auto] [text-align:justify] dark:text-white/85"
                         >
                           {paragraph}
                         </p>

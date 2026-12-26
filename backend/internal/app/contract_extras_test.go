@@ -12,6 +12,7 @@ import (
 )
 
 func TestContractDocumentHistoryReportExtension(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	writerAccess, _, writer := register(t, "author", "id")
 	workerAccess, _, worker := register(t, "reader", "id")

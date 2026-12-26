@@ -100,6 +100,7 @@ func TestDynamicTaxonomyAndGenre(t *testing.T) {
 }
 
 func TestDynamicRatesAndIntegrations(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	t.Cleanup(func() {
 		// Restore defaults + clear test SMTP so later tests neither
@@ -191,6 +192,7 @@ func TestDynamicRatesAndIntegrations(t *testing.T) {
 }
 
 func TestDynamicAdminPermissionsAndUsers(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	superAccess, _ := makeStaff(t, "super_admin")
 	adminAccess, _ := makeStaff(t, "admin")
@@ -290,6 +292,7 @@ func TestDynamicAdminPermissionsAndUsers(t *testing.T) {
 }
 
 func TestDynamicPayoutQueueAndModeration(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	adminAccess, _ := makeStaff(t, "admin")
 	superAccess, _ := makeStaff(t, "super_admin")

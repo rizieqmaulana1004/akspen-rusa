@@ -6,16 +6,16 @@
 // AI gagal/kuota habis/tamu -> fallback analisis lokal tetap tampil.
 
 import Link from "@/components/LocaleLink";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { runAkspenAiTool, type AkspenAiToolKind } from "@/lib/akspenAi";
 import { useAuth } from "@/lib/auth";
 import { AiAnalysisCard, AiPromptCard, AiResultPopup } from "@/components/AiResultCard";
 import { randomPracticePrompt, repeatedWords, textStats, type PracticePrompt } from "@/lib/toolsBelajar";
 
-function Title({ children, sub }: { children: string; sub: string }) {
+function Title({ id, children, sub }: { id: string; children: string; sub: string }) {
   return (
     <div>
-      <h2 className="aks-section-title">{children}</h2>
+      <h1 id={id} className="aks-section-title">{children}</h1>
       <span aria-hidden="true" className="mt-2 block h-[2px] w-14 rounded-full bg-ice" />
       <p className="mt-2.5 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">{sub}</p>
     </div>
@@ -48,6 +48,12 @@ function localVerdict(kind: AkspenAiToolKind, s: ReturnType<typeof localStats>):
   return notes.join(" ");
 }
 
+const TOOL_SLUG: Record<Exclude<AkspenAiToolKind, "prompt">, string> = {
+  bab: "analisis-bab",
+  dialog: "analisis-dialog",
+  narasi: "analisis-narasi",
+};
+
 function AnalysisSection({ kind, title, sub, placeholder }: {
   kind: Exclude<AkspenAiToolKind, "prompt">; title: string; sub: string; placeholder: string;
 }) {
@@ -60,13 +66,46 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
   const [popupOpen, setPopupOpen] = useState(false);
   const stats = useMemo(() => localStats(text), [text]);
 
+  // Teks tamu tidak hilang saat masuk: draf disimpan per tool
+  // di sessionStorage (tab ini saja, bukan server/localStorage)
+  // dan dipulihkan saat halaman tool dibuka lagi, termasuk
+  // sesudah login yang balik ke tool ini lewat ?next=.
+  const draftKey = `akspen-analisis-draf:${kind}`;
+  const draftReady = useRef(false);
+  useEffect(() => {
+    try {
+      const saved = window.sessionStorage.getItem(draftKey);
+      if (saved) setText(saved);
+    } catch {
+      // Penyimpanan diblokir: tool tetap jalan tanpa draf.
+    }
+    draftReady.current = true;
+  }, [draftKey]);
+  useEffect(() => {
+    if (!draftReady.current) return;
+    try {
+      if (text) window.sessionStorage.setItem(draftKey, text);
+      else window.sessionStorage.removeItem(draftKey);
+    } catch {
+      // Abaikan: draf hanya kenyamanan, bukan data wajib.
+    }
+  }, [draftKey, text]);
+
   async function analyze() {
     if (busy || stats.words < 10) return;
     setBusy(true); setNote(""); setReply(""); setPopupOpen(false);
     try {
       const r = await runAkspenAiTool(kind, text.slice(0, 12000));
+      // Balasan AI kosong bukan hasil: perlakukan sebagai gagal
+      // supaya analisis lokal tetap tampil, bukan diam saja.
+      if (!r.reply.trim()) throw new Error("empty_reply");
       setReply(r.reply); setReplyLocal(false); setPopupOpen(true);
-      if (r.remaining !== null) setNote(`Sisa kuota AI hari ini: ${r.remaining}.`);
+      const notes: string[] = [];
+      if (text.length > 12000) {
+        notes.push("Teks panjang: yang dinilai AI 12.000 karakter pertama.");
+      }
+      if (r.remaining !== null) notes.push(`Sisa kuota AI hari ini: ${r.remaining}.`);
+      setNote(notes.join(" "));
     } catch {
       setNote("AI belum bisa dipakai (kuota habis / provider gagal). Ini analisis lokalnya:");
       setReply(localVerdict(kind, stats)); setReplyLocal(true); setPopupOpen(true);
@@ -74,10 +113,11 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
   }
 
   return (
-    <section aria-label={title}>
-      <Title sub={sub}>{title}</Title>
+    <section aria-labelledby={`${TOOL_SLUG[kind]}-title`}>
+      <Title id={`${TOOL_SLUG[kind]}-title`} sub={sub}>{title}</Title>
       <div className="aks-card aks-card-pad mt-4">
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={9}
+          maxLength={30000}
           placeholder={placeholder} className="aks-input w-full resize-y leading-7"
           aria-label={`Teks ${title}`} />
         {stats.words > 0 && (
@@ -91,8 +131,7 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
               </div>
             </div>
             <p className="text-sm text-ink/70 dark:text-white/70">
-              {stats.words} kata · {stats.sentences} kalimat · {stats.paragraphs} paragraf ·
-              rata-rata {stats.avgSentence} kata/kalimat · {stats.longSentences} kalimat &gt;30 kata.
+              {`${stats.words} kata · ${stats.sentences} kalimat · ${stats.paragraphs} paragraf · rata-rata ${stats.avgSentence} kata/kalimat · ${stats.longSentences} kalimat >30 kata.`}
             </p>
           </div>
         )}
@@ -103,7 +142,12 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
               {busy ? "Menganalisis…" : "Analisis AI"}
             </button>
           ) : (
-            <Link href="/login" className="aks-btn-primary">Masuk buat Analisis AI</Link>
+            <Link
+              href={`/login?next=${encodeURIComponent(`/tools/${TOOL_SLUG[kind]}`)}`}
+              className="aks-btn-primary"
+            >
+              Masuk buat Analisis AI
+            </Link>
           )}
           {text ? (
             <button type="button" className="aks-btn-secondary"
@@ -111,7 +155,12 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
           ) : null}
         </div>
         <p className="mt-2 text-[13px] text-ink/55 dark:text-white/55">
-          Hitungan di atas lokal dan pasti. Analisis AI memakai batas harian yang sama dengan Tanya AI bila pengelola mengaktifkannya.
+          {user
+            ? "Hitungan kata, kalimat, dan porsi dialog dihitung lokal di perangkatmu. Penilaian AI memakai kuota harian yang sama dengan Tanya AI."
+            : "Hitungan kata, kalimat, dan porsi dialog bisa dipakai tanpa masuk dan dihitung lokal di perangkatmu. Penilaian AI perlu masuk dulu; teks yang sudah kamu tulis tersimpan di tab ini dan tetap ada setelah masuk."}
+          {stats.words > 0 && stats.words < 10
+            ? " Analisis AI butuh minimal 10 kata."
+            : ""}
         </p>
         {reply && !popupOpen ? (
           <button type="button" className="aks-btn-secondary mt-3"
@@ -141,8 +190,8 @@ export function AnalisisBabSection() {
 }
 
 export function AnalisisDialogAiSection() {
-  return <AnalysisSection kind="dialog" title="Analisis Dialog & Narasi"
-    sub="Porsi dialog dihitung lokal, kealamian dialog dan narasi dinilai AI."
+  return <AnalysisSection kind="dialog" title="Analisis Dialog"
+    sub="Porsi dialog dihitung lokal; kealamian dialog dan penanda aksinya dinilai AI. Narasi utuh dinilai di Analisis Narasi."
     placeholder="Tempel adeganmu di sini…" />;
 }
 
@@ -161,25 +210,44 @@ export function PromptLatihanAi() {
   const [busy, setBusy] = useState(false);
   const [popupOpen, setPopupOpen] = useState(false);
   const [popupLocal, setPopupLocal] = useState(false);
+  const [generated, setGenerated] = useState(false);
+
+  // Tema tamu tidak hilang saat masuk, pola sama draf Analisis.
+  const temaReady = useRef(false);
+  useEffect(() => {
+    try {
+      const saved = window.sessionStorage.getItem("akspen-prompt-tema");
+      if (saved) setTema(saved);
+    } catch { /* penyimpanan diblokir: abaikan */ }
+    temaReady.current = true;
+  }, []);
+  useEffect(() => {
+    if (!temaReady.current) return;
+    try {
+      if (tema) window.sessionStorage.setItem("akspen-prompt-tema", tema);
+      else window.sessionStorage.removeItem("akspen-prompt-tema");
+    } catch { /* abaikan */ }
+  }, [tema]);
 
   async function aiGenerate() {
     if (busy) return;
     setBusy(true); setNote(""); setPopupOpen(false);
     try {
       const r = await runAkspenAiTool("prompt", "", tema.trim());
-      setAiPrompt(r.reply); setPopupLocal(false); setPopupOpen(true);
+      if (!r.reply.trim()) throw new Error("empty_reply");
+      setAiPrompt(r.reply); setPopupLocal(false); setPopupOpen(true); setGenerated(true);
       if (r.remaining !== null) setNote(`Sisa kuota AI hari ini: ${r.remaining}.`);
     } catch {
       setAiPrompt("");
       setPrompt((prev) => randomPracticePrompt(prev));
-      setPopupLocal(true); setPopupOpen(true);
+      setPopupLocal(true); setPopupOpen(true); setGenerated(true);
       setNote("AI belum bisa dipakai, ini prompt lokalnya:");
     } finally { setBusy(false); }
   }
 
   return (
-    <section aria-label="Prompt Latihan Acak">
-      <Title sub="Prompt pendek buat pemanasan menulis, lokal atau dibuat AI.">Prompt Latihan Acak</Title>
+    <section aria-labelledby="prompt-latihan-title">
+      <Title id="prompt-latihan-title" sub="Prompt pendek buat pemanasan menulis, lokal atau dibuat AI.">Prompt Latihan</Title>
       <div className="aks-card aks-card-pad mt-4">
         {aiPrompt ? (
           <p className="text-sm font-semibold text-ink/70 dark:text-white/70">
@@ -188,13 +256,13 @@ export function PromptLatihanAi() {
         ) : (
           <>
             <p className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-ice-soft px-3 py-1 text-[12px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">{prompt.tema}</span>
+              <span className="rounded-full bg-ice-soft px-3 py-1 text-[12px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">{`${prompt.tema} `}</span>
               <span className="text-[13px] font-semibold text-ink/55 dark:text-white/55">{`Target: ${prompt.target}`}</span>
             </p>
             <p className="mt-3 max-w-3xl font-reader text-[19px] leading-relaxed text-ink dark:text-white">{prompt.prompt}</p>
           </>
         )}
-        {note ? <p role="status" className="mt-3 text-sm font-semibold">{note}</p> : null}
+        {note ? <p role="status" aria-live="polite" className="mt-3 text-sm font-semibold">{note}</p> : null}
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <input value={tema} onChange={(e) => setTema(e.target.value)}
             placeholder="Tema/genre (opsional)" aria-label="Tema prompt AI"
@@ -204,18 +272,18 @@ export function PromptLatihanAi() {
               {busy ? "Membuat…" : "Prompt AI"}
             </button>
           ) : (
-            <Link href="/login" className="aks-btn-primary">Masuk buat Prompt AI</Link>
+            <Link href={`/login?next=${encodeURIComponent("/tools/prompt-latihan")}`} className="aks-btn-primary">Masuk buat Prompt AI</Link>
           )}
-          <button type="button" className="aks-btn-secondary"
-            onClick={() => { setAiPrompt(""); setNote(""); setPrompt((prev) => randomPracticePrompt(prev)); setPopupLocal(true); setPopupOpen(true); }}>
+          <button type="button" className="aks-btn-ghost"
+            onClick={() => { setAiPrompt(""); setNote(""); setPrompt((prev) => randomPracticePrompt(prev)); setPopupLocal(true); setPopupOpen(true); setGenerated(true); }}>
             Prompt Lokal Lain
           </button>
-          <Link href="/praktik" className="aks-btn-secondary">Lanjut ke Ujian Praktik</Link>
+          <Link href="/praktik" className="aks-btn-ghost">Lanjut ke Ujian Praktik</Link>
         </div>
         <p className="mt-2 text-[13px] text-ink/55 dark:text-white/55">
-          Prompt AI memakai batas harian yang sama dengan Tanya AI bila pengelola mengaktifkannya. Prompt lokal gratis tanpa kuota.
+          Prompt AI memakai kuota harian yang sama dengan Tanya AI. Prompt lokal gratis tanpa kuota dan tanpa masuk.
         </p>
-        {!popupOpen ? (
+        {generated && !popupOpen ? (
           <button type="button" className="aks-btn-secondary mt-3"
             onClick={() => setPopupOpen(true)}>
             Lihat Prompt
@@ -231,7 +299,7 @@ export function PromptLatihanAi() {
             {aiPrompt ? <AiPromptCard reply={aiPrompt} /> : (
               <>
                 <p className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-ice-soft px-3 py-1 text-[12px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">{prompt.tema}</span>
+                  <span className="rounded-full bg-ice-soft px-3 py-1 text-[12px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">{`${prompt.tema} `}</span>
                   <span className="text-[13px] font-semibold text-ink/55 dark:text-white/55">{`Target: ${prompt.target}`}</span>
                 </p>
                 <p className="mt-3 font-reader text-[19px] leading-relaxed text-ink dark:text-white">{prompt.prompt}</p>

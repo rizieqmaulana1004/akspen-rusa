@@ -67,8 +67,18 @@ func TestMailerUnconfiguredDoesNotError(t *testing.T) {
 
 func TestAppBaseURL(t *testing.T) {
 	t.Setenv("APP_BASE_URL", "")
+	t.Setenv("APP_ENV", "dev")
 	if got := appBaseURL(); got != "http://localhost:3000" {
 		t.Fatalf("default appBaseURL = %q", got)
+	}
+	// Di luar dev: kosong/localhost tidak pernah jadi tautan email.
+	t.Setenv("APP_ENV", "production")
+	if got := appBaseURL(); got != akspenPublicBaseURL {
+		t.Fatalf("prod appBaseURL = %q, want %q", got, akspenPublicBaseURL)
+	}
+	t.Setenv("APP_BASE_URL", "http://localhost:3000")
+	if got := appBaseURL(); got != akspenPublicBaseURL {
+		t.Fatalf("prod localhost appBaseURL = %q, want %q", got, akspenPublicBaseURL)
 	}
 	t.Setenv("APP_BASE_URL", "https://novelovia.example/")
 	if got := appBaseURL(); got != "https://novelovia.example" {

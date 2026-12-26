@@ -13,6 +13,7 @@ import (
 // lisensi 20%, penulis B 1 bab terbit lisensi 10%; harga 1000 ->
 // A 150, B 25, platform 300, VO sisa 525.
 func TestVOSubscriptionPaysOriginalAuthorsByLicense(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	ctx := context.Background()
 	buyerToken, _, buyer := register(t, "reader", "id")

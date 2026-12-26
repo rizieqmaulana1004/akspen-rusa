@@ -4,6 +4,11 @@
 // admin membuat kode pendaftaran untuk dibagikan ke grup
 // WhatsApp, menyalinnya, menonaktifkan/mengaktifkan, menghapus,
 // dan melihat siapa saja yang sudah memakai tiap kode.
+// Plaintext kode hanya muncul sekali dari respons buat kode;
+// daftar dari server termasker (label + hint), jadi tombol Salin
+// hanya ada untuk kode yang baru dibuat di sesi ini dan
+// plaintext-nya disimpan terpisah per id (muat ulang daftar /
+// respons PATCH tidak menimpanya).
 // Pendaftaran publik (/register) wajib mengisi kode ini
 // (access_code ke POST /api/v1/auth/register).
 //
@@ -15,6 +20,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "@/lib/api";
 import {
   akspenAccessCodeStatus,
+  akspenAccessCodeTitle,
+  isValidNewAkspenAccessCode,
+  mergeAkspenAccessCodePatch,
   type AkspenAccessCode,
   type AkspenAccessCodeStatus,
 } from "@/lib/akspenAccessCodes";
@@ -93,9 +101,17 @@ export function AdminAccessCodes() {
   const [notice, setNotice] = useState("");
   const [busyId, setBusyId] = useState("");
   const [tersalinId, setTersalinId] = useState("");
+  // Plaintext kode yang baru dibuat di sesi ini, per id. Di luar
+  // daftar `codes` supaya muat ulang/PATCH (termasker) tidak
+  // menimpanya; hilang saat halaman ditutup, sesuai server yang
+  // hanya menyimpan hash.
+  const [plaintextSesi, setPlaintextSesi] = useState<Record<string, string>>(
+    {},
+  );
   const salinTimer = useRef<number | null>(null);
 
   // Form buat kode.
+  const [kodeKhusus, setKodeKhusus] = useState("");
   const [label, setLabel] = useState("");
   const [batasMode, setBatasMode] = useState<BatasMode>("sekali");
   const [jumlah, setJumlah] = useState("10");
@@ -164,22 +180,35 @@ export function AdminAccessCodes() {
       const hari = Number.parseInt(masaMode, 10);
       expiresAt = new Date(Date.now() + hari * 24 * 60 * 60 * 1000).toISOString();
     }
+    const kodePilihan = kodeKhusus.trim();
+    if (kodePilihan && !isValidNewAkspenAccessCode(kodePilihan)) {
+      setFormError(
+        "Kode khusus harus 8\u201364 karakter: huruf, angka, strip, atau garis bawah, diawali huruf/angka.",
+      );
+      return;
+    }
     setMembuat(true);
     try {
       const created = await adminCreateAkspenAccessCode({
+        code: kodePilihan || undefined,
         label: label.trim(),
         maxUses,
         expiresAt,
       });
       setLabel("");
-      if (created && created.code) {
+      setKodeKhusus("");
+      if (created && created.plaintextCode) {
+        setPlaintextSesi((prev) => ({
+          ...prev,
+          [created.id]: created.plaintextCode,
+        }));
         setCodes((prev) => [
           created,
           ...(prev ?? []).filter((c) => c.id !== created.id),
         ]);
         setKodeBaruId(created.id);
         setNotice(
-          `Kode akses ${created.code} berhasil dibuat. Salin lalu bagikan ke grup WhatsApp.`,
+          `Kode akses ${created.plaintextCode} berhasil dibuat. Salin sekarang lalu bagikan ke grup WhatsApp \u2014 kode asli tidak bisa ditampilkan lagi setelah ini.`,
         );
       } else {
         // Respons tanpa kode terbaca: muat ulang daftar dari server.
@@ -194,15 +223,17 @@ export function AdminAccessCodes() {
   }
 
   async function salin(item: AkspenAccessCode) {
+    const plaintext = plaintextSesi[item.id] || item.plaintextCode;
+    if (!plaintext) return;
     setError("");
-    if (await salinTeks(item.code)) {
+    if (await salinTeks(plaintext)) {
       setTersalinId(item.id);
       if (salinTimer.current !== null) {
         window.clearTimeout(salinTimer.current);
       }
       salinTimer.current = window.setTimeout(() => setTersalinId(""), 2000);
     } else {
-      setError(`Kode ${item.code} gagal disalin otomatis. Salin manual ya.`);
+      setError(`Kode ${plaintext} gagal disalin otomatis. Salin manual ya.`);
     }
   }
 
@@ -213,25 +244,24 @@ export function AdminAccessCodes() {
     setNotice("");
     try {
       const updated = await adminSetAkspenAccessCodeActive(item.id, next);
+      // Respons PATCH termasker: gabung tanpa menimpa plaintext
+      // sesi ini (plaintextSesi terpisah, tidak tersentuh).
       setCodes((prev) =>
         (prev ?? []).map((c) =>
-          c.id === item.id
-            ? updated && updated.code
-              ? { ...c, ...updated, uses: updated.uses.length ? updated.uses : c.uses }
-              : { ...c, isActive: next }
-            : c,
+          c.id === item.id ? mergeAkspenAccessCodePatch(c, updated, next) : c,
         ),
       );
+      const judul = akspenAccessCodeTitle(item, plaintextSesi[item.id]);
       setNotice(
         next
-          ? `Kode ${item.code} diaktifkan lagi.`
-          : `Kode ${item.code} dinonaktifkan. Kode ini tidak bisa dipakai daftar.`,
+          ? `Kode ${judul} diaktifkan lagi.`
+          : `Kode ${judul} dinonaktifkan. Kode ini tidak bisa dipakai daftar.`,
       );
     } catch (err) {
       setError(
         pesanError(
           err,
-          `Kode ${item.code} gagal ${next ? "diaktifkan" : "dinonaktifkan"}.`,
+          `Kode ${akspenAccessCodeTitle(item, plaintextSesi[item.id])} gagal ${next ? "diaktifkan" : "dinonaktifkan"}.`,
         ),
       );
     } finally {
@@ -240,8 +270,9 @@ export function AdminAccessCodes() {
   }
 
   async function hapus(item: AkspenAccessCode) {
+    const judul = akspenAccessCodeTitle(item, plaintextSesi[item.id]);
     const ok = await confirm(
-      `Hapus kode akses ${item.code}${item.label ? ` (${item.label})` : ""}? Kode yang sudah dibagikan tidak akan bisa dipakai lagi.`,
+      `Hapus kode akses ${judul}? Kode yang sudah dibagikan tidak akan bisa dipakai lagi.`,
       { title: "Hapus Kode Akses?", destructive: true, confirmLabel: "Hapus" },
     );
     if (!ok) return;
@@ -251,9 +282,14 @@ export function AdminAccessCodes() {
     try {
       await adminDeleteAkspenAccessCode(item.id);
       setCodes((prev) => (prev ?? []).filter((c) => c.id !== item.id));
-      setNotice(`Kode ${item.code} sudah dihapus.`);
+      setPlaintextSesi((prev) => {
+        const sisa = { ...prev };
+        delete sisa[item.id];
+        return sisa;
+      });
+      setNotice(`Kode ${judul} sudah dihapus.`);
     } catch (err) {
-      setError(pesanError(err, `Kode ${item.code} gagal dihapus.`));
+      setError(pesanError(err, `Kode ${judul} gagal dihapus.`));
     } finally {
       setBusyId("");
     }
@@ -274,10 +310,33 @@ export function AdminAccessCodes() {
         </h2>
         <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
         <p className="mt-2.5 line-clamp-2 text-sm leading-6 text-ink/65 dark:text-white/65">
-          Buat kode, salin, lalu bagikan ke grup WhatsApp.
+          Buat kode, salin, lalu bagikan ke grup WhatsApp. Kode asli
+          hanya tampil sekali saat dibuat.
         </p>
 
         <form onSubmit={buatKode} className="mt-5 space-y-5" noValidate>
+          <div>
+            <label htmlFor="kode-khusus" className="aks-label">
+              Kode khusus (opsional)
+            </label>
+            <input
+              id="kode-khusus"
+              type="text"
+              maxLength={64}
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="Kosongkan untuk dibuatkan otomatis"
+              value={kodeKhusus}
+              onChange={(e) => setKodeKhusus(e.target.value)}
+              className="aks-input"
+            />
+            <p className="aks-meta mt-1.5">
+              Bila diisi, kode baru minimal 8 karakter (maksimal 64):
+              huruf, angka, strip, atau garis bawah.
+            </p>
+          </div>
+
           <div>
             <label htmlFor="kode-label" className="aks-label">
               Label
@@ -451,28 +510,43 @@ export function AdminAccessCodes() {
           <div className="mt-5">
             <AdminList
               labelHeader="Kode Akses"
-              searchPlaceholder="Cari kode / label\u2026"
+              searchPlaceholder="Cari label / hint kode…"
               filterLabel="Semua status"
               countLabel="kode"
               loading={codes === null}
-              loadingText="Memuat daftar kode akses\u2026"
+              loadingText="Memuat daftar kode akses…"
               emptyText="Belum ada kode akses. Buat kode pertama di formulir di atas."
               defaultSort="urutan"
               items={(codes ?? []).map((item, idx) => {
                 const status = akspenAccessCodeStatus(item);
                 const busy = busyId === item.id;
+                const plaintext = plaintextSesi[item.id] || item.plaintextCode;
+                const judul = akspenAccessCodeTitle(item, plaintext);
                 return {
                   id: item.id,
-                  label: item.code,
-                  search: `${item.label} ${STATUS_LABEL[status]}`,
+                  label: judul,
+                  sublabel: [
+                    item.label ? `Label: ${item.label}` : null,
+                    STATUS_LABEL[status],
+                    `Dipakai ${item.usedCount}${item.maxUses === null ? " kali" : `/${item.maxUses} kali`}`,
+                    item.expiresAt ? `Kedaluwarsa ${formatTanggal(item.expiresAt)}` : "Tidak kedaluwarsa",
+                  ].filter(Boolean).join(" · "),
+                  // Cari label/hint/status (+ plaintext sesi ini);
+                  // masker tidak dicari sebagai kode asli.
+                  search: `${item.label} ${item.codeHint} ${plaintext} ${STATUS_LABEL[status]}`,
                   filter: STATUS_LABEL[status],
                   order: idx,
-                  detailTitle: item.code,
+                  detailTitle: judul,
                   detailNode: (
                     <div className="space-y-3">
                       <dl className="space-y-3">
                         {([
-                          ["Kode", item.code],
+                          [
+                            "Kode",
+                            plaintext
+                              ? `${plaintext} (baru dibuat sesi ini; salin sekarang)`
+                              : `${item.maskedCode} (termasker \u2014 kode asli tidak bisa ditampilkan lagi; buat kode baru bila hilang)`,
+                          ],
                           ["Label", item.label],
                           ["Status", STATUS_LABEL[status] + (item.id === kodeBaruId ? " · Baru" : "")],
                           ["Dipakai", `${item.usedCount}${item.maxUses === null ? " kali, tanpa batas" : ` dari ${item.maxUses} kali`}`],
@@ -513,18 +587,20 @@ export function AdminAccessCodes() {
                   ),
                   actions: (
                     <>
-                      <button type="button" onClick={() => void salin(item)} className="aks-btn-ghost aks-btn-sm" aria-label={`Salin kode ${item.code}`}>
-                        {tersalinId === item.id ? "Tersalin" : "Salin"}
-                      </button>
+                      {plaintext ? (
+                        <button type="button" onClick={() => void salin(item)} className="aks-btn-ghost aks-btn-sm" aria-label={`Salin kode ${plaintext}`}>
+                          {tersalinId === item.id ? "Tersalin" : "Salin"}
+                        </button>
+                      ) : null}
                       <button type="button" role="switch" aria-checked={item.isActive}
-                        aria-label={`${item.isActive ? "Nonaktifkan" : "Aktifkan"} kode ${item.code}`}
+                        aria-label={`${item.isActive ? "Nonaktifkan" : "Aktifkan"} kode ${judul}`}
                         disabled={busy} onClick={() => void ubahAktif(item)}
                         className="relative h-11 w-14 shrink-0 rounded-full transition-colors disabled:opacity-50">
                         <span aria-hidden="true" className={`absolute inset-x-0 top-1/2 h-8 -translate-y-1/2 rounded-full transition-colors ${item.isActive ? "bg-ice-calm" : "bg-ink/15 dark:bg-white/15"}`} />
                         <span aria-hidden="true" className={`absolute top-1/2 h-6 w-6 -translate-y-1/2 rounded-full bg-white shadow transition-all ${item.isActive ? "left-7" : "left-1"}`} />
                       </button>
                       <button type="button" disabled={busy} onClick={() => void hapus(item)}
-                        className="aks-btn-ghost aks-btn-sm text-danger" aria-label={`Hapus kode ${item.code}`}>Hapus</button>
+                        className="aks-btn-ghost aks-btn-sm text-danger" aria-label={`Hapus kode ${judul}`}>Hapus</button>
                     </>
                   ),
                 };

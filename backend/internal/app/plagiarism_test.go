@@ -99,6 +99,7 @@ func plagBalance(t *testing.T, userID string) (total, paid int64) {
 }
 
 func TestPlagiarismAutoDetectOnPublish(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	adminAccess, _ := makeStaff(t, "admin")
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano()%100000000)
@@ -219,6 +220,7 @@ func TestPlagiarismAutoDetectOnPublish(t *testing.T) {
 }
 
 func TestPlagiarismFalsePositiveExclusions(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	adminAccess, _ := makeStaff(t, "admin")
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano()%100000000)
@@ -324,6 +326,7 @@ func TestPlagiarismFalsePositiveExclusions(t *testing.T) {
 }
 
 func TestPlagiarismClaimConfirmRedirectDebtSweep(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	adminAccess, _ := makeStaff(t, "admin")
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano()%100000000)
@@ -475,6 +478,7 @@ func TestPlagiarismClaimConfirmRedirectDebtSweep(t *testing.T) {
 }
 
 func TestPlagiarismClaimRejected(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	adminAccess, _ := makeStaff(t, "admin")
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano()%100000000)

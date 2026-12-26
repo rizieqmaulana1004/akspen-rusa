@@ -209,8 +209,7 @@ export async function middleware(request: NextRequest) {
   // dan ejaan pendek host studio ikut mendarat di Materi, dan
   // tidak ada lagi cek keberadaan novel ke API.
   const deadNovelRoute =
-    /^\/(jelajahi|library|novel|acara)(\/|$)/.test(rest) ||
-    rest === "/panduan/studio";
+    /^\/(jelajahi|library|novel|acara|komunitas)(\/|$)/.test(rest);
   if (deadNovelRoute) {
     const targetHost = isStudioHostname(hostname)
       ? rootHostname(hostname)
@@ -218,6 +217,27 @@ export async function middleware(request: NextRequest) {
     const url = redirectUrl(request, targetHost, "/materi");
     url.search = "";
     return absoluteRedirect(url, 307);
+  }
+
+  // Konsol admin lama warisan Novelovia dimatikan (2026-12-26):
+  // panel AKSPEN aktif hanya /admin + redirect bank-data/home.
+  // Section lama (/admin/disputes, holds, hero, plagiarism,
+  // users, moderation, chat, ...) = 404 beneran di sini, karena
+  // notFound() di page jadi soft-404 200 setelah shell streaming
+  // (lihat header). Bookmark /admin/operations mendarat di /admin.
+  if (/^\/admin\/operations(\/|$)/.test(rest)) {
+    const targetHost = isStudioHostname(hostname)
+      ? rootHostname(hostname)
+      : hostname;
+    const url = redirectUrl(request, targetHost, "/admin");
+    url.search = "";
+    return absoluteRedirect(url, 307);
+  }
+  if (
+    /^\/admin\/.+/.test(rest) &&
+    !/^\/admin\/(bank-data|home)(\/|$)/.test(rest)
+  ) {
+    return notFoundRewrite(request);
   }
 
   // Exempt paths serve as-is; a legacy-prefixed spelling of one

@@ -328,7 +328,7 @@ export function FindReplacePanel({
           </div>
         </div>
       ) : (
-        <div className="sticky bottom-0 mt-5 flex flex-wrap justify-end gap-2 border-t border-ink/[0.08] bg-white/85 py-3 backdrop-blur dark:border-white/10 dark:bg-graphite/85">
+        <div className="sticky bottom-0 mt-5 flex flex-wrap justify-end gap-2 border-t border-ink/[0.08] bg-white/70 py-3 backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70">
           <button
             type="button"
             disabled={!canReplace}

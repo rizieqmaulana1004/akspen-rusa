@@ -499,12 +499,16 @@ export function NovelFormFields({
   onChange,
   facets,
   showCover = true,
+  compact = false,
   idPrefix,
 }: {
   value: NovelFormValue;
   onChange: (patch: Partial<NovelFormValue>) => void;
   facets: TagFacet[];
   showCover?: boolean;
+  /** Form karya pribadi ringkas: judul + deskripsi + genre saja.
+   *  Bahasa/negara/status/cover/tag menyusul di Kelola Karya. */
+  compact?: boolean;
   idPrefix: string;
 }) {
   const { t, lang } = useI18n();
@@ -598,7 +602,7 @@ export function NovelFormFields({
           </p>
         )}
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className={`grid gap-4 ${compact ? "" : "sm:grid-cols-2 lg:grid-cols-4"}`}>
         <div>
           <label className={labelClass} htmlFor={`${idPrefix}-genre`}>
             {t.studioGenre}
@@ -616,6 +620,7 @@ export function NovelFormFields({
             ))}
           </select>
         </div>
+        {!compact ? (<>
         <div>
           <label className={labelClass} htmlFor={`${idPrefix}-language`}>
             {t.novelLanguage}
@@ -665,8 +670,9 @@ export function NovelFormFields({
             <option value="hiatus">{t.statusHiatus}</option>
           </select>
         </div>
+        </>) : null}
       </div>
-      {showCover && (
+      {!compact && showCover && (
         <div>
           <span className={labelClass}>
             {`${t.studioCoverUpload} `}
@@ -691,11 +697,13 @@ export function NovelFormFields({
           />
         </div>
       )}
-      <TagPicker
-        facets={facets}
-        selected={value.tags}
-        onChange={(tags) => onChange({ tags })}
-      />
+      {!compact ? (
+        <TagPicker
+          facets={facets}
+          selected={value.tags}
+          onChange={(tags) => onChange({ tags })}
+        />
+      ) : null}
     </div>
   );
 }

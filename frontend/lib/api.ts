@@ -163,12 +163,22 @@ export interface User {
   stats?: ProfileStats;
   email: string;
   role: Role;
+  /** Granular admin grants from /me (admin only). Absent means
+   *  default set (Admin Utama) or an empty custom set; the
+   *  materials-access endpoint tells them apart. */
+  permissions?: string[];
   /** Activity-derived roles from /me (author/translator/editor/...). */
   roles?: string[];
   preferredLanguage: Language;
   /** From auth responses / GET /me (email_verified); undefined on
    *  older stored sessions until /me refreshes them. */
   emailVerified?: boolean;
+  /** Email baru yang menunggu verifikasi (pending_email);
+   *  email utama tetap `email` sampai tautan verifikasi dipakai. */
+  pendingEmail?: string | null;
+  /** Akun buatan admin: wajib ganti kata sandi awal dulu
+   *  (must_change_password); backend menolak permukaan lain. */
+  mustChangePassword?: boolean;
   /** "Tampilkan cerita dewasa (18+)": opt-in, default false. 18+
    *  stories stay hidden from catalog/search/detail until enabled. */
   showAdultContent: boolean;
@@ -287,9 +297,12 @@ interface ApiUser {
   stats?: ProfileStats;
   email: string;
   role: string;
+  permissions?: string[] | null;
   roles?: string[];
   preferred_language: string;
   email_verified?: boolean;
+  pending_email?: string | null;
+  must_change_password?: boolean;
   show_adult_content?: boolean;
   achievements?: unknown;
 }
@@ -452,9 +465,14 @@ function toUser(api: ApiUser, emailVerifiedFallback?: boolean): User {
     stats: api.stats ? toProfileStats(api.stats) : undefined,
     email: api.email,
     role: toRole(api.role),
+    permissions: Array.isArray(api.permissions)
+      ? api.permissions.filter((p) => typeof p === "string")
+      : undefined,
     roles: api.roles,
     preferredLanguage: api.preferred_language === "en" ? "en" : "id",
     emailVerified: api.email_verified ?? emailVerifiedFallback,
+    pendingEmail: api.pending_email ?? null,
+    mustChangePassword: api.must_change_password === true,
     showAdultContent: api.show_adult_content ?? false,
     achievements: toAchievementSummary(api.achievements),
   };
@@ -2539,6 +2557,10 @@ export interface AdminUser {
   roles: string[];
   /** Stored users.role — only the role-change select edits this. */
   storedRole: Role;
+  /** AKSPEN-facing role: member/admin/admin_utama/super_admin. */
+  akspenRole: string;
+  /** True = Admin biasa (custom grant set), false = Admin Utama. */
+  permissionsCustom: boolean;
   /** Simple grouping: Pembaca vs Creator; staff stay Admin/Super Admin. */
   classification: AdminClassification;
   capabilities: string[];
@@ -2555,6 +2577,8 @@ interface ApiAdminUser {
   role: string;
   roles?: string[] | null;
   stored_role?: string | null;
+  akspen_role?: string | null;
+  permissions_custom?: boolean | null;
   classification?: string | null;
   capabilities?: string[] | null;
   created_at?: string | null;
@@ -2587,6 +2611,8 @@ function toAdminUser(api: ApiAdminUser): AdminUser {
     role,
     roles: api.roles ?? [role],
     storedRole: toRole(api.stored_role ?? api.role),
+    akspenRole: api.akspen_role ?? "",
+    permissionsCustom: Boolean(api.permissions_custom),
     classification,
     capabilities: api.capabilities ?? [],
     createdAt: api.created_at ?? "",
@@ -2608,7 +2634,7 @@ export async function adminListUsers(q = "", limit = 50): Promise<AdminUser[]> {
 /** Super admin only. Throws ApiError cannot_change_own_role / invalid_role. */
 export async function adminSetUserRole(
   id: string,
-  role: Extract<Role, "reader" | "author" | "admin">,
+  role: "member" | "admin" | "admin_utama",
 ): Promise<AdminUser> {
   const data = await authFetch<{ user: ApiAdminUser }>(
     `/api/v1/admin/users/${encodeURIComponent(id)}/role`,
@@ -3576,7 +3602,10 @@ export type NotificationCategory =
   | "audiobook"
   | "chapters"
   | "community"
-  | "system";
+  | "system"
+  // AKSPEN RUSA: komentar materi + ujian praktik.
+  | "materi"
+  | "praktik";
 
 export interface AppNotification {
   id: string;
@@ -3597,6 +3626,10 @@ export interface AppNotification {
     target_type?: string;
     target_id?: string;
     flag_reason?: string;
+    // AKSPEN: komentar materi / praktik (payload backend).
+    material_title?: string;
+    material_slug?: string;
+    passed?: boolean;
     takedown?: boolean;
   };
   read: boolean;

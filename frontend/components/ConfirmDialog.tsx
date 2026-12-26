@@ -80,10 +80,15 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   // runs after mount and moves focus onto a real button.
   useEffect(() => {
     if (!pending) return;
-    const target = pending.options.destructive
-      ? cancelRef.current
-      : confirmRef.current;
-    target?.focus({ preventScroll: true });
+    // ModalShell portal baru terpasang render berikutnya;
+    // tombol belum ada di DOM pada effect pertama ini.
+    const raf = requestAnimationFrame(() => {
+      const target = pending.options.destructive
+        ? cancelRef.current
+        : confirmRef.current;
+      target?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(raf);
   }, [pending]);
 
   return (

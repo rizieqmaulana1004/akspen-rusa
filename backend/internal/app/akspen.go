@@ -398,7 +398,20 @@ func (s *server) adminListAkspenMaterials(w http.ResponseWriter, r *http.Request
 		s.serverError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"materials": materials})
+	// Total jujur: panel admin bisa bilang "500 dari N" alih-alih
+	// diam-diam kepotong di LIMIT 500.
+	var total int
+	if err := s.pool.QueryRow(r.Context(),
+		`SELECT count(*) FROM `+akspenMaterialFrom+`
+		  WHERE ($1 = '' OR t.slug = $1 OR t.id::text = $1
+		         OR lower(t.name) = lower($1))`, typ).Scan(&total); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"materials": materials, "total": total,
+		"has_more": len(materials) < total,
+	})
 }
 
 func (s *server) adminCreateAkspenMaterial(w http.ResponseWriter, r *http.Request) {

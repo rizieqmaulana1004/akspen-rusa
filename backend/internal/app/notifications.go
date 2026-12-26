@@ -24,6 +24,33 @@ var notificationCategories = []string{
 	"suggestions", "cover", "audiobook", "system", "chapters",
 	// Komunitas (000067): post_like/post_comment.
 	"community",
+	// AKSPEN RUSA: komentar materi + ujian praktik.
+	"materi", "praktik",
+}
+
+// notifyAkspenStaff mengirim notifikasi ke semua staff aktif
+// (Admin + Super User, maks 50) untuk antrean kerja AKSPEN,
+// mis. kiriman praktik baru menunggu penilaian. Best-effort.
+func (s *server) notifyAkspenStaff(ctx context.Context, actorID, kind, category, href string, payload map[string]any) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT id::text FROM users
+		  WHERE role IN ('admin', 'super_admin')
+		    AND deleted_at IS NULL AND suspended_at IS NULL
+		  ORDER BY created_at LIMIT 50`)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	for _, id := range ids {
+		s.notify(ctx, id, actorID, kind, category, href, payload)
+	}
 }
 
 func validNotificationCategory(category string) bool {

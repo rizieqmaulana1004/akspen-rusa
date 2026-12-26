@@ -123,6 +123,7 @@ func bidAndAccept(t *testing.T, writerToken, workerToken, jobID string, bidPaylo
 }
 
 func TestTranslatorBiddingEscrowFlow(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, author := register(t, "author", "id")
 	translatorToken, _, translator := register(t, "reader", "en")
@@ -249,6 +250,7 @@ func TestTranslatorBiddingEscrowFlow(t *testing.T) {
 }
 
 func TestRevenueShareSplitAndRetainer(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, author := register(t, "author", "id")
 	translatorToken, _, translator := register(t, "reader", "en")
@@ -359,6 +361,7 @@ func TestRevenueShareSplitAndRetainer(t *testing.T) {
 }
 
 func TestEditorRetainerFailurePausesPermission(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, author := register(t, "author", "id")
 	editorToken, _, _ := register(t, "reader", "id")
@@ -424,6 +427,7 @@ func TestEditorRetainerFailurePausesPermission(t *testing.T) {
 }
 
 func TestCancelContractRefundsUndeliveredEscrow(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, author := register(t, "author", "id")
 	translatorToken, _, translator := register(t, "reader", "en")
@@ -475,6 +479,7 @@ func TestCancelContractRefundsUndeliveredEscrow(t *testing.T) {
 }
 
 func TestMarketplaceGuards(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, author := register(t, "author", "id")
 	workerToken, _, _ := register(t, "reader", "en")
@@ -549,6 +554,7 @@ func TestMarketplaceGuards(t *testing.T) {
 // bid must carry 20..70; below 20 the author remainder would pass
 // 50. Editor is a work contract and keeps small percents.
 func TestTranslationAdaptationShareCap(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, _ := register(t, "author", "id")
 	translatorToken, _, _ := register(t, "reader", "en")

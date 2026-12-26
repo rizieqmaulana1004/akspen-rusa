@@ -160,7 +160,7 @@ func (s *server) akspenAIChat(w http.ResponseWriter, r *http.Request) {
 	}
 	// Fail closed dan jelas: tanpa key tidak ada jawaban karangan.
 	aiCfg := s.effectiveAIConfig(r.Context())
-	if strings.TrimSpace(aiCfg.APIKey) == "" {
+	if !aiConfigured(aiCfg) {
 		writeError(w, http.StatusServiceUnavailable, "ai_not_configured")
 		return
 	}
@@ -211,7 +211,14 @@ func (s *server) akspenAIChat(w http.ResponseWriter, r *http.Request) {
 		history, message, 512)
 	if err != nil {
 		// Kuota dikembalikan: hapus pesan user yang tidak terjawab.
-		if derr := store.deleteMessage(ctx, userMsgID); derr != nil {
+		// Refund kuota pakai konteks segar: ctx permintaan bisa
+		// sudah kedaluwarsa (timeout AI) dan refund tidak boleh
+		// ikut gagal karenanya.
+		refundCtx, refundCancel := context.WithTimeout(
+			context.Background(), 5*time.Second)
+		derr := store.deleteMessage(refundCtx, userMsgID)
+		refundCancel()
+		if derr != nil {
 			log.Printf("akspen-rusa: tanya ai refund kuota gagal: %v", derr)
 		}
 		if errors.Is(err, errGeminiUpstream) || errors.Is(err, errGeminiEmpty) {
@@ -279,7 +286,7 @@ func (s *server) akspenAIHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"messages":   messages,
-		"configured": s.effectiveAIConfig(ctx).APIKey != "",
+		"configured": aiConfigured(s.effectiveAIConfig(ctx)),
 		"usage":      akspenAIUsageOf(used, s.effectiveAIConfig(ctx).DailyLimit),
 	})
 }
@@ -614,42 +621,108 @@ func (c geminiClient) generate(ctx context.Context, system string,
 	return reply, nil
 }
 
-// aiGenerate memilih provider dari konfigurasi admin. Bila provider
-// utama gagal dan cadangan terkonfigurasi, cadangan dicoba sekali.
+// akspenAITotalTimeout: anggaran TOTAL satu permintaan AI
+// (utama + semua cadangan), di bawah timeout request 60 detik
+// supaya kegagalan sempat dibalas 502 + kuota dikembalikan,
+// bukan putus di tengah. Sebelumnya tiap provider boleh 45
+// detik sendiri-sendiri: rantai 3 provider bisa 135 detik.
+const akspenAITotalTimeout = 50 * time.Second
+
+// aiProviderChain menyusun slot provider yang LENGKAP
+// (provider+model+key non-kosong sesudah trim) urut utama ->
+// cadangan -> cadangan 2. Slot ber-key kosong dilewati, tidak
+// pernah ditembak dengan key kosong; utama kosong tapi
+// cadangan lengkap tetap melayani.
+func aiProviderChain(cfg akspenAIConfig) []akspenAIConfig {
+	slots := []akspenAIConfig{
+		{Provider: cfg.Provider, Model: cfg.Model,
+			APIKey: cfg.APIKey, BaseURL: cfg.BaseURL},
+		{Provider: cfg.FallbackProvider, Model: cfg.FallbackModel,
+			APIKey: cfg.FallbackAPIKey, BaseURL: cfg.FallbackBaseURL},
+		{Provider: cfg.Fallback2Provider, Model: cfg.Fallback2Model,
+			APIKey: cfg.Fallback2APIKey, BaseURL: cfg.Fallback2BaseURL},
+	}
+	out := []akspenAIConfig{}
+	for _, slot := range slots {
+		slot.Provider = strings.TrimSpace(strings.ToLower(slot.Provider))
+		slot.Model = strings.TrimSpace(slot.Model)
+		slot.APIKey = strings.TrimSpace(slot.APIKey)
+		slot.BaseURL = strings.TrimSpace(slot.BaseURL)
+		if slot.Provider == "" || slot.Model == "" || slot.APIKey == "" {
+			continue
+		}
+		slot.DailyLimit = cfg.DailyLimit
+		out = append(out, slot)
+	}
+	return out
+}
+
+// aiConfigured: ada minimal satu slot provider lengkap.
+func aiConfigured(cfg akspenAIConfig) bool {
+	return len(aiProviderChain(cfg)) > 0
+}
+
+// aiAttemptBudget membagi sisa anggaran total rata ke provider
+// yang belum dicoba, jadi provider pertama yang menggantung
+// tidak menghabiskan jatah cadangan.
+func aiAttemptBudget(remaining time.Duration, attemptsLeft int) time.Duration {
+	if attemptsLeft < 1 {
+		attemptsLeft = 1
+	}
+	if remaining <= 0 {
+		return 0
+	}
+	return remaining / time.Duration(attemptsLeft)
+}
+
+// aiGenerate mencoba rantai provider dalam satu anggaran total.
 func (s *server) aiGenerate(ctx context.Context, cfg akspenAIConfig,
 	system string, history []akspenAIMessage, message string,
 	maxTokens int) (string, error) {
-	reply, err := s.aiGenerateOne(ctx, cfg, system, history, message, maxTokens)
-	if err == nil {
-		return reply, nil
+	chain := aiProviderChain(cfg)
+	if len(chain) == 0 {
+		return "", errGeminiUpstream
 	}
-	if cfg.FallbackProvider != "" && cfg.FallbackModel != "" &&
-		cfg.FallbackAPIKey != "" {
-		fallback := akspenAIConfig{
-			Provider: cfg.FallbackProvider, Model: cfg.FallbackModel,
-			APIKey: cfg.FallbackAPIKey, BaseURL: cfg.FallbackBaseURL,
-			DailyLimit: cfg.DailyLimit,
+	ctx, cancel := context.WithTimeout(ctx, akspenAITotalTimeout)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	var err error
+	var reply string
+	for i, slot := range chain {
+		budget := aiAttemptBudget(time.Until(deadline), len(chain)-i)
+		if budget <= 0 {
+			break
 		}
-		reply, err = s.aiGenerateOne(ctx, fallback, system, history, message, maxTokens)
+		attemptCtx, attemptCancel := context.WithTimeout(ctx, budget)
+		reply, err = s.aiGenerateOne(attemptCtx, slot, system,
+			history, message, maxTokens)
+		attemptCancel()
 		if err == nil {
 			return reply, nil
 		}
+		if ctx.Err() != nil {
+			break
+		}
 	}
-	if cfg.Fallback2Provider == "" || cfg.Fallback2Model == "" ||
-		cfg.Fallback2APIKey == "" {
-		return "", err
+	if err == nil {
+		err = errGeminiUpstream
 	}
-	fallback2 := akspenAIConfig{
-		Provider: cfg.Fallback2Provider, Model: cfg.Fallback2Model,
-		APIKey: cfg.Fallback2APIKey, BaseURL: cfg.Fallback2BaseURL,
-		DailyLimit: cfg.DailyLimit,
-	}
-	return s.aiGenerateOne(ctx, fallback2, system, history, message, maxTokens)
+	return "", err
 }
 
 func (s *server) aiGenerateOne(ctx context.Context, cfg akspenAIConfig,
 	system string, history []akspenAIMessage, message string,
 	maxTokens int) (string, error) {
+	// Base URL dari panel admin wajib https publik (anti-SSRF),
+	// termasuk nilai lama yang tersimpan sebelum validasi ini:
+	// yang tidak lolos tidak pernah dihubungi, rantai cadangan
+	// tetap dicoba. Host bawaan/env (GeminiBaseURL test) tidak
+	// lewat sini karena cfg.BaseURL kosong.
+	if base := strings.TrimSpace(cfg.BaseURL); base != "" &&
+		!validAIBaseURL(base) {
+		return "", fmt.Errorf("%w: base url tidak diizinkan",
+			errGeminiUpstream)
+	}
 	if cfg.Provider == "openai" {
 		return openAIGenerate(ctx, cfg, system, history, message, maxTokens)
 	}
@@ -660,8 +733,14 @@ func (s *server) aiGenerateOne(ctx context.Context, cfg akspenAIConfig,
 	if base == "" {
 		base = geminiDefaultBaseURL
 	}
+	httpClient := &http.Client{Timeout: 45 * time.Second}
+	if strings.TrimSpace(cfg.BaseURL) != "" {
+		// Base URL panel: dialer mem-pin IP publik hasil
+		// resolve + redirect hanya https publik.
+		httpClient = aiGuardedHTTPClient()
+	}
 	client := geminiClient{apiKey: cfg.APIKey, model: cfg.Model,
-		baseURL: base, httpClient: &http.Client{Timeout: 45 * time.Second}}
+		baseURL: base, httpClient: httpClient}
 	return client.generate(ctx, system, history, message, maxTokens)
 }
 
@@ -703,7 +782,9 @@ func openAIGenerate(ctx context.Context, cfg akspenAIConfig,
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+cfg.APIKey)
-	resp, err := (&http.Client{Timeout: 45 * time.Second}).Do(req)
+	// Selalu klien terjaga: base URL panel sudah divalidasi di
+	// aiGenerateOne, host bawaan api.openai.com publik.
+	resp, err := aiGuardedHTTPClient().Do(req)
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", errGeminiUpstream, err)
 	}

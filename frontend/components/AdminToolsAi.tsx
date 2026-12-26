@@ -5,9 +5,9 @@
 // Atur Tools (tampil/sembunyi + urutan), Konfigurasi AI
 // (provider/model/key write-only/batas harian, Super User).
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { authFetch } from "@/lib/api";
+import { ApiError, authFetch } from "@/lib/api";
 import { AdminGlossary } from "@/components/AdminGlossary";
 import { AdminSelect, AdminSheet } from "@/components/AdminUi";
 import { AdminList } from "@/components/AdminList";
@@ -52,6 +52,13 @@ export function AdminKamus() {
   const [editingWord, setEditingWord] = useState("");
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [formAwal, setFormAwal] = useState<string | null>(null);
+  // Rename dua langkah (upsert baru + hapus lama) dibuat atomik
+  // dari sisi UI: bila hapus lama gagal, state ini mengingatnya
+  // dan tombol berikutnya hanya menyelesaikan hapus lama,
+  // bukan mengulang upsert yang bisa mendobel.
+  const [renamePending, setRenamePending] = useState<{ oldId: string; oldWord: string; newWord: string } | null>(null);
 
   const load = () =>
     authFetch<{ entries: KamusEntry[]; dataset_entries: number }>(
@@ -59,12 +66,52 @@ export function AdminKamus() {
     ).then((d) => {
       setEntries(d.entries ?? []);
       setDataset(d.dataset_entries ?? 0);
-    }).catch(() => setMsg("Data kamus belum bisa dimuat."));
+      setLoadState("ready");
+    }).catch(() => {
+      setLoadState("error");
+      setMsg("Data kamus belum bisa dimuat. Jumlah entri belum diketahui.");
+    });
 
   useEffect(() => { void load(); }, []);
 
   const save = async () => {
     if (busy || !form.word.trim()) return;
+    // Selesaikan rename tertunda: hanya hapus entri lama.
+    if (renamePending) {
+      setBusy(true);
+      setFormError("");
+      try {
+        const after = await authFetch<{ entries: KamusEntry[] }>(
+          `/api/v1/admin/akspen-kamus-custom/${renamePending.oldId}`, { method: "DELETE" });
+        setEntries(after.entries ?? []);
+        setRenamePending(null);
+        setForm({ word: "", word_class: "", meaning: "", standard_form: "", synonyms: "", antonyms: "" });
+        setEditingId(null);
+        setMsg(`Nama entri diganti jadi "${renamePending.newWord}".`);
+        setModalOpen(false);
+      } catch {
+        setFormError(`Entri baru "${renamePending.newWord}" sudah tersimpan, tapi entri lama "${renamePending.oldWord}" belum terhapus. Klik Selesaikan Ganti Nama untuk mencoba lagi.`);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    const wordBaru = form.word.trim();
+    const gantiNama = Boolean(editingId) && wordBaru.toLowerCase() !== editingWord.toLowerCase();
+    if (gantiNama) {
+      const tabrakan = entries.find(
+        (e) => e.id !== editingId && e.word.toLowerCase() === wordBaru.toLowerCase(),
+      );
+      if (tabrakan) {
+        setFormError(`Kata "${wordBaru}" sudah ada sebagai entri kustom. Edit entri itu saja, atau pilih nama lain.`);
+        return;
+      }
+      const ok = await confirm(
+        `Ganti nama entri "${editingWord}" jadi "${wordBaru}"? Entri baru disimpan lalu entri lama dihapus.`,
+        { title: "Ganti Nama Entri?", confirmLabel: "Ganti Nama" },
+      );
+      if (!ok) return;
+    }
     setBusy(true);
     setFormError("");
     try {
@@ -82,11 +129,19 @@ export function AdminKamus() {
       );
       // Upsert server kunci kata: ganti nama kata saat edit
       // membuat entri baru, entri lama harus dihapus supaya
-      // tidak dobel.
-      if (editingId && form.word.trim().toLowerCase() !== editingWord.toLowerCase()) {
-        const after = await authFetch<{ entries: KamusEntry[] }>(
-          `/api/v1/admin/akspen-kamus-custom/${editingId}`, { method: "DELETE" });
-        setEntries(after.entries ?? []);
+      // tidak dobel. Bila hapus lama gagal, jangan pura-pura
+      // gagal total: catat renamePending untuk diselesaikan.
+      if (editingId && gantiNama) {
+        try {
+          const after = await authFetch<{ entries: KamusEntry[] }>(
+            `/api/v1/admin/akspen-kamus-custom/${editingId}`, { method: "DELETE" });
+          setEntries(after.entries ?? []);
+        } catch {
+          setEntries(d.entries ?? []);
+          setRenamePending({ oldId: editingId, oldWord: editingWord, newWord: wordBaru });
+          setFormError(`Entri baru "${wordBaru}" sudah tersimpan, tapi entri lama "${editingWord}" belum terhapus. Klik Selesaikan Ganti Nama untuk mencoba lagi.`);
+          return;
+        }
       } else {
         setEntries(d.entries ?? []);
       }
@@ -105,12 +160,27 @@ export function AdminKamus() {
   return (
     <div className="space-y-5">
       <section className={card}>
-        <Head sub={`Dataset KBBI lokal ${dataset.toLocaleString("id-ID")} entri. Entri kustom di bawah menimpa/menambah dataset.`}>
+        <Head sub={loadState === "ready"
+          ? `Dataset KBBI lokal ${dataset.toLocaleString("id-ID")} entri. Entri kustom di bawah menimpa/menambah dataset.`
+          : loadState === "loading"
+            ? "Memuat dataset KBBI dan entri kustom…"
+            : "Dataset dan entri kustom belum termuat."}>
           KBBI &amp; Tesaurus
         </Head>
-        {msg ? <p role="status" className="mt-3 text-sm font-semibold">{msg}</p> : null}
-        <button type="button" className="aks-btn-primary mt-4 shadow-lift" onClick={() => { setForm({ word: "", word_class: "", meaning: "", standard_form: "", synonyms: "", antonyms: "" }); setEditingId(null); setFormError(""); setModalOpen(true); }}>Tambah Entri</button>
-        <AdminSheet open={modalOpen} title={editingId ? "Edit Entri Kamus" : "Tambah Entri Kamus"} onClose={() => setModalOpen(false)}>
+        {msg ? <p role={loadState === "error" ? "alert" : "status"} className={`mt-3 text-sm font-semibold ${loadState === "error" ? "text-danger dark:text-danger-bright" : ""}`}>{msg}</p> : null}
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" disabled={loadState !== "ready"}
+            title={loadState !== "ready" ? "Tunggu data kamus termuat dulu" : undefined}
+            className="aks-btn-primary shadow-lift disabled:opacity-60"
+            onClick={() => { const awal = { word: "", word_class: "", meaning: "", standard_form: "", synonyms: "", antonyms: "" }; setForm(awal); setFormAwal(JSON.stringify(awal)); setEditingId(null); setEditingWord(""); setRenamePending(null); setFormError(""); setModalOpen(true); }}>Tambah Entri</button>
+          {loadState === "error" ? (
+            <button type="button" className="aks-btn-secondary" onClick={() => { setLoadState("loading"); setMsg(""); void load(); }}>Muat Ulang</button>
+          ) : null}
+        </div>
+        <AdminSheet open={modalOpen} title={editingId ? "Edit Entri Kamus" : "Tambah Entri Kamus"}
+          dirty={formAwal !== null && JSON.stringify(form) !== formAwal}
+          closeDisabled={busy}
+          onClose={() => setModalOpen(false)}>
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
           <label className="block"><span className="aks-label">Kata</span>
             <input className="aks-input" value={form.word} onChange={(e) => setForm({ ...form, word: e.target.value })} /></label>
@@ -128,7 +198,7 @@ export function AdminKamus() {
         {formError ? <p role="alert" className="mt-3 text-sm font-semibold text-danger dark:text-danger-bright">{formError}</p> : null}
         <div className="mt-4 flex flex-wrap gap-2">
           <button type="button" onClick={() => void save()} disabled={busy || !form.word.trim()}
-            className="aks-btn-primary shadow-lift">{busy ? "Menyimpan…" : "Simpan entri"}</button>
+            className="aks-btn-primary shadow-lift">{busy ? "Menyimpan…" : renamePending ? "Selesaikan Ganti Nama" : "Simpan entri"}</button>
           <button type="button" onClick={() => setModalOpen(false)} className="aks-btn-ghost">Batal</button>
         </div>
 
@@ -139,7 +209,10 @@ export function AdminKamus() {
             searchPlaceholder="Cari entri kustom\u2026"
             filterLabel="Semua kelas kata"
             countLabel="entri kustom"
-            emptyText="Belum ada entri kustom."
+            loading={loadState === "loading"}
+            loadingText="Memuat entri kustom…"
+            countText={loadState !== "ready" ? "Jumlah entri kustom belum diketahui" : undefined}
+            emptyText={loadState === "error" ? "Entri kustom belum termuat. Coba Muat Ulang di atas." : "Belum ada entri kustom."}
             items={entries.map((e, idx) => ({
               id: e.id,
               label: e.word,
@@ -157,9 +230,9 @@ export function AdminKamus() {
               actions: (
                 <>
                   <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() =>
-                    { setForm({ word: e.word, word_class: e.word_class, meaning: e.meaning,
+                    { const awal = { word: e.word, word_class: e.word_class, meaning: e.meaning,
                       standard_form: e.standard_form, synonyms: e.synonyms.join(", "),
-                      antonyms: e.antonyms.join(", ") }); setEditingId(e.id); setEditingWord(e.word); setFormError(""); setModalOpen(true); }}>Edit</button>
+                      antonyms: e.antonyms.join(", ") }; setForm(awal); setFormAwal(JSON.stringify(awal)); setEditingId(e.id); setEditingWord(e.word); setRenamePending(null); setFormError(""); setModalOpen(true); }}>Edit</button>
                   <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={async () => {
                     if (!await confirm(`Hapus entri "${e.word}"?`, { title: "Hapus Entri?", destructive: true, confirmLabel: "Hapus" })) return;
                     try {
@@ -199,9 +272,21 @@ export function AdminToolsConfig() {
   const [tools, setTools] = useState<ToolSetting[] | null>(null);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [toolsAwal, setToolsAwal] = useState<string | null>(null);
+  // Reorder hanya aman di tampilan urutan tanpa filter/cari:
+  // naik/turun memindah tetangga global, bukan tetangga terlihat.
+  const [view, setView] = useState({ filtered: false, sort: "urutan" });
+  const reorderAman = !view.filtered && view.sort === "urutan";
+  const onViewChange = useCallback((v: { filtered: boolean; sort: string }) => {
+    setView((prev) => (prev.filtered === v.filtered && prev.sort === v.sort ? prev : v));
+  }, []);
   useEffect(() => {
     authFetch<{ tools: ToolSetting[] }>("/api/v1/akspen-tools-config")
-      .then((d) => setTools([...(d.tools ?? [])].sort((a, b) => a.sort - b.sort)))
+      .then((d) => {
+        const urut = [...(d.tools ?? [])].sort((a, b) => a.sort - b.sort);
+        setTools(urut);
+        setToolsAwal(JSON.stringify(urut));
+      })
       .catch(() => setMsg("Konfigurasi tools belum bisa dimuat."));
   }, []);
   const move = (i: number, dir: -1 | 1) => {
@@ -219,6 +304,7 @@ export function AdminToolsConfig() {
       await authFetch("/api/v1/admin/akspen-tools-config", {
         method: "PUT", body: JSON.stringify({ tools }),
       });
+      setToolsAwal(JSON.stringify(tools));
       setMsg("Tools tersimpan. Halaman /tools mengikuti urutan ini.");
     } catch { setMsg("Gagal menyimpan tools."); } finally { setBusy(false); }
   };
@@ -234,10 +320,16 @@ export function AdminToolsConfig() {
           searchPlaceholder="Cari tools\u2026"
           filterLabel="Semua status"
           countLabel="tools"
+          countText={tools === null
+            ? msg
+              ? "Jumlah tools belum diketahui"
+              : "Memuat tools\u2026"
+            : undefined}
           loading={tools === null}
           loadingText={msg || "Memuat tools\u2026"}
           emptyText="Belum ada tools terdaftar."
           defaultSort="urutan"
+          onViewChange={onViewChange}
           items={(tools ?? []).map((t, i) => ({
             id: t.slug,
             label: TOOL_NAMES[t.slug] ?? t.slug,
@@ -252,22 +344,38 @@ export function AdminToolsConfig() {
             ] as [string, string][],
             actions: (
               <>
-                <label className="flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full bg-ice-soft/60 px-2.5 text-[13px] font-semibold dark:bg-white/[0.06]">
+                <label className="flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full bg-ice-soft/60 px-2.5 text-[13px] font-semibold dark:bg-white/[0.06]">
                   <input type="checkbox" checked={t.visible}
                     onChange={(e) => setTools((prev) => (prev ?? []).map((x) =>
                       x.slug === t.slug ? { ...x, visible: e.target.checked } : x))} />
                   Tampil
                 </label>
-                <button type="button" disabled={i === 0} className="aks-btn-ghost aks-btn-sm disabled:opacity-40" aria-label={`Naikkan ${TOOL_NAMES[t.slug] ?? t.slug}`} onClick={() => move(i, -1)}>{"\u2191"}</button>
-                <button type="button" disabled={i === (tools?.length ?? 0) - 1} className="aks-btn-ghost aks-btn-sm disabled:opacity-40" aria-label={`Turunkan ${TOOL_NAMES[t.slug] ?? t.slug}`} onClick={() => move(i, 1)}>{"\u2193"}</button>
+                <button type="button" disabled={i === 0 || !reorderAman}
+                  title={!reorderAman ? "Kosongkan pencarian/filter dan pakai urutan Urutan untuk menggeser" : undefined}
+                  className="aks-btn-ghost aks-btn-sm disabled:opacity-40" aria-label={`Naikkan ${TOOL_NAMES[t.slug] ?? t.slug}`} onClick={() => move(i, -1)}>{"\u2191"}</button>
+                <button type="button" disabled={i === (tools?.length ?? 0) - 1 || !reorderAman}
+                  title={!reorderAman ? "Kosongkan pencarian/filter dan pakai urutan Urutan untuk menggeser" : undefined}
+                  className="aks-btn-ghost aks-btn-sm disabled:opacity-40" aria-label={`Turunkan ${TOOL_NAMES[t.slug] ?? t.slug}`} onClick={() => move(i, 1)}>{"\u2193"}</button>
               </>
             ),
           }))}
         />
       </div>
+      {!reorderAman ? (
+        <p role="status" className="mt-3 text-[13px] font-medium text-ink/55 dark:text-white/55">
+          Tombol naik/turun mati selama pencarian/filter aktif atau urutan bukan Urutan, supaya tools tidak berpindah ke posisi yang tidak terlihat.
+        </p>
+      ) : null}
+      {tools && toolsAwal !== null && JSON.stringify(tools) !== toolsAwal ? (
+        <p role="status" className="mt-3 inline-flex rounded-full bg-warning-soft px-3 py-1.5 text-[13px] font-bold text-warning dark:bg-warning/15 dark:text-warning-bright">
+          Ada perubahan tools belum tersimpan.
+        </p>
+      ) : null}
+      <div>
       <button type="button" disabled={busy || !tools} onClick={() => void save()} className="aks-btn-primary mt-4 shadow-lift">
         {busy ? "Menyimpan…" : "Simpan tools"}
       </button>
+      </div>
     </section>
   );
 }
@@ -296,8 +404,12 @@ export function AdminAiConfig() {
   const [loaded, setLoaded] = useState(false);
   const [msg, setMsg] = useState("");
   const [terlarang, setTerlarang] = useState(false);
+  // Gagal muat selain 403 bukan "terlarang": form tetap tertutup
+  // (jangan simpan default menimpa konfigurasi asli), ada retry.
+  const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
+  const loadConfig = useCallback(() => {
+    setLoadError(false);
     authFetch<{ provider: string; model: string; base_url: string;
       daily_limit: number; key_configured: boolean;
       fallback_provider?: string; fallback_model?: string;
@@ -320,21 +432,40 @@ export function AdminAiConfig() {
       setFallbackKeySet(Boolean(d.fallback_key_configured));
       setFallback2KeySet(Boolean(d.fallback2_key_configured));
       setLoaded(true);
-    }).catch(() => {
-      setTerlarang(true);
-      setMsg("Konfigurasi AI hanya untuk Super User.");
+      setMsg("");
+    }).catch((err) => {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        setTerlarang(true);
+        setMsg("Konfigurasi AI hanya untuk Super User.");
+      } else {
+        setLoadError(true);
+        setMsg("Konfigurasi AI belum bisa dimuat. Form tidak dibuka supaya konfigurasi asli tidak tertimpa.");
+      }
     });
   }, []);
+  useEffect(() => { loadConfig(); }, [loadConfig]);
   const save = async () => {
-    if (busy) return;
+    // Jangan pernah simpan sebelum konfigurasi asli termuat:
+    // form default akan mengosongkan provider cadangan/key.
+    if (busy || !loaded) return;
     if (!Number.isFinite(form.daily_limit) || form.daily_limit < 0 || form.daily_limit > 1000) {
       setMsg("Batas harian harus 0–1000 (0 = tanpa batas).");
+      return;
+    }
+    if (!form.model.trim()) {
+      setMsg("Model utama wajib diisi.");
       return;
     }
     if ((form.fallback_provider && !form.fallback_model.trim()) ||
         (form.fallback2_provider && !form.fallback2_model.trim())) {
       setMsg("Model cadangan wajib diisi.");
       return;
+    }
+    for (const url of [form.base_url, form.fallback_base_url, form.fallback2_base_url]) {
+      if (url.trim() && !/^https:\/\/\S+$/.test(url.trim())) {
+        setMsg("Base URL harus https:// yang valid, atau kosongkan.");
+        return;
+      }
     }
     setBusy(true);
     try {
@@ -362,8 +493,17 @@ export function AdminAiConfig() {
       <Head sub="Provider utama + dua cadangan Tanya AI. Semua bisa diganti dari sini, tanpa edit kode. Kosongkan key untuk mempertahankan yang lama.">
         Konfigurasi API AI
       </Head>
-      {msg ? <p role="status" className="mt-3 text-sm font-semibold">{msg}</p> : null}
-      {terlarang ? null : (<>
+      {msg ? <p role={loadError ? "alert" : "status"} className="mt-3 text-sm font-semibold">{msg}</p> : null}
+      {terlarang ? null : !loaded ? (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <p className="text-sm text-ink/60 dark:text-white/60">
+            {loadError ? "Belum termuat." : "Memuat konfigurasi AI…"}
+          </p>
+          {loadError ? (
+            <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={loadConfig}>Muat Ulang</button>
+          ) : null}
+        </div>
+      ) : (<>
       {loaded ? (
         <div className="mt-5 grid gap-3 sm:grid-cols-3">
           <div className="rounded-[18px] border border-ink/10 bg-white/50 px-4 py-3 dark:border-white/10 dark:bg-black/20">
@@ -458,7 +598,7 @@ export function AdminAiConfig() {
           <input className="aks-input" placeholder="https://api.groq.com/openai/v1" value={form.fallback2_base_url}
             onChange={(e) => setForm({ ...form, fallback2_base_url: e.target.value })} /></label>
       </div>
-      <button type="button" disabled={busy} onClick={() => void save()} className="aks-btn-primary mt-4 shadow-lift">
+      <button type="button" disabled={busy || !loaded} onClick={() => void save()} className="aks-btn-primary mt-4 shadow-lift disabled:opacity-60">
         {busy ? "Menyimpan…" : "Simpan konfigurasi AI"}
       </button>
       </>)}

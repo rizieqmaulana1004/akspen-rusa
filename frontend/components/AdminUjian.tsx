@@ -5,7 +5,7 @@
 // materi syarat + materi praktik akhir). Hanya dirender untuk
 // admin berizin materi (gate di AdminBankData); API-nya sendiri
 // juga dijaga izin yang sama di server.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useConfirm } from "@/components/ConfirmDialog";
 import {
   adminListAkspenMaterials,
@@ -85,12 +85,47 @@ function KartuAntrean({
   submission: AdminPracticeSubmission;
   onReviewed: (id: string, passed: boolean) => void;
 }) {
+  const confirm = useConfirm();
+  const draftKey = `akspen-antrean-draf:${submission.id}`;
   const [scores, setScores] = useState<string[]>(
     submission.rubric.map(() => ""),
   );
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [draftRestored, setDraftRestored] = useState(false);
+  const draftLoadedRef = useRef(false);
+  // Skor/catatan draf tersimpan lokal: tutup sheet/reload tidak
+  // menghapus penilaian yang belum dikirim.
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(draftKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { scores?: string[]; note?: string };
+        if (Array.isArray(parsed.scores)) {
+          setScores(submission.rubric.map((_, i) => parsed.scores?.[i] ?? ""));
+        }
+        if (typeof parsed.note === "string") setNote(parsed.note);
+        if (parsed.note || parsed.scores?.some((x) => x !== "")) setDraftRestored(true);
+      }
+    } catch {
+      // Draf lokal best-effort.
+    }
+    draftLoadedRef.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftKey]);
+  useEffect(() => {
+    if (!draftLoadedRef.current) return;
+    try {
+      if (note.trim() || scores.some((x) => x !== "")) {
+        window.localStorage.setItem(draftKey, JSON.stringify({ scores, note }));
+      } else {
+        window.localStorage.removeItem(draftKey);
+      }
+    } catch {
+      // Abaikan.
+    }
+  }, [draftKey, scores, note]);
 
   const totalMaks = submission.rubric.reduce((sum, r) => sum + r.max, 0);
   const total = scores.reduce((sum, s) => sum + (Number(s) || 0), 0);
@@ -110,6 +145,21 @@ function KartuAntrean({
       setError("Isi semua skor rubrik, 0 sampai skor maksnya.");
       return;
     }
+    if (!passed && !note.trim()) {
+      setError("Catatan wajib diisi bila belum lulus, supaya member tahu yang perlu diperbaiki.");
+      return;
+    }
+    const ok = await confirm(
+      passed
+        ? `Nyatakan praktik ${submission.user.display_name || submission.user.username} lulus dengan total skor ${total} dari ${totalMaks}?`
+        : `Nyatakan praktik ${submission.user.display_name || submission.user.username} belum lulus? Member bisa kirim ulang dan akan membaca catatanmu.`,
+      {
+        title: passed ? "Nyatakan Lulus?" : "Nyatakan Belum Lulus?",
+        destructive: !passed,
+        confirmLabel: passed ? "Ya, Lulus" : "Ya, Belum Lulus",
+      },
+    );
+    if (!ok) return;
     setBusy(true);
     setError("");
     try {
@@ -118,6 +168,7 @@ function KartuAntrean({
         note: note.trim(),
         passed,
       });
+      try { window.localStorage.removeItem(draftKey); } catch { /* abaikan */ }
       onReviewed(submission.id, passed);
     } catch {
       setError("Penilaian gagal disimpan. Coba lagi sebentar lagi.");
@@ -184,8 +235,13 @@ function KartuAntrean({
         </div>
       ) : null}
 
+      {draftRestored ? (
+        <p role="status" className="mt-3 inline-flex rounded-full bg-ice-soft px-3 py-1.5 text-[13px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+          Draf skor/catatan sebelumnya dipulihkan dari perangkat ini.
+        </p>
+      ) : null}
       <label className="mt-4 block">
-        <span className="aks-label">Catatan untuk member</span>
+        <span className="aks-label">Catatan untuk member (wajib bila belum lulus)</span>
         <textarea
           rows={2}
           className="aks-input resize-y"
@@ -229,13 +285,19 @@ export function AdminAntreanPraktik() {
   >(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // Gagal muat bukan antrean kosong.
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [lastLoadedAt, setLastLoadedAt] = useState<Date | null>(null);
 
   const reload = useCallback(async () => {
     try {
       setSubmissions(await adminListPracticeSubmissions());
+      setLastLoadedAt(new Date());
       setError("");
+      setLoadFailed(false);
     } catch {
       setError("Antrean praktik belum bisa dimuat.");
+      setLoadFailed(true);
       setSubmissions((prev) => prev ?? []);
     }
   }, []);
@@ -252,15 +314,28 @@ export function AdminAntreanPraktik() {
         keterangan="Nilai kiriman praktik member per rubrik, lalu putuskan lulus atau belum."
       />
       <Pesan error={error} notice={notice} />
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        {lastLoadedAt ? (
+          <span className="text-[12px] text-ink/50 dark:text-white/50" role="status">
+            {`Terakhir dimuat ${lastLoadedAt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`}
+          </span>
+        ) : null}
+        <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => void reload()}>Muat Ulang</button>
+      </div>
       <div className="mt-5">
         <AdminList
           labelHeader="Nama Member"
           searchPlaceholder="Cari member / materi\u2026"
           filterLabel="Semua materi"
           countLabel="kiriman"
+          countText={loadFailed && (submissions ?? []).length === 0
+            ? "Jumlah kiriman belum diketahui"
+            : undefined}
           loading={!submissions}
           loadingText="Memuat antrean\u2026"
-          emptyText="Antrean kosong. Semua praktik sudah dinilai."
+          emptyText={loadFailed
+            ? "Antrean belum termuat. Coba Muat Ulang di atas."
+            : "Antrean kosong. Semua praktik sudah dinilai."}
           defaultSort="urutan"
           items={(submissions ?? []).map((sub, idx) => ({
             id: sub.id,
@@ -337,6 +412,10 @@ export function AdminJalurBadge() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [draftAwal, setDraftAwal] = useState<string | null>(null);
+  const [materiQuery, setMateriQuery] = useState("");
+  const [lastLoadedAt, setLastLoadedAt] = useState<Date | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -349,8 +428,11 @@ export function AdminJalurBadge() {
       setMaterials(m);
       setTypes(t);
       setError("");
+      setLoadFailed(false);
+      setLastLoadedAt(new Date());
     } catch {
       setError("Jalur badge belum bisa dimuat.");
+      setLoadFailed(true);
       setPaths((prev) => prev ?? []);
     }
   }, []);
@@ -360,7 +442,7 @@ export function AdminJalurBadge() {
   }, [reload]);
 
   const edit = (p: AdminBadgePath) => {
-    setDraft({
+    const awal: PathDraft = {
       id: p.id,
       name: p.name,
       slug: p.slug,
@@ -375,7 +457,10 @@ export function AdminJalurBadge() {
       sort_order: p.sort_order,
       material_ids: p.material_ids,
       final_material_id: p.final_material_id,
-    });
+    };
+    setDraft(awal);
+    setDraftAwal(JSON.stringify(awal));
+    setMateriQuery("");
     setError("");
     setNotice("");
   };
@@ -451,9 +536,14 @@ export function AdminJalurBadge() {
         {!draft ? (
           <button
             type="button"
-            className="aks-btn-primary shrink-0 shadow-lift"
+            disabled={!paths || loadFailed}
+            title={!paths || loadFailed ? "Tunggu jalur badge termuat dulu" : undefined}
+            className="aks-btn-primary shrink-0 shadow-lift disabled:opacity-60"
             onClick={() => {
-              setDraft(draftKosong());
+              const awal = draftKosong();
+              setDraft(awal);
+              setDraftAwal(JSON.stringify(awal));
+              setMateriQuery("");
               setError("");
               setNotice("");
             }}
@@ -463,6 +553,14 @@ export function AdminJalurBadge() {
         ) : null}
       </div>
       <Pesan error={error} notice={notice} />
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        {lastLoadedAt ? (
+          <span className="text-[12px] text-ink/50 dark:text-white/50" role="status">
+            {`Terakhir dimuat ${lastLoadedAt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`}
+          </span>
+        ) : null}
+        <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => void reload()}>Muat Ulang</button>
+      </div>
 
       <div className="mt-5">
         <AdminList
@@ -470,9 +568,14 @@ export function AdminJalurBadge() {
           searchPlaceholder="Cari jalur badge\u2026"
           filterLabel="Semua tipe"
           countLabel="jalur"
+          countText={loadFailed && (paths ?? []).length === 0
+            ? "Jumlah jalur belum diketahui"
+            : undefined}
           loading={!paths}
           loadingText="Memuat jalur badge\u2026"
-          emptyText="Belum ada jalur badge. Klik Jalur Baru buat bikin yang pertama."
+          emptyText={loadFailed
+            ? "Jalur badge belum termuat. Coba Muat Ulang di atas."
+            : "Belum ada jalur badge. Klik Jalur Baru buat bikin yang pertama."}
           defaultSort="urutan"
           items={(paths ?? []).map((path) => ({
             id: path.id,
@@ -502,7 +605,10 @@ export function AdminJalurBadge() {
       </div>
 
       {draft ? (
-        <AdminSheet open title={draft.id ? `Edit Jalur: ${draft.name}` : "Jalur Baru"} onClose={() => setDraft(null)}>
+        <AdminSheet open title={draft.id ? `Edit Jalur: ${draft.name}` : "Jalur Baru"}
+          dirty={draftAwal !== null && JSON.stringify(draft) !== draftAwal}
+          closeDisabled={busy}
+          onClose={() => setDraft(null)}>
         <form
           className="space-y-4"
           onSubmit={(e) => {
@@ -539,26 +645,36 @@ export function AdminJalurBadge() {
                 ]} />
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <label className="block">
-                <span className="aks-label">Klasifikasi</span>
-                <input
-                  className="aks-input"
-                  value={draft.classification}
-                  onChange={(e) =>
-                    setDraft({ ...draft, classification: e.target.value })
-                  }
-                  placeholder="Contoh: Dialog"
-                />
-              </label>
-              <label className="block">
-                <span className="aks-label">Tier</span>
-                <input
-                  className="aks-input"
-                  value={draft.tier}
-                  onChange={(e) => setDraft({ ...draft, tier: e.target.value })}
-                  placeholder="Contoh: Dasar"
-                />
-              </label>
+              {([
+                ["Klasifikasi", "classification", "Contoh: Dialog"],
+                ["Tier", "tier", "Contoh: Dasar"],
+              ] as const).map(([label, key, placeholder]) => {
+                const existing = [...new Set((paths ?? []).map((x) => x[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "id"));
+                const isCustom = draft[key] !== "" && !existing.includes(draft[key]);
+                return (
+                  <div key={key}>
+                    <span className="aks-label">{label}</span>
+                    <AdminSelect ariaLabel={label} className="mt-1.5"
+                      value={isCustom ? "__lain" : draft[key]}
+                      onChange={(v) => setDraft({ ...draft, [key]: v === "__lain" ? draft[key] || " " : v })}
+                      options={[
+                        { value: "", label: `Tanpa ${label}` },
+                        ...existing.map((v) => ({ value: v, label: v })),
+                        { value: "__lain", label: "Lainnya (isi sendiri)" },
+                      ]} />
+                    {isCustom || draft[key] === " " ? (
+                      <input
+                        className="aks-input"
+                        aria-label={`${label} isi sendiri`}
+                        value={draft[key].trim() === "" && draft[key] !== "" ? "" : draft[key]}
+                        autoFocus={draft[key] === " "}
+                        onChange={(e) => setDraft({ ...draft, [key]: e.target.value || " " })}
+                        placeholder={placeholder}
+                      />
+                    ) : null}
+                  </div>
+                );
+              })}
             </div>
           </div>
           <label className="block">
@@ -578,13 +694,29 @@ export function AdminJalurBadge() {
             <p className="aks-label">
               {`Materi syarat (${draft.material_ids.length} dipilih)`}
             </p>
+            {materials.length >= 500 ? (
+              <p className="mt-1 text-[13px] leading-5 text-ink/55 dark:text-white/55">
+                Daftar dibatasi 500 materi pertama; materi syarat di luar itu tetap tersimpan tapi tidak tampil di sini.
+              </p>
+            ) : null}
             {materials.length === 0 ? (
               <p className="mt-2 text-sm text-ink/60 dark:text-white/60">
                 Belum ada materi. Bikin materinya dulu di Studio Materi.
               </p>
             ) : (
-              <div className="mt-1.5 max-h-64 space-y-1 overflow-auto rounded-[16px] border border-ink/10 bg-white/60 p-2 backdrop-blur dark:border-white/10 dark:bg-white/[0.04]">
-                {materials.map((m) => {
+              <>
+              <input
+                type="search"
+                value={materiQuery}
+                onChange={(e) => setMateriQuery(e.target.value)}
+                placeholder="Cari materi syarat…"
+                aria-label="Cari materi syarat"
+                className="aks-input mt-1.5 min-h-[44px] rounded-full"
+              />
+              <div className="mt-1.5 max-h-64 space-y-1 overflow-auto overscroll-contain rounded-[16px] border border-ink/10 bg-white/70 p-2 backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.04]">
+                {materials
+                  .filter((m) => `${m.title} ${materiTypeLabel(m)}`.toLowerCase().includes(materiQuery.trim().toLowerCase()))
+                  .map((m) => {
                   const dipilih = draft.material_ids.includes(m.id);
                   return (
                     <label
@@ -619,8 +751,12 @@ export function AdminJalurBadge() {
                       </span>
                     </label>
                   );
-                })}
+                  })}
+                {materials.filter((m) => `${m.title} ${materiTypeLabel(m)}`.toLowerCase().includes(materiQuery.trim().toLowerCase())).length === 0 ? (
+                  <p className="px-3 py-3 text-sm text-ink/55 dark:text-white/55">Tidak ada materi yang cocok.</p>
+                ) : null}
               </div>
+              </>
             )}
           </div>
 

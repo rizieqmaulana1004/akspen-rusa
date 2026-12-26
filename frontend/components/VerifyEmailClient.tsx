@@ -13,6 +13,7 @@ import { resendVerification, verifyEmail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { withLocale } from "@/lib/locale";
+import { safeNextPath } from "@/lib/registerFlow";
 import { Logo } from "@/components/Logo";
 import { PageLoader } from "@/components/LogoLoader";
 
@@ -23,6 +24,7 @@ function VerifyEmailInner() {
   const { user, updateUser } = useAuth();
   const searchParams = useSearchParams();
   const token = searchParams.get("token") ?? "";
+  const next = safeNextPath(searchParams.get("next"));
   const [state, setState] = useState<State>(token ? "pending" : "missing");
   const [resendState, setResendState] = useState<
     "idle" | "pending" | "sent" | "error"
@@ -93,7 +95,7 @@ function VerifyEmailInner() {
                 {t.authError}
               </p>
             )}
-            {devVerifyToken && (
+            {devVerifyToken && process.env.NODE_ENV !== "production" && (
               <Link
                 href={`/verify-email?token=${encodeURIComponent(devVerifyToken)}`}
                 className="aks-btn-secondary block w-full !py-3 text-center"
@@ -122,8 +124,8 @@ function VerifyEmailInner() {
         )}
 
         <div className="mt-6 flex flex-col gap-3">
-          <Link href="/" className="aks-btn-primary w-full !py-3 text-center text-base">
-            {t.backHome}
+          <Link href={ok ? next : "/"} className="aks-btn-primary w-full !py-3 text-center text-base">
+            {ok && next !== "/" ? "Lanjut" : t.backHome}
           </Link>
           {!ok && !user && (
             <Link

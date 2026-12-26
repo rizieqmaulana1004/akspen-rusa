@@ -62,6 +62,7 @@ interface FieldErrors {
   username?: FieldErrorKey;
   email?: FieldErrorKey;
   password?: FieldErrorKey;
+  confirmPassword?: "passwordMismatch";
 }
 
 type UsernameStatus = "idle" | "checking" | "available" | "taken" | "invalid";
@@ -85,7 +86,15 @@ function useUsernameCheck(username: string): UsernameStatus {
     setStatus("checking");
     let cancelled = false;
     const timer = setTimeout(() => {
-      checkUsernameAvailable(candidate)
+      // Timeout 5 detik: cek yang menggantung tidak boleh
+      // mengunci tombol Daftar selamanya; server tetap
+      // memberi vonis akhir saat submit.
+      Promise.race([
+        checkUsernameAvailable(candidate),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("timeout")), 5000),
+        ),
+      ])
         .then((available) => {
           if (!cancelled) setStatus(available ? "available" : "taken");
         })
@@ -102,7 +111,7 @@ function useUsernameCheck(username: string): UsernameStatus {
 }
 
 
-function FieldError({ id, errorKey }: { id: string; errorKey?: FieldErrorKey }) {
+function FieldError({ id, errorKey }: { id: string; errorKey?: FieldErrorKey | "passwordMismatch" }) {
   const { t } = useI18n();
   if (!errorKey) return null;
   return (
@@ -279,9 +288,9 @@ function VerifyNotice({ email, next }: { email: string; next: string }) {
           {t.authError}
         </p>
       )}
-      {devVerifyToken && (
+      {devVerifyToken && process.env.NODE_ENV !== "production" && (
         <Link
-          href={`/verify-email?token=${encodeURIComponent(devVerifyToken)}`}
+          href={`/verify-email?token=${encodeURIComponent(devVerifyToken)}&next=${encodeURIComponent(next)}`}
           className="aks-btn-secondary w-full"
         >
           {`${t.verifyEmailTitle} (dev)`}
@@ -358,12 +367,15 @@ function LoginForm({ next }: { next: string }) {
     }
     if (password.length === 0) errors.password = "passwordRequired";
     setFieldErrors(errors);
-    if (Object.keys(errors).length > 0) return;
+    if (Object.keys(errors).length > 0) {
+      document.getElementById(errors.email ? "email" : "password")?.focus();
+      return;
+    }
     setSubmitting(true);
     try {
       const user = await login(email.trim(), password);
       // Everyone lands on Beranda, staff included.
-      router.push(localizedHref(postLoginDestination(user.role, next)));
+      router.push(localizedHref(postLoginDestination(user.role, next, user.mustChangePassword)));
       router.refresh();
     } catch (err) {
       setError(authErrorKey(err));
@@ -529,6 +541,7 @@ function RegisterForm({
   const usernameStatus = useUsernameCheck(username);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [accessCode, setAccessCode] = useState(initialAccessCode);
 
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -558,10 +571,27 @@ function RegisterForm({
     }
     if (password.length < 8) errors.password = "passwordTooShort";
     else if (password.length > 72) errors.password = "passwordTooLong";
+    else if (confirmPassword !== password) errors.confirmPassword = "passwordMismatch";
     setFieldErrors(errors);
     const codeMissing = accessCode.trim().length === 0;
     setAccessCodeError(codeMissing ? t.accessCodeRequired : null);
-    return Object.keys(errors).length === 0 && !codeMissing;
+    const ok = Object.keys(errors).length === 0 && !codeMissing;
+    if (!ok) {
+      // Fokus ke field salah pertama, urutan tampil formulir.
+      const firstId = errors.fullName
+        ? "full-name"
+        : errors.username
+          ? "username"
+          : errors.email
+            ? "email"
+            : errors.password
+              ? "password"
+              : errors.confirmPassword
+                ? "confirm-password"
+                : "access-code";
+      requestAnimationFrame(() => document.getElementById(firstId)?.focus());
+    }
+    return ok;
   }
 
   async function onSubmit(e: FormEvent) {
@@ -579,9 +609,7 @@ function RegisterForm({
         username: normalizeUsername(username),
         email: email.trim(),
         password,
-        // Formulir tidak lagi meminta konfirmasi; backend lama
-        // tetap menerima password_confirmation yang sama.
-        passwordConfirmation: password,
+        passwordConfirmation: confirmPassword,
         preferredLanguage: "id",
         accessCode: accessCode.trim(),
       });
@@ -601,6 +629,7 @@ function RegisterForm({
       const message = serverMessage(err);
       if (field === "accessCode") {
         setAccessCodeError(message ?? t[key]);
+        requestAnimationFrame(() => document.getElementById("access-code")?.focus());
       } else if (
         field === "fullName" ||
         field === "username" ||
@@ -609,6 +638,8 @@ function RegisterForm({
       ) {
         setFieldErrors((prev) => ({ ...prev, [field]: key }));
         if (message) setServerError(message);
+        const fieldId = { fullName: "full-name", username: "username", email: "email", password: "password" }[field];
+        requestAnimationFrame(() => document.getElementById(fieldId)?.focus());
       } else if (message) {
         setServerError(message);
       } else {
@@ -729,6 +760,28 @@ function RegisterForm({
             )}
           </div>
           <div>
+            <label htmlFor="confirm-password" className="aks-label">
+              Konfirmasi kata sandi
+            </label>
+            <PasswordInput
+              id="confirm-password"
+              name="confirm_password"
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => {
+                setConfirmPassword(e.target.value);
+                clearField("confirmPassword");
+              }}
+              className="aks-input"
+              aria-invalid={Boolean(fieldErrors.confirmPassword)}
+              aria-describedby={
+                fieldErrors.confirmPassword ? "confirm-password-error" : undefined
+              }
+              required
+            />
+            <FieldError id="confirm-password-error" errorKey={fieldErrors.confirmPassword} />
+          </div>
+          <div>
             <label htmlFor="access-code" className="aks-label">
               {t.accessCode}
             </label>
@@ -794,6 +847,25 @@ function RegisterForm({
 function AuthFormInner({ mode }: { mode: "login" | "register" }) {
   const searchParams = useSearchParams();
   const next = safeNextPath(searchParams.get("next"));
+  const { user, loading } = useAuth();
+  const router = useRouter();
+  const { href: localizedHref } = useStudioHost();
+  // Sudah login saat halaman dibuka = langsung ke tujuan,
+  // bukan formulir lagi. Keputusan diambil sekali saat sesi
+  // pertama diketahui: sesudah daftar, sesi baru lahir di
+  // halaman ini dan pemberitahuan verifikasi harus tetap tampil.
+  const decidedRef = useRef(false);
+  const [redirecting, setRedirecting] = useState(false);
+  useEffect(() => {
+    if (loading || decidedRef.current) return;
+    decidedRef.current = true;
+    if (user) {
+      setRedirecting(true);
+      router.replace(localizedHref(postLoginDestination(user.role, next, user.mustChangePassword)));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, user?.id]);
+  if (loading || redirecting) return <PageLoader />;
   if (mode === "login") {
     return <LoginForm next={next} />;
   }

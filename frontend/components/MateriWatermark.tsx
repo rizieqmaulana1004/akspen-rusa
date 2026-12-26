@@ -5,6 +5,10 @@
 // inset-0, grid rata selebar + setinggi viewport) di detail +
 // reader, pointer-events-none supaya tidak mengganggu
 // baca/klik dan tetap kelihatan di posisi scroll mana pun.
+// Lapisan di BELAKANG teks (z-0, isi artikel relative z-10):
+// gambar watermark tidak lagi menimpa/memotong kata yang
+// sedang dibaca, tapi tetap kelihatan di sela paragraf dan
+// ikut tertangkap screenshot.
 // Warna logo + tulisan: mode terang blue navy, mode gelap ice
 // blue keputihan (WatermarkLogo). Anti-copas global tetap dari
 // AntiCopas (semua rute kecuali /admin).
@@ -15,7 +19,7 @@ export function MateriWatermark() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-30 overflow-hidden"
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
     >
       <div className="grid h-full grid-cols-2 grid-rows-6 items-center justify-items-center sm:grid-cols-3 sm:grid-rows-4 lg:grid-cols-4 lg:grid-rows-3">
         {Array.from({ length: 12 }).map((_, i) => (

@@ -58,6 +58,7 @@ func approx(t *testing.T, novel map[string]any, field string, want float64) {
 }
 
 func TestNovelLikesToggleAndRating(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	access, _, _ := register(t, "reader", "id")
 	title := fmt.Sprintf("UjiSuka%d", time.Now().UnixNano())
@@ -155,6 +156,7 @@ func TestNovelLikesToggleAndRating(t *testing.T) {
 }
 
 func TestLikeRatingNullAndCap(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	access, _, _ := register(t, "reader", "id")
 
@@ -183,6 +185,7 @@ func TestLikeRatingNullAndCap(t *testing.T) {
 }
 
 func TestSortRatingWilson(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	bigSlug := insertLikeTestNovel(t, "Uji Suka Besar", 10000, 9000) // 90%, proven
 	tinySlug := insertLikeTestNovel(t, "Uji Suka Kecil", 1, 1)       // 100%, 1 read

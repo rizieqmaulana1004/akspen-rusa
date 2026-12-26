@@ -1,18 +1,9 @@
-"use client";
+import { notFound } from "next/navigation";
 
-// Admin: read one chapter in full before acting (paywall does
-// not apply to staff), rendered like the reader, as a full page
-// with prev/next navigation (Maulana, 2026-12-16: jangan modal).
-
-import { useParams } from "next/navigation";
-import { ModerationInspectChapterPage } from "@/components/AdminModerationInspect";
-
-export default function AdminModerationChapterPage() {
-  const params = useParams<{ slug: string; chapterId: string }>();
-  return (
-    <ModerationInspectChapterPage
-      slug={params.slug ?? ""}
-      chapterId={params.chapterId ?? ""}
-    />
-  );
+// Konsol admin lama warisan Novelovia dimatikan di AKSPEN RUSA
+// (2026-12-26): panel aktif hanya /admin (AdminBankData) dan
+// redirect bank-data/home. URL langsung section lama = 404,
+// pola sama seperti /admin/chat.
+export default function AdminLegacyRemovedPage() {
+  notFound();
 }

@@ -1693,7 +1693,7 @@ export function SuggestionModePanel({
             )}
             <nav
               aria-label={L("Navigasi bab", "Chapter navigation")}
-              className="aks-fade-in pointer-events-auto flex max-w-[calc(100vw-24px)] items-center gap-0.5 rounded-full border border-ink/10 bg-white/85 p-1 shadow-[0_12px_32px_-12px_rgba(16,24,40,0.35)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/85"
+              className="aks-fade-in pointer-events-auto flex max-w-[calc(100vw-24px)] items-center gap-0.5 rounded-full border border-ink/10 bg-white/70 p-1 shadow-[0_12px_32px_-12px_rgba(16,24,40,0.35)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/70"
             >
               <button
                 type="button"

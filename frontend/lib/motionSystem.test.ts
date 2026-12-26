@@ -70,14 +70,11 @@ test("sliding indicator hook measures and springs", () => {
   assert.ok(hook.includes('transition: ready ? undefined : "none"'));
 });
 
-test("shared tabs + coins tabs use the sliding indicator", () => {
+test("shared tabs use the sliding indicator; coins tabs mati", () => {
   const tabs = read("components/MarketplaceUi.tsx");
   assert.ok(tabs.includes("useSlidingIndicator"));
   assert.ok(tabs.includes("aks-slide-indicator"));
-  const coins = read("components/CoinsClient.tsx");
-  assert.ok(coins.includes("useSlidingIndicator"));
-  assert.ok(coins.includes("aks-slide-indicator"));
-  assert.ok(coins.includes("aks-panel-in"));
+  assert.ok(read("components/CoinsClient.tsx").includes("export {};"));
 });
 
 test("primitives: drawer direction, popover exit, accordion", () => {
@@ -104,7 +101,8 @@ test("accordion surfaces use AccordionPanel", () => {
 
 test("previously unanimated surfaces got their classes", () => {
   assert.ok(read("components/ChatClient.tsx").includes("aks-dropdown absolute right-0 top-full"));
-  assert.ok(read("components/ReportButton.tsx").includes("aks-popover absolute"));
+  // Report sekarang dialog ModalShell (animasi modal bersama).
+  assert.ok(read("components/ReportButton.tsx").includes("<ModalShell"));
   assert.ok(read("components/AdminUi.tsx").includes("aks-sheet-in absolute inset-x-0 bottom-0"));
   // Toast tengah tetap hidup di editor konflik; reader AKSPEN
   // tidak lagi punya toast aksi koin (unlock/gift dicabut).
@@ -113,4 +111,18 @@ test("previously unanimated surfaces got their classes", () => {
   assert.ok(read("components/NovelCard.tsx").includes("aks-novel-card"));
   assert.ok(read("components/CommunityClient.tsx").includes("aks-stagger space-y-4"));
   assert.ok(read("components/LibraryClient.tsx").includes("aks-stagger grid"));
+});
+
+test("profile menu surface is 70% + blur, no darker variant", () => {
+  // Rizieq, 2026-12-26: menu profil opacity 70% sama kayak
+  // modal/dropdown lain. Varian darker /95 dicabut total.
+  const shell = read("components/AppShell.tsx");
+  assert.ok(!shell.includes("aks-dropdown-darker"));
+  assert.ok(!shell.includes("bg-white/95 dark:border-white/15 dark:bg-graphite/95"));
+  assert.ok(shell.includes("border-ink/10 bg-white/70 dark:border-white/10 dark:bg-graphite-surface/70"));
+  assert.ok(shell.includes("bg-ice-calmHover/70"));
+  // Aturan pusat tetap mengunci semua permukaan bersama di 70%.
+  assert.ok(css.includes("background-color: rgb(255 255 255 / 0.7) !important"));
+  assert.ok(css.includes("background-color: rgb(24 28 36 / 0.7) !important"));
+  assert.ok(css.includes("backdrop-filter: blur(20px) saturate(1.4) !important"));
 });

@@ -22,18 +22,14 @@ test("notifikasi A: panel blur, ikon kategori, unread ice, footer pengaturan", (
   assert.match(bell, /border-t[^"]*text-center/);
 });
 
-test("search B: panel blur, input pill + tutup, grup novel/penulis, chip riwayat", () => {
+test("search AKSPEN: panel materi saja, tanpa grup novel/penulis", () => {
   const search = read("components/SearchCard.tsx");
-  assert.match(search, /rounded-\[18px\][^"]*backdrop-blur-xl/);
-  assert.match(search, /rounded-full border[^"]*px-4/);
-  assert.match(search, /aria-label=\{t\.searchClose\}/);
+  assert.match(search, /<ModalShell label=\{t\.searchLabel\}/);
   assert.match(search, /searchGroupNovels/);
-  assert.match(search, /searchGroupAuthors/);
-  assert.match(search, /profileHref\(author\.username, author\.id\)/);
-  assert.match(search, /searchAuthors\(q\)/);
-  assert.match(search, /aspect-\[2\/3\] w-10/);
-  assert.match(search, /rounded-full border border-ink\/15 py-1 pl-3/);
+  assert.match(search, /\/materi\//);
+  assert.ok(!search.includes("searchGroupAuthors"));
+  assert.ok(!search.includes("searchAuthors"));
   const dict = read("lib/dictionaries.ts");
-  assert.match(dict, /searchHistory: "Pencarian Terakhir"/);
+  assert.match(dict, /searchLabel: "Cari materi"/);
   assert.match(dict, /notifPreferences: "Pengaturan notifikasi"/);
 });

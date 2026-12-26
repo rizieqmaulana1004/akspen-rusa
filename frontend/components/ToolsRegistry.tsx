@@ -6,6 +6,7 @@
 import Link from "@/components/LocaleLink";
 import { useEffect, useState, type ReactNode } from "react";
 import { API_URL } from "@/lib/api";
+import { TOOL_OPTIONS } from "@/lib/toolsList";
 import { EjaanSection, KbbiSection } from "@/components/KbbiTools";
 import { GlossarySection } from "@/components/GlossaryTools";
 import {
@@ -34,22 +35,29 @@ export interface ToolDef {
   render: () => ReactNode;
 }
 
-export const TOOLS: ToolDef[] = [
-  { slug: "tanya-ai", name: "Tanya AI", desc: "Tanya materi kepenulisan dan bahasa.", icon: "M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 1 1-7.6-12.7 8.38 8.38 0 0 1 3.8.9L21 3v8.5z", render: () => <TanyaAi /> },
-  { slug: "kbbi", name: "Cek KBBI & Kata Baku", desc: "Makna, kelas kata, dan bentuk baku.", icon: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z", render: () => <KbbiSection /> },
-  { slug: "tesaurus", name: "Tesaurus", desc: "Sinonim dan antonim satu kata.", icon: "M8 3v18M8 7l-4 4 4 4M16 21V3M16 17l4-4-4-4", render: () => <TesaurusSection /> },
-  { slug: "kamus-bahasa", name: "Kamus Bahasa Dunia", desc: "Arti, kelas kata, contoh, padanan.", icon: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z", render: () => <KamusBahasaSection /> },
-  { slug: "translate", name: "Translate", desc: "Terjemahkan teks antar bahasa dunia.", icon: "M5 8h14M12 5v3c0 4-2.5 7.5-6 9M8 13c1.5 2.5 4 4.5 7 5.5M14 21l4-9 4 9M15.5 17.5h5", render: () => <TranslateSection /> },
-  { slug: "kosakata-sastra", name: "Kosakata Sastra", desc: "Kata sastra, makna, contoh kalimat.", icon: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z", render: () => <KosakataSastraSection /> },
-  { slug: "kamus-istilah", name: "Kamus Istilah Kepenulisan", desc: "POV, dialog tag, klimaks, dan lainnya.", icon: "M5 4h11l3 3v13H5zM9 9h6M9 13h4", render: () => <GlossarySection /> },
-  { slug: "cek-ejaan", name: "Cek Ejaan PUEBI/EYD", desc: "Kata baku, di-/ke-, kapital, tanda baca.", icon: "M20 6L9 17l-5-5", render: () => <EjaanSection /> },
-  { slug: "hitung-kata", name: "Hitung Kata & Kata Berulang", desc: "Statistik draf dan kata yang berulang.", icon: "M4 6h16M4 12h16M4 18h10", render: () => <TextTools /> },
-  { slug: "analisis-bab", name: "Analisis Bab", desc: "Struktur, ritme, hook bab dinilai AI.", icon: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z", render: () => <AnalisisBabSection /> },
-  { slug: "analisis-dialog", name: "Analisis Dialog & Narasi", desc: "Porsi dialog lokal, kualitas dinilai AI.", icon: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", render: () => <AnalisisDialogAiSection /> },
-  { slug: "analisis-narasi", name: "Analisis Narasi", desc: "POV, deskripsi, ritme dinilai AI.", icon: "M4 6h16M4 12h16M4 18h10", render: () => <AnalisisNarasiSection /> },
-  { slug: "nama-tokoh", name: "Generator Nama Tokoh", desc: "Nama acak buat tokohmu.", icon: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", render: () => <NamaTokohSection /> },
-  { slug: "prompt-latihan", name: "Prompt Latihan", desc: "Prompt lokal atau dibuat AI.", icon: "M13 2L3 14h7l-1 8 10-12h-7z", render: () => <PromptLatihanAi /> },
-];
+const TOOL_RENDER: Record<string, () => ReactNode> = {
+  "tanya-ai": () => <TanyaAi />,
+  kbbi: () => <KbbiSection />,
+  tesaurus: () => <TesaurusSection />,
+  "kamus-bahasa": () => <KamusBahasaSection />,
+  translate: () => <TranslateSection />,
+  "kosakata-sastra": () => <KosakataSastraSection />,
+  "kamus-istilah": () => <GlossarySection />,
+  "cek-ejaan": () => <EjaanSection />,
+  "hitung-kata": () => <TextTools />,
+  "analisis-bab": () => <AnalisisBabSection />,
+  "analisis-dialog": () => <AnalisisDialogAiSection />,
+  "analisis-narasi": () => <AnalisisNarasiSection />,
+  "nama-tokoh": () => <NamaTokohSection />,
+  "prompt-latihan": () => <PromptLatihanAi />,
+};
+
+// Nama/deskripsi/ikon/urutan satu sumber lib/toolsList, sama
+// di Beranda, HP, dan desktop.
+export const TOOLS: ToolDef[] = TOOL_OPTIONS.map((t) => ({
+  ...t,
+  render: TOOL_RENDER[t.slug],
+}));
 
 // Tools Lain hanya menampilkan yang relevan dengan tool yang sedang dibuka,
 // bukan semua tool. Urutan = paling relevan dulu; diambil 6 teratas yang tampil.
@@ -82,8 +90,11 @@ function useToolsConfig() {
   }, []);
   if (!cfg || cfg.length === 0) return TOOLS;
   const order = new Map(cfg.map((c) => [c.slug, c]));
+  const canonical = new Map(TOOLS.map((t, i) => [t.slug, i]));
   return TOOLS.filter((t) => order.get(t.slug)?.visible !== false)
-    .sort((a, b) => (order.get(a.slug)?.sort ?? 999) - (order.get(b.slug)?.sort ?? 999));
+    .sort((a, b) =>
+      (order.get(a.slug)?.sort ?? 999) - (order.get(b.slug)?.sort ?? 999) ||
+      (canonical.get(a.slug) ?? 0) - (canonical.get(b.slug) ?? 0));
 }
 
 function ToolCard({ tool }: { tool: ToolDef }) {
@@ -125,8 +136,12 @@ export function ToolPage({ slug }: { slug: string }) {
   if (!tool) {
     return (
       <div className="aks-empty mx-auto my-16 max-w-lg">
-        <h1 className="aks-page-title">Tool tidak ditemukan</h1>
-        <Link href="/tools" className="aks-btn-primary mt-7">← Semua Tools</Link>
+        <h1 className="aks-page-title">Tool tidak ditemukan (404)</h1>
+        <p className="aks-page-sub">Tool ini tidak ada atau sedang disembunyikan admin.</p>
+        <span className="mt-7 flex flex-wrap justify-center gap-2">
+          <Link href="/tools" className="aks-btn-primary">Semua Tools</Link>
+          <Link href="/" className="aks-btn-secondary">Kembali ke Beranda</Link>
+        </span>
       </div>
     );
   }

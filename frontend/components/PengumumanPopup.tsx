@@ -51,6 +51,7 @@ export function PengumumanPopup() {
   const pathname = usePathname() ?? "/";
   const [antre, setAntre] = useState<Pengumuman[]>([]);
   const [janganHariIni, setJanganHariIni] = useState(false);
+  const [gambarGagal, setGambarGagal] = useState<string | null>(null);
 
   useEffect(() => {
     // Hanya Beranda. Keluar dari Beranda mengosongkan antrean,
@@ -96,19 +97,40 @@ export function PengumumanPopup() {
     }
   };
 
-  const link = (kini.link_url ?? "").trim();
-  const luar = /^https?:\/\//i.test(link);
-  const bergambar = Boolean(kini.image_url);
+  // Link tujuan hanya http(s) luar atau path internal web ini.
+  // Data lama sebelum validasi backend (javascript:, data:,
+  // //host-lain) tidak pernah jadi href.
+  const linkMentah = (kini.link_url ?? "").trim();
+  const link =
+    /^https?:\/\//i.test(linkMentah) ||
+    (linkMentah.startsWith("/") && !linkMentah.startsWith("//"))
+      ? linkMentah
+      : "";
+  // Link eksternal disamarkan backend jadi endpoint klik
+  // /api/v1/akspen-announcements/{id}/go (redirect ke tujuan
+  // asli, mis. grup WhatsApp): itu tetap tujuan luar, jadi
+  // buka tab baru dan arahkan ke origin API (dev :8080).
+  const lewatGo = /^\/api\/v1\/akspen-announcements\/[^/]+\/go$/.test(link);
+  const href = lewatGo ? `${API_URL}${link}` : link;
+  const luar = /^https?:\/\//i.test(link) || lewatGo;
+  // Gambar gagal dimuat: jatuh ke popup teks, bukan ikon rusak.
+  const bergambar = Boolean(kini.image_url) && gambarGagal !== kini.id;
   // Rizieq 2026-12-26: popup bergambar full gambar saja +
   // tombol silang, blur backdrop tipis. Tanpa judul/kicker/
   // tombol Mengerti. Tanpa gambar: teks + silang saja.
   const isi = bergambar ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={akspenImageUrl(kini.image_url as string)}
-      alt={kini.title}
-      className="block h-auto max-h-[82dvh] w-[min(92vw,560px)] rounded-[24px] object-contain shadow-lift"
-    />
+    // Reserve aspect-ratio sebelum gambar termuat: panel tidak
+    // melompat (layout shift) saat gambar datang; gambar utuh
+    // object-contain di dalam kotak yang sudah dipesan.
+    <span className="block aspect-[4/5] max-h-[82dvh] w-[min(92vw,560px)] overflow-hidden rounded-[24px] shadow-lift">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={akspenImageUrl(kini.image_url as string)}
+        alt={kini.title}
+        onError={() => setGambarGagal(kini.id)}
+        className="block h-full w-full object-contain"
+      />
+    </span>
   ) : (
     <>
       <h2 className="break-words pr-10 font-reader text-[24px] font-bold leading-tight text-ink dark:text-white">
@@ -131,11 +153,15 @@ export function PengumumanPopup() {
       backdropClassName={bergambar ? "bg-ink/25 backdrop-blur-[2px] dark:bg-black/35" : undefined}
       closeOnBack
     >
+      {/* Silang selalu cakram gelap + X putih: kelihatan di atas
+          gambar pengumuman terang maupun gelap, di tema terang
+          maupun gelap (sebelumnya putih transparan di mode
+          gelap, hilang di atas gambar terang). */}
       <button
         type="button"
         aria-label="Tutup pengumuman"
         onClick={tutup}
-        className="absolute right-3 top-3 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/80 text-ink/65 ring-1 ring-inset ring-ink/10 backdrop-blur transition-colors hover:text-ink dark:bg-white/[0.08] dark:text-white/65 dark:ring-white/10 dark:hover:text-white"
+        className="absolute right-3 top-3 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-ink/75 text-white shadow-lift ring-1 ring-inset ring-white/35 backdrop-blur transition-colors hover:bg-ink/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
       >
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
           <path d="M6 6l12 12M18 6L6 18" />
@@ -149,7 +175,7 @@ export function PengumumanPopup() {
       >
       {link ? (
         <a
-          href={link}
+          href={href}
           {...(luar ? { target: "_blank", rel: "noopener noreferrer" } : {})}
           onClick={tutup}
           className="block cursor-pointer rounded-[24px] outline-none focus-visible:ring-2 focus-visible:ring-ice"
@@ -163,15 +189,15 @@ export function PengumumanPopup() {
       <label
         className={
           bergambar
-            ? "mx-auto mt-2 flex w-fit cursor-pointer items-center gap-1.5 text-[11px] font-medium leading-none text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.65)]"
-            : "mt-5 flex w-fit cursor-pointer items-center gap-1.5 text-[11px] font-medium leading-none text-ink/70 dark:text-white/70"
+            ? "mx-auto mt-1 flex min-h-[44px] w-fit cursor-pointer items-center gap-2 px-2 text-[13px] font-semibold leading-tight text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.65)]"
+            : "mt-3 flex min-h-[44px] w-fit cursor-pointer items-center gap-2 px-2 text-[13px] font-semibold leading-tight text-ink/80 dark:text-white/80"
         }
       >
         <input
           type="checkbox"
           checked={janganHariIni}
           onChange={(e) => ubahJanganHariIni(e.target.checked)}
-          className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-ice-deep dark:accent-ice"
+          className="h-5 w-5 shrink-0 cursor-pointer accent-ice-deep dark:accent-ice"
         />
         Jangan tampilkan lagi hari ini
       </label>

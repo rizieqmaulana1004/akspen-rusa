@@ -19,12 +19,14 @@ export interface AkspenMaterialState {
   blocks: MateriBlock[];
   loading: boolean;
   error: string;
+  reload: () => void;
 }
 
 export function useAkspenMaterial(slug: string): AkspenMaterialState {
   const [materi, setMateri] = useState<AkspenMaterial | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -47,12 +49,12 @@ export function useAkspenMaterial(slug: string): AkspenMaterialState {
     return () => {
       alive = false;
     };
-  }, [slug]);
+  }, [slug, reloadKey]);
 
   const blocks = useMemo(
     () => parseMateriArticle(materi?.body),
     [materi?.body],
   );
 
-  return { materi, blocks, loading, error };
+  return { materi, blocks, loading, error, reload: () => setReloadKey((k) => k + 1) };
 }

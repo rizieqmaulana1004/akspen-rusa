@@ -11,6 +11,7 @@ import (
 // gift kedua distrip earned-nya, gift pertama tertahan review
 // di summary payout (available 0 untuk keduanya).
 func TestReciprocalGiftNotWithdrawable(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	aAccess, _, a := register(t, "author", "id")
 	bAccess, _, b := register(t, "author", "id")

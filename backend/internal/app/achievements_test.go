@@ -12,6 +12,7 @@ import (
 )
 
 func TestAchievementsEndpointAndCreatorRolePayload(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	body := registerBodyFor("creator")
 	email := body["email"].(string)
@@ -104,6 +105,7 @@ func TestAchievementsEndpointAndCreatorRolePayload(t *testing.T) {
 // bid_count/application_count stay all-time totals for listings;
 // pending_*_count is the awaiting-decision subset.
 func TestPendingBidAndApplicationCounts(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, _ := register(t, "author", "id")
 	slug := makeStudioNovel(t, authorToken)

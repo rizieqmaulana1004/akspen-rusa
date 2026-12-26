@@ -122,3 +122,74 @@ func TestCanSuspendUserHierarchy2026(t *testing.T) {
 		}
 	}
 }
+
+// Edit peran: Admin biasa tidak boleh jadi Admin Utama diam-diam.
+// No rows = Admin Utama, sentinel/granular = Admin biasa.
+func TestPlanPatchUserRoleSentinel(t *testing.T) {
+	cases := []struct {
+		name, old, req, stored, mode string
+		custom                       bool
+	}{
+		{"member->admin biasa", "author", "admin", "admin", "sentinel", true},
+		{"reader->admin biasa", "reader", "admin", "admin", "sentinel", true},
+		{"super->admin biasa", "super_admin", "admin", "admin", "sentinel", true},
+		{"admin->admin biasa", "admin", "admin", "admin", "ensure", true},
+		{"member->admin utama", "author", "admin_utama", "admin", "clear", false},
+		{"admin biasa->utama", "admin", "admin_utama", "admin", "clear", false},
+		{"admin->member", "admin", "member", "author", "clear", false},
+		{"admin->reader legacy", "admin", "reader", "reader", "clear", false},
+		{"super->member", "super_admin", "member", "author", "clear", false},
+	}
+	for _, tc := range cases {
+		plan, ok := planPatchUserRole(tc.old, tc.req)
+		if !ok || plan.storedRole != tc.stored || plan.permMode != tc.mode ||
+			plan.custom != tc.custom {
+			t.Errorf("%s: plan=%+v ok=%v, want stored=%s mode=%s custom=%v",
+				tc.name, plan, ok, tc.stored, tc.mode, tc.custom)
+		}
+	}
+	for _, bad := range []string{"", "super_admin", "super_user", "moderator"} {
+		if _, ok := planPatchUserRole("author", bad); ok {
+			t.Errorf("requested %q must be rejected", bad)
+		}
+	}
+}
+
+// Area sensitif AKSPEN: Admin Utama + Super User penuh, Admin
+// biasa hanya izin eksplisit yang relevan.
+func TestSensitiveAreaGranularPermissions(t *testing.T) {
+	sensitive := []adminAction{
+		actionMaterialsWrite, actionExamsManage, actionBadgesManage,
+		actionEmailManage, actionBankManage, actionDashboardRead,
+		actionAccessCodesManage,
+	}
+	utama := user{ID: "u", Role: "admin"} // nil = Admin Utama
+	superUser := user{ID: "s", Role: "super_admin"}
+	biasaKosong := user{ID: "b", Role: "admin", Permissions: []string{}}
+	for _, a := range sensitive {
+		if !userCan(utama, a) || !userCan(superUser, a) {
+			t.Errorf("utama/super must pass %s", a)
+		}
+		if userCan(biasaKosong, a) {
+			t.Errorf("admin biasa tanpa izin must be denied %s", a)
+		}
+		if !grantableToEmployee(a) {
+			t.Errorf("%s must be grantable to admin biasa", a)
+		}
+		biasa := user{ID: "b", Role: "admin", Permissions: []string{string(a)}}
+		if !userCan(biasa, a) {
+			t.Errorf("admin biasa berizin %s must pass", a)
+		}
+		for _, other := range sensitive {
+			if other != a && userCan(biasa, other) {
+				t.Errorf("izin %s must not open %s", a, other)
+			}
+		}
+	}
+	if _, ok := validateGrantSet([]string{
+		"can_write_materials", "exams_manage", "badges_manage",
+		"email_manage", "bank_manage", "dashboard_read",
+	}); !ok {
+		t.Error("sensitive permissions must validate as grant set")
+	}
+}

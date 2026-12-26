@@ -16,8 +16,11 @@ func TestFrontendOriginForRequest(t *testing.T) {
 		{"https://dunianaskah.my.id", "", "https://dunianaskah.my.id"},
 		{"https://studio.dunianaskah.my.id", "", "https://studio.dunianaskah.my.id"},
 		{"", "https://studio.dunianaskah.my.id/writer", "https://studio.dunianaskah.my.id"},
-		{"https://evil.example", "", "http://localhost:3000"},
-		{"", "", "http://localhost:3000"},
+		// Di luar dev, base localhost sisa konfigurasi dev tidak
+		// boleh menang atas origin CORS publik (link email/sitemap
+		// localhost di produksi).
+		{"https://evil.example", "", "https://dunianaskah.my.id"},
+		{"", "", "https://dunianaskah.my.id"},
 	}
 	for _, c := range cases {
 		r := httptest.NewRequest("GET", "/x", nil)

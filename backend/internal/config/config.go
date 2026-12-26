@@ -84,10 +84,14 @@ type Config struct {
 	// default (example.com).
 	FrontendBaseURL string
 	// ConfigEncryptionKey (PLATFORM_CONFIG_ENCRYPTION_KEY, >= 32
-	// chars) encrypts the payment-gateway secret staged from the
-	// staff console (AES-256-GCM, platform_settings 000045).
-	// Empty/short = console secret storage refused (fail closed);
-	// env payment keys keep working without it.
+	// chars) encrypts secrets staged from the admin panels
+	// (AES-256-GCM): payment gateway/SMTP/WhatsApp
+	// (platform_settings 000045) and the AKSPEN AI provider API
+	// keys (akspen_settings, akspen_ai_security.go). Empty/short
+	// = payment/SMTP/WhatsApp secret storage refused (fail
+	// closed); AI keys then fall back to a JWT-derived key so an
+	// admin-panel save never writes them plaintext. Env keys
+	// keep working without it either way.
 	ConfigEncryptionKey string
 	// PaymentProviderFromEnv / MidtransIsProductionFromEnv record
 	// whether the operator set those env vars explicitly: env

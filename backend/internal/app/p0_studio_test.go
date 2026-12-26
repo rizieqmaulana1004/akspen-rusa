@@ -11,6 +11,7 @@ import (
 )
 
 func TestP0NewChapterDraftAutosaveAndPublish(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, _ := register(t, "author", "id")
 	slug := makeStudioNovel(t, authorToken)
@@ -70,6 +71,7 @@ func TestP0NewChapterDraftAutosaveAndPublish(t *testing.T) {
 }
 
 func TestP0StructureDocumentStarterGraph(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, _ := register(t, "author", "id")
 	slug := makeStudioNovel(t, authorToken)
@@ -101,6 +103,7 @@ func TestP0StructureDocumentStarterGraph(t *testing.T) {
 }
 
 func TestP0EmptyEditorTranslatorData(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	token, _, _ := register(t, "reader", "id")
 
@@ -141,6 +144,7 @@ func TestP0EmptyEditorTranslatorData(t *testing.T) {
 }
 
 func TestP0ExportAndFindReplaceCurrentDoc(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, _ := register(t, "author", "id")
 	slug := makeStudioNovel(t, authorToken)
@@ -191,6 +195,7 @@ func TestP0ExportAndFindReplaceCurrentDoc(t *testing.T) {
 }
 
 func TestP0LicenseErrorShapeAndEarningsConsistency(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, author := register(t, "author", "id")
 	slug := makeStudioNovel(t, authorToken)

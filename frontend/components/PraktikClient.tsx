@@ -6,7 +6,8 @@
 // klik masuk popup praktik materi terkait (?praktik=1 di
 // halaman baca materi, gerbang tes pemahaman tetap berlaku).
 import Link from "@/components/LocaleLink";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { AdminSelect } from "@/components/AdminUi";
 import {
   fetchPractices,
   formatTanggal,
@@ -32,7 +33,7 @@ function PraktikKartu({ item }: { item: PracticeListItem }) {
   return (
     <Link
       href={`/materi/${item.material_slug}/baca?praktik=1`}
-      className="flex h-full flex-col rounded-[24px] border border-ink/10 bg-white/75 p-5 shadow-lift backdrop-blur-xl transition hover:border-ice/50 dark:border-white/10 dark:bg-graphite-raised/80 dark:hover:border-ice/40"
+      className="flex h-full flex-col rounded-[24px] border border-ink/10 bg-white/70 p-5 shadow-lift backdrop-blur-xl transition hover:border-ice/50 dark:border-white/10 dark:bg-graphite-raised/70 dark:hover:border-ice/40"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -66,7 +67,7 @@ function PraktikKartu({ item }: { item: PracticeListItem }) {
         {skor ? <span className="text-ink/50 dark:text-white/50"> · {skor}</span> : null}
         {item.submitted_at ? (
           <span className="text-ink/50 dark:text-white/50">
-            {" "}· {formatTanggal(item.submitted_at)}
+            {` · ${formatTanggal(item.submitted_at)}`}
           </span>
         ) : null}
       </p>
@@ -78,10 +79,23 @@ export function PraktikClient() {
   const { user, loading: authLoading } = useAuth();
   const [items, setItems] = useState<PracticeListItem[] | null>(null);
   const [error, setError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return (items ?? []).filter((item) => {
+      if (q && !`${item.title} ${item.type_name} ${item.prompt}`.toLowerCase().includes(q)) return false;
+      if (statusFilter === "terkunci") return !item.quiz_passed;
+      if (statusFilter !== "all" && item.status !== statusFilter) return false;
+      return true;
+    });
+  }, [items, query, statusFilter]);
 
   useEffect(() => {
     if (authLoading || !user) return;
     let alive = true;
+    setError(false);
     fetchPractices()
       .then((data) => {
         if (alive) setItems(data);
@@ -92,7 +106,7 @@ export function PraktikClient() {
     return () => {
       alive = false;
     };
-  }, [authLoading, user]);
+  }, [authLoading, user, reloadKey]);
 
   return (
     <div className="mx-auto w-full max-w-5xl pb-28 pt-6 sm:pt-8 lg:pb-16 lg:pt-10">
@@ -108,9 +122,11 @@ export function PraktikClient() {
           Memuat…
         </p>
       ) : !user ? (
-        <div className="mt-10 rounded-[24px] border border-ink/10 bg-white/75 p-6 text-center shadow-lift dark:border-white/10 dark:bg-graphite-raised/80">
-          <p className="text-sm text-ink/70 dark:text-white/70">
+        <div className="mt-10 rounded-[24px] border border-ink/10 bg-white/70 p-6 text-center shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/70">
+          <p className="text-sm leading-6 text-ink/70 dark:text-white/70">
             Masuk dulu untuk melihat dan mengerjakan Ujian Praktik.
+            Sesudah masuk kamu kembali ke halaman ini. Praktik terbuka
+            setelah Tes Pemahaman materinya lulus.
           </p>
           <Link
             href="/login?next=/praktik"
@@ -120,23 +136,70 @@ export function PraktikClient() {
           </Link>
         </div>
       ) : error ? (
-        <p className="mt-10 text-center text-sm text-ink/55 dark:text-white/55">
-          Daftar praktik belum bisa dimuat. Coba lagi sebentar.
-        </p>
-      ) : items === null ? (
-        <p className="mt-10 text-center text-sm text-ink/55 dark:text-white/55">
-          Memuat praktik…
-        </p>
-      ) : items.length === 0 ? (
-        <p className="mt-10 text-center text-sm text-ink/55 dark:text-white/55">
-          Belum ada Ujian Praktik yang dibuka.
-        </p>
-      ) : (
-        <div className="mt-6 grid gap-4 sm:grid-cols-2">
-          {items.map((item) => (
-            <PraktikKartu key={item.material_slug} item={item} />
-          ))}
+        <div className="mt-10 text-center">
+          <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright">
+            Daftar praktik belum bisa dimuat. Jumlah praktik belum diketahui.
+          </p>
+          <button type="button" className="aks-btn-secondary mt-4" onClick={() => setReloadKey((k) => k + 1)}>
+            Muat Ulang
+          </button>
         </div>
+      ) : items === null ? (
+        <div className="mt-10" role="status" aria-busy="true">
+          <span className="sr-only">Memuat praktik…</span>
+          <div aria-hidden="true" className="grid gap-4 sm:grid-cols-2">
+            <div className="aks-skeleton h-36 rounded-[24px]" />
+            <div className="aks-skeleton h-36 rounded-[24px]" />
+          </div>
+        </div>
+      ) : items.length === 0 ? (
+        <div className="mt-10 text-center">
+          <p className="text-sm text-ink/55 dark:text-white/55">
+            Belum ada Ujian Praktik yang dibuka.
+          </p>
+          <Link href="/materi" className="aks-btn-primary mt-4 inline-flex">
+            Lihat Materi
+          </Link>
+        </div>
+      ) : (
+        <>
+          <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Cari praktik / materi…"
+              aria-label="Cari ujian praktik"
+              className="aks-input !mt-0 min-h-[44px] w-full rounded-full sm:max-w-xs"
+            />
+            <AdminSelect ariaLabel="Filter status praktik" className="sm:w-52"
+              value={statusFilter} onChange={setStatusFilter}
+              options={[
+                { value: "all", label: "Semua status" },
+                { value: "not_started", label: "Belum mulai" },
+                { value: "pending", label: "Menunggu dinilai" },
+                { value: "passed", label: "Lulus" },
+                { value: "failed", label: "Belum lulus" },
+                { value: "terkunci", label: "Terkunci (tes belum lulus)" },
+              ]} />
+            <span className="aks-meta font-semibold tabular-nums sm:ml-auto" role="status">
+              {`${visible.length} / ${items.length} praktik`}
+            </span>
+          </div>
+          {visible.length === 0 ? (
+            <div className="mt-8 text-center">
+              <p className="text-sm text-ink/55 dark:text-white/55">Tidak ada praktik yang cocok.</p>
+              <button type="button" className="aks-btn-secondary aks-btn-sm mt-3"
+                onClick={() => { setQuery(""); setStatusFilter("all"); }}>Reset Pencarian</button>
+            </div>
+          ) : (
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              {visible.map((item) => (
+                <PraktikKartu key={item.material_slug} item={item} />
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

@@ -77,7 +77,7 @@ test("phone nav: bottom bar only, no hamburger/sidebar, full logo, sink/rise, ke
   assert.ok(!shell.includes("toggleSidebar"), "no hamburger toggle");
   assert.ok(!shell.includes("aks-drawer-panel"), "no sidebar drawer");
   assert.ok(
-    shell.includes('<LogoWordmark className="text-[13px] sm:text-[16px] lg:text-[20px]"'),
+    shell.includes('<LogoWordmark className={`text-[13px] sm:text-[16px] lg:text-[20px]'),
     "full AKSPEN RUSA wordmark on phones, shrunk so profile fits",
   );
   assert.ok(shell.includes("delta > 8) setVisible(false)"), "sinks on scroll down");

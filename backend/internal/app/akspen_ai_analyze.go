@@ -10,6 +10,7 @@ package app
 // upstream -> kuota dikembalikan, frontend fallback lokal.
 
 import (
+	"context"
 	"errors"
 	"log"
 	"net/http"
@@ -71,7 +72,7 @@ func (s *server) akspenAIAnalyze(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	aiCfg := s.effectiveAIConfig(r.Context())
-	if strings.TrimSpace(aiCfg.APIKey) == "" {
+	if !aiConfigured(aiCfg) {
 		writeError(w, http.StatusServiceUnavailable, "ai_not_configured")
 		return
 	}
@@ -126,7 +127,14 @@ func (s *server) akspenAIAnalyze(w http.ResponseWriter, r *http.Request) {
 	}
 	reply, err := s.aiGenerate(ctx, aiCfg, kind.system, nil, message, kind.maxTokens)
 	if err != nil {
-		if derr := store.deleteMessage(ctx, userMsgID); derr != nil {
+		// Refund kuota pakai konteks segar: ctx permintaan bisa
+		// sudah kedaluwarsa (timeout AI) dan refund tidak boleh
+		// ikut gagal karenanya.
+		refundCtx, refundCancel := context.WithTimeout(
+			context.Background(), 5*time.Second)
+		derr := store.deleteMessage(refundCtx, userMsgID)
+		refundCancel()
+		if derr != nil {
 			log.Printf("akspen-rusa: tools ai refund kuota gagal: %v", derr)
 		}
 		if errors.Is(err, errGeminiUpstream) ||

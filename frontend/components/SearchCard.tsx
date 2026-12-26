@@ -14,6 +14,7 @@ import {
   materiTypeLabel,
   type AkspenMaterial,
 } from "@/lib/akspen";
+import { materiBodyWordCount, materiDurationLabel } from "@/lib/akspenMateri";
 import { useI18n } from "@/lib/i18n";
 
 export function SearchCard({
@@ -28,13 +29,16 @@ export function SearchCard({
   const [query, setQuery] = useState("");
   const [materials, setMaterials] = useState<AkspenMaterial[] | null>(null);
   const [error, setError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
     setQuery("");
     setError(false);
-    inputRef.current?.focus();
+    // Portal ModalShell terpasang render berikutnya; fokus
+    // input menunggu frame itu, bukan effect pertama.
+    const raf = requestAnimationFrame(() => inputRef.current?.focus());
     let cancelled = false;
     fetchAkspenMaterials()
       .then((data) => {
@@ -45,8 +49,9 @@ export function SearchCard({
       });
     return () => {
       cancelled = true;
+      cancelAnimationFrame(raf);
     };
-  }, [open]);
+  }, [open, reloadKey]);
 
   const results = useMemo(() => {
     const list = materials ?? [];
@@ -74,7 +79,15 @@ export function SearchCard({
   };
 
   return (
-    <ModalShell label={t.searchLabel} onClose={onClose} panelClassName="max-w-lg">
+    <ModalShell label={t.searchLabel} onClose={onClose} panelClassName="max-w-lg" frosted>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="aks-h2">{t.searchLabel}</h2>
+        <button type="button" onClick={onClose} aria-label="Tutup pencarian" className="aks-icon-btn">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="h-5 w-5">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </div>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -82,8 +95,8 @@ export function SearchCard({
           go(q ? `/materi?q=${encodeURIComponent(q)}` : "/materi");
         }}
       >
-        <label htmlFor="akspen-search" className="sr-only">
-          {t.searchLabel}
+        <label htmlFor="akspen-search" className="aks-label mb-1.5">
+          Kata kunci materi
         </label>
         <input
           ref={inputRef}
@@ -98,9 +111,12 @@ export function SearchCard({
       </form>
       <div className="mt-3 max-h-[55vh] overflow-y-auto">
         {error ? (
-          <p role="alert" className="px-2 py-6 text-center text-sm font-semibold text-danger">
-            {t.searchError}
-          </p>
+          <div role="alert" className="px-2 py-6 text-center">
+            <p className="text-sm font-semibold text-danger">{t.searchError}</p>
+            <button type="button" className="aks-btn-secondary mt-3" onClick={() => { setError(false); setMaterials(null); setReloadKey((k) => k + 1); }}>
+              Coba Lagi
+            </button>
+          </div>
         ) : materials === null ? (
           <p role="status" className="px-2 py-6 text-center text-sm font-semibold text-ink/60 dark:text-white/60">
             {t.searchSearching}
@@ -111,8 +127,8 @@ export function SearchCard({
           </p>
         ) : (
           <>
-            <h3 className="aks-stat-label px-2 pb-1 pt-1">
-              {query.trim() ? t.searchGroupNovels : "Materi Terbaru"}
+            <h3 className="aks-stat-label px-2 pb-1 pt-1" aria-live="polite">
+              {query.trim() ? `${t.searchGroupNovels} · ${results.length} hasil` : "Materi Terbaru"}
             </h3>
             <ul>
               {results.map((materi) => (
@@ -127,7 +143,7 @@ export function SearchCard({
                         {materi.title}
                       </span>
                       <span className="aks-meta block truncate">
-                        {[materiTypeLabel(materi) || materi.theme, materi.level, materi.duration]
+                        {[materiTypeLabel(materi) || materi.theme, materi.level, materiDurationLabel(materiBodyWordCount(materi.body), materi.duration)]
                           .filter(Boolean)
                           .join(" · ")}
                       </span>

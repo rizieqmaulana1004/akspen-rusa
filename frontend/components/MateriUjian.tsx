@@ -16,6 +16,7 @@
 import Link from "@/components/LocaleLink";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ModalShell } from "@/components/ModalShell";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { useAuth } from "@/lib/auth";
 import {
   countWords,
@@ -34,7 +35,7 @@ import {
 } from "@/lib/akspenUjian";
 
 const CARD =
-  "rounded-[24px] border border-ink/10 bg-white/75 p-5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/80 sm:p-7";
+  "rounded-[24px] border border-ink/10 bg-white/70 p-5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/70 sm:p-7";
 
 function StatusChip({ status }: { status: string }) {
   const cls =
@@ -123,15 +124,22 @@ function TesPemahaman({
   const [result, setResult] = useState<QuizSubmitResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Kirim gagal (server/sesi bermasalah): popup harus punya
+  // jalan keluar, bukan terkunci selamanya di soal terakhir.
+  const [submitFailed, setSubmitFailed] = useState(false);
   const cardRef = useRef<HTMLElement>(null);
+  const questionRef = useRef<HTMLParagraphElement>(null);
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const total = quiz.questions.length;
   const current = quiz.questions[index];
   const answered = answers.filter((a) => a !== null).length;
   // Popup terkunci sampai hasil tampil: ModalShell menolak
   // backdrop/Escape/back selama closeDisabled, dan tidak ada
-  // tombol X sama sekali. Ulangi Tes mengunci lagi.
-  const canClose = phase !== "jalan";
+  // tombol X sama sekali. Ulangi Tes mengunci lagi. Pengecualian:
+  // submit gagal membuka kunci supaya bisa keluar (jawaban
+  // belum tersimpan, bisa kirim ulang atau keluar).
+  const canClose = phase !== "jalan" || submitFailed;
 
   // Tiap ganti fase/soal, panel modal balik ke atas dan fokus
   // tetap di dalam dialog (tombol yang diklik unmount).
@@ -140,6 +148,11 @@ function TesPemahaman({
     // popup HP loncat/ilang-ilangan pas dipencet.
     cardRef.current?.focus({ preventScroll: true });
   }, [phase]);
+  // Fokus soal: tiap soal baru, fokus ke teks soal supaya
+  // keyboard/screen-reader mulai dari pertanyaan, bukan tombol.
+  useEffect(() => {
+    if (phase === "jalan") questionRef.current?.focus({ preventScroll: true });
+  }, [phase, index]);
 
   const mulai = async () => {
     // Ulang tes = sesi baru, urutan pilihan diacak lagi server.
@@ -155,6 +168,7 @@ function TesPemahaman({
     setIndex(0);
     setResult(null);
     setError("");
+    setSubmitFailed(false);
     setPhase("jalan");
   };
 
@@ -165,10 +179,12 @@ function TesPemahaman({
     try {
       const r = await submitMateriQuiz(slug, answers as number[], sessionId);
       setResult(r);
+      setSubmitFailed(false);
       setPhase("hasil");
       onResult(r);
     } catch {
-      setError("Jawaban belum terkirim. Coba kirim lagi sebentar lagi.");
+      setSubmitFailed(true);
+      setError("Jawaban belum terkirim. Coba kirim lagi, atau keluar dulu — jawabanmu belum tersimpan.");
     } finally {
       setBusy(false);
     }
@@ -249,33 +265,54 @@ function TesPemahaman({
           <div
             className="mt-5 h-2 overflow-hidden rounded-full bg-ink/[0.07] dark:bg-white/[0.08]"
             role="progressbar"
-            aria-valuenow={index + 1}
-            aria-valuemin={1}
+            aria-valuenow={answered}
+            aria-valuemin={0}
             aria-valuemax={total}
-            aria-label={`Soal ${index + 1} dari ${total}`}
+            aria-label={`${answered} dari ${total} soal terjawab`}
           >
             <div
               className="h-full rounded-full bg-ice transition-[width] duration-500 ease-out"
-              style={{ width: `${((index + 1) / total) * 100}%` }}
+              style={{ width: `${total > 0 ? (answered / total) * 100 : 0}%` }}
             />
           </div>
-          <p className="mt-2 text-[13px] font-bold tabular-nums text-ink/55 dark:text-white/55">
-            {`Soal ${index + 1} dari ${total} · ${answered} terjawab`}
+          <p className="mt-2 text-[13px] font-bold tabular-nums text-ink/55 dark:text-white/55" role="status">
+            {`Soal ${index + 1} dari ${total} · ${answered} dari ${total} terjawab`}
           </p>
 
           <div key={index} >
-            <p className="mt-4 whitespace-pre-line break-words font-reader text-[19px] font-bold leading-snug text-ink dark:text-white">
+            <p ref={questionRef} tabIndex={-1} className="mt-4 whitespace-pre-line break-words font-reader text-[19px] font-bold leading-snug text-ink outline-none dark:text-white">
               {current.question}
             </p>
-            <div className="mt-4 space-y-2.5" role="radiogroup" aria-label="Pilihan jawaban">
+            <div
+              className="mt-4 space-y-2.5"
+              role="radiogroup"
+              aria-label="Pilihan jawaban"
+              onKeyDown={(e) => {
+                const keys = ["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "Home", "End"];
+                if (!keys.includes(e.key)) return;
+                e.preventDefault();
+                const count = current.options.length;
+                const aktif = answers[index] ?? 0;
+                const next =
+                  e.key === "Home" ? 0
+                  : e.key === "End" ? count - 1
+                  : e.key === "ArrowDown" || e.key === "ArrowRight"
+                    ? (aktif + 1) % count
+                    : (aktif - 1 + count) % count;
+                setAnswers((prev) => prev.map((a, j) => (j === index ? next : a)));
+                optionRefs.current[next]?.focus({ preventScroll: true });
+              }}
+            >
               {current.options.map((option, i) => {
                 const dipilih = answers[index] === i;
                 return (
                   <button
                     key={i}
+                    ref={(el) => { optionRefs.current[i] = el; }}
                     type="button"
                     role="radio"
                     aria-checked={dipilih}
+                    tabIndex={dipilih || (answers[index] === null && i === 0) ? 0 : -1}
                     onClick={() =>
                       setAnswers((prev) =>
                         prev.map((a, j) => (j === index ? i : a)),
@@ -310,7 +347,7 @@ function TesPemahaman({
             </p>
           ) : null}
 
-          <div className="mt-6 flex items-center gap-2.5">
+          <div className="mt-6 flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               disabled={index === 0 || busy}
@@ -319,6 +356,11 @@ function TesPemahaman({
             >
               ← Kembali
             </button>
+            {submitFailed ? (
+              <button type="button" disabled={busy} onClick={onClose} className="aks-btn-secondary">
+                Keluar
+              </button>
+            ) : null}
             {index < total - 1 ? (
               <button
                 type="button"
@@ -359,7 +401,7 @@ function TesPemahaman({
             {result.score_percent}
           </p>
           <p className="mt-2 text-sm font-semibold tabular-nums text-ink/60 dark:text-white/60">
-            {`Nilai lulus ${result.pass_score}`}
+            {`Nilai kamu ${result.score_percent} · nilai lulus ${result.pass_score} · ${result.passed ? "Lulus" : "Belum lulus"}`}
           </p>
           <p className="mt-3 font-reader text-[20px] font-bold text-ink dark:text-white">
             {result.passed
@@ -386,9 +428,9 @@ function TesPemahaman({
               value={pemahamanLabel(result.score_percent)}
             />
             <HasilStat
-              label="Score"
-              value={`${result.correct_count}/${result.total}`}
-              unit="soal benar"
+              label="Total Soal"
+              value={`${result.total}`}
+              unit="soal"
             />
           </div>
           {result.new_badges.length > 0 ? (
@@ -456,6 +498,7 @@ function Praktik({
   onSubmitted: () => void;
   onClose: () => void;
 }) {
+  const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -472,6 +515,11 @@ function Praktik({
   const bisaKirim = !menunggu && !sudahLulus;
 
   const kirim = async () => {
+    const ok = await confirm(
+      `Kirim praktik ${words} kata ini untuk dinilai admin? Setelah terkirim, tulisan tidak bisa diubah sampai ada hasil penilaian.`,
+      { title: "Kirim Praktik?", confirmLabel: "Kirim Praktik" },
+    );
+    if (!ok) return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -566,7 +614,7 @@ function Praktik({
                   <ul className="mt-3 space-y-1 text-[13px] font-medium tabular-nums text-ink/70 dark:text-white/70">
                     {rows.map((r, i) => (
                       <li key={i} className="flex justify-between gap-3">
-                        <span className="min-w-0 break-words">{r.label}</span>
+                        <span className="min-w-0 break-words">{`${r.label} `}</span>
                         <span className="shrink-0 font-bold">
                           {`${r.score}${r.max > 0 ? ` / ${r.max}` : ""}`}
                         </span>
@@ -662,7 +710,7 @@ function Praktik({
       <div className="mt-6 flex flex-wrap items-center justify-between gap-2.5">
         <p className="text-[13px] font-medium text-ink/50 dark:text-white/50">
           {bisaKirim && body.trim()
-            ? "Menutup popup tidak menghapus tulisanmu selama halaman ini terbuka."
+            ? "Draf tersimpan otomatis di perangkat ini. Menutup popup atau halaman tidak menghapus tulisanmu."
             : ""}
         </p>
         <button type="button" onClick={onClose} className="aks-btn-secondary">
@@ -700,8 +748,35 @@ export function MateriUjian({
   const [submissions, setSubmissions] = useState<PracticeSubmission[]>([]);
   const [quizPassed, setQuizPassed] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  // Tes/praktik gagal dimuat bukan berarti tidak ada tes:
+  // member harus tahu + bisa muat ulang, bukan diam-diam hilang.
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [practiceBody, setPracticeBody] = useState("");
+  // Draf praktik autosave lokal per materi+akun: reload/tutup
+  // halaman tidak menghapus tulisan yang belum terkirim.
+  const draftKey = user ? `akspen-praktik-draf:${user.id}:${slug}` : null;
+  const draftLoadedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!draftKey || draftLoadedRef.current === draftKey) return;
+    draftLoadedRef.current = draftKey;
+    try {
+      const saved = window.localStorage.getItem(draftKey);
+      if (saved) setPracticeBody(saved);
+    } catch {
+      // localStorage tidak tersedia: draf tetap di memori sesi.
+    }
+  }, [draftKey]);
+  useEffect(() => {
+    if (!draftKey || draftLoadedRef.current !== draftKey) return;
+    try {
+      if (practiceBody.trim()) window.localStorage.setItem(draftKey, practiceBody);
+      else window.localStorage.removeItem(draftKey);
+    } catch {
+      // Abaikan: autosave lokal bersifat best-effort.
+    }
+  }, [draftKey, practiceBody]);
 
   const loadPractice = useCallback(async () => {
     try {
@@ -719,6 +794,7 @@ export function MateriUjian({
     if (authLoading) return;
     let alive = true;
     setLoaded(false);
+    setLoadFailed(false);
     Promise.allSettled([
       fetchMateriQuiz(slug, loggedIn),
       fetchMateriPractice(slug, loggedIn),
@@ -735,12 +811,14 @@ export function MateriUjian({
         setSubmissions(p.value.my_submissions);
         if (p.value.quiz_passed) setQuizPassed(true);
       }
+      if (q.status === "rejected" || p.status === "rejected")
+        setLoadFailed(true);
       setLoaded(true);
     });
     return () => {
       alive = false;
     };
-  }, [slug, loggedIn, authLoading]);
+  }, [slug, loggedIn, authLoading, reloadKey]);
 
   const adaTes = loaded && Boolean(quiz && quiz.questions.length > 0);
   useEffect(() => {
@@ -809,6 +887,20 @@ export function MateriUjian({
           onClose={() => setPracticeOpen(false)}
         />
       ) : null}
+      {loadFailed && loggedIn ? (
+        <div className="mt-14">
+          <section aria-labelledby="ujian-gagal-muat" className={CARD}>
+            <h2 id="ujian-gagal-muat" className="font-reader text-[20px] font-bold leading-tight text-ink dark:text-white">
+              Ujian materi belum bisa dimuat
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-ink/65 dark:text-white/65">
+              Tes Pemahaman dan Praktik materi ini belum termuat, bukan berarti tidak ada. Coba muat ulang.
+            </p>
+            <button type="button" className="aks-btn-secondary mt-4"
+              onClick={() => setReloadKey((k) => k + 1)}>Muat Ulang Ujian</button>
+          </section>
+        </div>
+      ) : null}
       {adaPraktik && practice ? (
         // Pintu masuk praktik di akhir artikel setelah lulus:
         // ujiannya sendiri popup modal, bukan inline, supaya
@@ -835,9 +927,14 @@ export function MateriUjian({
                 <StatusChip status={kirimanTerakhir.status} />
               </div>
             ) : null}
-            <Link href="/praktik" className="aks-btn-primary mt-5 w-full shadow-lift sm:w-auto">
-              Ujian Praktik
-            </Link>
+            <div className="mt-5 flex flex-wrap gap-2.5">
+              <button type="button" onClick={() => setPracticeOpen(true)} className="aks-btn-primary w-full shadow-lift sm:w-auto">
+                {kirimanTerakhir ? "Buka Lagi Praktik" : "Kerjakan Praktik"}
+              </button>
+              <Link href="/praktik" className="aks-btn-secondary w-full sm:w-auto">
+                Semua Ujian Praktik
+              </Link>
+            </div>
           </section>
         </div>
       ) : null}

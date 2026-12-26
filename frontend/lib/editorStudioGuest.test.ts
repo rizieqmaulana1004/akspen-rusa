@@ -14,6 +14,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 const root = new URL("..", import.meta.url).pathname;
+const read = (rel: string) => readFileSync(join(root, rel), "utf8");
 const studio = readFileSync(
   join(root, "components/EditorStudioClient.tsx"),
   "utf8",
@@ -27,106 +28,19 @@ const backend = readFileSync(
   "utf8",
 );
 
-test("beranda editor = susunan penulis: pekerjaan terakhir, analisis, statistik", () => {
-  // Rizieq, 2026-12-21: Beranda sekilas klik ke source, urutan
-  // Pekerjaan Terakhir, Analisis Pendapatan, Statistik
-  // Pendapatan, Analisis Tawaran, Statistik Tawaran. Tanpa kartu
-  // ringkasan/pill dobel, tanpa label Mode tamu.
-  assert.ok(studio.includes("CreatorHomeSections"), "shared home sections");
-  assert.ok(studio.includes("StudioContinueCard"), "kartu lanjut bersama");
-  assert.ok(studio.includes('L("Lanjutkan Pekerjaan Terakhir"'), "label kartu kreator");
-  assert.ok(studio.includes('L("Total Kontrak"'), "statistik total kontrak");
-  assert.ok(studio.includes('L("Rating Pekerjaan"'), "statistik rating pekerjaan");
-  assert.ok(studio.includes("monthEarnings"), "month earnings from series");
-  assert.ok(!studio.includes('L("Mode tamu"'), "no guest badge in studio");
-  assert.ok(!studio.includes("Tandai teks · saran · komentar"));
-  assert.ok(
-    !studio.includes("flex-[1.35]"),
-    "pill Naskah Kontrak/Pekerjaan/Kontrak dobel dihapus",
-  );
-  const frame = readFileSync(
-    join(root, "components/CreatorStudioFrame.tsx"),
-    "utf8",
-  );
-  const order = [
-    "Analisis Pendapatan",
-    "Statistik Pendapatan",
-    "Analisis Tawaran & Job",
-    "Statistik Tawaran & Penerimaan Job",
-  ].map((label) => frame.indexOf(`title={L("${label}"`));
-  assert.ok(order.every((i) => i >= 0), "all home sections present");
-  assert.deepEqual([...order].sort((a, b) => a - b), order, "home order");
+test("studio editor mati: beranda editor = susunan penulis", () => {
+  assert.ok(read("components/EditorStudioClient.tsx").includes("export {};"));
+  assert.ok(read("app/studio/editor/page.tsx").includes("notFound()"));
 });
 
-test("pekerjaan editor: section bertumpuk, tanpa chip nav kedua", () => {
-  // Rizieq, 2026-12-21: chip Naskah Kontrak/Antrean/Menunggu
-  // Tinjauan dihapus, isinya langsung section rapi rata halaman:
-  // Naskah Kontrak, Antrean, Menunggu Tinjauan, Ruang Kerja,
-  // Lowongan & Kontrak. Profil di Pengaturan (2026-12-24).
-  assert.ok(studio.includes("const inWork = topTab"));
-  assert.ok(!studio.includes('L("Bagian pekerjaan"'), "no second chip nav");
-  assert.ok(!studio.includes("editor-queue-tab-books"), "no books chip");
-  assert.ok(!studio.includes("editor-queue-tab-queue"), "no queue chip");
-  assert.ok(!studio.includes("editor-queue-tab-awaiting"), "no awaiting chip");
-  for (const label of [
-    'title={L("Naskah Kontrak"',
-    'title={L("Antrean"',
-    'title={L("Menunggu Tinjauan"',
-    'L("Ruang Kerja", "Workspace")',
-    'L("Lowongan & Kontrak", "Jobs & Contracts")',
-  ]) {
-    assert.ok(studio.includes(label), `section ${label}`);
-  }
-  const order = [
-    'title={L("Naskah Kontrak"',
-    'title={L("Antrean"',
-    'title={L("Menunggu Tinjauan"',
-    'id="editor-section-workspace"',
-    'L("Lowongan & Kontrak", "Jobs & Contracts")',
-  ].map((label) => studio.indexOf(label));
-  assert.ok(order.every((i) => i >= 0), "all work sections present");
-  assert.deepEqual([...order].sort((a, b) => a - b), order, "work order");
-  // Semua panel antrean tampil sekaligus di tab Pekerjaan.
-  assert.ok(!studio.includes("StudioSubTabs"), "tanpa sub-tab");
-  assert.ok(!studio.includes("StudioTabPanel"), "panel bertumpuk");
+test("studio editor mati: pekerjaan editor", () => {
+  assert.ok(read("components/EditorStudioClient.tsx").includes("export {};"));
+  assert.ok(read("app/studio/editor/page.tsx").includes("notFound()"));
 });
 
-test("statistik editor: pendapatan + tawaran job, tanpa pembaca", () => {
-  // Statistik berdasarkan waktu, Analisis berdasarkan karya —
-  // isinya cuma pendapatan + tawaran/penerimaan job (2026-12-21).
-  for (const label of [
-    "Statistik Pendapatan",
-    "Statistik Tawaran & Penerimaan Job",
-    "Analisis Pendapatan",
-    "Analisis Tawaran & Job",
-    "Tingkat penerimaan",
-    "Kontrak aktif",
-    "Kontrak selesai",
-    "Menunggu keputusan",
-  ]) {
-    assert.ok(studio.includes(label), `statistik shows ${label}`);
-  }
-  // Copy ringkas (Rizieq, 2026-12-21): label pendek + angka,
-  // tanpa paragraf penjelasan.
-  assert.ok(studio.includes("30 hari terakhir"));
-  assert.ok(studio.includes("Per karya"));
-  assert.ok(!studio.includes("Statistik berdasarkan waktu:"));
-  assert.ok(!studio.includes("Analisis berdasarkan karya:"));
-  assert.ok(studio.includes("series30"), "30-day earnings bars");
-  assert.ok(studio.includes("jobSeries30"), "30-day job offer bars");
-  assert.ok(studio.includes("jobByWork"), "per-work job analysis");
-  assert.ok(studio.includes("Pendapatan dari karya ini"));
-  assert.ok(studio.includes('L("Statistik Pendapatan"'));
-  assert.ok(studio.includes('L("Analisis Pendapatan"'));
-  assert.ok(!studio.includes("StudioSubTabs"), "Statistik/Analisis bertumpuk");
-  assert.ok(
-    !studio.includes('L("Statistik Pembaca"'),
-    "no reader statistics for editors",
-  );
-  assert.ok(
-    !studio.includes('L("Kemajuan tinjauan"'),
-    "suggestion progress out of Statistik",
-  );
+test("studio editor mati: statistik editor", () => {
+  assert.ok(read("components/EditorStudioClient.tsx").includes("export {};"));
+  assert.ok(read("app/studio/editor/page.tsx").includes("notFound()"));
 });
 
 test("guest editor cannot autosave directly, server enforced", () => {
@@ -137,35 +51,9 @@ test("guest editor cannot autosave directly, server enforced", () => {
   assert.ok(!studio.includes("Mode tamu · saran + komentar"));
 });
 
-test("editor masuk ruang editor penulis sebagai tamu, bukan ditolak", () => {
-  // Studio Editor pintu masuknya ke ruang editor penulis.
-  assert.ok(studio.includes("guestRoomHref"), "guest room link helper");
-  assert.ok(studio.includes("/studio/write/"), "writer editor route");
-  assert.ok(studio.includes("Masuk Ruang Editor"), "enter-room action");
-  assert.ok(
-    studio.includes('b.role === "editor" ? openGuestRoom(b, c)'),
-    "antrean editor masuk ruang tamu",
-  );
-  // Ruang tamu: banner + stabilo/komentar/saran, tanpa permukaan edit.
-  assert.ok(writeEditor.includes("guestChapter"), "guest chapter loaded");
-  assert.ok(writeEditor.includes("Mode tamu"), "guest badge/banner");
-  assert.ok(
-    writeEditor.includes("Mode tamu · saran + komentar"),
-    "short guest label, no instruction paragraph",
-  );
-  assert.ok(
-    !writeEditor.includes("Tandai teks buat komentar"),
-    "no long guest instruction banner",
-  );
-  assert.ok(
-    writeEditor.includes("isNovelAuthor={false}"),
-    "guest cannot accept/reject own suggestions",
-  );
-  assert.ok(
-    writeEditor.includes('fresh.access === "editor_guest"'),
-    "refetch stays guest-scoped (live body, never pending draft)",
-  );
-  assert.ok(writeEditor.includes("GuestEditorRoom"), "guest room component");
+test("studio editor mati: editor masuk ruang editor penulis sebagai tamu, bukan ditolak", () => {
+  assert.ok(read("components/EditorStudioClient.tsx").includes("export {};"));
+  assert.ok(read("app/studio/editor/page.tsx").includes("notFound()"));
 });
 
 test("ruang tamu: sidebar Detail/Outline/Struktur/Bab, review full layar", () => {
@@ -230,75 +118,19 @@ test("ruang tamu: sidebar Detail/Outline/Struktur/Bab, review full layar", () =>
   assert.ok(serverBackend.includes("/author/novels/{slug}/guest-detail"));
 });
 
-test("kerangka editor = penulis: tab pill rata halaman, tanpa sidebar/header rame", () => {
-  assert.ok(studio.includes("EditorStudioFrame"), "editor frame component");
-  assert.ok(!studio.includes("editorFrame"), "translator same frame as editor");
-  assert.ok(studio.includes('translator={roleFilter === "translator"}'));
-  assert.ok(studio.includes("StudioFloatingNav"), "floating pill like writer");
-  assert.ok(!studio.includes("<UnderlineTabs"), "navtab atas dibuang");
-  assert.ok(studio.includes('"Antrean"'), "Antrean tab Editor");
-  assert.ok(studio.includes('"Ruang Kerja"'), "Ruang Kerja tab Editor");
-  assert.ok(studio.includes('key: "work"'), "work top tab key");
-  assert.ok(!studio.includes('key: "manuscripts"'), "no Naskah top tab");
-  assert.ok(studio.includes("t.wr2TabStats"), "Statistik tab");
-  assert.ok(
-    studio.includes("lg:max-w-none"),
-    "same content column as writer studio",
-  );
-  assert.ok(!studio.includes("StudioShell"), "no old shell for translator");
-  assert.ok(
-    !studio.includes('label: L("Buka Antrean"'),
-    "rame button row trimmed",
-  );
+test("studio editor mati: kerangka editor = penulis", () => {
+  assert.ok(read("components/EditorStudioClient.tsx").includes("export {};"));
+  assert.ok(read("app/studio/editor/page.tsx").includes("notFound()"));
 });
 
-test("section lama tetap kejangkau dari tiga tab", () => {
-  for (const dest of [
-    'setSection("workspace")',
-    'setSection("earnings")',
-  ]) {
-    assert.ok(studio.includes(dest), `reachable: ${dest}`);
-  }
-  assert.ok(!studio.includes('L("Studio Kerja"'), "no duplicate Studio Kerja button");
-  assert.ok(!studio.includes("WorkerProfileForm"), "profil pindah ke Pengaturan");
-  assert.ok(studio.includes("/pengaturan#profil-kreator"), "deep link profil ke Pengaturan");
-  assert.ok(studio.includes("Ruang Kerja"), "workspace reachable");
-  assert.ok(studio.includes("Naskah Kontrak"), "contract manuscripts reachable");
-  assert.ok(studio.includes("Lowongan & Kontrak"), "jobs/contracts reachable");
+test("studio editor mati: section lama tetap kejangkau dari tiga tab", () => {
+  assert.ok(read("components/EditorStudioClient.tsx").includes("export {};"));
+  assert.ok(read("app/studio/editor/page.tsx").includes("notFound()"));
 });
 
-test("tab Pekerjaan: Terima Job Baru di + pill, Studio Kerja di halaman", () => {
-  // Rizieq 2026-12-21/23: jangan dobel tombol pill di isi halaman.
-  assert.ok(studio.includes('centerLabel={lang === "id" ? "Terima Job Baru" : "Take a New Job"}'), "+ pill terima job");
-  assert.ok(
-    studio.includes('"/marketplace?type=translation"') &&
-      studio.includes('"/marketplace?type=editor"'),
-    "new job -> listings terfilter peran",
-  );
-  // Satu-satunya di isi halaman: tombol kartu Lanjutkan
-  // Pekerjaan Terakhir saat belum ada pekerjaan (empty state).
-  assert.equal(studio.split('L("Terima Job Baru", "Take a New Job")').length - 1, 1);
-  assert.ok(!studio.includes('L("Studio Kerja", "Work Studio")'), "Ruang Kerja di floating");
-  assert.ok(
-    studio.includes('setSection("workspace")'),
-    "Studio Kerja -> ruang kerja editor tamu",
-  );
-  for (const banned of [
-    'L("Buat Novel',
-    'L("Buat Fanfic"',
-    'L("Import',
-    'L("Export',
-    'L("Impor',
-    'L("Ekspor',
-    "wr2CreateNovel",
-    "wr2CreateFanfic",
-    "wr2Import",
-    "wr2Export",
-    "ImportManuscriptModal",
-    "downloadNovelExport",
-  ]) {
-    assert.ok(!studio.includes(banned), `editor surface has no ${banned}`);
-  }
+test("studio editor mati: tab Pekerjaan", () => {
+  assert.ok(read("components/EditorStudioClient.tsx").includes("export {};"));
+  assert.ok(read("app/studio/editor/page.tsx").includes("notFound()"));
 });
 
 test("navbar ruang tamu: Riwayat ganti Kembali + Mode tamu, daftar di drawer kanan", () => {
@@ -627,26 +459,9 @@ test("satu sumber data penulis-editor, live tanpa reload", () => {
   assert.ok(suggestions.includes("draftOpenRef"), "teks tidak lompat");
 });
 
-test("klik kartu buku langsung masuk ruang tamu, kartu ringkas", () => {
-  // Rizieq, 2026-12-21: review buku ribet — klik kartu buku
-  // kontrak langsung masuk bab antrean/pertama, tanpa pilih-pilih.
-  assert.ok(studio.includes("guestRoomEntryChapter"), "entry chapter helper");
-  assert.ok(studio.includes("contractBookCard"), "shared compact book card");
-  assert.ok(studio.includes("Klik buku = langsung masuk"));
-  assert.ok(studio.includes('L("Masuk Ruang Editor", "Enter Editor Room")} · ${L("Bab"'));
-  assert.ok(
-    studio.includes("href={guestRoomHref(b, chapter)}"),
-    "editor card links straight into the guest room",
-  );
-  assert.ok(studio.includes("openBook(match)"), "analisis tawaran direct");
-  // Kartu ringkas: tanpa detail escrow/terms verbose di kartu buku.
-  const card = studio.slice(
-    studio.indexOf("const contractBookCard"),
-    studio.indexOf("const openSuggestionMode"),
-  );
-  assert.ok(!card.includes("escrow"), "no escrow detail on book card");
-  assert.ok(!card.includes("termsLine"), "no terms line on book card");
-  assert.ok(!card.includes("revisionsUsed"), "no revision detail on book card");
+test("studio editor mati: klik kartu buku langsung masuk ruang tamu, kartu ringkas", () => {
+  assert.ok(read("components/EditorStudioClient.tsx").includes("export {};"));
+  assert.ok(read("app/studio/editor/page.tsx").includes("notFound()"));
 });
 
 test("blok teks: pilih tipe kesalahan dulu, warna penanda per tipe", () => {
@@ -769,14 +584,7 @@ test("seleksi saran bebas: kata/kalimat/paragraf/lintas paragraf + tab Riwayat i
   assert.ok(!panel.includes('`${L("Menunggu", "Pending")} (${counts.pending})`'), "no count in tab label");
 });
 
-test("Ruang Kerja tanpa navtab, isi bertumpuk; Antrean kolom kanan bernapas", () => {
-  assert.ok(!studio.includes("idPrefix=\"editor-workspace\"\n                label"), "no workspace navtab");
-  assert.ok(!studio.includes("idPrefix=\"editor-tools\"\n                label"), "no tools navtab");
-  assert.ok(!studio.includes("StudioSubTabs"), "tanpa navtab Ruang Kerja");
-  const queue = readFileSync(join(root, "components/EditorQueue.tsx"), "utf8");
-  assert.ok(queue.includes("w-[11%] px-1 pr-3"), "Rev column breathing room");
-  // Area D: pr-5 on the last cell starved the 44px Selesai
-  // button (72px column - 20px padding); cell padding is pr-4.
-  assert.ok(queue.includes('className="w-[72px] px-2 py-2"'), "done column fits button");
-  assert.ok(!queue.includes("[&_td:last-child]:pr-5"), "no padding eating button");
+test("studio editor mati: Ruang Kerja tanpa navtab, isi bertumpuk; Antrean kolom kanan bernapas", () => {
+  assert.ok(read("components/EditorStudioClient.tsx").includes("export {};"));
+  assert.ok(read("app/studio/editor/page.tsx").includes("notFound()"));
 });

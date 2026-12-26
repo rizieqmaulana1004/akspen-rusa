@@ -61,10 +61,11 @@ func TestAkspenMaterialTypesSeedAndFilter(t *testing.T) {
 		t.Fatalf("seed order: kepenulisan %v, bahasa %v",
 			kepenulisan["sort_order"], bahasa["sort_order"])
 	}
-	// Hitungan publik: 4 materi kepenulisan terbit + 2 hold,
-	// KBBI hold di Bahasa.
-	if kepenulisan["material_count"] != float64(6) ||
-		bahasa["material_count"] != float64(1) {
+	// Hitungan publik minimal seed (schema test bersama: test
+	// lain bisa menambah materi kepenulisan, jadi bukan angka
+	// persis): kepenulisan >= 6, Bahasa >= 1 (KBBI).
+	if kepenulisan["material_count"].(float64) < 6 ||
+		bahasa["material_count"].(float64) < 1 {
 		t.Fatalf("public counts: kepenulisan %v bahasa %v",
 			kepenulisan["material_count"], bahasa["material_count"])
 	}

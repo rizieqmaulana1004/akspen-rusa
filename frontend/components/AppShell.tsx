@@ -12,9 +12,8 @@
 //   Staff (admin/super_admin) use the same shell as members;
 //   the Admin door lives only in the profile menu (Rizieq,
 //   2026-12-26); AdminShell owns /admin itself.
-//   Guests get NO theme/language controls — clean until login
-//   (Maulana, 2026-12-17): both default to the device, and
-//   changing them lives in Pengaturan Akun after login.
+//   Tamu dapat toggle tema ringkas di navbar (audit area B
+//   2026-12-27); bahasa tetap Indonesia saja.
 //   Search lives in the SearchCard panel (magnifier / Ctrl+K).
 //   Phones get a floating pill top bar (logo, search, bell,
 //   avatar — Rizieq, 2026-12-20). Desktop is the same floating
@@ -35,7 +34,9 @@ import {
 import { roleLabel } from "@/components/AdminUi";
 import { Logo, LogoMark, LogoWordmark } from "@/components/Logo";
 import { SearchCard } from "@/components/SearchCard";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { NotificationBell } from "@/components/NotificationBell";
+import { focusMenuItem, handleMenuKeyDown } from "@/components/menuKeyboard";
 import { LegalLinks } from "@/components/LegalPage";
 import { FramedAvatar, NameBadges } from "@/components/AchievementBadge";
 import { PendingLink } from "@/components/PendingLink";
@@ -224,22 +225,22 @@ function DropdownPanel({
   label,
   children,
   className = "sm:w-[304px]",
-  darker = false,
+  panelRef,
+  onKeyDown,
 }: {
   label: string;
   children: ReactNode;
   className?: string;
-  darker?: boolean;
+  panelRef?: React.RefObject<HTMLDivElement | null>;
+  onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
 }) {
   return (
     <div
+      ref={panelRef}
       role="menu"
       aria-label={label}
-      className={`aks-dropdown aks-menu-panel fixed inset-x-3 top-[72px] z-[70] max-h-[calc(100dvh-72px-6.5rem-env(safe-area-inset-bottom))] w-auto max-w-none overflow-y-auto overscroll-contain rounded-lg border p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[calc(100dvh-7rem)] sm:max-w-[calc(100vw-32px)] ${darker ? "aks-dropdown-darker" : ""} ${
-        darker
-          ? "border-ink/20 bg-white/95 dark:border-white/15 dark:bg-graphite/95"
-          : "border-ink/10 bg-white/85 dark:border-white/10 dark:bg-graphite-surface/85"
-      } ${className}`}
+      onKeyDown={onKeyDown}
+      className={`aks-dropdown aks-menu-panel fixed inset-x-3 top-[72px] z-[70] max-h-[calc(100dvh-72px-6.5rem-env(safe-area-inset-bottom))] w-auto max-w-none overflow-y-auto overscroll-contain rounded-lg border p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[calc(100dvh-7rem)] sm:max-w-[calc(100vw-32px)] border-ink/10 bg-white/70 dark:border-white/10 dark:bg-graphite-surface/70 ${className}`}
     >
       {children}
     </div>
@@ -417,7 +418,7 @@ function MobileBottomNav() {
           ? `translateY(${keyboardOffset}px)`
           : `translateY(calc(100% + 1rem + ${keyboardOffset}px))`,
       }}
-      className={`fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-xl rounded-full max-[360px]:inset-x-2 border border-ink/10 bg-white/95 shadow-lift backdrop-blur will-change-transform dark:border-white/10 dark:bg-graphite/95 lg:hidden ${
+      className={`fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-xl rounded-full max-[360px]:inset-x-2 border border-ink/10 bg-white/70 shadow-lift backdrop-blur-xl will-change-transform dark:border-white/10 dark:bg-graphite/70 lg:hidden ${
         visible && !drawerOpen ? "" : "pointer-events-none"
       } motion-safe:transition-transform motion-safe:duration-[380ms] motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)]`}
     >
@@ -471,12 +472,19 @@ function SlimFooter() {
             {`© ${year} AKSPEN RUSA. ${t.footerRights}`}
           </p>
           <span className="ml-auto flex items-center gap-4">
-            <Link
-              href="/panduan"
-              className="inline-flex min-h-[44px] items-center text-sm font-medium text-ink/70 transition-colors hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
-            >
-              {t.navGuide}
-            </Link>
+            {[
+              { href: "/materi", label: t.navMateri },
+              { href: "/tools", label: t.navToolsBelajar },
+              { href: "/panduan", label: t.navGuide },
+            ].map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                className="inline-flex min-h-[44px] items-center text-sm font-medium text-ink/70 transition-colors hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
+              >
+                {link.label}
+              </Link>
+            ))}
             <LegalLinks />
           </span>
         </div>
@@ -591,6 +599,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     onStudioHost,
   );
   const profileRef = useRef<HTMLDivElement>(null);
+  const profileTriggerRef = useRef<HTMLButtonElement>(null);
+  const profilePanelRef = useRef<HTMLDivElement>(null);
   // Phone bottom nav (lib/mobileNav.ts): reader/chat/auth/admin
   // surfaces keep their own bottom edge instead. Staff get the
   // bar like members.
@@ -719,7 +729,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     const titles: Record<string, string> = {
       "/materi": t.navMateri,
       "/tools": t.navToolsBelajar,
-      "/komunitas": t.navCommunity,
+      "/misi": "Misi",
+      "/praktik": "Praktik",
       "/panduan": lang === "id" ? "Panduan Belajar" : "Learning Guide",
       "/panduan/studio": lang === "id" ? "Panduan Editor" : "Editor Guide",
       "/pengaturan": t.tabSettings,
@@ -732,7 +743,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (entry) document.title = `${entry} — AKSPEN RUSA`;
   }, [pathname, internalPathname, onStudioHost, t]);
 
-  useEffect(() => { setHeaderVisible(true); }, [pathname]);
+  useEffect(() => {
+    setHeaderVisible(true);
+    // Navigasi (termasuk Back) menutup menu yang terbuka:
+    // panel profil/notifikasi tidak nyangkut di halaman baru.
+    setOpenMenu(null);
+    window.dispatchEvent(new Event("akspen:close-notifications"));
+  }, [pathname]);
   useEffect(() => {
     if (headerLocked) { setHeaderVisible(true); return; }
     let lastY = window.scrollY;
@@ -762,6 +779,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setOpenMenu(null);
+        window.dispatchEvent(new Event("akspen:close-notifications"));
         setSearchOpen(true);
       }
     }
@@ -777,7 +795,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       if (root && !root.contains(e.target as Node)) setOpenMenu(null);
     }
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpenMenu(null);
+      if (e.key === "Escape" && e.isTrusted) {
+        setOpenMenu(null);
+        profileTriggerRef.current?.focus({ preventScroll: true });
+      }
     }
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKeyDown);
@@ -862,7 +883,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           className={`sticky top-0 z-50 pt-[env(safe-area-inset-top)] will-change-transform motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out ${headerShown ? "" : "pointer-events-none"}`}
         >
           <div
-            className={`mx-2 mt-2 flex h-14 min-w-0 items-center gap-0.5 rounded-full border border-ink/10 bg-white/95 px-2.5 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/95 sm:gap-1.5 sm:px-4 lg:mt-3 lg:px-5 ${
+            className={`mx-2 mt-2 flex h-14 min-w-0 items-center gap-0.5 rounded-full border border-ink/10 bg-white/70 px-2.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70 sm:gap-1.5 sm:px-4 lg:mt-3 lg:px-5 ${
               internalPathname.startsWith("/admin")
                 ? "lg:mx-4"
                 : "lg:mx-4 xl:mx-auto lg:max-w-7xl"
@@ -878,7 +899,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               className="inline-flex min-h-[44px] shrink-0 items-center gap-1 sm:gap-1.5 lg:gap-2"
             >
               <LogoMark className="h-9 w-9 sm:h-10 sm:w-10" />
-              <LogoWordmark className="text-[13px] sm:text-[16px] lg:text-[20px]" />
+              <LogoWordmark className={`text-[13px] sm:text-[16px] lg:text-[20px] ${!loading && !user ? "hidden min-[480px]:inline" : ""}`} />
             </Link>
             <InlineNav />
             {/* Phones: push search + bell + avatar into one tight
@@ -894,6 +915,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => {
                 setOpenMenu(null);
+                window.dispatchEvent(new Event("akspen:close-notifications"));
                 setSearchOpen(true);
               }}
               aria-label={t.searchLabel}
@@ -922,11 +944,18 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 
             {/* Notifications */}
-            <NotificationBell icon={<NavIcon path={ICONS.bell} />} onOpenChange={setNotifOpen} />
+            <NotificationBell
+              icon={<NavIcon path={ICONS.bell} />}
+              onOpenChange={(open) => {
+                setNotifOpen(open);
+                if (open) setOpenMenu(null);
+              }}
+            />
 
             {/* Profile / auth */}
             {!loading && !user && (
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+                <ThemeToggle compact />
                 <Link
                   href="/login"
                   className="aks-btn-ghost px-2 sm:px-4"
@@ -935,7 +964,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </Link>
                 <Link
                   href="/register"
-                  className="aks-btn-primary rounded-full px-4 sm:px-6"
+                  className="aks-btn-primary rounded-full px-3 sm:px-6"
                 >
                   {t.register}
                 </Link>
@@ -945,8 +974,27 @@ export function AppShell({ children }: { children: ReactNode }) {
             {!loading && user && (
               <div ref={profileRef} className="relative shrink-0">
                 <button
+                  ref={profileTriggerRef}
                   type="button"
-                  onClick={() => setOpenMenu(openMenu === "profile" ? null : "profile")}
+                  onClick={() => {
+                    if (openMenu !== "profile") {
+                      window.dispatchEvent(new Event("akspen:close-notifications"));
+                    }
+                    setOpenMenu(openMenu === "profile" ? null : "profile");
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+                    e.preventDefault();
+                    const where = e.key === "ArrowDown" ? "first" : "last";
+                    if (openMenu === "profile") {
+                      focusMenuItem(profilePanelRef.current, where);
+                    } else {
+                      setOpenMenu("profile");
+                      requestAnimationFrame(() =>
+                        focusMenuItem(profilePanelRef.current, where),
+                      );
+                    }
+                  }}
                   aria-label={t.profileLabel}
                   aria-haspopup="menu"
                   aria-expanded={openMenu === "profile"}
@@ -959,7 +1007,17 @@ export function AppShell({ children }: { children: ReactNode }) {
                   />
                 </button>
                 {openMenu === "profile" && (
-                  <DropdownPanel label={t.profileLabel} darker className="rounded-2xl sm:w-[320px]">
+                  <DropdownPanel
+                    label={t.profileLabel}
+                    className="rounded-2xl sm:w-[320px]"
+                    panelRef={profilePanelRef}
+                    onKeyDown={(e) =>
+                      handleMenuKeyDown(e, profilePanelRef.current, {
+                        onClose: () => setOpenMenu(null),
+                        trigger: profileTriggerRef.current,
+                      })
+                    }
+                  >
                     {/* Identity — variant B blur header (Rizieq,
                         2026-12-20): dark ice-blurred ground like
                         detail/hero, framed avatar, white name.
@@ -968,10 +1026,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                         pencapaian. Tanpa karya/novel (pivot
                         belajar). */}
                     <Link
+                      data-menu-item
+                      role="menuitem"
                       href={rootHref(profileHref(user.username, user.id))}
                       onClick={() => setOpenMenu(null)}
                       aria-label={t.hubMyProfile}
-                      className="relative block overflow-hidden rounded-xl bg-ice-calmHover px-4 py-4 transition-opacity hover:opacity-95"
+                      className="relative block overflow-hidden rounded-xl bg-ice-calmHover/70 px-4 py-4 backdrop-blur-xl transition-opacity hover:opacity-95"
                     >
                       {resolveCoverUrl(user.bannerUrl) ? (
                         <>
@@ -983,7 +1043,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                             onError={(e) => { e.currentTarget.style.display = "none"; }}
                             className="absolute inset-0 h-full w-full scale-110 object-cover blur-md"
                           />
-                          <span aria-hidden="true" className="absolute inset-0 bg-graphite/75" />
+                          <span aria-hidden="true" className="absolute inset-0 bg-graphite/55" />
                         </>
                       ) : (
                         <>
@@ -1056,15 +1116,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                     {/* Account entries. AKSPEN RUSA has no
                         monetization doors here. */}
                     <div className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10">
-                      <Link href="/tools" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                      <Link data-menu-item role="menuitem" href="/tools" onClick={() => setOpenMenu(null)} className={menuItemClass}>
                         <NavIcon path={ICONS.tools} />
                         {t.navToolsBelajar}
                       </Link>
-                      <Link href="/misi" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                      <Link data-menu-item role="menuitem" href="/misi" onClick={() => setOpenMenu(null)} className={menuItemClass}>
                         <NavIcon path={ICONS.misi} />
                         Misi
                       </Link>
-                      <Link href="/panduan" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                      <Link data-menu-item role="menuitem" href="/panduan" onClick={() => setOpenMenu(null)} className={menuItemClass}>
                         <NavIcon path={ICONS.guide} />
                         {t.menuHelpGuide}
                       </Link>
@@ -1073,6 +1133,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <div className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10">
                       {isAdminRole(user.role) && (
                         <Link
+                          data-menu-item
+                          role="menuitem"
                           href="/admin"
                           onClick={() => setOpenMenu(null)}
                           className={menuItemClass}
@@ -1081,12 +1143,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                           {t.navAdmin}
                         </Link>
                       )}
-                      <Link href="/pengaturan" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                      <Link data-menu-item role="menuitem" href="/pengaturan" onClick={() => setOpenMenu(null)} className={menuItemClass}>
                         <NavIcon path={ICONS.settings} />
                         {t.tabSettings}
                       </Link>
                       <button
                         type="button"
+                        data-menu-item
+                        role="menuitem"
                         onClick={() => {
                           setOpenMenu(null);
                           void logout();

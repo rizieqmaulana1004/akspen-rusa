@@ -25,7 +25,9 @@ package app
 //   POST /admin/akspen-practice-submissions/{id}/review {scores,note,passed}
 //   GET/POST /admin/akspen-badge-paths
 //   PATCH/DELETE /admin/akspen-badge-paths/{id}
-// Admin = requireStaffAction(actionMaterialsWrite), izin yang
+// Admin ujian/praktik = exams_manage, badge = badges_manage
+// (Super User + Admin Utama selalu, Admin biasa hanya bila
+// diberi izin eksplisit). Dulu numpang izin yang
 // sama dengan Studio Materi. Badge profil publik ikut di
 // userProfile sebagai field "badges" (lihat profile.go).
 
@@ -176,6 +178,11 @@ type akspenProfileBadge struct {
 // validateAkspenQuiz memeriksa quiz utuh dari admin dan
 // menormalisasi spasi. questions kosong sah (quiz dikosongkan);
 // correct_index wajib ada di setiap soal.
+// akspenQuizMaxAttemptsPerDay membatasi tebakan kunci lewat
+// oracle skor; 20 attempt/hari/materi jauh di atas kebutuhan
+// belajar normal.
+const akspenQuizMaxAttemptsPerDay = 20
+
 func validateAkspenQuiz(passScore int, questions []akspenQuizQuestion) string {
 	if passScore < 1 || passScore > 100 {
 		return "invalid_pass_score"
@@ -843,6 +850,23 @@ func (s *server) getAkspenMaterialQuiz(w http.ResponseWriter, r *http.Request) {
 			quiz.Questions[i].Options = shuffled
 		}
 		orderJSON, _ := json.Marshal(order)
+		// Satu sesi aktif per member+materi: sesi lama yang
+		// belum dipakai dimatikan, dan sesi kedaluwarsa/
+		// terpakai lama dibersihkan oportunistik (terbatas
+		// 500 baris) supaya tabel sesi tidak tumbuh selamanya
+		// dari GET berulang. Best-effort: gagal cleanup tidak
+		// menggagalkan quiz.
+		_, _ = s.pool.Exec(ctx,
+			`DELETE FROM akspen_quiz_sessions
+			  WHERE user_id = $1 AND material_id = $2
+			    AND used_at IS NULL`, u.ID, materialID)
+		_, _ = s.pool.Exec(ctx,
+			`DELETE FROM akspen_quiz_sessions
+			  WHERE id IN (SELECT id FROM akspen_quiz_sessions
+			                WHERE (used_at IS NULL
+			                       AND created_at < now() - interval '2 hours')
+			                   OR used_at < now() - interval '7 days'
+			                ORDER BY created_at LIMIT 500)`)
 		err = s.pool.QueryRow(ctx,
 			`INSERT INTO akspen_quiz_sessions (user_id, material_id, option_order)
 			 VALUES ($1, $2, $3) RETURNING id::text`,
@@ -913,6 +937,22 @@ func (s *server) submitAkspenMaterialQuiz(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, code)
 		return
 	}
+	// Batas attempt per materi per 24 jam: tanpa ini, skor
+	// per submit adalah oracle untuk menebak kunci satu soal
+	// demi satu (ubah satu jawaban, lihat skor berubah).
+	var attempts24h int
+	if err := tx.QueryRow(ctx,
+		`SELECT COUNT(*) FROM akspen_quiz_attempts
+		  WHERE user_id = $1 AND material_id = $2
+		    AND created_at > now() - interval '24 hours'`,
+		u.ID, materialID).Scan(&attempts24h); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if attempts24h >= akspenQuizMaxAttemptsPerDay {
+		writeError(w, http.StatusTooManyRequests, "quiz_attempt_limit")
+		return
+	}
 	// Jawaban member adalah posisi di urutan acak sesi;
 	// petakan balik ke indeks asli sebelum dinilai. Sesi wajib
 	// milik member+materi ini dan sekali pakai.
@@ -974,9 +1014,13 @@ func (s *server) submitAkspenMaterialQuiz(w http.ResponseWriter, r *http.Request
 		s.serverError(w, err)
 		return
 	}
+	// correct_count sengaja TIDAK dikirim: hitungan benar
+	// persis adalah oracle tebakan kunci. Skor persen +
+	// lulus/tidak cukup untuk UX hasil tes.
+	_ = correct
 	writeJSON(w, http.StatusOK, map[string]any{
-		"score_percent": percent, "correct_count": correct,
-		"total": total, "passed": passed,
+		"score_percent": percent,
+		"total":         total, "passed": passed,
 		"pass_score": quiz.PassScore, "new_badges": newBadges,
 	})
 }
@@ -1212,6 +1256,17 @@ func (s *server) submitAkspenMaterialPractice(w http.ResponseWriter, r *http.Req
 		s.serverError(w, err)
 		return
 	}
+	{
+		var slug, title string
+		_ = s.pool.QueryRow(ctx,
+			`SELECT slug, title FROM akspen_materials WHERE id = $1`,
+			materialID).Scan(&slug, &title)
+		s.notifyAkspenStaff(ctx, u.ID, "practice_submitted", "praktik",
+			"/admin", map[string]any{
+				"actor_name": u.DisplayName, "material_title": title,
+				"material_slug": slug,
+			})
+	}
 	writeJSON(w, http.StatusCreated,
 		map[string]any{"submission": submission})
 }
@@ -1263,7 +1318,7 @@ func akspenMaterialExists(ctx context.Context, q akspenExamQuerier,
 // Belum dikonfigurasi -> {pass_score:70, questions:[]}.
 func (s *server) adminGetAkspenQuiz(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionExamsManage) {
 		return
 	}
 	id, ok := akspenAdminMaterialID(w, r)
@@ -1294,7 +1349,7 @@ func (s *server) adminGetAkspenQuiz(w http.ResponseWriter, r *http.Request) {
 // diabaikan (soal selalu ditulis ulang).
 func (s *server) adminPutAkspenQuiz(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionExamsManage) {
 		return
 	}
 	id, ok := akspenAdminMaterialID(w, r)
@@ -1381,7 +1436,7 @@ func (s *server) adminPutAkspenQuiz(w http.ResponseWriter, r *http.Request) {
 // konfigurasi mati kosong untuk diedit.
 func (s *server) adminGetAkspenPractice(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionExamsManage) {
 		return
 	}
 	id, ok := akspenAdminMaterialID(w, r)
@@ -1413,7 +1468,7 @@ func (s *server) adminGetAkspenPractice(w http.ResponseWriter, r *http.Request) 
 // {enabled,prompt,rubric,min_words,max_words} — upsert utuh.
 func (s *server) adminPutAkspenPractice(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionExamsManage) {
 		return
 	}
 	id, ok := akspenAdminMaterialID(w, r)
@@ -1505,7 +1560,7 @@ func scanAkspenAdminSubmission(row pgx.Row) (akspenAdminPracticeSubmission, erro
 // praktik materi saat ini.
 func (s *server) adminListAkspenPracticeSubmissions(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionExamsManage) {
 		return
 	}
 	status := strings.TrimSpace(r.URL.Query().Get("status"))
@@ -1555,7 +1610,7 @@ func (s *server) adminListAkspenPracticeSubmissions(w http.ResponseWriter, r *ht
 // dalam transaksi yang sama.
 func (s *server) adminReviewAkspenPracticeSubmission(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionExamsManage) {
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -1657,6 +1712,17 @@ func (s *server) adminReviewAkspenPracticeSubmission(w http.ResponseWriter, r *h
 	if err := tx.Commit(ctx); err != nil {
 		s.serverError(w, err)
 		return
+	}
+	{
+		var slug, title string
+		_ = s.pool.QueryRow(ctx,
+			`SELECT slug, title FROM akspen_materials WHERE id = $1`,
+			materialID).Scan(&slug, &title)
+		s.notify(ctx, userID, u.ID, "practice_reviewed", "praktik",
+			"/materi/"+slug, map[string]any{
+				"actor_name": u.DisplayName, "material_title": title,
+				"material_slug": slug, "passed": *body.Passed,
+			})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"submission": submission, "new_badges": newBadges})
@@ -1797,7 +1863,7 @@ func writeAkspenBadgePath(w http.ResponseWriter, r *http.Request,
 // materi semua status, bentuk sama dengan daftar member.
 func (s *server) adminListAkspenBadgePaths(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionBadgesManage) {
 		return
 	}
 	paths, err := listAkspenBadgePaths(r.Context(), s.pool, "", true, "")
@@ -1813,7 +1879,7 @@ func (s *server) adminListAkspenBadgePaths(w http.ResponseWriter, r *http.Reques
 // material_ids?, final_material_id?} -> 201 {path}
 func (s *server) adminCreateAkspenBadgePath(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionBadgesManage) {
 		return
 	}
 	var body akspenBadgePathBody
@@ -1889,7 +1955,7 @@ func (s *server) adminCreateAkspenBadgePath(w http.ResponseWriter, r *http.Reque
 // null mengosongkan. Body utuh seperti POST juga diterima.
 func (s *server) adminPatchAkspenBadgePath(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionBadgesManage) {
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -2010,7 +2076,7 @@ func (s *server) adminPatchAkspenBadgePath(w http.ResponseWriter, r *http.Reques
 // diraih dari jalur ini ikut terhapus (FK cascade).
 func (s *server) adminDeleteAkspenBadgePath(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaffAction(w, u, actionMaterialsWrite) {
+	if !requireStaffAction(w, u, actionBadgesManage) {
 		return
 	}
 	id := chi.URLParam(r, "id")

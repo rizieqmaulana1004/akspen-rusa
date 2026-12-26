@@ -16,7 +16,7 @@ const section = hub.slice(
 );
 
 test("gateway box: Studio Sastra only, no other creator roles", () => {
-  assert.ok(section.includes("aspect-[16/10]"), "box is 16:10, not too tall");
+  assert.ok(section.includes("min-h-[132px]"), "box ringkas satu pintu");
   // Rizieq 2026-12-20: isi kotak peran rata tengah.
   assert.equal(
     (section.match(/flex-col items-center justify-center/g) ?? []).length,
@@ -24,8 +24,7 @@ test("gateway box: Studio Sastra only, no other creator roles", () => {
     "the one gateway box centers its content",
   );
   assert.ok(!section.includes("text-left"), "no left-aligned gateway box");
-  assert.ok(section.includes("grid-cols-2"), "phones get two columns");
-  assert.ok(section.includes("sm:grid-cols-3"), "wider gets three columns");
+  assert.ok(section.includes("grid max-w-md grid-cols-1"), "satu kolom pintu Penulis");
   assert.ok(hub.includes("activeRoles.map"), "only the active Penulis door");
   // AKSPEN: no Peran lain, no Pekerjaan, no worker studio doors.
   for (const gone of [
@@ -64,7 +63,7 @@ test("writer stats/performance live in writer studio, not hub", () => {
   // Profil & Portofolio removed 2026-12-18; Performa novel is
   // passed to WriterStudio tab Karya as blocks.performance.
   assert.ok(!hub.includes("const profileContent"), "profile section removed");
-  assert.ok(hub.includes("performance: novelPerfBlock"), "performance in tab Karya");
+  assert.ok(!hub.includes("novelPerfBlock"), "performa/pembaca tidak di Studio Sastra pribadi");
 });
 
 test("continue-writing lives in writer studio, not on the gate", () => {
@@ -74,7 +73,7 @@ test("continue-writing lives in writer studio, not on the gate", () => {
   );
   // Redesign 2026-12-17: actions live in WriterStudio Beranda.
   const writerStudio = readFileSync(join(root, "components/WriterStudio.tsx"), "utf8");
-  assert.ok(writerStudio.includes("t.wr2Create"), "create novel in writer studio");
+  assert.ok(writerStudio.includes("\"Karya Baru\""), "create karya in writer studio");
   assert.ok(
     writerStudio.includes("t.wr2Continue"),
     "continue writing in writer studio",
@@ -122,7 +121,6 @@ test("hub is the creator gateway: greeting, Penulis door, published books, no ea
     "gateSections",
     "hubPublishedBooks",
     "publishedBooks",
-    "xl:grid-cols-2",
   ]) {
     assert.ok(summary.includes(block), `gate ${block}`);
   }
@@ -165,5 +163,5 @@ test("no earnings chart on the gate; writer stats stay reader metrics", () => {
   }
   assert.ok(hub.includes("hubWorksCount"), "works count on Penulis door");
   assert.ok(hub.includes("hubChaptersPublished"), "published chapters on door/books");
-  assert.ok(hub.includes("hubDashReaders"), "reader metric on published books");
+  assert.ok(!hub.includes("hubDashReaders"), "tulisan pribadi tanpa metrik pembaca");
 });

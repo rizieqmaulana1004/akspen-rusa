@@ -26,7 +26,7 @@ var akspenBankKinds = map[string]bool{"event": true, "pengajuan": true, "pengumu
 
 func (s *server) adminListAkspenBank(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaff(w, u) {
+	if !requireStaffAction(w, u, actionBankManage) {
 		return
 	}
 	kind := r.URL.Query().Get("kind")
@@ -90,7 +90,7 @@ func validAkspenBankMedia(b *akspenBankBody) bool {
 
 func (s *server) adminCreateAkspenBank(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaff(w, u) {
+	if !requireStaffAction(w, u, actionBankManage) {
 		return
 	}
 	var b akspenBankBody
@@ -122,7 +122,7 @@ func (s *server) adminCreateAkspenBank(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) adminPatchAkspenBank(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaff(w, u) {
+	if !requireStaffAction(w, u, actionBankManage) {
 		return
 	}
 	var b akspenBankBody
@@ -144,7 +144,7 @@ func (s *server) adminPatchAkspenBank(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) adminDeleteAkspenBank(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaff(w, u) {
+	if !requireStaffAction(w, u, actionBankManage) {
 		return
 	}
 	if _, err := s.pool.Exec(r.Context(), `DELETE FROM akspen_bank_items WHERE id=$1`, chi.URLParam(r, "id")); err != nil {
@@ -157,6 +157,18 @@ func (s *server) adminDeleteAkspenBank(w http.ResponseWriter, r *http.Request) {
 // Pengumuman publik buat popup pas buka web (Rizieq,
 // 2026-12-26): hanya yang Terbit/Aktif, terbaru dulu.
 // Pengajuan/Arsip tetap data internal admin, tidak keluar.
+//
+// Link eksternal (mis. undangan grup WhatsApp) TIDAK dikirim
+// mentah di JSON publik: popup memang mengajak tamu gabung,
+// jadi link tidak boleh dikunci di balik login, tapi JSON
+// publik yang bisa di-scrape massal membuat link grup panen
+// bot spam. Komprominya: link_url publik menunjuk endpoint
+// klik /akspen-announcements/{id}/go (rate-limited, no-store)
+// yang me-redirect ke tujuan asli saat benar-benar diklik.
+// Popup lama tetap jalan tanpa perubahan frontend karena
+// link_url tetap URL yang bisa diklik; yang hilang hanya
+// paparan link mentah ke scraper/indexer. Link internal
+// (path /...) tetap apa adanya.
 func (s *server) listPublicAkspenAnnouncements(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.pool.Query(r.Context(), `SELECT id::text,kind,title,category,detail,status,image_url,link_url,created_at,updated_at FROM akspen_bank_items WHERE kind='pengumuman' AND status IN ('Terbit','Aktif') ORDER BY created_at DESC LIMIT 5`)
 	if err != nil {
@@ -171,7 +183,55 @@ func (s *server) listPublicAkspenAnnouncements(w http.ResponseWriter, r *http.Re
 			s.serverError(w, err)
 			return
 		}
+		it.LinkURL = publicAnnouncementLink(it.ID, it.LinkURL)
 		items = append(items, it)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// publicAnnouncementLink menyamarkan link eksternal jadi
+// endpoint klik; link internal/kosong diteruskan apa adanya.
+func publicAnnouncementLink(id, link string) string {
+	link = strings.TrimSpace(link)
+	if link == "" || strings.HasPrefix(link, "/") {
+		return link
+	}
+	return "/api/v1/akspen-announcements/" + id + "/go"
+}
+
+// GET /akspen-announcements/{id}/go — klik popup pengumuman.
+// Publik (tamu harus bisa gabung grup), tapi rate-limited per
+// IP di route dan tidak bisa di-cache/diindeks tujuannya.
+func (s *server) akspenAnnouncementGo(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	var link string
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT link_url FROM akspen_bank_items
+		  WHERE id = $1 AND kind = 'pengumuman'
+		    AND status IN ('Terbit','Aktif')`, id).Scan(&link)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	link = strings.TrimSpace(link)
+	if link == "" {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	if !strings.HasPrefix(link, "/") {
+		u, perr := url.Parse(link)
+		if perr != nil || (u.Scheme != "http" && u.Scheme != "https") ||
+			u.Host == "" {
+			writeError(w, http.StatusNotFound, "not_found")
+			return
+		}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+	http.Redirect(w, r, link, http.StatusFound)
 }

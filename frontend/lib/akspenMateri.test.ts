@@ -70,3 +70,38 @@ test("countWords", () => {
   assert.equal(countWords("satu dua  tiga"), 3);
   assert.equal(countWords(""), 0);
 });
+
+test("gambar nempel di baris paragraf tidak menelan kata sekitarnya", () => {
+  const blocks = parseMateriArticle(
+    "Batas pengetahuan itu bumbu. ![Diagram](/uploads/a.png) Tokoh tidak tahu isi laci.",
+  );
+  assert.deepEqual(
+    blocks.map((b) => b.type),
+    ["text", "image", "text"],
+  );
+  assert.equal(
+    blocks[0].type === "text" ? blocks[0].text : "",
+    "Batas pengetahuan itu bumbu.",
+  );
+  assert.equal(
+    blocks[2].type === "text" ? blocks[2].text : "",
+    "Tokoh tidak tahu isi laci.",
+  );
+});
+
+test("gambar di awal baris dengan teks sesudahnya tetap utuh", () => {
+  const blocks = parseMateriArticle(
+    "![Gambar materi](/uploads/b.png) lalu kalimat lanjutannya di sini.",
+  );
+  assert.deepEqual(
+    blocks.map((b) => b.type),
+    ["image", "text"],
+  );
+});
+
+test("gambar inline URL tidak aman tetap teks literal", () => {
+  const blocks = parseMateriArticle(
+    "Kata sebelum ![Jahat](javascript:alert(1)) kata sesudah.",
+  );
+  assert.ok(blocks.every((b) => b.type === "text"));
+});

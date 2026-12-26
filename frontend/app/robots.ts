@@ -1,9 +1,6 @@
-// Robots rules: public catalogue, novel pages, free chapters, and
-// legal docs are crawlable. Account/studio/admin surfaces and auth
-// pages are not — they hold per-user data and locked content, and
-// crawling them wastes budget at best. Chapter URLs stay allowed:
-// free chapters are a discovery surface, and locked ones render
-// metadata + paywall only (content never reaches anonymous HTML).
+// Robots AKSPEN RUSA: Beranda/Materi/Tools/panduan/legal publik
+// boleh dirayapi. Akun/studio/admin/auth/misi/praktik tidak —
+// isinya data per pengguna.
 
 import type { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/site";
@@ -22,6 +19,12 @@ const PRIVATE_PATHS = [
   "/reset-password",
   "/verify-email",
   "/marketplace",
+  "/misi",
+  "/praktik",
+  "/chat",
+  "/coins",
+  "/users",
+  "/offline",
 ];
 
 export default function robots(): MetadataRoute.Robots {

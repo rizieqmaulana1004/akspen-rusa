@@ -36,29 +36,23 @@ test("one nav: desktop collapse, phone bottom bar + sheet, no rail", () => {
   assert.ok(!shell.includes("isStaff"), "no staff-only shell branch");
 });
 
-test("real routes per section + legacy redirects", () => {
-  assert.ok(existsSync(join(root, "app/admin/[section]/page.tsx")));
-  const page = read("app/admin/[section]/page.tsx");
-  assert.ok(page.includes("AdminOperationsClient"));
-  assert.ok(page.includes("AdminDashboardClient"));
-  const legacy = read("app/admin/operations/page.tsx");
-  assert.ok(legacy.includes("legacyAdminRedirect"));
-  const dash = read("components/AdminDashboardClient.tsx");
-  assert.ok(dash.includes("legacyAdminRedirect"));
-  // No ?section= links remain anywhere in the console.
-  for (const file of [
-    "components/AdminUi.tsx",
-    "components/AdminDashboardClient.tsx",
-    "components/AdminDynamicSections.tsx",
-    "components/AdminMonitoringSection.tsx",
-    "components/AdminOperationsClient.tsx",
-    "lib/adminMonitoring.ts",
+test("panel aktif hanya /admin; section lama 404/redirect", () => {
+  const page = read("app/admin/page.tsx");
+  assert.ok(page.includes("AdminBankData"), "panel AKSPEN di /admin");
+  assert.ok(page.includes("AdminGuard"), "/admin ter-guard staff");
+  for (const route of [
+    "app/admin/[section]/page.tsx",
+    "app/admin/users/page.tsx",
+    "app/admin/hero/page.tsx",
+    "app/admin/moderation/page.tsx",
+    "app/admin/plagiarism/page.tsx",
   ]) {
-    assert.ok(
-      !read(file).includes("href=\"/admin?section=") && !read(file).includes("operations?section="),
-      `${file}: legacy ?section= link remains`,
-    );
+    assert.ok(read(route).includes("notFound()"), `${route} 404`);
   }
+  assert.ok(
+    read("app/admin/operations/page.tsx").includes('redirect("/admin")'),
+    "bookmark operations lama ke panel aktif",
+  );
 });
 
 test("dashboard is a work inbox, overview merged, no link grid", () => {
@@ -90,22 +84,15 @@ test("list-detail / form sheet / sticky toolbar pattern", () => {
   assert.ok(ui.includes("export function AdminSheet"));
   assert.ok(ui.includes("export function AdminToolbar"));
   assert.ok(ui.includes("sticky top-[72px]"), "toolbar sticky below floating pill");
-  for (const file of [
-    "components/AdminDashboardClient.tsx",
-    "components/AdminDynamicSections.tsx",
-    "components/AdminOperationsClient.tsx",
-    "app/admin/users/page.tsx",
-    "app/admin/hero/page.tsx",
-  ]) {
-    const src = read(file);
-    assert.ok(src.includes("AdminSheet"), `${file}: no form sheet`);
-    assert.ok(src.includes("AdminToolbar"), `${file}: no sticky toolbar`);
-  }
-  const ops = read("components/AdminOperationsClient.tsx");
-  assert.ok(ops.includes("openReportId"), "reports list-detail");
+  // Panel aktif memakai sheet untuk edit/tambah + edit akun.
+  const bank = read("components/AdminBankData.tsx");
+  assert.ok(bank.includes("<AdminSheet"), "form sheet panel aktif");
+  assert.ok(bank.includes('title="Edit Akun"'), "edit akun di sheet");
+  const dash = read("components/AdminDashboardClient.tsx");
+  assert.ok(dash.includes("AdminSheet") && dash.includes("AdminToolbar"));
 });
 
-test("evidence-first anti-abuse + users features on phones", () => {
+test("evidence-first anti-abuse; users lama 404", () => {
   const dyn = read("components/AdminDynamicSections.tsx");
   const anti = dyn.slice(dyn.indexOf("export function AntiAbuseSection"));
   assert.ok(
@@ -113,18 +100,14 @@ test("evidence-first anti-abuse + users features on phones", () => {
     "evidence before ban",
   );
   assert.ok(anti.includes("onReviewed"), "reviewed action preserved");
-  const users = read("app/admin/users/page.tsx");
-  assert.ok(!users.includes("hidden md:table-cell"), "capabilities hidden");
-  assert.ok(!users.includes("hidden lg:table-cell"), "joined hidden");
-  assert.ok(!users.includes("adminPartnerGrant"), "no Partner role in AKSPEN");
-  assert.ok(users.includes("dangerOpen"), "danger forms in sheet");
+  assert.ok(read("app/admin/users/page.tsx").includes("notFound()"));
 });
 
 test("staff are members; /admin stays staff-only", () => {
   const shell = read("components/AppShell.tsx");
-  // Member menu for everyone; Admin entry only for staff.
-  assert.ok(shell.includes("isAdminRole(user?.role)"), "admin entry gate");
-  assert.ok(shell.includes('href: hrefFor("/admin")'), "admin nav entry");
+  // Menu Admin hanya di menu profil staff, bukan nav utama.
+  assert.ok(shell.includes("isAdminRole(user.role)"), "admin entry gate");
+  assert.ok(shell.includes('href="/admin"'), "admin menu entry");
   assert.ok(!shell.includes("staff-redirect"), "no staff redirect");
   assert.ok(!shell.includes("staffNotice"), "no staff redirect banner");
   const ui = read("components/AdminUi.tsx");

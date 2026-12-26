@@ -1,18 +1,19 @@
 "use client";
 
-// Detail materi: header navy solid tema/judul/penulis (cover
-// tidak ditampilkan di detail/baca, Rizieq 2026-12-26: spam;
-// cover tetap di kartu daftar), statistik di bar bawah header,
-// tombol Baca Materi, lalu ringkasan + klasifikasi. Watermark
-// tetap di atas ringkasan; anti-copas global dari AntiCopas.
-// Tanpa koin.
+// Detail materi: header navy cover utuh di kiri + tema/judul/
+// penulis, statistik di bar bawah header, tombol Baca Materi,
+// lalu ringkasan + klasifikasi. Cover hanya di detail + kartu
+// daftar; halaman baca tanpa cover (Rizieq 2026-12-26: spam).
+// Watermark tetap di atas ringkasan; anti-copas global dari
+// AntiCopas. Tanpa koin.
 
 import Link from "@/components/LocaleLink";
 import { useEffect } from "react";
 import { MateriComments } from "@/components/MateriComments";
+import { MateriCover } from "@/components/MateriCover";
 import { MateriWatermark } from "@/components/MateriWatermark";
 import { useAkspenMaterial } from "@/components/useAkspenMaterial";
-import { MATERI_AUTHOR, materiWordCount } from "@/lib/akspenMateri";
+import { MATERI_AUTHOR, materiDurationLabel, materiWordCount } from "@/lib/akspenMateri";
 import { formatCompactCount } from "@/lib/compactCount";
 
 const CLASSIFICATION_CHIP =
@@ -45,7 +46,7 @@ function WordsIcon({ className = "h-5 w-5" }: { className?: string }) {
 }
 
 export function MateriDetailClient({ slug }: { slug: string }) {
-  const { materi, blocks, loading, error } = useAkspenMaterial(slug);
+  const { materi, blocks, loading, error, reload } = useAkspenMaterial(slug);
 
   useEffect(() => {
     if (materi) document.title = `${materi.title} — Materi AKSPEN RUSA`;
@@ -54,7 +55,7 @@ export function MateriDetailClient({ slug }: { slug: string }) {
   if (loading) {
     return (
       <div className="w-full py-10">
-        <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
+        <p role="status" className="text-sm font-semibold text-ink/60 dark:text-white/60">
           Memuat materi…
         </p>
       </div>
@@ -68,9 +69,10 @@ export function MateriDetailClient({ slug }: { slug: string }) {
         <p className="aks-page-sub">
           {error || "Materi ini belum bisa dibuka."}
         </p>
-        <Link href="/materi" className="aks-btn-primary mt-7">
-          ← Semua materi
-        </Link>
+        <span className="mt-7 flex flex-wrap justify-center gap-2">
+          <button type="button" onClick={reload} className="aks-btn-primary">Coba Lagi</button>
+          <Link href="/materi" className="aks-btn-secondary">Semua Materi</Link>
+        </span>
       </div>
     );
   }
@@ -90,7 +92,7 @@ export function MateriDetailClient({ slug }: { slug: string }) {
     },
     {
       label: "Durasi",
-      value: materi.duration || "—",
+      value: materiDurationLabel(totalWords, materi.duration) || "—",
       icon: <ClockIcon className="h-5 w-5 shrink-0 text-ice-bright" />,
     },
   ];
@@ -119,6 +121,12 @@ export function MateriDetailClient({ slug }: { slug: string }) {
               {" →"}
             </span>
           </Link>
+          <Link
+            href={`/materi/${materi.slug}/baca#tes-praktik`}
+            className={`aks-btn-secondary h-[52px] shrink-0 whitespace-nowrap px-3 text-sm sm:px-5 sm:text-[15px] ${onDark ? "!border-white/40 !bg-transparent text-white hover:!bg-white/10" : ""}`}
+          >
+            Tes &amp; Praktik
+          </Link>
         </div>
       )}
     </div>
@@ -126,7 +134,7 @@ export function MateriDetailClient({ slug }: { slug: string }) {
 
   return (
     <div className="w-full py-6 sm:py-10">
-      {/* Header navy solid tanpa cover. */}
+      {/* Header navy: cover utuh di kiri, teks di kanan. */}
       <section className="relative text-white">
         <div
           aria-hidden="true"
@@ -135,7 +143,15 @@ export function MateriDetailClient({ slug }: { slug: string }) {
           <div className="absolute inset-0 bg-graphite/65" />
         </div>
         <div className="relative px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-9">
-          <div className="min-w-0 pb-0.5">
+          <div className="flex items-start gap-4 sm:gap-6 lg:gap-8">
+            <div className="w-24 shrink-0 min-[400px]:w-28 sm:w-36 lg:w-44">
+              <MateriCover
+                materi={materi}
+                fit="contain"
+                className="aspect-[2/3] w-full"
+              />
+            </div>
+            <div className="min-w-0 flex-1 pb-0.5">
               <p className="break-words text-[11px] font-bold uppercase tracking-[0.14em] text-ice-bright sm:text-xs">
                 {materi.theme}
               </p>
@@ -154,6 +170,7 @@ export function MateriDetailClient({ slug }: { slug: string }) {
                 </span>
               )}
               <div className="mt-8 hidden lg:block">{renderActions(true)}</div>
+            </div>
           </div>
           {/* Statistik di bar bawah panel header, rata halaman. */}
           <dl className="mt-4 grid w-full grid-cols-3 gap-2 border-t border-white/15 pt-4 sm:gap-3">
@@ -180,7 +197,7 @@ export function MateriDetailClient({ slug }: { slug: string }) {
       <div className="mx-auto max-w-3xl">
         <div className="relative min-w-0">
           <MateriWatermark />
-          <div className="relative">
+          <div className="relative z-10">
             {materi.summary.trim() !== "" && (
               <section aria-label="Ringkasan" className="mt-10 max-w-3xl">
                 <h2 className="aks-section-title">Ringkasan</h2>
@@ -193,12 +210,14 @@ export function MateriDetailClient({ slug }: { slug: string }) {
             <section aria-label="Klasifikasi" className="mt-12 min-w-0 lg:mt-10">
               <h2 className="aks-section-title">Klasifikasi</h2>
               <div className="mt-4 flex w-full flex-wrap gap-2">
-                <Link
-                  href={`/materi?tema=${encodeURIComponent(materi.theme)}`}
-                  className={`${CLASSIFICATION_CHIP} bg-ice-calm text-white hover:bg-ice-calmHover`}
-                >
-                  {materi.theme}
-                </Link>
+                {materi.theme.trim() && (
+                  <Link
+                    href={`/materi?tema=${encodeURIComponent(materi.theme.trim())}`}
+                    className={`${CLASSIFICATION_CHIP} bg-ice-calm text-white hover:bg-ice-calmHover`}
+                  >
+                    {materi.theme.trim()}
+                  </Link>
+                )}
                 {materi.level && (
                   <span
                     className={`${CLASSIFICATION_CHIP} bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright`}

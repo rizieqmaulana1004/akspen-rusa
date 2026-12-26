@@ -193,206 +193,21 @@ test("word limits: title 15, synopsis 200", () => {
   assert.equal(countWords("  satu   dua tiga "), 3);
 });
 
-test("writer studio structure: headline kiri PC, tabs, sections, modal", () => {
+test("studio sastra satu halaman: lanjutkan + kelola karya, tanpa tab/penawaran", () => {
   const writer = read("components/WriterStudio.tsx");
-  for (const key of [
-    "wr2TabHome",
-    "wr2TabWorks",
-    "wr2TabStats",
-    "wr2ReaderStats",
-    "wr2ReaderAnalysis",
-    "wr2ManageWorks",
-    "wr2TotalReaders",
-    "wr2Continue",
-    "wr2Create",
-  ]) {
+  // Satu halaman (AKSPEN): judul, kartu lanjutkan menulis,
+  // Karya Baru, Kelola Karya. Tanpa tab Beranda/Statistik/
+  // Penawaran, tanpa floating nav studio, tanpa fanfic.
+  for (const key of ["wr2Continue", "wr2TabWorks", "wr2ManageWorks", "StudioContinueCard"]) {
     assert.ok(writer.includes(key), key);
   }
-  // Floating pill bawah (Rizieq, 2026-12-23): navtab atas
-  // diganti pill melayang ikon-only, tab kebuka ada label,
-  // + gede di tengah, Penawaran paling kanan.
-  assert.ok(writer.includes("StudioFloatingNav"), "floating pill Studio");
-  assert.ok(!writer.includes("UnderlineTabs"), "navtab atas hilang");
-  assert.ok(!writer.includes('centerHref="/studio/novels/new"'), "+ tidak langsung Buat Novel");
-  assert.ok(writer.includes("onCenter={() => setCreateOpen(true)}"), "+ buka modal pilihan");
-  assert.ok(writer.includes("CreateChoiceModal"), "modal Novel Baru");
-  assert.ok(writer.includes('"Novel Baru"') && !writer.includes('"Fanfic Baru"'), "pilihan modal novel saja");
-  assert.ok(writer.includes("frosted"), "modal blur tema iPhone");
-  assert.ok(writer.includes("aboveFloatingNav"), "modal HP di atas floating pill, bukan sheet bawah");
-  const modalShell = read("components/ModalShell.tsx");
-  assert.ok(
-    modalShell.includes("bottom-[calc(5.25rem+env(safe-area-inset-bottom))]"),
-    "backdrop blur berhenti di atas pill, pill tetap tajam",
-  );
-  const nav = read("components/StudioFloatingNav.tsx");
-  assert.ok(nav.includes("sticky top-24 hidden shrink-0 lg:block"), "PC sidebar melayang");
-  assert.ok(nav.includes("lg:hidden"), "pill cuma HP");
-  assert.ok(nav.includes("rounded-[28px] border border-ink/10 bg-white/80"), "sidebar blur material navbar");
-  assert.ok(nav.includes("backdrop-blur-xl"), "sidebar blur");
-  assert.ok(nav.includes("dark:bg-ice/15"), "item aktif ice blue dark juga");
-  assert.ok(!nav.includes("justify-center gap-2 rounded-full bg-ice-calm px-3.5"), "tombol + PC tidak mendominasi");
-  assert.ok(writer.includes("lg:grid-cols-[auto_minmax(0,1fr)]"), "grid sidebar accordion+konten");
-  // Accordion PC (Rizieq, 2026-12-23): klik di luar sidebar ->
-  // ikon only, klik ikon -> kebuka; tombol + paling atas
-  // sidebar, HP tetap + tengah + badge nempel ikon.
-  assert.ok(nav.includes('document.addEventListener("pointerdown"'), "klik luar ciutkan sidebar");
-  assert.ok(nav.includes("setSidebarOpen(false)"), "ciut ikon only");
-  assert.ok(nav.includes("setSidebarOpen(true)"), "klik ikon buka lagi");
-  assert.ok(nav.includes('sidebarOpen ? "w-[240px]" : "w-[68px]"'), "lebar accordion");
-  assert.ok(
-    nav.indexOf("sidebarCenterClass") < nav.indexOf("{left.map(sidebarItem)}"),
-    "tombol + paling atas sidebar PC",
-  );
-  assert.ok(nav.includes("absolute -right-2 -top-2"), "badge nempel pojok ikon");
-  // + tempat khusus sendiri (Rizieq, 2026-12-23): pemisah
-  // halus + jarak ekstra sebelum item pertama sidebar PC.
-  assert.ok(
-    nav.includes("mx-3 mb-2 mt-2.5 border-t border-ink/10"),
-    "pemisah halus di bawah tombol + sidebar PC",
-  );
-  assert.ok(
-    nav.indexOf("mx-3 mb-2 mt-2.5 border-t") <
-      nav.indexOf("{left.map(sidebarItem)}"),
-    "pemisah + sebelum Home/item lain",
-  );
-  assert.ok(writer.includes("Penawaran"), "tab Penawaran");
-  assert.ok(writer.includes("rounded-2xl border border-ink/10"), "karya card berbingkai");
-  assert.ok(writer.includes("studioGenreLabel(t, novel.genre)"), "card genre bab status");
-  const ui = read("components/MarketplaceUi.tsx");
-  assert.ok(ui.includes("fullWidth = false"), "fullWidth opt-in, default lama");
-  assert.ok(
-    ui.includes("flex-1 basis-0 justify-center"),
-    "tab sama lebar rata tengah",
-  );
-  // Desktop dilebarkan mengisi halaman, HP tidak berubah
-  // (Rizieq, 2026-12-19): basis 880px tetap untuk <lg,
-  // lg+ rata halaman shell (max-w-none) tanpa padding ganda.
-  assert.ok(
-    writer.includes(
-      "max-w-[880px] min-w-0 px-4 pb-28 pt-6 sm:px-6 sm:pt-8 lg:grid lg:max-w-none",
-    ),
-    "desktop rata halaman shell, HP tetap 880px",
-  );
-  assert.ok(writer.includes("lg:justify-start lg:text-left"), "headline PC rata kiri, HP tetap tengah");
-  assert.ok(writer.includes("ICONS.pen"), "blue pen icon");
-  assert.ok(writer.includes("snap-x"), "reader carousel slides");
-  assert.ok(writer.includes("fetchReaderSeries"), "real reader series");
-  assert.ok(!writer.includes("fetchNovelEarningsSeries"), "AKSPEN tanpa seri pendapatan koin");
-  assert.ok(!writer.includes("fetchNovelAnalysis"), "AKSPEN pribadi tanpa analisis pembaca");
-  assert.ok(writer.includes("CryptoCarousel"), "statistik = crypto carousel");
-  assert.ok(writer.includes("AnalysisList"), "analisis = per-work list");
-  assert.ok(writer.includes("RangeSelect"), "statistik range dropdown");
-  // Beranda order (Maulana, 2026-12-17): Kelola Karya, Analisis
-  // Pembaca, Statistik Pembaca, Analisis Pendapatan, Statistik
-  // Pendapatan. Nothing else on Beranda.
-  const order = [
-    'id="writer-part-manage"',
-    'id="writer-part-reader-analysis"',
-    'id="writer-part-readers"',
-  ].map((id) => writer.indexOf(id));
-  assert.ok(
-    order.every((pos, i) => pos >= 0 && (i === 0 || pos > order[i - 1])),
-    "beranda section order",
-  );
-  // Desktop Beranda: 1 baris 2 section (Rizieq, 2026-12-19) —
-  // grid hanya lg+, HP satu kolom dengan margin semula.
-  const home = writer.slice(
-    writer.indexOf('{tab === "home"'),
-    writer.indexOf('{tab === "works"'),
-  );
-  assert.ok(
-    home.includes("lg:mt-8 lg:grid lg:grid-cols-2 lg:gap-x-6 lg:gap-y-10"),
-    "beranda desktop grid 2 kolom",
-  );
-  assert.ok(
-    home.includes('aria-label={t.wr2ManageWorks} className="mt-8 min-w-0 scroll-mt-24 lg:mt-0"'),
-    "kelola karya HP mt-8, desktop grid",
-  );
-  assert.equal(
-    (home.match(/mt-10 min-w-0 scroll-mt-24 lg:mt-0/g) ?? []).length,
-    2,
-    "dua section HP mt-10, desktop grid",
-  );
-  assert.ok(!home.includes("writer-part-income"), "beranda tanpa section pendapatan koin");
-  // Desktop Statistik: 1 baris 2 section seperti Beranda
-  // (Statistik Pembaca | Analisis Pembaca, Statistik Pendapatan |
-  // Analisis Pendapatan); HP satu kolom, divider semula.
-  const stats = writer.slice(writer.indexOf('{tab === "stats"'));
-  assert.ok(
-    stats.includes("lg:mt-6 lg:grid lg:grid-cols-2 lg:gap-x-6 lg:gap-y-10"),
-    "statistik desktop grid 2 kolom",
-  );
-  assert.equal(
-    (stats.match(/lg:mt-0 lg:border-t-0 lg:pt-0/g) ?? []).length,
-    1,
-    "section statistik divider HP saja",
-  );
-  const statsOrder = [
-    'id="writer-part-readers"',
-    'id="writer-part-reader-analysis"',
-  ].map((id) => stats.indexOf(id));
-  assert.ok(
-    statsOrder.every((pos, i) => pos >= 0 && (i === 0 || pos > statsOrder[i - 1])),
-    "statistik section order",
-  );
-  assert.ok(writer.includes("ModalShell"), "manage modal");
-  assert.ok(writer.includes("uploadNovelCover"), "cover upload");
-  assert.ok(writer.includes("removeNovelCover"), "cover remove");
-  assert.ok(writer.includes("deleteChapter"), "chapter delete");
-  assert.ok(!writer.includes("isPublic"), "tidak ada tombol publish karya pribadi");
-  assert.ok(writer.includes('"pdf", "doc", "txt", "md", "epub"'), "export lima format");
-  // Karya tab (Rizieq 2026-12-18): action buttons first, then
-  // Jadwal Rilis reminder below them, Kelola Karya, Analisis
-  // Karya, Performa novel. Fanfic pindah ke Penawaran
-  // (2026-12-23). Ruang Kerja / Lowongan &
-  // Kontrak / Antrean lama are gone.
-  const works = writer.slice(
-    writer.indexOf('{tab === "works"'),
-    writer.indexOf('{tab === "stats"'),
-  );
-  const worksOrder = [
-    "WorksActions",
-    'id="writer-part-schedule"',
-    'id="writer-part-manage"',
-    'id="writer-part-work-analysis"',
-    'id="writer-part-performance"',
-  ].map((id) => works.indexOf(id));
-  assert.ok(
-    worksOrder.every((pos, i) => pos >= 0 && (i === 0 || pos > worksOrder[i - 1])),
-    "karya section order",
-  );
-  for (const gone of ["blocks.workspace", "blocks.jobs", "blocks.queue"]) {
-    assert.ok(!writer.includes(gone), gone);
+  assert.ok(writer.includes('"Karya Baru"'), "tombol karya baru");
+  assert.ok(writer.includes('href="/studio/novels/new"'), "karya baru langsung form");
+  for (const dead of ["StudioFloatingNav", "Penawaran", "Fanfic Baru", "wr2TabStats", "wr2ReaderStats", "CreateChoiceModal"]) {
+    assert.ok(!writer.includes(dead), `masih ada ${dead}`);
   }
-  for (const key of [
-    "wr2Schedule",
-    "wr2NoScheduled",
-    "wr2Import",
-    "wr2Export",
-    "wr2Schedule",
-    "wr2WorkAnalysis",
-    "wr2ColRating",
-    "wr2ColLikes",
-    "wr2ColComments",
-  ]) {
-    assert.ok(writer.includes(key), key);
-  }
-  assert.ok(writer.includes("grid-cols-2"), "import/export sebaris");
-  assert.ok(!writer.includes("lg:grid-cols-4"), "buat novel/fanfic tidak dobel di Karya");
-  assert.ok(!writer.includes("t.wr2CreateNovel"), "Buat Novel cuma di modal +");
-  assert.ok(!writer.includes("t.wr2CreateFanfic"), "Buat Fanfic cuma di modal +");
-  assert.ok(!writer.includes("+ {t.wr2Create}"), "Beranda tanpa tombol buat dobel");
-  assert.ok(writer.includes("fetchScheduledChapters"), "jadwal rilis real rows");
-  assert.ok(!writer.includes("fetchAuthorComments"), "fanshub left writer studio");
-  const chat = read("components/ChatClient.tsx");
-  assert.ok(!chat.includes("FanshubPanel"), "fanshub tab removed from Pesan");
-  assert.ok(!chat.includes("chat.tabFanshub"), "no fanshub tab label in Pesan");
-  assert.ok(!writer.includes("CreateFanficButton"), "AKSPEN tanpa fanfic");
-  assert.ok(writer.includes("downloadNovelExport"), "export existing formats");
-  const hub = read("components/StudioHubClient.tsx");
-  assert.ok(hub.includes("<WriterStudio"), "writer mode renders new studio");
-  assert.ok(!hub.includes("writerStudioSubtitle"), "no writer subtitle");
-  assert.ok(!hub.includes("Kembali ke Studio"), "no back-to-studio header");
+  assert.ok(writer.includes("ManageNovelModal"), "kelola karya modal");
+  assert.ok(writer.includes("max-w-[880px]"), "kolom satu halaman");
 });
 
 test("dictionaries: wr2 keys exist in ID (satu bahasa)", () => {
@@ -422,16 +237,15 @@ test("dictionaries: wr2 keys exist in ID (satu bahasa)", () => {
   assert.ok(dict.includes('wr2Range30: "1 bulan"'));
 });
 
-test("beranda bawah tidak kopong: grafik kosong garis dasar rata", () => {
+test("keadaan kosong karya: kartu rapi, bukan teks lepas/grafik", () => {
   const writer = read("components/WriterStudio.tsx");
-  assert.ok(
-    writer.includes("border-ice-calm/50"),
-    "empty chart flat baseline fills chart area",
-  );
   assert.ok(
     writer.includes('aks-card aks-meta mt-3 px-4 py-5 text-center'),
     "no-works state is a tidy card, not loose text",
   );
+  assert.ok(writer.includes("t.wr2NoWorks"), "copy kosong");
+  // Grafik penghasilan/pembaca sudah tidak ada di Studio Sastra.
+  assert.ok(!writer.includes("border-ice-calm/50"), "grafik kosong hilang");
 });
 
 test("manajemen novel langsung judul, deskripsi ringkas", () => {

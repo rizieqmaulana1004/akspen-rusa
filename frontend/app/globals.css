@@ -404,9 +404,20 @@
     background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23a9c6f2' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   }
   select.aks-input {
-    height: 2.5rem;
+    height: 2.75rem;
     padding-top: 0;
     padding-bottom: 0;
+    cursor: pointer;
+    text-overflow: ellipsis;
+  }
+  /* Opsi native select publik ikut tema, bukan putih OS di mode gelap. */
+  select option {
+    background-color: #ffffff;
+    color: var(--aks-ink, #14213d);
+  }
+  .dark select option {
+    background-color: #1c2430;
+    color: #ffffff;
   }
   .aks-skeleton {
     /* Block so h-/w- utilities size span skeletons too (auth pill,

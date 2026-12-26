@@ -2414,7 +2414,7 @@ type adminNovel struct {
 // public|private|taken_down (visibility). q matches title/slug/author.
 func (s *server) listAdminNovels(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaff(w, u) {
+	if !requireStaffAction(w, u, actionContentModeration) {
 		return
 	}
 	limit, ok := parseAdminLimit(w, r, 50, 200)
@@ -2674,7 +2674,7 @@ type adminComment struct {
 // (admin + super_admin), newest first, hidden included.
 func (s *server) listAdminComments(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaff(w, u) {
+	if !requireStaffAction(w, u, actionContentModeration) {
 		return
 	}
 	limit, ok := parseAdminLimit(w, r, 50, 200)

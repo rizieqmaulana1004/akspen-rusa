@@ -17,6 +17,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { authErrorField } from "@/lib/authErrors";
 import { AdminSheet } from "@/components/AdminUi";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { PasswordInput } from "@/components/PasswordInput";
 import {
   FULL_NAME_MAX,
@@ -55,8 +56,15 @@ export function AdminCreateAccount({ onCreated }: { onCreated?: () => void }) {
   const [role, setRole] = useState<AkspenAccountRole>("member");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [error, setError] = useState("");
+  const confirm = useConfirm();
   const [notice, setNotice] = useState("");
   const [membuat, setMembuat] = useState(false);
+  // Ringkasan akun baru buat disalin ke WhatsApp; berisi kata
+  // sandi awal, jadi hanya tampil di sheet ini dan dibuang
+  // saat sheet ditutup.
+  const [ringkasan, setRingkasan] = useState("");
+  const [tersalin, setTersalin] = useState(false);
+  const formDirty = Boolean(fullName || username || email || password || role !== "member");
 
   useEffect(() => {
     const candidate = normalizeUsername(username);
@@ -117,6 +125,14 @@ export function AdminCreateAccount({ onCreated }: { onCreated?: () => void }) {
     }
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
+    // Konfirmasi Super User untuk role di atas member.
+    if (role !== "member") {
+      const ok = await confirm(
+        `Buat akun ${fullName.trim()} (@${normalizeUsername(username)}) dengan role ${roleAktif?.label ?? role}? Role ini punya akses panel admin.`,
+        { title: "Konfirmasi Role Admin?", confirmLabel: `Buat sebagai ${roleAktif?.label ?? role}` },
+      );
+      if (!ok) return;
+    }
 
     setMembuat(true);
     try {
@@ -131,8 +147,18 @@ export function AdminCreateAccount({ onCreated }: { onCreated?: () => void }) {
         ? `@${created.username}`
         : `@${normalizeUsername(username)}`;
       setNotice(
-        `Akun ${namaTampil} (${roleAktif?.label ?? role}) dibuat untuk ${fullName.trim()}. Sampaikan kata sandinya lewat WhatsApp; minta dia menggantinya setelah masuk.`,
+        `Akun ${namaTampil} (${roleAktif?.label ?? role}) dibuat untuk ${fullName.trim()}. Salin ringkasannya, sampaikan lewat WhatsApp, dan minta dia mengganti kata sandi setelah masuk.`,
       );
+      setRingkasan([
+        "Akun AKSPEN RUSA kamu sudah dibuat.",
+        `Nama: ${fullName.trim()}`,
+        `Username: ${namaTampil}`,
+        `Email: ${email.trim()}`,
+        `Kata sandi awal: ${password}`,
+        `Role: ${roleAktif?.label ?? role}`,
+        "Masuk lalu ganti kata sandimu di Pengaturan.",
+      ].join("\n"));
+      setTersalin(false);
       setFullName("");
       setUsername("");
       setEmail("");
@@ -181,7 +207,10 @@ export function AdminCreateAccount({ onCreated }: { onCreated?: () => void }) {
       <button type="button" className="aks-btn-primary aks-btn-sm" onClick={() => setOpen(true)}>
         Buat Akun
       </button>
-      <AdminSheet open={open} title="Buat Akun" onClose={() => setOpen(false)}>
+      <AdminSheet open={open} title="Buat Akun"
+        dirty={formDirty && !ringkasan}
+        closeDisabled={membuat}
+        onClose={() => { setOpen(false); setRingkasan(""); setTersalin(false); }}>
         <p className="text-sm leading-6 text-ink/65 dark:text-white/65">
           Buatkan akun member tanpa kode akses. Khusus Super User.
         </p>
@@ -352,6 +381,35 @@ export function AdminCreateAccount({ onCreated }: { onCreated?: () => void }) {
             {notice}
           </p>
         ) : null}
+        {ringkasan ? (
+          <div className="rounded-[16px] border border-ink/10 bg-white/70 p-4 backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/70">
+            <p className="aks-label">Ringkasan akun (salin ke WhatsApp)</p>
+            <pre className="mt-2 whitespace-pre-wrap break-words font-sans text-sm leading-6 text-ink/85 dark:text-white/85">{ringkasan}</pre>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="aks-btn-primary aks-btn-sm"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(ringkasan);
+                    setTersalin(true);
+                  } catch {
+                    setError("Ringkasan gagal disalin otomatis. Salin manual dari kotak di atas.");
+                  }
+                }}
+              >
+                {tersalin ? "Tersalin" : "Salin Ringkasan"}
+              </button>
+              <button
+                type="button"
+                className="aks-btn-ghost aks-btn-sm"
+                onClick={() => { setRingkasan(""); setTersalin(false); }}
+              >
+                Sembunyikan Ringkasan
+              </button>
+            </div>
+          </div>
+        ) : null}
         {error ? (
           <p role="alert" className="aks-alert rounded-[16px] border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">
             {error}
@@ -366,7 +424,7 @@ export function AdminCreateAccount({ onCreated }: { onCreated?: () => void }) {
           >
             {membuat ? "Membuat akun…" : "Buat Akun"}
           </button>
-          <button type="button" className="aks-btn-ghost" onClick={() => setOpen(false)}>Batal</button>
+          <button type="button" className="aks-btn-ghost" onClick={() => { setOpen(false); setRingkasan(""); setTersalin(false); }}>Batal</button>
         </div>
       </form>
       </AdminSheet>

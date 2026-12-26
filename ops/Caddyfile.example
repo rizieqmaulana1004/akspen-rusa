@@ -1,0 +1,33 @@
+# Contoh Caddy AKSPEN RUSA — BELUM terpasang live.
+# Sesuaikan port/path dengan server asli sebelum dipakai, lalu
+# `caddy validate` + reload manual setelah persetujuan pemilik.
+#
+# www selalu redirect permanen ke apex supaya cookie, sesi,
+# sitemap, dan link kanonis tidak terbelah dua host. Backend
+# juga menegakkan redirect yang sama (wwwRedirect) untuk
+# permintaan yang sampai ke API, tapi frontend Next.js hanya
+# bisa dikanonikkan di tepi (di sini).
+
+www.akspenrusa.my.id {
+	redir https://akspenrusa.my.id{uri} permanent
+}
+
+akspenrusa.my.id {
+	encode zstd gzip
+
+	# API + unggahan dilayani backend Go.
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle /uploads/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle /health {
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	# Sisanya frontend Next.js.
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+}

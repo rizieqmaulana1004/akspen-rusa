@@ -1,15 +1,7 @@
-import { Suspense } from "react";
-import { CommunityClient } from "@/components/CommunityClient";
-import { pageTitle } from "@/lib/pageTitle";
+import { redirect } from "next/navigation";
 
-export const generateMetadata = () => pageTitle("post.title");
-
-// Public community feed: guests read, posting asks for login.
-// Suspense boundary for useSearchParams (?post=<id> deep link).
+// Komunitas/feed dihapus di AKSPEN RUSA (2026-12-26): route lama
+// mendarat di Materi, pola sama seperti /acara.
 export default function KomunitasPage() {
-  return (
-    <Suspense>
-      <CommunityClient />
-    </Suspense>
-  );
+  redirect("/materi");
 }

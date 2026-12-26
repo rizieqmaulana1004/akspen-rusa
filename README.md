@@ -1,37 +1,31 @@
 # AKSPEN RUSA
 
-Komunitas menulis dan bahasa di bawah Novelovia: member belajar materi
-kepenulisan, menerbitkan novel member, dan ikut event/lomba. Warna
-navy/putih.
+Web komunitas belajar menulis dan bahasa: **Materi, Tes
+Pemahaman, Ujian Praktik, Jalur Badge, Tools Belajar**
+(Tanya AI, KBBI, Tesaurus, Kamus Bahasa Dunia, analisis AI,
+dll.), dan **Studio Sastra** pribadi untuk menulis tanpa
+menerbitkan. Warna navy/putih, logo emblem AKSPEN RUSA,
+bahasa Indonesia saja.
 
-Repo ini adalah **clone Novelovia (Next.js + Go + PostgreSQL 16) yang
-sedang diadaptasi** jadi AKSPEN RUSA, bukan codebase baru dari nol.
-Konsekuensinya jujur: sebagian mesin Novelovia masih ada di backend
-(lihat "Sisa pekerjaan"), dan yang dipakai AKSPEN adalah subset-nya.
+Live di https://akspenrusa.my.id (VPS kecil: Go :8080,
+Next.js :3000, PostgreSQL, Caddy). Pendaftaran memakai Kode
+Akses dari admin grup WhatsApp. Role: Super User, Admin
+Utama, Admin, Member, Pengunjung.
 
-Yang **tidak ada** di AKSPEN RUSA (dan tidak boleh muncul di UI/menu):
+Yang **tidak ada** di AKSPEN RUSA (dan tidak boleh muncul di
+UI/menu): novel publik/penerbitan karya, event, koin, saldo,
+pembayaran, payout, marketplace, kontrak, escrow, fanfic,
+komik, audiobook, role kreator lain, Pesan, pengikut/
+mengikuti. Studio Sastra hanya menulis pribadi + ekspor
+PDF/DOC/TXT/MD/EPUB.
 
-- koin, label FREE, saldo, unlock bab berbayar, gift, pembayaran, payout
-- marketplace, kontrak kerja, escrow, bagi hasil
-- komik, audiobook, fanfic, adaptasi
-- role Editor, Translator, Ilustrator, Voice Over, Partner
-  (satu-satunya role kreator adalah Penulis yang juga Pembaca;
-  Member = pembaca + penulis)
-- sistem bahasa/pemilih bahasa: UI satu bahasa Indonesia,
-  URL tanpa prefix /[bahasa] (URL lama /id/* dan /en/* redirect
-  ke path polos)
+Repo ini berawal dari clone Novelovia (Next.js + Go +
+PostgreSQL) yang diadaptasi; sebagian mesin lama masih ada
+sebagai dead code tidak terhubung, pintu UI/route-nya ditutup.
 
-Isi web hanya **Novel, Materi, dan Event** (Ujian/Test menyusul
-nanti, belum dibuat). Semua bab member gratis dibaca member.
-Beranda tanpa kartu welcome dan tanpa daftar materi; materi hanya
-di halaman Materi.
-
-Menu utama: **Beranda · Materi · Novel Member · Event**
-(Admin di `/admin`, tersembunyi dari user biasa).
-
-Materi awal: POV Ruangan, Dialog Natural, Dialog Aksi dan Dialog Tag,
-Deskripsi. Materi Paragraf dan Narasi, Plot, dan KBBI masih ditahan
-(belum diterbitkan).
+Menu utama: **Beranda · Materi · Tools · Nulis**
+(Admin di `/admin`, tersembunyi dari user biasa; Misi dan
+panel Admin pintunya di menu profil).
 
 ## Struktur
 
@@ -185,7 +179,64 @@ dan dibaca Beranda publik dari `GET /api/v1/akspen-home`. User
 biasa tidak bisa mengubah keduanya (guard role + permission
 server).
 
-## Sisa pekerjaan (jujur, per 2026-12-25)
+## Backend hardening (2026-12-27, lokal, belum deploy)
+
+Batch backend Area A, migrasi `000119_akspen_backend_hardening`
+(up/down). Belum dipasang ke live dari repo ini:
+
+- **Alamat publik**: di luar `APP_ENV=dev`, tautan email/redirect
+  tidak pernah memakai `localhost` sisa konfigurasi dev
+  (`FRONTEND_BASE_URL`/`APP_BASE_URL` localhost diabaikan, fallback
+  origin CORS publik lalu `https://akspenrusa.my.id`). Host
+  `www.*` di-redirect 308 ke apex di backend; contoh Caddy untuk
+  frontend ada di `ops/Caddyfile.example` (belum terpasang).
+  Sitemap/robots adalah file frontend, bukan backend.
+- **Tanya AI**: anggaran total satu permintaan 50 detik untuk
+  utama + semua cadangan (sebelumnya 45 detik per provider);
+  slot provider ber-key kosong dilewati, cadangan lengkap tetap
+  melayani walau utama kosong; refund kuota saat upstream gagal
+  memakai konteks segar supaya tidak ikut kedaluwarsa.
+- **Popup pengumuman**: link eksternal (mis. grup WhatsApp)
+  tidak lagi dikirim mentah di JSON publik
+  `GET /api/v1/akspen-announcements`; `link_url` menunjuk
+  `GET /api/v1/akspen-announcements/{id}/go` (rate-limit
+  30/menit/IP, no-store) yang me-redirect saat diklik. Tamu
+  tetap bisa gabung dari popup, scraper tidak panen link mentah.
+- **Ganti email**: alamat baru jadi `pending_email` dan baru
+  berlaku setelah token verifikasi ke alamat baru dipakai;
+  email lama tetap aktif sampai saat itu. Respons
+  `PATCH /me/email` membawa `pending_email` +
+  `email_verification_required: true`; `/me` membawa
+  `pending_email`.
+- **Akun buatan admin** (`POST /admin/users`, `POST /admin/admins`)
+  wajib ganti password awal: login/`/me` membawa
+  `must_change_password`, endpoint lain menjawab 403
+  `password_change_required` sampai `POST /me/change-password`
+  berhasil (reset password lewat email juga membersihkannya).
+- **Unggahan gambar**: registry `akspen_uploads` untuk kuota
+  total per user (`UPLOAD_USER_QUOTA_MB`, default 50) dan global
+  (`UPLOAD_TOTAL_QUOTA_MB`, default 2048; 0 = tanpa batas),
+  cleanup oportunistik file terdaftar >7 hari yang tidak
+  dirujuk lagi, dan serve gambar streaming (range/conditional,
+  tanpa memuat file utuh ke memori).
+- **Translate proxy** `GET /api/v1/translate` sekarang wajib
+  login + rate-limit per user/IP (sebelumnya publik).
+- **Quiz**: respons submit tidak lagi membawa `correct_count`
+  (oracle tebakan kunci), maks 20 attempt/materi/24 jam, satu
+  sesi aktif per member+materi, sesi kedaluwarsa dibersihkan.
+- **Audit log**: mutasi admin AKSPEN (materi, tipe, kamus, quiz/
+  praktik, badge, pengumuman/bank, Beranda, tools/AI config,
+  kamus custom, email kirim/routing) tercatat di
+  `admin_audit_log`; kode akses sudah audit in-transaction.
+- **Notifikasi**: komentar/balasan materi dan kiriman/hasil
+  penilaian praktik membuat notifikasi in-app (kategori
+  `materi`/`praktik`).
+- **Warisan dimatikan 410**: extras editor/translator/
+  illustrator/voice (`/me/editor|translator|illustrator|voice/*`,
+  `/author/editor-dashboard`), reading list novel, like novel,
+  portfolio publik + serve portfolio/komik.
+
+## Sisa pekerjaan (jujur, per 2026-12-27)
 
 1. **Migration `000002_seed` masih menanam 7 novel katalog Novelovia**
    (bab 3 terkunci koin) di database fresh. Belum dihapus karena
@@ -194,12 +245,12 @@ server).
    sadar untuk mempertahankannya selama masa adaptasi. Seed AKSPEN
    (`seedall -clean`) tidak menghapus baris warisan ini.
 2. **Pendaftaran persetujuan admin belum ada** (lihat di atas).
-3. **Mesin Novelovia masih hidup di backend**: tabel dan endpoint
-   koin, marketplace, kontrak, payout, adaptasi, pembayaran Midtrans
-   belum dicabut, hanya tidak dipakai menu AKSPEN. Pencabutan total
-   adalah pekerjaan besar (migration + test) dan belum dijadwalkan;
-   selama belum dicabut, pastikan UI tidak menautkan ke sana dan
-   endpoint uang tidak terekspos ke publik.
+3. **Mesin Novelovia masih ada di backend sebagai dead code**:
+   tabel/handler koin, marketplace, kontrak, payout, adaptasi,
+   pembayaran, extras role kreator, reading list, dan like novel
+   tidak ter-route lagi (rute warisannya menjawab 410
+   `feature_removed`). Pencabutan total tabel/kode adalah
+   pekerjaan besar (migration + test) dan belum dijadwalkan.
 4. **Nama warisan tinggal internal**: branding yang tampil ke user
    (UI, title/meta/OG, email, error, log prefix, hero slide dan nama
    platform di DB lewat migration `000100_akspen_rebrand`) sudah
@@ -214,8 +265,10 @@ server).
    placeholder: itu **bukan** hadiah koin dan UI tidak boleh
    menampilkannya sebagai hadiah.
 6. Materi Paragraf dan Narasi, Plot, KBBI masih ditahan.
-7. Belum ada keputusan domain/hosting produksi AKSPEN di repo ini;
-   `docker-compose.yml` hanya untuk lokal.
+7. Domain produksi `akspenrusa.my.id` di VPS kecil (Caddy +
+   Go + Next.js + PostgreSQL); `docker-compose.yml` hanya lokal.
+   Caddyfile live tidak disimpan di repo, contohnya di
+   `ops/Caddyfile.example`.
 
 ## Email (Cloudflare Email Service)
 

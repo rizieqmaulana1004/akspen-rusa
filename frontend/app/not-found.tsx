@@ -20,6 +20,7 @@ export default function NotFound() {
       leading={<LogoMark className="h-20 w-20 shrink-0" />}
       className="mx-auto my-16 max-w-lg"
       primary={{ label: t.backHome, href: "/" }}
+      secondary={{ label: "Lihat Materi", href: "/materi" }}
     />
   );
 }

@@ -13,6 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { ModalShell } from "@/components/ModalShell";
+import { focusMenuItem, handleMenuKeyDown } from "@/components/menuKeyboard";
 import Link from "@/components/LocaleLink";
 import {
   adminCreateAkspenMaterial,
@@ -20,7 +21,7 @@ import {
   adminDeleteAkspenMaterial,
   adminDeleteAkspenMaterialType,
   adminListAkspenMaterialTypes,
-  adminListAkspenMaterials,
+  adminListAkspenMaterialsPage,
   adminPatchAkspenMaterial,
   adminUploadAkspenMaterialImage,
   fetchMateriAccess,
@@ -33,6 +34,7 @@ import {
   type AkspenMaterialType,
 } from "@/lib/akspen";
 import { StudioMateriUjian } from "@/components/StudioMateriUjian";
+import { AdminSelect } from "@/components/AdminUi";
 import { parseMateriArticle, renderMateriInline } from "@/lib/akspenMateri";
 import { ApiError } from "@/lib/api";
 
@@ -59,6 +61,10 @@ type Draft = {
 export function StudioMateriClient() {
   const confirm = useConfirm();
   const [allowed, setAllowed] = useState<boolean | null>(null);
+  // Cek akses gagal (jaringan/server) bukan berarti tidak
+  // berizin: tampilkan retry, bukan vonis "hanya admin".
+  const [accessError, setAccessError] = useState(false);
+  const [accessKey, setAccessKey] = useState(0);
   const [materials, setMaterials] = useState<AkspenMaterial[]>([]);
   const [types, setTypes] = useState<AkspenMaterialType[]>([]);
   const [newTypeName, setNewTypeName] = useState("");
@@ -72,6 +78,10 @@ export function StudioMateriClient() {
   const [savedDraft, setSavedDraft] = useState<Draft | null>(null);
   const [menu, setMenu] = useState(false);
   const [meta, setMeta] = useState(false);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
+  const menuPanelRef = useRef<HTMLDivElement>(null);
+  const metaPanelRef = useRef<HTMLElement>(null);
+  const metaTriggerRef = useRef<HTMLElement | null>(null);
   // Chrome editor (navbar atas + toolbar bawah) hide saat
   // scroll turun, muncul scroll naik, kayak editor penulis.
   const [chromeVisible, setChromeVisible] = useState(true);
@@ -89,20 +99,38 @@ export function StudioMateriClient() {
   const [editError, setEditError] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  // Gagal muat bukan daftar kosong, dan form (Materi Baru)
+  // tidak dibuka sebelum daftar asli termuat.
+  const [listState, setListState] = useState<"loading" | "ready" | "error">("loading");
+  const [listQuery, setListQuery] = useState("");
+  const [listFilter, setListFilter] = useState("all");
+  const [listSort, setListSort] = useState("urutan");
+  const [lastLoadedAt, setLastLoadedAt] = useState<Date | null>(null);
+  const [totalMateri, setTotalMateri] = useState<number | null>(null);
+  const [masihAda, setMasihAda] = useState(false);
+  const masihAdaRef = useRef(false);
+  useEffect(() => { masihAdaRef.current = masihAda; }, [masihAda]);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   // Draft terbaru buat proses async (simpan/unggah) yang selesai
   // setelah user lanjut mengetik: jangan timpa ketikan barunya.
   const draftRef = useRef<Draft | null>(null);
   useEffect(() => { draftRef.current = draft; }, [draft]);
 
-  const reload = async (): Promise<AkspenMaterial[]> => {
+  const reload = async (): Promise<AkspenMaterial[] | null> => {
     try {
-      const list = await adminListAkspenMaterials();
-      setMaterials(list);
-      return list;
+      const page = await adminListAkspenMaterialsPage();
+      setMaterials(page.materials);
+      setTotalMateri(page.total);
+      setMasihAda(page.hasMore);
+      masihAdaRef.current = page.hasMore;
+      setListState("ready");
+      setLastLoadedAt(new Date());
+      return page.materials;
     } catch {
+      // Daftar lama (kalau ada) dipertahankan, bukan dikosongkan.
+      setListState("error");
       setError("Daftar materi belum bisa dimuat.");
-      return [];
+      return null;
     }
   };
 
@@ -126,25 +154,41 @@ export function StudioMateriClient() {
     }
   };
 
+  // Buka lagi materi di URL (?materi=<id>, mis. dari tombol Isi
+  // admin). Gagal muat: URL dibiarkan, retry bisa membuka lagi;
+  // id tidak ditemukan di daftar yang sukses dimuat baru dibersihkan.
+  const restoreFromUrl = (list: AkspenMaterial[] | null) => {
+    if (!list || restoredRef.current) return;
+    restoredRef.current = true;
+    const id = new URLSearchParams(window.location.search).get("materi");
+    const found = id ? list.find((m) => m.id === id) : undefined;
+    if (found) open(found);
+    else if (id) {
+      syncEditorUrl();
+      setError(masihAdaRef.current
+        ? "Materi dari tautan itu tidak ada di 500 materi pertama yang termuat."
+        : "Materi dari tautan itu tidak ditemukan di daftar.");
+    }
+  };
+  const retryLoad = async () => {
+    setError("");
+    void reloadTypes();
+    restoreFromUrl(await reload());
+  };
+
   useEffect(() => {
     fetchMateriAccess()
       .then((a) => {
+        setAccessError(false);
         setAllowed(a.can_write_materials);
         if (a.can_write_materials) {
           void reloadTypes();
-          void reload().then((list) => {
-            // Reload saat editor kebuka: buka lagi materi di URL.
-            if (restoredRef.current) return;
-            restoredRef.current = true;
-            const id = new URLSearchParams(window.location.search).get("materi");
-            const found = id ? list.find((m) => m.id === id) : undefined;
-            if (found) open(found);
-            else if (id) syncEditorUrl();
-          });
+          void reload().then(restoreFromUrl);
         }
       })
-      .catch(() => setAllowed(false));
-  }, []);
+      .catch(() => setAccessError(true));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessKey]);
 
   const addType = async () => {
     const name = newTypeName.trim();
@@ -198,6 +242,9 @@ export function StudioMateriClient() {
   };
 
   const open = (m?: AkspenMaterial) => {
+    // Materi baru hanya sesudah daftar termuat: sebelum itu
+    // tipe default belum tentu ada dan duplikat gampang terjadi.
+    if (!m && listState !== "ready") return;
     const next: Draft = m
       ? {
           id: m.id, title: m.title, slug: m.slug, theme: m.theme,
@@ -366,7 +413,16 @@ export function StudioMateriClient() {
       // tetap utuh.
       setDraft((prev) => {
         if (!prev) return prev;
-        const pos = Math.min(at, prev.body.length);
+        let pos = Math.min(at, prev.body.length);
+        // Kursor di tengah kata/kalimat: gambar jangan membelah
+        // kata (di halaman baca kata itu kepotong gambar).
+        // Geser sisipan ke akhir paragraf yang sedang diedit.
+        const before = prev.body[pos - 1] ?? "";
+        const after = prev.body[pos] ?? "";
+        if (before && after && !/\s/.test(before) && !/\s/.test(after)) {
+          const paragraphEnd = prev.body.indexOf("\n\n", pos);
+          pos = paragraphEnd === -1 ? prev.body.length : paragraphEnd;
+        }
         return {
           ...prev,
           body: `${prev.body.slice(0, pos)}\n\n![Gambar materi](${url})\n\n${prev.body.slice(pos)}`,
@@ -446,17 +502,78 @@ export function StudioMateriClient() {
     else if (y - startY > 24) { setChromeVisible(true); touchStartYRef.current = y; }
   };
 
-  // Esc menutup lapisan teratas dulu: menu ⋯, lalu drawer Detail.
+  // Lapisan teratas dulu: menu ⋯ di atas drawer Detail.
+  // Escape menutup satu lapisan + fokus balik ke pemicunya;
+  // Tab terjebak di drawer Detail selama terbuka. ModalShell
+  // (konfirmasi/popup) di atas keduanya menangani Escape-nya
+  // sendiri di fase capture, jadi di sini cukup abaikan bila
+  // fokus sedang di dalam dialog modal.
   useEffect(() => {
     if (!menu && !meta) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (menu) setMenu(false);
-      else setMeta(false);
+      const active = document.activeElement as HTMLElement | null;
+      if (active?.closest('[role="dialog"][aria-modal="true"]')) return;
+      if (e.key === "Escape" && e.isTrusted) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (menu) {
+          setMenu(false);
+          menuBtnRef.current?.focus({ preventScroll: true });
+        } else {
+          setMeta(false);
+          const back =
+            metaTriggerRef.current?.isConnected
+              ? metaTriggerRef.current
+              : menuBtnRef.current;
+          back?.focus({ preventScroll: true });
+        }
+        return;
+      }
+      if (e.key !== "Tab" || menu || !meta || !metaPanelRef.current) return;
+      const focusables = Array.from(
+        metaPanelRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((el) => el.getClientRects().length > 0);
+      if (focusables.length === 0) {
+        e.preventDefault();
+        metaPanelRef.current.focus({ preventScroll: true });
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const inside = active !== null && metaPanelRef.current.contains(active);
+      if (!inside) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus({ preventScroll: true });
+      } else if (e.shiftKey && active === first) {
+        e.preventDefault();
+        last.focus({ preventScroll: true });
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus({ preventScroll: true });
+      }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [menu, meta]);
+
+  // Drawer Detail terbuka: fokus masuk ke isinya (tombol tutup
+  // dulu), pemicu diingat buat fokus balik saat Escape/tutup.
+  useEffect(() => {
+    if (!meta) return;
+    const active = document.activeElement as HTMLElement | null;
+    if (active && active !== document.body && !metaPanelRef.current?.contains(active)) {
+      // Dibuka dari item menu ⋯: item itu unmount, pemicu
+      // sebenarnya tombol menu.
+      metaTriggerRef.current = menuPanelRef.current?.contains(active)
+        ? menuBtnRef.current
+        : active;
+    }
+    metaPanelRef.current
+      ?.querySelector<HTMLElement>("button:not([disabled]), input, select, textarea")
+      ?.focus({ preventScroll: true });
+  }, [meta]);
 
   /** Bungkus teks terpilih format inline editor novel (** * __ ~~). */
   const wrapFormat = (before: string, after: string, placeholder: string) => {
@@ -501,7 +618,17 @@ export function StudioMateriClient() {
     });
   };
 
-  if (allowed === null) return <p className="py-16 text-center text-sm font-semibold text-ink/60 dark:text-white/60">Memuat Studio Materi…</p>;
+  if (allowed === null) return (
+    <div className="py-16 text-center">
+      <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
+        {accessError ? "Akses Studio Materi belum bisa dicek. Coba lagi sebentar lagi." : "Memuat Studio Materi…"}
+      </p>
+      {accessError ? (
+        <button type="button" className="aks-btn-secondary aks-btn-sm mt-4"
+          onClick={() => { setAccessError(false); setAccessKey((k) => k + 1); }}>Muat Ulang</button>
+      ) : null}
+    </div>
+  );
   if (!allowed) return (
     <div className="aks-card aks-card-pad mx-auto my-16 max-w-md text-center">
       <h1 className="font-reader text-[24px] font-bold text-ink dark:text-white">Studio Materi</h1>
@@ -509,6 +636,32 @@ export function StudioMateriClient() {
       <Link href="/" className="aks-btn-secondary aks-btn-sm mt-4 inline-flex">Kembali ke Beranda</Link>
     </div>
   );
+
+  const visibleMaterials = materials
+    .filter((m) => {
+      const q = listQuery.trim().toLowerCase();
+      if (q && !`${m.title} ${m.theme} ${materiTypeLabel(m)}`.toLowerCase().includes(q)) return false;
+      if (listFilter === "terjadwal") return Boolean(materiScheduledLabel(m));
+      if (listFilter === "terbit") return !materiScheduledLabel(m);
+      if (listFilter.startsWith("tipe:")) return materiTypeId(m) === listFilter.slice(5);
+      return true;
+    })
+    .sort((a, b) =>
+      listSort === "judul"
+        ? a.title.localeCompare(b.title, "id")
+        : listSort === "judul-za"
+          ? b.title.localeCompare(a.title, "id")
+          : (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.title.localeCompare(b.title, "id"),
+    );
+  // Label tombol simpan eksplisit: Simpan = terbit, kecuali
+  // jadwal masa depan = terjadwal (belum tampil publik).
+  const saveLabelFor = (scheduledAt: string | null | undefined) => {
+    if (!scheduledAt) return "Simpan & Terbitkan";
+    const at = new Date(scheduledAt);
+    return !Number.isNaN(at.getTime()) && at.getTime() > Date.now()
+      ? "Simpan & Jadwalkan"
+      : "Simpan & Terbitkan";
+  };
 
   if (!draft) return (
     <div className="w-full py-6 sm:py-10">
@@ -518,15 +671,25 @@ export function StudioMateriClient() {
           <h1 className="aks-section-title mt-1.5 text-[32px] sm:text-[38px]">Materi Saya</h1>
           <span aria-hidden="true" className="mt-2.5 block h-[2px] w-14 rounded-full bg-ice" />
         </div>
-        <button type="button" className="aks-btn-primary shadow-lift" onClick={() => open()}>+ Materi Baru</button>
+        <button type="button" disabled={listState !== "ready"}
+          title={listState !== "ready" ? "Tunggu daftar materi termuat dulu" : undefined}
+          className="aks-btn-primary shadow-lift disabled:opacity-60" onClick={() => open()}>+ Materi Baru</button>
       </header>
-      {error ? <p role="alert" className="mt-4 text-sm font-semibold text-danger">{error}</p> : null}
+      {error ? (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-sm font-semibold text-danger">{error}</p>
+          {listState === "error" ? (
+            <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => void retryLoad()}>Muat Ulang</button>
+          ) : null}
+        </div>
+      ) : null}
+      {typeError ? <p role="alert" className="mt-3 text-sm font-semibold text-danger">{typeError}</p> : null}
 
       {/* Tipe materi ringkas: satu baris, kelola di popup. */}
       <div className="mt-6 flex items-center justify-between gap-3 rounded-[20px] border border-ink/10 bg-white/70 px-4 py-2.5 backdrop-blur dark:border-white/10 dark:bg-graphite-surface/70">
         <p className="min-w-0 truncate text-sm font-bold text-ink dark:text-white">
           Tipe Materi
-          <span className="ml-2 font-semibold tabular-nums text-ink/50 dark:text-white/50">{types.length} tipe</span>
+          <span className="ml-2 font-semibold tabular-nums text-ink/50 dark:text-white/50">{`${types.length} tipe`}</span>
         </p>
         <button type="button" className="aks-btn-secondary aks-btn-sm shrink-0" onClick={() => setTypePopup(true)}>
           Kelola Tipe
@@ -540,7 +703,9 @@ export function StudioMateriClient() {
           </div>
           <p className="mt-1 text-sm text-ink/60 dark:text-white/60">Filter halaman Materi.</p>
           {types.length === 0 ? (
-            <p className="mt-4 text-sm font-medium text-ink/60 dark:text-white/60">Belum ada tipe.</p>
+            <p className="mt-4 text-sm font-medium text-ink/60 dark:text-white/60">
+              {typeError ? "Daftar tipe belum termuat." : "Belum ada tipe."}
+            </p>
           ) : (
             <ul className="mt-4 flex max-h-[40vh] flex-wrap gap-2 overflow-y-auto">
               {types.map((type) => (
@@ -550,7 +715,7 @@ export function StudioMateriClient() {
                     {(type.material_count ?? 0) > 0 ? (
                       <span className="tabular-nums text-ink/50 dark:text-white/50">{`· ${type.material_count}`}</span>
                     ) : null}
-                    <button type="button" disabled={typeBusy} onClick={() => void removeType(type)} aria-label={`Hapus tipe ${type.name}`} className="flex h-9 w-9 items-center justify-center rounded-full text-base leading-none text-ink/50 transition hover:bg-danger-soft hover:text-danger disabled:opacity-50 dark:text-white/50">×</button>
+                    <button type="button" disabled={typeBusy} onClick={() => void removeType(type)} aria-label={`Hapus tipe ${type.name}`} className="flex h-11 w-11 items-center justify-center rounded-full text-base leading-none text-ink/50 transition hover:bg-danger-soft hover:text-danger disabled:opacity-50 dark:text-white/50">×</button>
                   </span>
                 </li>
               ))}
@@ -568,13 +733,65 @@ export function StudioMateriClient() {
       ) : null}
 
       {notice ? <p role="status" className="mt-4 text-sm font-semibold text-success">{notice}</p> : null}
-      {materials.length === 0 ? (
+      {materials.length === 0 && listState !== "ready" ? (
+        <div className="aks-card aks-card-pad mt-8 text-center text-sm text-ink/65 dark:text-white/65"
+          role="status" aria-busy={listState === "loading"}>
+          {listState === "loading" ? (
+            <>
+              <span className="sr-only">Memuat daftar materi…</span>
+              <span aria-hidden="true" className="mx-auto block max-w-md space-y-3">
+                <span className="aks-skeleton block h-6 w-2/5" />
+                <span className="aks-skeleton block h-4 w-full" />
+                <span className="aks-skeleton block h-4 w-4/6" />
+              </span>
+            </>
+          ) : "Daftar materi belum termuat. Coba Muat Ulang di atas."}
+        </div>
+      ) : materials.length === 0 ? (
         <div className="aks-card aks-card-pad mt-8 text-center text-sm text-ink/65 dark:text-white/65">Belum ada materi. Klik Materi Baru untuk menulis.</div>
       ) : (
+        <>
+        <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:items-center">
+          <input
+            type="search"
+            value={listQuery}
+            onChange={(e) => setListQuery(e.target.value)}
+            placeholder="Cari judul / tema / tipe…"
+            aria-label="Cari materi"
+            className="aks-input !mt-0 min-h-[44px] w-full rounded-full sm:max-w-xs"
+          />
+          <div className="flex gap-2">
+            <AdminSelect ariaLabel="Filter materi" className="min-w-0 flex-1 sm:w-48 sm:flex-none"
+              value={listFilter} onChange={setListFilter}
+              options={[
+                { value: "all", label: "Semua materi" },
+                { value: "terbit", label: "Sudah terbit" },
+                { value: "terjadwal", label: "Terjadwal" },
+                ...types.map((t) => ({ value: `tipe:${t.id}`, label: `Tipe: ${t.name}` })),
+              ]} />
+            <AdminSelect ariaLabel="Urutkan materi" className="min-w-0 flex-1 sm:w-44 sm:flex-none"
+              value={listSort} onChange={setListSort}
+              options={[
+                { value: "urutan", label: "Urutan tampil" },
+                { value: "judul", label: "Judul A–Z" },
+                { value: "judul-za", label: "Judul Z–A" },
+              ]} />
+          </div>
+          <span className="aks-meta font-semibold tabular-nums sm:ml-auto" role="status">
+            {`${visibleMaterials.length} / ${materials.length} materi`}
+          </span>
+        </div>
+        {visibleMaterials.length === 0 ? (
+          <div className="aks-card aks-card-pad mt-4 text-center">
+            <p className="text-sm text-ink/65 dark:text-white/65">Tidak ada materi yang cocok.</p>
+            <button type="button" className="aks-btn-secondary aks-btn-sm mt-3"
+              onClick={() => { setListQuery(""); setListFilter("all"); }}>Reset Pencarian</button>
+          </div>
+        ) : (
         /* Tabel daftar materi: 2 baris tampil, sisanya scroll
            di dalam kotak (Rizieq, 2026-12-26). Klik nama/cover
            masuk editor isi, Edit popup detail, Hapus di sebelahnya. */
-        <div className="mt-6 max-h-[calc(42px+2*78px)] overflow-y-auto overscroll-contain rounded-[20px] border border-ink/10 bg-white/60 backdrop-blur dark:border-white/10 dark:bg-graphite-surface/60">
+        <div className="mt-6 max-h-[calc(42px+2*78px)] overflow-y-auto overscroll-contain rounded-[20px] border border-ink/10 bg-white/70 backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/70">
           <table className="w-full table-fixed border-collapse text-left text-sm">
             <colgroup><col /><col className="w-[136px] sm:w-[160px]" /></colgroup>
             <thead className="sticky top-0 z-10 bg-ice-soft/90 backdrop-blur-xl dark:bg-graphite-raised/95">
@@ -584,7 +801,7 @@ export function StudioMateriClient() {
               </tr>
             </thead>
             <tbody>
-              {materials.map((m) => (
+              {visibleMaterials.map((m) => (
                 <tr key={m.id} className="h-[76px] border-t border-ink/[0.07] hover:bg-ice-soft/50 dark:border-white/[0.07] dark:hover:bg-white/[0.05]">
                   <td className="max-w-0 px-3.5 py-2">
                     <button type="button" onClick={() => open(m)} className="flex w-full min-w-0 items-center gap-3 text-left">
@@ -618,9 +835,27 @@ export function StudioMateriClient() {
             </tbody>
           </table>
         </div>
+        )}
+        </>
       )}
-      <p className="mt-3 text-sm text-ink/60 dark:text-white/60">{materials.length} materi</p>
+      <p className="mt-3 text-sm text-ink/60 dark:text-white/60" role="status">
+        {listState === "ready"
+          ? masihAda
+            ? `${materials.length} dari ${totalMateri ?? "lebih dari 500"} materi termuat — daftar dibatasi 500 pertama.`
+            : `${materials.length} materi`
+          : listState === "loading"
+            ? "Memuat materi…"
+            : materials.length > 0
+              ? `${materials.length} materi termuat terakhir; daftar terbaru belum termuat.`
+              : "Jumlah materi belum diketahui."}
+      </p>
 
+      {lastLoadedAt ? (
+        <p className="mt-1 text-[12px] text-ink/50 dark:text-white/50">
+          {`Terakhir dimuat ${lastLoadedAt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`}
+          <button type="button" className="ml-2 font-bold text-ice-deep dark:text-ice-bright" onClick={() => void retryLoad()}>Muat Ulang</button>
+        </p>
+      ) : null}
       {editing ? (
         <ModalShell label="Edit Materi" onClose={() => { if (!editBusy && !editUploading) setEditing(null); }} closeOnBack frosted panelClassName="max-w-lg">
           <div className="flex items-center justify-between gap-3">
@@ -656,14 +891,16 @@ export function StudioMateriClient() {
               </div>
               <label className="block"><span className="aks-label">Tema</span>
                 <input className="aks-input" value={editing.theme} onChange={(e) => setEdit({ theme: e.target.value })} /></label>
-              <label className="block"><span className="aks-label">Tipe Materi</span>
-                <select className="aks-input" value={editing.type_id ?? ""} onChange={(e) => setEdit({ type_id: e.target.value })}>
-                  <option value="">Tanpa Tipe</option>
-                  {editing.type_id && !types.some((t) => t.id === editing.type_id) ? (
-                    <option value={editing.type_id}>Tipe saat ini</option>
-                  ) : null}
-                  {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                </select></label>
+              <div><span className="aks-label">Tipe Materi</span>
+                <AdminSelect ariaLabel="Tipe Materi" className="mt-1.5" value={editing.type_id ?? ""}
+                  onChange={(v) => setEdit({ type_id: v })}
+                  options={[
+                    { value: "", label: "Tanpa Tipe" },
+                    ...(editing.type_id && !types.some((t) => t.id === editing.type_id)
+                      ? [{ value: editing.type_id, label: "Tipe saat ini" }]
+                      : []),
+                    ...types.map((t) => ({ value: t.id, label: t.name })),
+                  ]} /></div>
               <label className="block"><span className="aks-label">Level</span>
                 <input className="aks-input" value={editing.level} onChange={(e) => setEdit({ level: e.target.value })} /></label>
               <label className="block"><span className="aks-label">Durasi baca</span>
@@ -691,7 +928,7 @@ export function StudioMateriClient() {
             {editError ? <p role="alert" className="mt-3 text-sm font-semibold text-danger">{editError}</p> : null}
             <div className="mt-4 flex flex-wrap gap-2">
               <button type="submit" disabled={editBusy || editUploading} className="aks-btn-primary shadow-lift disabled:opacity-60">
-                {editBusy ? "Menyimpan…" : "Simpan"}</button>
+                {editBusy ? "Menyimpan…" : saveLabelFor(editing.scheduled_at)}</button>
               <button type="button" disabled={editBusy || editUploading} className="aks-btn-ghost disabled:opacity-50" onClick={() => setEditing(null)}>Batal</button>
             </div>
           </form>
@@ -705,7 +942,7 @@ export function StudioMateriClient() {
       {/* Header pill melayang: hide scroll turun, muncul scroll
           naik, kayak editor penulis. */}
       <div inert={!chromeVisible} className={`absolute inset-x-0 top-0 z-30 flex flex-col items-center transition-all duration-300 ${chromeVisible ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-[130%] opacity-0"}`}>
-      <header className="relative mx-auto mt-3 flex w-[calc(100vw-1.5rem)] max-w-[980px] items-center gap-1 rounded-full border border-ink/10 bg-white/75 py-1.5 pl-1.5 pr-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/80 sm:gap-2 sm:pl-2 sm:pr-2">
+      <header className="relative mx-auto mt-3 flex w-[calc(100vw-1.5rem)] max-w-[980px] items-center gap-1 rounded-full border border-ink/10 bg-white/70 py-1.5 pl-1.5 pr-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/70 sm:gap-2 sm:pl-2 sm:pr-2">
         <button
           type="button"
           aria-label="Kembali ke daftar materi"
@@ -716,18 +953,32 @@ export function StudioMateriClient() {
           ←
         </button>
         <span className="min-w-0 flex-1 truncate text-sm font-bold">
-          {draft.title || "Materi baru"}
+          {`${draft.title || "Materi baru"} `}
           {dirty ? <span aria-label="Ada perubahan belum tersimpan" title="Ada perubahan belum tersimpan" className="text-ice-deep dark:text-ice-bright"> •</span> : null}
         </span>
         <span className="hidden shrink-0 text-[12px] font-semibold tabular-nums text-ink/50 dark:text-white/50 sm:inline">
           {`${words} kata${dirty ? " · belum tersimpan" : ""}`}
         </span>
         <button
+          ref={menuBtnRef}
           type="button"
           aria-label="Menu materi"
           aria-haspopup="menu"
           aria-expanded={menu}
           onClick={() => setMenu(!menu)}
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+            e.preventDefault();
+            const where = e.key === "ArrowDown" ? "first" : "last";
+            if (menu) {
+              focusMenuItem(menuPanelRef.current, where);
+            } else {
+              setMenu(true);
+              requestAnimationFrame(() =>
+                focusMenuItem(menuPanelRef.current, where),
+              );
+            }
+          }}
           className="flex h-11 min-h-11 w-11 min-w-11 shrink-0 items-center justify-center rounded-full text-lg font-bold text-ink/70 transition hover:bg-ink/5 hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/5 dark:hover:text-ice-bright"
         >
           ⋯
@@ -738,18 +989,27 @@ export function StudioMateriClient() {
           onClick={() => void save()}
           className="min-h-11 shrink-0 rounded-full bg-ice-calm px-4 py-2.5 text-sm font-bold text-white shadow-lift transition hover:brightness-110 disabled:opacity-60"
         >
-          {busy ? "Menyimpan…" : "Simpan"}
+          {busy ? "Menyimpan…" : saveLabelFor(draft.scheduled_at)}
         </button>
         {menu ? (
           <>
             <button
               type="button"
-              aria-label="Tutup menu"
+              aria-hidden="true"
+              tabIndex={-1}
               className="fixed inset-0 z-10 cursor-default"
               onClick={() => setMenu(false)}
             />
             <div
+              ref={menuPanelRef}
               role="menu"
+              aria-label="Menu materi"
+              onKeyDown={(e) =>
+                handleMenuKeyDown(e, menuPanelRef.current, {
+                  onClose: () => setMenu(false),
+                  trigger: menuBtnRef.current,
+                })
+              }
               className="aks-popover aks-panel-in absolute right-2 top-[calc(100%+0.5rem)] z-30 w-52 overflow-hidden rounded-[20px] border border-ink/10 bg-white/70 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/70"
             >
               {[
@@ -759,6 +1019,7 @@ export function StudioMateriClient() {
                 <button
                   key={item.label}
                   type="button"
+                  data-menu-item
                   role="menuitem"
                   disabled={busy || uploading}
                   onClick={() => { setMenu(false); item.run(); }}
@@ -772,20 +1033,27 @@ export function StudioMateriClient() {
         ) : null}
       </header>
       <p className="mx-auto mt-2 max-w-[calc(100vw-2rem)] shrink-0 break-words rounded-full bg-white/80 px-3 py-1 text-center text-[12px] font-semibold tabular-nums text-ink/60 shadow-sm backdrop-blur dark:bg-graphite-raised/90 dark:text-white/60 sm:hidden">{`${words} kata${dirty ? " · belum tersimpan" : ""}`}</p>
-      {notice ? <p role="status" className="mx-auto mt-2 max-w-[calc(100vw-2rem)] break-words rounded-[18px] bg-success-soft px-3.5 py-1.5 text-center text-[12px] font-bold text-success">{notice}</p> : null}
-      {error ? <p role="alert" className="mx-auto mt-2 max-w-[calc(100vw-2rem)] break-words rounded-[18px] bg-danger-soft px-3.5 py-1.5 text-center text-[12px] font-bold text-danger">{error}</p> : null}
       </div>
+      {/* Notice/error editor tetap terlihat walau chrome hide
+          saat scroll (area C): di luar container chrome. */}
+      {notice || error ? (
+        <div className="pointer-events-none absolute inset-x-0 top-[calc(4.75rem+env(safe-area-inset-top))] z-40 flex flex-col items-center gap-1.5 px-3">
+          {notice ? <p role="status" className="max-w-[calc(100vw-2rem)] break-words rounded-[18px] bg-success-soft/95 px-3.5 py-1.5 text-center text-[12px] font-bold text-success shadow-lift backdrop-blur">{notice}</p> : null}
+          {error ? <p role="alert" className="max-w-[calc(100vw-2rem)] break-words rounded-[18px] bg-danger-soft/95 px-3.5 py-1.5 text-center text-[12px] font-bold text-danger shadow-lift backdrop-blur">{error}</p> : null}
+        </div>
+      ) : null}
 
       <div className="relative flex min-h-0 w-full flex-1 overflow-hidden">
         {meta ? (
           <>
           <button
             type="button"
-            aria-label="Tutup detail materi"
+            aria-hidden="true"
+            tabIndex={-1}
             className="absolute inset-0 z-10 cursor-default bg-ink/[0.04] dark:bg-black/20"
             onClick={() => setMeta(false)}
           />
-          <aside className="aks-popover aks-panel-in absolute right-[max(0.75rem,calc(50vw_-_490px))] top-24 z-20 max-h-[calc(100%-7rem)] w-[min(86vw,340px)] space-y-3 overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/70 p-4 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/70">
+          <aside ref={metaPanelRef} role="dialog" aria-label="Detail Materi" tabIndex={-1} className="aks-popover aks-panel-in absolute right-[max(0.75rem,calc(50vw_-_490px))] top-24 z-20 max-h-[calc(100%-7rem)] w-[min(86vw,340px)] space-y-3 overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/70 p-4 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/70">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-reader text-[18px] font-bold">Detail Materi</h2>
               <button
@@ -805,19 +1073,19 @@ export function StudioMateriClient() {
               <label key={key} className="block"><span className="aks-label">{label}</span>
                 <input className="aks-input" value={draft[key]} onChange={(e) => { const value = e.target.value; setDraft((prev) => prev ? { ...prev, [key]: value } : prev); }} /></label>
             ))}
-            <label className="block"><span className="aks-label">Tipe Materi</span>
-              <select className="aks-input" value={draft.type_id} onChange={(e) => { const value = e.target.value; setDraft((prev) => prev ? { ...prev, type_id: value } : prev); }}>
-                <option value="">Tanpa Tipe</option>
-                {draft.type_id && !types.some((t) => t.id === draft.type_id) ? (
-                  <option value={draft.type_id}>Tipe saat ini</option>
-                ) : null}
-                {types.map((t) => (
-                  <option key={t.id} value={t.id}>{t.name}</option>
-                ))}
-              </select>
+            <div><span className="aks-label">Tipe Materi</span>
+              <AdminSelect ariaLabel="Tipe Materi" className="mt-1.5" value={draft.type_id}
+                onChange={(value) => setDraft((prev) => prev ? { ...prev, type_id: value } : prev)}
+                options={[
+                  { value: "", label: "Tanpa Tipe" },
+                  ...(draft.type_id && !types.some((t) => t.id === draft.type_id)
+                    ? [{ value: draft.type_id, label: "Tipe saat ini" }]
+                    : []),
+                  ...types.map((t) => ({ value: t.id, label: t.name })),
+                ]} />
               <span className="mt-1 block text-[12px] leading-5 text-ink/55 dark:text-white/55">
                 Pilihan mengikuti daftar Tipe Materi di halaman daftar Studio Materi.
-              </span></label>
+              </span></div>
             <label className="block"><span className="aks-label">Ringkasan</span>
               <textarea className="aks-input" rows={3} value={draft.summary} onChange={(e) => { const value = e.target.value; setDraft((prev) => prev ? { ...prev, summary: value } : prev); }} /></label>
             <div>

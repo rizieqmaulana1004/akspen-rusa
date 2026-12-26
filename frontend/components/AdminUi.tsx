@@ -10,7 +10,7 @@
 import Link from "@/components/LocaleLink";
 import { usePathname } from "next/navigation";
 import { stripLocalePrefix } from "@/lib/locale";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ApiError,
   isAdminRole,
@@ -20,6 +20,7 @@ import { useAuth } from "@/lib/auth";
 import { useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
 import { ErrorBox, errorCode, primaryButtonClass, secondaryButtonClass } from "@/components/MarketplaceUi";
 import { ModalShell } from "@/components/ModalShell";
+import { useConfirm } from "@/components/ConfirmDialog";
 import {
   adminSectionHref,
   isAdminSection,
@@ -1213,7 +1214,7 @@ export function AdminShell({
       {/* Phone: bottom bar (4) + labelled sheet for everything. */}
       <nav
         aria-label={t.navAdmin}
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-white pb-[env(safe-area-inset-bottom)] dark:border-white/10 dark:bg-graphite lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-white/70 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70 lg:hidden"
       >
         <div className="grid grid-cols-4">
           {bottomItems.map((item) => {
@@ -1284,7 +1285,7 @@ export function AdminShell({
             role="dialog"
             aria-modal="true"
             aria-label={t.navAdmin}
-            className="aks-drawer-panel aks-sheet-in absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-2xl border-t border-ink/10 bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 dark:border-white/10 dark:bg-graphite"
+            className="aks-drawer-panel aks-sheet-in absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-2xl border-t border-ink/10 bg-white/70 px-4 backdrop-blur-xl pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 dark:border-white/10 dark:bg-graphite/70"
           >
             <div className="flex items-center justify-between gap-3">
               <p className="aks-h3">{t.navAdmin}</p>
@@ -1336,7 +1337,7 @@ export function AdminToolbar({
 }) {
   return (
     <div
-      className={`sticky top-[72px] z-30 -mx-1 flex flex-wrap lg:top-[76px] items-end gap-2 border-b border-ink/10 bg-white/95 px-1 py-3 backdrop-blur dark:border-white/10 dark:bg-graphite/95 ${className}`}
+      className={`sticky top-[72px] z-30 -mx-1 flex flex-wrap lg:top-[76px] items-end gap-2 border-b border-ink/10 bg-white/70 px-1 py-3 backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70 ${className}`}
     >
       {children}
     </div>
@@ -1354,18 +1355,40 @@ export function AdminSheet({
   title,
   subtitle,
   onClose,
+  dirty = false,
+  closeDisabled = false,
   children,
 }: {
   open: boolean;
   title: string;
   subtitle?: string;
   onClose: () => void;
+  /** Form berubah dari awal: tutup (X/Esc/backdrop/back) minta
+   *  konfirmasi dulu supaya editan tidak hilang diam-diam. */
+  dirty?: boolean;
+  /** Sedang menyimpan: sheet tidak bisa ditutup. */
+  closeDisabled?: boolean;
   children: ReactNode;
 }) {
   const { t } = useI18n();
+  const confirm = useConfirm();
   if (!open) return null;
+  const requestClose = () => {
+    if (closeDisabled) return;
+    if (!dirty) {
+      onClose();
+      return;
+    }
+    void confirm("Ada perubahan yang belum disimpan di form ini. Buang perubahan dan tutup?", {
+      title: "Buang Perubahan?",
+      destructive: true,
+      confirmLabel: "Buang Perubahan",
+    }).then((ok) => {
+      if (ok) onClose();
+    });
+  };
   return (
-    <ModalShell label={title} onClose={onClose} closeOnBack panelClassName="max-w-2xl">
+    <ModalShell label={title} onClose={requestClose} closeDisabled={closeDisabled} closeOnBack panelClassName="max-w-2xl">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="aks-h2">{title}</h2>
@@ -1373,9 +1396,10 @@ export function AdminSheet({
         </div>
         <button
           type="button"
-          onClick={onClose}
+          onClick={requestClose}
+          disabled={closeDisabled}
           aria-label={t.menuClose}
-          className="aks-icon-btn shrink-0"
+          className="aks-icon-btn shrink-0 disabled:opacity-50"
         >
           <AdminNavIcon path={<path d="M6 6l12 12M18 6L6 18" />} className="h-5 w-5" />
         </button>
@@ -1421,6 +1445,8 @@ export function AdminSelect({
   const [sorot, setSorot] = useState(0);
   const wrapRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
+  // Id opsi dari useId: ariaLabel bisa mengandung spasi.
+  const opsiPrefix = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const listRef = useRef<HTMLDivElement>(null);
   const terpilih = options.find((o) => o.value === value);
 
@@ -1465,6 +1491,7 @@ export function AdminSelect({
       ?.scrollIntoView({ block: "nearest" });
   }, [open, sorot]);
 
+  const typeaheadRef = useRef<{ text: string; at: number }>({ text: "", at: 0 });
   const pilih = (o: AdminSelectOption) => {
     if (o.disabled) return;
     onChange(o.value);
@@ -1491,7 +1518,26 @@ export function AdminSelect({
       });
     } else if (e.key === "Home" || e.key === "End") {
       e.preventDefault();
-      setSorot(e.key === "Home" ? 0 : options.length - 1);
+      const urut = options.map((o, i) => ({ o, i })).filter(({ o }) => !o.disabled);
+      if (urut.length > 0) setSorot(e.key === "Home" ? urut[0].i : urut[urut.length - 1].i);
+    } else if (e.key === "PageDown" || e.key === "PageUp") {
+      e.preventDefault();
+      const lompat = e.key === "PageDown" ? 5 : -5;
+      setSorot((prev) => {
+        let next = Math.min(options.length - 1, Math.max(0, prev + lompat));
+        while (options[next]?.disabled && next > 0 && next < options.length - 1) {
+          next += lompat > 0 ? 1 : -1;
+        }
+        return next;
+      });
+    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // Typeahead listbox: ketik huruf awal label buat loncat.
+      const now = Date.now();
+      const prev = typeaheadRef.current;
+      const text = now - prev.at < 700 ? prev.text + e.key.toLowerCase() : e.key.toLowerCase();
+      typeaheadRef.current = { text, at: now };
+      const mulai = options.findIndex((o) => !o.disabled && o.label.toLowerCase().startsWith(text));
+      if (mulai >= 0) setSorot(mulai);
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       const o = options[sorot];
@@ -1511,6 +1557,7 @@ export function AdminSelect({
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-activedescendant={open && options[sorot] ? `${opsiPrefix}-opt-${sorot}` : undefined}
         onClick={() => (open ? tutup() : buka())}
         onKeyDown={onBtnKey}
         className="aks-input mt-0 flex w-full items-center gap-2 rounded-full text-left disabled:cursor-not-allowed disabled:opacity-50"
@@ -1545,9 +1592,11 @@ export function AdminSelect({
             return (
               <button
                 key={`${o.value}-${i}`}
+                id={`${opsiPrefix}-opt-${i}`}
                 type="button"
                 role="option"
                 aria-selected={aktif}
+                tabIndex={-1}
                 data-idx={i}
                 disabled={o.disabled}
                 onMouseEnter={() => setSorot(i)}

@@ -114,6 +114,7 @@ func cpNotifications(t *testing.T, token, kind, postID string) bool {
 }
 
 func TestCommunityPostFlow(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	tok := cpTok()
 	authorToken, _, author := register(t, "author", "id")
@@ -444,6 +445,7 @@ func TestCommunityPostFlow(t *testing.T) {
 }
 
 func TestCommunityAdultGateAttachment(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	tok := cpTok()
 	authorToken, _, _ := register(t, "author", "id")
@@ -511,6 +513,7 @@ func TestCommunityAdultGateAttachment(t *testing.T) {
 }
 
 func TestCommunityAntiSpam(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	tok := cpTok()
 
@@ -626,6 +629,7 @@ func TestCommunityAntiSpam(t *testing.T) {
 }
 
 func TestCommunitySuspendedAuthorHidden(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	tok := cpTok()
 	authorToken, _, author := register(t, "reader", "id")

@@ -39,7 +39,7 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       { name: "Materi", url: "/materi" },
-      { name: "Novel Member", url: "/jelajahi" },
+      { name: "Tools Belajar", url: "/tools" },
     ],
   };
 }

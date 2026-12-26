@@ -32,9 +32,14 @@ const nextConfig = {
       keMateri("/library/:path*"),
       keMateri("/novel"),
       keMateri("/novel/:path*"),
-      keMateri("/panduan/studio"),
       keMateri("/acara"),
       keMateri("/acara/:path*"),
+      keMateri("/komunitas"),
+      keMateri("/komunitas/:path*"),
+      // Konsol admin lama dimatikan; bookmark operations ke
+      // panel AKSPEN aktif (middleware menegakkan yang sama).
+      { source: "/admin/operations", destination: "/admin", permanent: false },
+      { source: "/admin/operations/:path*", destination: "/admin", permanent: false },
     ];
   },
 };

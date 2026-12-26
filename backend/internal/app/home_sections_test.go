@@ -9,6 +9,7 @@ import (
 )
 
 func TestHomeSections(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	adminAccess, _ := makeStaff(t, "admin")
 	readerAccess, _, _ := register(t, "reader", "id")

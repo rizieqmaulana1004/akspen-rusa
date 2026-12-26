@@ -34,7 +34,8 @@ export interface QuizResponse {
 
 export interface QuizSubmitResult {
   score_percent: number;
-  correct_count: number;
+  // correct_count sengaja TIDAK dikirim backend (hitungan benar
+  // persis = oracle tebakan kunci); jangan diturunkan dari persen.
   total: number;
   passed: boolean;
   pass_score: number;
@@ -311,7 +312,6 @@ export async function submitMateriQuiz(
   );
   return {
     score_percent: num(data.score_percent),
-    correct_count: num(data.correct_count),
     total: num(data.total),
     passed: data.passed === true,
     pass_score: num(data.pass_score),

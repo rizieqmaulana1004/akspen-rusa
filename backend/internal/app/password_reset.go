@@ -198,7 +198,8 @@ func (s *server) resetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := tx.Exec(ctx,
-		`UPDATE users SET password_hash = $2, updated_at = now()
+		`UPDATE users SET password_hash = $2, must_change_password = false,
+		        updated_at = now()
 		  WHERE id = $1`, userID, string(hash)); err != nil {
 		s.serverError(w, err)
 		return

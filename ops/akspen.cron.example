@@ -1,0 +1,5 @@
+# Contoh cron AKSPEN RUSA — BELUM dipasang. Sesuaikan path/user,
+# lalu pasang manual setelah disetujui (crontab -e / /etc/cron.d).
+# Backup harian 02:15, healthcheck tiap 5 menit.
+15 2 * * * akspen set -a; . /etc/akspen/ops.env; set +a; /opt/akspen-rusa/ops/backup.sh >> /var/log/akspen-backup.log 2>&1
+*/5 * * * * akspen set -a; . /etc/akspen/ops.env; set +a; /opt/akspen-rusa/ops/healthcheck.sh >> /var/log/akspen-health.log 2>&1

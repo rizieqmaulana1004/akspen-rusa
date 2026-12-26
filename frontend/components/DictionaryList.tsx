@@ -33,6 +33,7 @@ export function DictionaryList({
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const reqRef = useRef(0);
   const sentinelRef = useRef<HTMLLIElement | null>(null);
   const perPage = 30;
@@ -64,7 +65,7 @@ export function DictionaryList({
         .finally(() => { if (reqRef.current === req) setLoading(false); });
     }, page === 1 ? 300 : 0);
     return () => clearTimeout(t);
-  }, [kind, query, page, wordClass, sort]);
+  }, [kind, query, page, wordClass, sort, reloadKey]);
 
   const loadMore = useCallback(() => {
     if (!loading && hasMore) setPage((p) => p + 1);
@@ -99,11 +100,12 @@ export function DictionaryList({
         allLabel="Semua Kelas Kata"
       />
       {error && items.length === 0 ? (
-        <p className="mt-3 text-sm font-semibold text-danger">
-          Daftar belum bisa dimuat. Coba lagi sebentar.
-        </p>
+        <div role="alert" className="mt-3 flex flex-wrap items-center gap-3">
+          <p className="text-sm font-semibold text-danger">Daftar belum bisa dimuat.</p>
+          <button type="button" className="aks-btn-secondary" onClick={() => { setError(false); setReloadKey((k) => k + 1); }}>Coba Lagi</button>
+        </div>
       ) : items.length === 0 && !loading ? (
-        <p className="mt-3 text-sm text-ink/60 dark:text-white/60">
+        <p role="status" className="mt-3 text-sm text-ink/60 dark:text-white/60">
           Tidak ada kata yang cocok.
         </p>
       ) : (

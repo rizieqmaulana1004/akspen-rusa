@@ -20,6 +20,7 @@ import (
 // direct thread to them (previously classification stayed
 // "reader" because account_type won, so both directions 403'd).
 func TestChatReaderTurnedCreator(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	readerAccess, _, _ := register(t, "reader", "id")
 
@@ -64,6 +65,7 @@ func TestChatReaderTurnedCreator(t *testing.T) {
 // Thread history paginates backwards with ?before= and reports
 // has_more, instead of silently dropping messages past one page.
 func TestChatHistoryPagination(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	readerAccess, _, _ := register(t, "reader", "id")
 	creatorAccess, _, creator := register(t, "author", "id")
@@ -118,6 +120,7 @@ func TestChatHistoryPagination(t *testing.T) {
 // delivering chapter 5 works, and the distinct-chapter cap still
 // refuses a third chapter on a 2-chapter contract.
 func TestRevShareTranslatorNonOneBasedChapters(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, _ := register(t, "author", "id")
 	translatorToken, _, _ := register(t, "reader", "en")
@@ -203,6 +206,7 @@ func TestRevShareTranslatorNonOneBasedChapters(t *testing.T) {
 // Editor handover reviews cap at the contracted distinct-chapter
 // count; resubmission of the same chapter stays open.
 func TestEditorReviewDistinctChapterCap(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, _ := register(t, "author", "id")
 	editorToken, _, _ := register(t, "reader", "id")
@@ -240,6 +244,7 @@ func TestEditorReviewDistinctChapterCap(t *testing.T) {
 // A taken-down (or deleted) original cannot spawn a licensed
 // fanfic, even if its license row is still enabled.
 func TestFanficOfTakenDownOriginalRefused(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, _ := register(t, "author", "id")
 	fanToken, _, _ := register(t, "reader", "id")

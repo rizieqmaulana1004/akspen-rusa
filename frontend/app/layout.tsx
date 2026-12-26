@@ -6,6 +6,7 @@ import { ConfirmProvider } from "@/components/ConfirmDialog";
 import { DropdownDismiss } from "@/components/DropdownDismiss";
 import { ChunkRecovery } from "@/components/ChunkRecovery";
 import { PwaRegister } from "@/components/PwaRegister";
+import { MustChangePasswordGate } from "@/components/MustChangePasswordGate";
 import { PengumumanPopup } from "@/components/PengumumanPopup";
 import { ScraperDeterrent } from "@/components/ScraperDeterrent";
 import { SCRAPER_NOTICE_HTML } from "@/lib/scraperDeterrent";
@@ -92,6 +93,15 @@ export const viewport: Viewport = {
 // the manual choice up on first paint — no wrong-theme flash.
 const themeInitScript = `(function(){try{var ck=function(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null;};var dom=function(){var h=location.hostname.toLowerCase();if(h==="localhost"||h.slice(-10)===".localhost")return"; domain=localhost";if(/^[0-9.]+$/.test(h)||h.indexOf(":")>=0)return"";var p=h.replace(/^(studio|www)\\./,"");return p.indexOf(".")>=0?"; domain=."+p:"";};var wr=function(n,v){document.cookie=n+"="+v+"; path=/; max-age=31536000; SameSite=Lax"+(location.protocol==="https:"?"; Secure":"")+dom();};var t=ck("novelovia-theme")||localStorage.getItem("novelovia-theme")||localStorage.getItem("aksara-theme");if(t==="dark"||t==="light"){wr("novelovia-theme",t);}var mq=window.matchMedia("(prefers-color-scheme: dark)");if(t==="dark"||(!t&&mq.matches)){document.documentElement.classList.add("dark");}if(mq.addEventListener){mq.addEventListener("change",function(e){if(!ck("novelovia-theme")&&!localStorage.getItem("novelovia-theme")&&!localStorage.getItem("aksara-theme")){document.documentElement.classList.toggle("dark",e.matches);}});}}catch(e){}})();`;
 
+// Early hydration guard (React #418, 2026-12-26): a tab left open
+// across a deploy, or an extension/auto-translate rewriting text
+// before React hydrates, makes the server HTML mismatch the JS.
+// ChunkRecovery's effect registers too late to see that error, so
+// this inline listener is installed in <head> before any chunk
+// runs: one guarded reload (same sessionStorage guard as
+// lib/chunkRecovery) fetches a consistent HTML + chunk pair.
+const hydrationGuardScript = `(function(){try{window.addEventListener("error",function(e){var m=String((e&&e.message)||"");if(!/Minified React error #(418|423|425)\\b|Hydration failed|server rendered HTML didn't match|Text content does not match/i.test(m))return;try{var k="novelovia_chunk_reload_at";var last=Number(sessionStorage.getItem(k)||0);if(last&&Date.now()-last<30000)return;sessionStorage.setItem(k,String(Date.now()));}catch(_){}location.reload();},true);}catch(_){}})();`;
+
 export default async function RootLayout({
   children,
 }: {
@@ -100,10 +110,15 @@ export default async function RootLayout({
   return (
     <html
       lang="id"
+      // Indonesian-only site: browser auto-translate rewriting text
+      // nodes before hydration is a classic React #418 trigger.
+      translate="no"
       suppressHydrationWarning
       className={`${body.variable} ${reader.variable}`}
     >
       <head>
+        <meta name="google" content="notranslate" />
+        <script dangerouslySetInnerHTML={{ __html: hydrationGuardScript }} />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         {/* Scroll-reveal starts hidden; keep content visible without JS. */}
         <noscript>
@@ -126,8 +141,10 @@ export default async function RootLayout({
                   <DropdownDismiss />
                   <PwaRegister />
                   <ChunkRecovery />
-                  <PengumumanPopup />
-                  <AppShell>{children}</AppShell>
+                  <MustChangePasswordGate>
+                    <PengumumanPopup />
+                    <AppShell>{children}</AppShell>
+                  </MustChangePasswordGate>
                 </ConfirmProvider>
             </LibraryProvider>
           </AuthProvider>

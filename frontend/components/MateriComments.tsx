@@ -131,7 +131,7 @@ export function MateriComments({ slug }: { slug: string }) {
         )}
         <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md bg-ink/[0.05] px-4 py-3 dark:bg-white/[0.07]">
           <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-            <span className="min-w-0 break-words font-bold">{c.author.display_name}</span>
+            <span className="min-w-0 break-words font-bold">{`${c.author.display_name} `}</span>
             {(c.author.role === "admin" || c.author.role === "super_admin") && (
               <span className="rounded-full bg-ice-calm px-2 py-0.5 text-[11px] font-bold text-white">
                 Admin
@@ -185,12 +185,13 @@ export function MateriComments({ slug }: { slug: string }) {
   return (
     <section aria-label="Komentar" className="mt-12 border-t border-ink/10 pt-8 dark:border-white/10">
       <h2 className="aks-section-title">
-        Komentar{total > 0 ? ` (${total})` : ""}
+        {`Komentar${total > 0 ? ` (${total})` : ""}`}
       </h2>
 
       {authLoading ? null : user ? (
         <div className="mt-5">
-          <textarea value={draft} rows={3} maxLength={1000}
+          <label htmlFor="komentar-materi" className="sr-only">Tulis komentar</label>
+          <textarea id="komentar-materi" value={draft} rows={3} maxLength={1000}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Tulis komentar atau pertanyaan soal materi ini…"
             className="aks-input w-full resize-y" />
@@ -207,22 +208,26 @@ export function MateriComments({ slug }: { slug: string }) {
         </div>
       ) : (
         <p className="mt-4 text-sm text-ink/70 dark:text-white/70">
-          <Link href={`/login?next=/materi/${slug}`} className="font-bold text-ice-deep dark:text-ice-bright">
+          <Link href={`/login?next=/materi/${slug}`} className="inline-flex min-h-[44px] items-center font-bold text-ice-deep dark:text-ice-bright">
             Masuk
-          </Link>{" "}
-          dulu buat ikut komentar.
+          </Link>{" atau "}
+          <Link href={`/register?next=/materi/${slug}`} className="inline-flex min-h-[44px] items-center font-bold text-ice-deep dark:text-ice-bright">
+            Daftar
+          </Link>
+          {" dulu buat ikut komentar."}
         </p>
       )}
 
       {error && (
-        <p role="alert" className="mt-4 text-sm font-semibold text-red-600 dark:text-red-400">
-          {error}
-        </p>
+        <div role="alert" className="mt-4 flex flex-wrap items-center gap-3">
+          <p className="text-sm font-semibold text-red-600 dark:text-red-400">{error}</p>
+          <button type="button" className="aks-btn-secondary" onClick={() => { setLoading(true); void load(); }}>Coba Lagi</button>
+        </div>
       )}
 
       {loading ? (
-        <p className="mt-6 text-sm text-ink/60 dark:text-white/60">Memuat komentar…</p>
-      ) : comments.length === 0 ? (
+        <p role="status" className="mt-6 text-sm text-ink/60 dark:text-white/60">Memuat komentar…</p>
+      ) : error && comments.length === 0 ? null : comments.length === 0 ? (
         <p className="mt-6 text-sm text-ink/60 dark:text-white/60">
           Belum ada komentar. Jadi yang pertama bertanya atau berbagi.
         </p>

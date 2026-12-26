@@ -10,6 +10,8 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -19,6 +21,9 @@ import (
 	"time"
 )
 
+// insertAccessCode menulis baris plaintext lama (code_hash NULL)
+// seperti sebelum 000118: registrasi harus tetap menerimanya dan
+// meng-upgrade-nya ke hash.
 func insertAccessCode(t *testing.T, code string, maxUses *int,
 	active bool, expiresAt *time.Time) string {
 	t.Helper()
@@ -35,10 +40,12 @@ func insertAccessCode(t *testing.T, code string, maxUses *int,
 
 func accessCodeUsedCount(t *testing.T, code string) int {
 	t.Helper()
+	sum := sha256.Sum256([]byte("akspen-access-code:v1:" + code))
 	var n int
 	if err := testPool.QueryRow(context.Background(),
-		`SELECT used_count FROM akspen_access_codes WHERE code = $1`,
-		code).Scan(&n); err != nil {
+		`SELECT used_count FROM akspen_access_codes
+		  WHERE code = $1 OR code_hash = $2`,
+		code, hex.EncodeToString(sum[:])).Scan(&n); err != nil {
 		t.Fatalf("used_count %s: %v", code, err)
 	}
 	return n
@@ -234,6 +241,29 @@ func TestAdminAccessCodesCRUD(t *testing.T) {
 		t.Fatalf("generated code shape: %v", generated)
 	}
 
+	// Tersimpan hanya hash: kolom code NULL, audit tanpa plaintext.
+	var storedCode *string
+	var storedHash, auditDetails string
+	if err := testPool.QueryRow(context.Background(),
+		`SELECT code, code_hash FROM akspen_access_codes WHERE id = $1`,
+		generated["id"]).Scan(&storedCode, &storedHash); err != nil {
+		t.Fatal(err)
+	}
+	genSum := sha256.Sum256([]byte(
+		"akspen-access-code:v1:" + generated["code"].(string)))
+	if storedCode != nil || storedHash != hex.EncodeToString(genSum[:]) {
+		t.Fatalf("stored code=%v hash=%q, want NULL + hash", storedCode, storedHash)
+	}
+	if err := testPool.QueryRow(context.Background(),
+		`SELECT details::text FROM admin_audit_log
+		  WHERE action = 'access_code.create' AND target_id = $1`,
+		generated["id"]).Scan(&auditDetails); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(auditDetails, generated["code"].(string)) {
+		t.Fatalf("audit leaks plaintext code: %s", auditDetails)
+	}
+
 	// Custom unlimited code with expiry; duplicate + bad format.
 	custom := "GRUP-" + suffix
 	expires := time.Now().Add(48 * time.Hour).UTC().Format(time.RFC3339)
@@ -259,6 +289,12 @@ func TestAdminAccessCodesCRUD(t *testing.T) {
 	if res.status != 400 ||
 		res.body["error"] != "invalid_access_code_format" {
 		t.Fatalf("bad format code: %d %s", res.status, res.raw)
+	}
+	res = do(t, "POST", "/api/v1/admin/akspen-access-codes", adminAccess,
+		map[string]any{"code": "PENDEK1"})
+	if res.status != 400 ||
+		res.body["error"] != "invalid_access_code_format" {
+		t.Fatalf("short custom code: %d %s", res.status, res.raw)
 	}
 	res = do(t, "POST", "/api/v1/admin/akspen-access-codes", adminAccess,
 		map[string]any{"max_uses": 0})
@@ -287,6 +323,12 @@ func TestAdminAccessCodesCRUD(t *testing.T) {
 	}
 	if listed == nil || listed["used_count"] != float64(1) {
 		t.Fatalf("listed custom code: %v", listed)
+	}
+	// Daftar tidak menampilkan plaintext lagi: termasker + hint.
+	if strings.Contains(res.raw, custom) ||
+		!strings.HasPrefix(listed["code"].(string), "••••") ||
+		listed["code_hint"] != custom[len(custom)-4:] {
+		t.Fatalf("listed code must be masked: %v", listed)
 	}
 	uses, _ := listed["uses"].([]any)
 	if len(uses) != 1 {
@@ -410,7 +452,25 @@ func TestAdminCreateUserRoles(t *testing.T) {
 		if login.status != 200 {
 			t.Fatalf("created %s login: %d %s", role, login.status, login.raw)
 		}
-		created[role]["_access"] = login.body["access_token"]
+		// Akun buatan admin wajib ganti password awal (000119):
+		// login membawa flag, endpoint lain 403 sampai diganti.
+		loginUser, _ := login.body["user"].(map[string]any)
+		if loginUser["must_change_password"] != true {
+			t.Fatalf("created %s must_change_password: %v", role, loginUser)
+		}
+		access := login.body["access_token"].(string)
+		if res := do(t, "GET", "/api/v1/me/notifications", access, nil); res.status != 403 ||
+			res.body["error"] != "password_change_required" {
+			t.Fatalf("created %s gated: %d %s", role, res.status, res.raw)
+		}
+		if res := do(t, "POST", "/api/v1/me/change-password", access,
+			map[string]any{
+				"current_password": "password-panel-123",
+				"new_password":     "password-baru-panel-456",
+			}); res.status != 200 {
+			t.Fatalf("created %s change password: %d %s", role, res.status, res.raw)
+		}
+		created[role]["_access"] = access
 	}
 	// Stored mapping: member = author/reader, staff as themselves.
 	if u := created["member"]; u["stored_role"] != "author" ||
@@ -448,6 +508,13 @@ func TestAdminCreateUserRoles(t *testing.T) {
 	}
 	login := do(t, "POST", "/api/v1/auth/login", "", map[string]any{
 		"email": body["email"], "password": "password-panel-123"})
+	if res := do(t, "POST", "/api/v1/me/change-password",
+		login.body["access_token"].(string), map[string]any{
+			"current_password": "password-panel-123",
+			"new_password":     "password-baru-panel-456",
+		}); res.status != 200 {
+		t.Fatalf("admin with perms change password: %d %s", res.status, res.raw)
+	}
 	if res := do(t, "GET", "/api/v1/admin/users",
 		login.body["access_token"].(string), nil); res.status != 200 {
 		t.Fatalf("admin with users_list grant: %d %s", res.status, res.raw)

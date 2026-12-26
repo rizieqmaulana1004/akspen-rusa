@@ -44,6 +44,12 @@ var permissionLabels = map[adminAction][2]string{
 	actionSuspendUser:            {"Tangguhkan pengguna", "Ban/suspend users"},
 	actionTaxonomyManage:         {"Kelola kategori Novel", "Manage novel categories"},
 	actionContentModeration:      {"Moderasi konten", "Content moderation"},
+	actionMaterialsWrite:         {"Studio Materi (tulis/kelola materi)", "Material Studio (write/manage materials)"},
+	actionExamsManage:            {"Kelola ujian & praktik", "Manage exams & practice"},
+	actionBadgesManage:           {"Kelola jalur badge", "Manage badge paths"},
+	actionEmailManage:            {"Panel Email (kirim & inbox)", "Email panel (send & inbox)"},
+	actionBankManage:             {"Bank data & pengumuman", "Data bank & announcements"},
+	actionDashboardRead:          {"Dashboard Ringkasan (member & copas)", "Summary dashboard (members & copy detection)"},
 	actionAccessCodesManage:      {"Kelola kode akses registrasi", "Manage registration access codes"},
 	actionPayoutsManage:          {"Konfirmasi Penarikan", "Confirm withdrawals"},
 	actionChatManage:             {"Kelola chat dukungan", "Manage support chat"},
@@ -274,8 +280,9 @@ func (s *server) createAdmin(w http.ResponseWriter, r *http.Request) {
 	err = tx.QueryRow(ctx,
 		`INSERT INTO users (display_name, full_name, username, email,
 		                    password_hash, role,
-		                    preferred_language, email_verified_at)
-		 VALUES ($1, $1, $4, $2, $3, 'admin', 'id', now())
+		                    preferred_language, email_verified_at,
+		                    must_change_password)
+		 VALUES ($1, $1, $4, $2, $3, 'admin', 'id', now(), true)
 		 RETURNING id::text, created_at`, name, email, string(hash),
 		usernameArg).
 		Scan(&id, &createdAt)
@@ -579,13 +586,14 @@ func (s *server) createAdminUser(w http.ResponseWriter, r *http.Request) {
 	usr, err := scanAdminUser(tx.QueryRow(ctx,
 		`INSERT INTO users (display_name, full_name, account_type, username,
 		                    email, password_hash, role,
-		                    preferred_language, email_verified_at)
-		 VALUES ($1, $1, $5, $6, $2, $3, $4, 'id', now())
+		                    preferred_language, email_verified_at,
+		                    must_change_password)
+		 VALUES ($1, $1, $5, $6, $2, $3, $4, 'id', now(), true)
 		 RETURNING id::text, display_name, full_name, account_type,
 		           username::text, email::text, role,
 		           CASE WHEN role = 'author' AND account_type = 'reader'
 		                THEN ARRAY['author'] ELSE '{}'::text[] END,
-		           created_at`,
+		           created_at, false`,
 		fullName, email, string(hash), storedRole, accountType,
 		usernameArg))
 	if err != nil {
@@ -616,6 +624,7 @@ func (s *server) createAdminUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	usr.AkspenRole = akspenRole
+	usr.PermissionsCustom = customPerms
 	verified := true
 	usr.EmailVerified = &verified
 	writeJSON(w, http.StatusCreated, map[string]any{"user": usr})

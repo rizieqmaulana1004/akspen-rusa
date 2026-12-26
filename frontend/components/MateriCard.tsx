@@ -12,7 +12,7 @@
 import Link from "@/components/LocaleLink";
 import { MateriCover } from "@/components/MateriCover";
 import { materiTypeLabel, type AkspenMaterial } from "@/lib/akspen";
-import { MATERI_AUTHOR } from "@/lib/akspenMateri";
+import { MATERI_AUTHOR, materiBodyWordCount, materiDurationLabel } from "@/lib/akspenMateri";
 
 function ClockIcon() {
   return (
@@ -53,16 +53,27 @@ function TagIcon() {
 export function MateriCard({ materi }: { materi: AkspenMaterial }) {
   // Tipe dinamis dari admin; materi yang belum bertipe memakai
   // temanya supaya baris statistik tidak kosong.
-  const typeLabel = materiTypeLabel(materi) || materi.theme;
+  const typeLabel = materiTypeLabel(materi) || materi.theme.trim() || "Materi";
   const metaLine =
-    materi.theme && materi.theme !== typeLabel
-      ? `${MATERI_AUTHOR} · ${materi.theme}`
+    materi.theme.trim() && materi.theme.trim() !== typeLabel
+      ? `${MATERI_AUTHOR} · ${materi.theme.trim()}`
       : MATERI_AUTHOR;
+  const duration = materiDurationLabel(materiBodyWordCount(materi.body), materi.duration);
+  const ariaLabel = [
+    materi.title.trim() || "Materi AKSPEN RUSA",
+    `tipe ${typeLabel}`,
+    materi.theme.trim(),
+    materi.level.trim(),
+    duration ? `durasi ${duration}` : "",
+    "Lihat Detail",
+  ]
+    .filter(Boolean)
+    .join(", ");
   return (
     <article className="aks-novel-card group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-ink/10 bg-white shadow-card dark:border-white/10 dark:bg-graphite-surface">
       <Link
         href={`/materi/${materi.slug}`}
-        aria-label={`${materi.title}, tipe ${typeLabel}, ${materi.theme}, ${materi.level}${materi.duration ? `, durasi ${materi.duration}` : ""} — Lihat Detail`}
+        aria-label={ariaLabel}
         className="flex w-full flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ice"
       >
         <span className="relative block overflow-hidden">
@@ -77,33 +88,39 @@ export function MateriCard({ materi }: { materi: AkspenMaterial }) {
           >
             {/* Level: pill kanan atas, posisi pill rating novel. */}
             {materi.level && (
-              <span className="absolute right-2 top-2 max-w-[calc(100%-1rem)] truncate rounded-full bg-ice-calm px-2 py-1 text-[11px] font-bold leading-none text-white">
+              <span className="absolute right-2 top-2 max-w-[calc(100%-1rem)] break-words rounded-2xl bg-ice-calm px-2 py-1 text-center text-[11px] font-bold leading-tight text-white">
                 {materi.level}
               </span>
             )}
           </span>
         </span>
         <span className="flex flex-1 flex-col px-3 pb-3 pt-2.5">
-          <span className="line-clamp-2 min-h-[2.625rem] break-words text-[15px] font-semibold leading-snug text-ink dark:text-white">
+          <span className="line-clamp-3 min-h-[2.625rem] break-words text-[15px] font-semibold leading-snug text-ink dark:text-white">
             {materi.title}
           </span>
-          <span className="mt-0.5 block truncate text-[12px] leading-snug text-ink/55 dark:text-white/55">
+          {/* Metadata tidak dipotong ellipsis: penulis · tema
+              turun baris seutuhnya, durasi/tipe membungkus di
+              kolomnya masing-masing. Kartu HP sempit sebelumnya
+              memotong ketiganya. */}
+          <span className="mt-0.5 block break-words text-[12px] leading-snug text-ink/55 dark:text-white/55">
             {metaLine}
           </span>
           {/* Statistik materi, posisi like/view kartu novel:
               durasi kiri, tipe materi kanan. */}
-          <span className="mt-auto flex items-center justify-between gap-2 pt-1.5 text-[13px] tabular-nums text-ink/60 dark:text-white/60">
-            <span className="flex min-w-0 max-w-[48%] items-center gap-1.5">
-              <span className="shrink-0 text-ice-deep dark:text-ice">
+          {/* Durasi dan tipe bertumpuk selebar kartu: berdampingan
+              di kartu HP sempit membuat kata terbelah di tengah. */}
+          <span className="mt-auto flex flex-col items-start gap-1 pt-1.5 text-[13px] tabular-nums text-ink/60 dark:text-white/60">
+            <span className="flex min-w-0 items-start gap-1.5">
+              <span className="mt-px shrink-0 text-ice-deep dark:text-ice">
                 <ClockIcon />
               </span>
-              <span className="truncate">{materi.duration || "—"}</span>
+              <span className="min-w-0 break-words">{duration || "—"}</span>
             </span>
-            <span className="flex min-w-0 max-w-[52%] items-center gap-1.5">
-              <span className="shrink-0 text-ice-deep dark:text-ice">
+            <span className="flex min-w-0 items-start gap-1.5">
+              <span className="mt-px shrink-0 text-ice-deep dark:text-ice">
                 <TagIcon />
               </span>
-              <span className="truncate">{typeLabel}</span>
+              <span className="min-w-0 break-words">{typeLabel}</span>
             </span>
           </span>
         </span>

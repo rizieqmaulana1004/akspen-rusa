@@ -122,6 +122,7 @@ func chapterBodyOf(t *testing.T, chapterID string) string {
 }
 
 func TestLiveChapterWordFloorAllPaths(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	base := wordFloorBase(t)
 	authorToken, _, _ := register(t, "author", "id")
 	slug := fmt.Sprintf("wordfloor-novel-%d", time.Now().UnixNano())
@@ -362,6 +363,7 @@ func TestLiveChapterWordFloorAllPaths(t *testing.T) {
 // draft, and accepting it (which publishes) is rejected with
 // counts — escrow/milestone state untouched.
 func TestTranslatorMilestoneWordFloor(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	base := wordFloorBase(t)
 	authorToken, _, author := register(t, "author", "id")
 	translatorToken, _, _ := register(t, "reader", "en")

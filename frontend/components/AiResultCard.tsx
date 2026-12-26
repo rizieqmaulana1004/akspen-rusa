@@ -202,7 +202,7 @@ export function AiPromptCard({ reply }: { reply: string }) {
         <p className="flex flex-wrap items-center gap-2">
           {tema ? (
             <span className="rounded-full bg-ice-soft px-3 py-1 text-[12px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-              {tema}
+              {`${tema} `}
             </span>
           ) : null}
           {target ? (

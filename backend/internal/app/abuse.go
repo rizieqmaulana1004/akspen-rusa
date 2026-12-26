@@ -30,6 +30,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"regexp"
 	"sort"
 	"strconv"
@@ -2588,11 +2589,68 @@ func (s *server) abuseStats(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// sameSiteHost compares two hosts ignoring the well-known
+// api./studio./www. subdomains this platform serves from, so a
+// Referer from the site itself matches the API host.
+func sameSiteHost(a, b string) bool {
+	strip := func(h string) string {
+		h = strings.ToLower(strings.TrimSpace(h))
+		if i := strings.LastIndex(h, ":"); i > 0 {
+			h = h[:i]
+		}
+		for _, prefix := range []string{"api.", "studio.", "www."} {
+			h = strings.TrimPrefix(h, prefix)
+		}
+		return h
+	}
+	return strip(a) != "" && strip(a) == strip(b)
+}
+
+// honeypotShouldPunish reports whether a hit on the hidden
+// "Full export" canary may flag/throttle the caller. The route
+// itself never exports anything (plain 404), but punishing
+// every hit is abusable: any site can embed the URL as an
+// <img>/iframe and get a visitor's IP throttled for 24h, and
+// link scanners/prefetchers fetch hidden links innocently.
+// Only navigation-like hits count — a crawler following the
+// hidden footer link, or a script fetching the route directly:
+//   - prefetch/prerender: never;
+//   - Sec-Fetch-Dest other than document/empty (image, iframe,
+//     script, ...): an embed, not a crawler following a link;
+//   - Sec-Fetch-Site cross-site, or a Referer from another
+//     site: the visitor was sent here by a third party.
+func honeypotShouldPunish(r *http.Request) bool {
+	if isPrefetchRequest(r) {
+		return false
+	}
+	switch dest := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Dest"))); dest {
+	case "", "document", "empty":
+	default:
+		return false
+	}
+	if strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")), "cross-site") {
+		return false
+	}
+	if referer := strings.TrimSpace(r.Header.Get("Referer")); referer != "" {
+		if parsed, err := url.Parse(referer); err == nil && parsed.Host != "" &&
+			!sameSiteHost(parsed.Host, r.Host) {
+			return false
+		}
+	}
+	return true
+}
+
 // honeypotCatalog: GET /internal/full-catalog-export — a canary
-// route no human UI links to (hidden, nofollow). Hitting it is a
-// strong scraper signal: flag the account (if any), throttle the
-// IP hash, answer 404.
+// route no human UI links to (hidden, nofollow). A
+// navigation-like hit is a strong scraper signal: flag the
+// account (if any), throttle the IP hash, answer 404. Embeds,
+// prefetches, and cross-site sends get the same 404 with no
+// flag/throttle (honeypotShouldPunish).
 func (s *server) honeypotCatalog(w http.ResponseWriter, r *http.Request) {
+	if !honeypotShouldPunish(r) {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
 	ip := clientIP(r, trustedProxies())
 	ipHash := signalHash("ip", ip)
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)

@@ -13,11 +13,10 @@ const detail = readFileSync(
   "utf8",
 );
 
-test("offer sends structured chat message to the author", () => {
-  assert.ok(src.includes("startDirectChat("), "uses existing direct chat");
-  assert.ok(src.includes("novel.author.id"), "addressed to novel author");
-  assert.ok(src.includes("offerRoleEditor") && src.includes("offerRoleIllustrator") && src.includes("offerRoleReader"), "editor/illustrator/reader roles");
-  assert.ok(src.includes("/chat?c="), "success links into the conversation");
+test("penawaran jasa mati: ServiceOffer stub, chat 404", () => {
+  assert.ok(src.includes("export {};"), "ServiceOffer stub kosong");
+  const chat = readFileSync(join(root, "app/chat/page.tsx"), "utf8");
+  assert.ok(chat.includes("notFound()"), "/chat 404");
 });
 
 test("detail menu: collection + report only; fanfic/offer removed (AKSPEN)", () => {

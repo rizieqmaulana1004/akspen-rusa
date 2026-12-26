@@ -25,6 +25,9 @@ import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { withLocale } from "@/lib/locale";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { ModalShell } from "@/components/ModalShell";
+import { deleteMyAccount } from "@/lib/platformApi";
+import { useRouter } from "next/navigation";
 import { useConfirm } from "@/components/ConfirmDialog";
 import {
   Alert,
@@ -109,6 +112,16 @@ function userFromResponse(data: unknown, fallback: User): User | null {
           ? "id"
           : fallback.preferredLanguage,
     showAdultContent: fallback.showAdultContent,
+    pendingEmail:
+      typeof raw.pending_email === "string" || raw.pending_email === null
+        ? (raw.pending_email as string | null)
+        : typeof raw.pendingEmail === "string" || raw.pendingEmail === null
+          ? (raw.pendingEmail as string | null)
+          : fallback.pendingEmail,
+    mustChangePassword:
+      typeof raw.must_change_password === "boolean"
+        ? raw.must_change_password
+        : fallback.mustChangePassword,
   };
 }
 
@@ -126,7 +139,7 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section id={id} className="border-t aks-divider py-8 first:border-t-0 first:pt-2">
+    <section id={id} className="scroll-mt-28 border-t aks-divider py-8 first:border-t-0 first:pt-2">
       <h2 className="aks-section-title">{title}</h2>
       <p className="aks-meta mt-1.5 max-w-xl">{hint}</p>
       <div className={`mt-5 min-w-0 ${wide ? "" : "max-w-xl"}`}>{children}</div>
@@ -155,7 +168,8 @@ function StateNote({ state }: { state: FormState }) {
 export function PengaturanClient() {
   const { t, lang } = useI18n();
   const id = lang === "id";
-  const { user, loading, updateUser } = useAuth();
+  const { user, loading, updateUser, logout } = useAuth();
+  const router = useRouter();
   const confirm = useConfirm();
   useEffect(() => {
     document.title = `${t.tabSettings} — AKSPEN RUSA`;
@@ -178,10 +192,21 @@ export function PengaturanClient() {
     if (bannerDraft) URL.revokeObjectURL(bannerDraft.preview);
   }, [bannerDraft]);
   const [profileState, setProfileState] = useState<FormState>(IDLE);
+  // Avatar dipilih dulu, dipratinjau, baru disimpan (sama kayak
+  // banner) — tidak langsung terunggah saat file dipilih.
+  const [avatarDraft, setAvatarDraft] = useState<{ file: File; preview: string } | null>(null);
+  useEffect(() => () => {
+    if (avatarDraft) URL.revokeObjectURL(avatarDraft.preview);
+  }, [avatarDraft]);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deleteState, setDeleteState] = useState<FormState>(IDLE);
 
   const [email, setEmail] = useState("");
   const [emailPassword, setEmailPassword] = useState("");
   const [emailState, setEmailState] = useState<FormState>(IDLE);
+  const [pendingEmailState, setPendingEmailState] = useState<FormState>(IDLE);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -313,6 +338,59 @@ export function PengaturanClient() {
     }
   };
 
+  // Validasi tautan sosial di sisi UI, sama dengan server:
+  // kosong boleh, terisi harus https valid; domain platform
+  // dicek longgar (subdomain resmi diterima).
+  const SOCIAL_HOSTS: Record<string, string[]> = {
+    instagram: ["instagram.com"],
+    x: ["x.com", "twitter.com"],
+    tiktok: ["tiktok.com"],
+    youtube: ["youtube.com", "youtu.be"],
+    facebook: ["facebook.com", "fb.com"],
+  };
+  const socialError = (key: string, value: string): string | null => {
+    const v = value.trim();
+    if (!v) return null;
+    let url: URL;
+    try {
+      url = new URL(v);
+    } catch {
+      return id ? "Tautan harus alamat https yang valid, contoh https://instagram.com/namamu." : "Link must be a valid https URL.";
+    }
+    if (url.protocol !== "https:") {
+      return id ? "Tautan harus diawali https://." : "Link must start with https://.";
+    }
+    const hosts = SOCIAL_HOSTS[key];
+    if (hosts && !hosts.some((h) => url.hostname === h || url.hostname.endsWith(`.${h}`))) {
+      return id ? `Tautan ini harus dari ${hosts[0]}.` : `This link must be from ${hosts[0]}.`;
+    }
+    return null;
+  };
+  const socialErrors = Object.fromEntries(
+    Object.entries(socialLinks)
+      .map(([key, value]) => [key, socialError(key, value)])
+      .filter(([, err]) => err !== null),
+  ) as Record<string, string>;
+  // Dirty profil: bandingkan isian dengan data sesi terakhir.
+  const profileDirty = Boolean(user) && (
+    displayName !== user!.displayName ||
+    penName !== (user!.penName ?? "") ||
+    bio !== (user!.bio ?? "") ||
+    phoneNumber !== (user!.phoneNumber ?? "") ||
+    JSON.stringify(Object.fromEntries(Object.entries(socialLinks).filter(([, v]) => v.trim() !== ""))) !==
+      JSON.stringify(user!.socialLinks ?? {}) ||
+    avatarDraft !== null ||
+    bannerDraft !== null
+  );
+  useEffect(() => {
+    if (!profileDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [profileDirty]);
+
   const submitProfile = async (e: FormEvent) => {
     e.preventDefault();
     const name = displayName.trim();
@@ -323,6 +401,11 @@ export function PengaturanClient() {
           ? "Nama tampilan minimal 2 karakter."
           : "Display name needs at least 2 characters.",
       });
+      return;
+    }
+    const firstSocialError = Object.values(socialErrors)[0];
+    if (firstSocialError) {
+      setProfileState({ kind: "error", message: firstSocialError });
       return;
     }
     const cleanSocial = Object.fromEntries(
@@ -383,14 +466,16 @@ export function PengaturanClient() {
         method: "PATCH",
         body: JSON.stringify({ email: next, current_password: emailPassword }),
       });
-      await syncUser(data, { email: next });
+      // Email utama belum berganti: alamat baru menunggu
+      // verifikasi di inbox barunya (pending_email).
+      await syncUser(data, { pendingEmail: next });
       setEmail("");
       setEmailPassword("");
       setEmailState({
         kind: "success",
         message: id
-          ? "Email tersimpan. Pakai email baru ini untuk masuk berikutnya."
-          : "Email saved. Use this new email the next time you sign in.",
+          ? `Tautan verifikasi dikirim ke ${next}. Email utamamu tetap ${user.email} sampai tautan itu dipakai.`
+          : `A verification link was sent to ${next}. Your main email stays ${user.email} until that link is used.`,
       });
     } catch (err) {
       setEmailState({ kind: "error", message: errorMessage(err) });
@@ -429,6 +514,9 @@ export function PengaturanClient() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
+      if (user?.mustChangePassword) {
+        updateUser({ ...user, mustChangePassword: false });
+      }
       setPasswordState({
         kind: "success",
         message: id
@@ -537,6 +625,7 @@ export function PengaturanClient() {
                 ["email", "Email"],
                 ["kata-sandi", t.settingsPassword],
                 ["data-saya", id ? "Data Saya" : "My Data"],
+                ["hapus-akun", t.deleteAccount],
               ] as const
             ).map(([secId, label], i) => (
               <li
@@ -757,10 +846,10 @@ export function PengaturanClient() {
             real basis beside it (or wrap as one full row below)
             instead of squeezing/floating. */}
         <div className="mb-6 flex flex-wrap items-center gap-4">
-          {resolveCoverUrl(user.avatarUrl) ? (
+          {avatarDraft || resolveCoverUrl(user.avatarUrl) ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img
-              src={resolveCoverUrl(user.avatarUrl) ?? ""}
+              src={avatarDraft?.preview ?? resolveCoverUrl(user.avatarUrl) ?? ""}
               alt={id ? "Foto profil" : "Profile photo"}
               className="h-20 w-20 shrink-0 rounded-full border aks-divider object-cover"
             />
@@ -779,7 +868,7 @@ export function PengaturanClient() {
               accept="image/jpeg,image/png,image/webp"
               className="sr-only"
               aria-label={id ? "Unggah foto profil" : "Upload profile photo"}
-              onChange={async (e) => {
+              onChange={(e) => {
                 const file = e.target.files?.[0];
                 e.target.value = "";
                 if (!file) return;
@@ -797,22 +886,8 @@ export function PengaturanClient() {
                   });
                   return;
                 }
-                const form = new FormData();
-                form.append("avatar", file);
-                setAvatarState({ kind: "pending" });
-                try {
-                  const data = await authFetch<unknown>("/api/v1/me/avatar", {
-                    method: "POST",
-                    body: form,
-                  });
-                  await syncUser(data, {});
-                  setAvatarState({
-                    kind: "success",
-                    message: id ? "Foto profil tersimpan." : "Profile photo saved.",
-                  });
-                } catch (err) {
-                  setAvatarState({ kind: "error", message: errorMessage(err) });
-                }
+                setAvatarState(IDLE);
+                setAvatarDraft({ file, preview: URL.createObjectURL(file) });
               }}
             />
             <div className="flex flex-wrap gap-2">
@@ -822,18 +897,54 @@ export function PengaturanClient() {
                 onClick={() => avatarInputRef.current?.click()}
                 className="aks-btn-secondary"
               >
-                {avatarState.kind === "pending"
+                {user.avatarUrl || avatarDraft
                   ? id
-                    ? "Mengunggah…"
-                    : "Uploading…"
-                  : user.avatarUrl
-                    ? id
-                      ? "Ganti Foto"
-                      : "Change Photo"
-                    : id
-                      ? "Unggah Foto"
-                      : "Upload Photo"}
+                    ? "Ganti Foto Profil"
+                    : "Change Profile Photo"
+                  : id
+                    ? "Unggah Foto Profil"
+                    : "Upload Profile Photo"}
               </button>
+              {avatarDraft ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={avatarState.kind === "pending"}
+                    onClick={async () => {
+                      const form = new FormData();
+                      form.append("avatar", avatarDraft.file);
+                      setAvatarState({ kind: "pending" });
+                      try {
+                        const data = await authFetch<unknown>("/api/v1/me/avatar", {
+                          method: "POST",
+                          body: form,
+                        });
+                        await syncUser(data, {});
+                        setAvatarDraft(null);
+                        setAvatarState({
+                          kind: "success",
+                          message: id ? "Foto profil tersimpan." : "Profile photo saved.",
+                        });
+                      } catch (err) {
+                        setAvatarState({ kind: "error", message: errorMessage(err) });
+                      }
+                    }}
+                    className="aks-btn-primary"
+                  >
+                    {avatarState.kind === "pending"
+                      ? id ? "Mengunggah…" : "Uploading…"
+                      : id ? "Simpan Foto Profil" : "Save Profile Photo"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={avatarState.kind === "pending"}
+                    onClick={() => setAvatarDraft(null)}
+                    className="aks-btn-ghost"
+                  >
+                    {t.cancel}
+                  </button>
+                </>
+              ) : null}
               {user.avatarUrl && (
                 <button
                   type="button"
@@ -866,7 +977,7 @@ export function PengaturanClient() {
                   }}
                   className="aks-btn-ghost"
                 >
-                  {id ? "Hapus Foto" : "Remove Photo"}
+                  {id ? "Hapus Foto Profil" : "Remove Profile Photo"}
                 </button>
               )}
             </div>
@@ -885,9 +996,9 @@ export function PengaturanClient() {
                 user.stats?.practiceRating
                   ? `${Math.round(user.stats.practiceRating)}%`
                   : "—",
-                "Rating",
+                "Rating Penilaian",
               ],
-              [user.achievements?.badges.length ?? 0, "Badge"],
+              [user.achievements?.badges.length ?? 0, "Badge Jalur"],
             ] as const
           ).map(([value, label]) => (
             <div key={label} className="min-w-0">
@@ -1014,14 +1125,27 @@ export function PengaturanClient() {
                 placeholder={placeholder}
                 maxLength={2048}
                 disabled={profileState.kind === "pending"}
+                aria-invalid={Boolean(socialErrors[key])}
+                aria-describedby={socialErrors[key] ? `settings-social-${key}-error` : undefined}
               />
+              {socialErrors[key] ? (
+                <p id={`settings-social-${key}-error`} role="alert" className="mt-1.5 text-sm font-medium text-danger dark:text-danger-bright">
+                  {socialErrors[key]}
+                </p>
+              ) : null}
             </div>
           ))}
 
+          {profileDirty ? (
+            <p role="status" className="mt-5 inline-flex rounded-full bg-warning-soft px-3 py-1.5 text-[13px] font-bold text-warning dark:bg-warning/15 dark:text-warning-bright">
+              {id ? "Ada perubahan profil belum tersimpan." : "You have unsaved profile changes."}
+            </p>
+          ) : null}
+          <div>
           <button
             type="submit"
-            disabled={profileState.kind === "pending"}
-            className="aks-btn-primary mt-5"
+            disabled={profileState.kind === "pending" || Object.keys(socialErrors).length > 0}
+            className="aks-btn-primary mt-3"
           >
             {profileState.kind === "pending"
               ? id
@@ -1031,6 +1155,7 @@ export function PengaturanClient() {
                 ? "Simpan Profil"
                 : "Save Profile"}
           </button>
+          </div>
           <StateNote state={profileState} />
         </form>
       </Section>
@@ -1040,8 +1165,8 @@ export function PengaturanClient() {
         title="Email"
         hint={
           id
-            ? "Email dipakai untuk masuk. Menggantinya perlu kata sandi saat ini."
-            : "Your email is how you sign in. Changing it needs your current password."
+            ? "Email dipakai untuk masuk. Menggantinya perlu kata sandi saat ini dan verifikasi di alamat baru."
+            : "Your email is how you sign in. Changing it needs your current password and verification at the new address."
         }
       >
         <p className="aks-meta">
@@ -1050,6 +1175,51 @@ export function PengaturanClient() {
             {user.email}
           </span>
         </p>
+        {user.pendingEmail ? (
+          <Alert tone="info" className="mt-4">
+            <p className="break-words">
+              {id
+                ? `Permintaan ganti email ke ${user.pendingEmail} menunggu verifikasi. Cek inbox alamat baru itu dan pakai tautannya; sampai saat itu masuk tetap memakai ${user.email}.`
+                : `An email change to ${user.pendingEmail} is awaiting verification. Use the link sent to that inbox; until then sign-in still uses ${user.email}.`}
+            </p>
+            <div className="mt-3">
+              <button
+                type="button"
+                disabled={pendingEmailState.kind === "pending"}
+                onClick={async () => {
+                  setPendingEmailState({ kind: "pending" });
+                  try {
+                    await authFetch<unknown>("/api/v1/me/email/pending", {
+                      method: "DELETE",
+                    });
+                    updateUser({ ...user, pendingEmail: null });
+                    setPendingEmailState({
+                      kind: "success",
+                      message: id
+                        ? "Permintaan ganti email dibatalkan."
+                        : "The email change request was cancelled.",
+                    });
+                  } catch (err) {
+                    setPendingEmailState({
+                      kind: "error",
+                      message: errorMessage(err),
+                    });
+                  }
+                }}
+                className="aks-btn-secondary"
+              >
+                {pendingEmailState.kind === "pending"
+                  ? id
+                    ? "Membatalkan…"
+                    : "Cancelling…"
+                  : id
+                    ? "Batalkan Permintaan"
+                    : "Cancel Request"}
+              </button>
+            </div>
+          </Alert>
+        ) : null}
+        <StateNote state={pendingEmailState} />
         <form onSubmit={submitEmail} noValidate className="mt-4">
           <label htmlFor="settings-email" className="aks-label">
             {id ? "Email baru" : "New email"}
@@ -1214,8 +1384,108 @@ export function PengaturanClient() {
         </button>
         <StateNote state={exportState} />
       </Section>
+
+      <Section
+        id="hapus-akun"
+        title={t.deleteAccount}
+        hint={
+          id
+            ? "Menghapus akun bersifat permanen. Unduh data saya dulu bila masih dibutuhkan."
+            : "Deleting your account is permanent. Download your data first if you still need it."
+        }
+      >
+        <button
+          type="button"
+          onClick={() => { setDeleteState(IDLE); setDeletePassword(""); setDeleteConfirmText(""); setDeleteOpen(true); }}
+          className="aks-btn-danger"
+        >
+          {t.deleteAccount}
+        </button>
+      </Section>
         </div>
       </div>
+      {deleteOpen ? (
+        <ModalShell
+          label={t.deleteAccount}
+          layer="confirm"
+          onClose={() => setDeleteOpen(false)}
+          closeDisabled={deleteState.kind === "pending"}
+        >
+          <h2 className="text-lg font-extrabold text-danger dark:text-danger-bright">
+            {t.deleteAccount}
+          </h2>
+          <form
+            className="mt-3"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setDeleteState({ kind: "pending" });
+              try {
+                await deleteMyAccount({
+                  password: deletePassword,
+                  confirm: deleteConfirmText.trim(),
+                });
+                await logout().catch(() => undefined);
+                router.push("/");
+              } catch {
+                setDeleteState({ kind: "error", message: t.deleteAccountError });
+              }
+            }}
+          >
+            <p className="text-sm leading-6 text-ink/85 dark:text-white/85">
+              {id
+                ? "Akun, profil, progres belajar, dan karya pribadimu akan dihapus dan tidak bisa dikembalikan."
+                : "Your account, profile, learning progress, and private works will be deleted and cannot be restored."}
+            </p>
+            <label htmlFor="pengaturan-delete-password" className="aks-label mt-4">
+              {t.deleteAccountPassword}
+            </label>
+            <PasswordInput
+              id="pengaturan-delete-password"
+              value={deletePassword}
+              onChange={(e) => setDeletePassword(e.target.value)}
+              autoComplete="current-password"
+              className="aks-input"
+            />
+            <label htmlFor="pengaturan-delete-confirm" className="aks-label mt-4">
+              {t.deleteAccountType}
+            </label>
+            <input
+              id="pengaturan-delete-confirm"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value.toUpperCase())}
+              autoComplete="off"
+              placeholder="HAPUS"
+              className="aks-input uppercase"
+            />
+            {deleteState.kind === "error" ? (
+              <p role="alert" className="mt-2 text-sm font-semibold text-danger dark:text-danger-bright">
+                {deleteState.message}
+              </p>
+            ) : null}
+            <div className="mt-5 flex gap-2.5">
+              <button
+                type="button"
+                disabled={deleteState.kind === "pending"}
+                onClick={() => setDeleteOpen(false)}
+                className="aks-btn-secondary flex-1"
+              >
+                {t.cancel}
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  deleteState.kind === "pending" ||
+                  deletePassword.length === 0 ||
+                  deleteConfirmText.trim().toUpperCase() !== "HAPUS"
+                }
+                className="aks-btn-danger-solid flex-1"
+              >
+                {deleteState.kind === "pending" ? t.submitting : t.deleteAccount}
+              </button>
+            </div>
+          </form>
+        </ModalShell>
+      ) : null}
     </div>
   );
 }

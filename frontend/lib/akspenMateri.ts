@@ -27,6 +27,7 @@ export function countWords(text: string): number {
 const HEADING_RE = /^#{1,3}\s+(.+)$/;
 const BOLD_LINE_RE = /^\*\*(.+)\*\*$/;
 const IMAGE_LINE_RE = /^!\[([^\]]*)\]\(([^)\s]+)\)$/;
+const IMAGE_INLINE_RE = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
 
 /** URL gambar yang aman dirender: unggahan sendiri / http(s). */
 export function isSafeMateriImageUrl(url: string): boolean {
@@ -111,6 +112,32 @@ export function parseMateriArticle(
     if (heading !== null) {
       flush();
       blocks.push({ type: "heading", text: heading });
+      continue;
+    }
+    // Gambar sisipan yang nempel di baris paragraf (disisipkan
+    // di tengah kalimat/kata dari editor, atau ada teks sesudah
+    // markdown gambar): pecah jadi teks-gambar-teks supaya kata
+    // di sekitarnya tidak tertelan markdown mentah dan gambar
+    // placeholder tidak memotong kalimat. URL tidak aman tetap
+    // teks literal seperti sebelumnya.
+    const inlineImages = [...line.matchAll(IMAGE_INLINE_RE)].filter((m) =>
+      isSafeMateriImageUrl(m[2]),
+    );
+    if (inlineImages.length > 0) {
+      flush();
+      let last = 0;
+      for (const match of inlineImages) {
+        const before = line.slice(last, match.index).trim();
+        if (before) blocks.push({ type: "text", text: before });
+        blocks.push({
+          type: "image",
+          alt: match[1].trim(),
+          url: match[2],
+        });
+        last = match.index + match[0].length;
+      }
+      const after = line.slice(last).trim();
+      if (after) blocks.push({ type: "text", text: after });
       continue;
     }
     buffer.push(rawLine);
@@ -218,4 +245,43 @@ export function materiWordCount(blocks: MateriBlock[]): number {
         : sum + countWords(block.type === "list" ? block.items.join(" ") : block.text),
     0,
   );
+}
+
+/** Kecepatan baca belajar yang masuk akal (kata/menit). */
+export const MATERI_WORDS_PER_MINUTE = 180;
+
+/**
+ * Durasi baca dari jumlah kata, bukan teks bebas admin yang
+ * bisa tidak masuk akal (5000 kata "1 menit"). Tanpa kata
+ * (isi belum ada) jatuh ke teks admin yang lolos saringan
+ * kewajaran, selain itu kosong.
+ */
+export function materiDurationMinutes(
+  words: number,
+  fallback = "",
+): number | null {
+  if (words > 0) return Math.max(1, Math.round(words / MATERI_WORDS_PER_MINUTE));
+  const match = /(\d+(?:[.,]\d+)?)\s*(jam|menit|detik)?/i.exec(fallback);
+  if (!match) return null;
+  const value = Number(match[1].replace(",", "."));
+  if (!Number.isFinite(value) || value <= 0) return null;
+  const unit = (match[2] ?? "menit").toLowerCase();
+  const minutes = unit === "jam" ? value * 60 : unit === "detik" ? value / 60 : value;
+  // Di luar 1 menit–4 jam dianggap data rusak, bukan durasi.
+  return minutes >= 1 && minutes <= 240 ? Math.round(minutes) : null;
+}
+
+export function materiDurationLabel(words: number, fallback = ""): string {
+  const minutes = materiDurationMinutes(words, fallback);
+  if (minutes === null) return "";
+  if (minutes < 60) return `±${minutes} menit`;
+  const jam = Math.floor(minutes / 60);
+  const sisa = minutes % 60;
+  return sisa ? `±${jam} jam ${sisa} menit` : `±${jam} jam`;
+}
+
+/** Kata dari body mentah (markdown gambar tidak dihitung). */
+export function materiBodyWordCount(body: string | null | undefined): number {
+  if (!body) return 0;
+  return countWords(body.replace(/!\[[^\]]*\]\([^)]*\)/g, " "));
 }

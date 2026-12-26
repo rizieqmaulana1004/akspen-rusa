@@ -302,6 +302,13 @@ const emailVerificationTTL = 24 * time.Hour
 // for the user inside tx (invalidating earlier unused ones) and
 // returns the raw token.
 func issueEmailVerificationToken(ctx context.Context, tx pgx.Tx, userID string) (string, error) {
+	return issueEmailVerificationTokenFor(ctx, tx, userID, nil)
+}
+
+// issueEmailVerificationTokenFor: target non-nil = token ganti
+// email (000119); token hanya mengesahkan pending_email yang
+// persis sama dengan targetnya.
+func issueEmailVerificationTokenFor(ctx context.Context, tx pgx.Tx, userID string, target *string) (string, error) {
 	raw, hash, err := newRefreshToken()
 	if err != nil {
 		return "", err
@@ -312,9 +319,10 @@ func issueEmailVerificationToken(ctx context.Context, tx pgx.Tx, userID string) 
 		return "", err
 	}
 	if _, err := tx.Exec(ctx,
-		`INSERT INTO email_verification_tokens (token_hash, user_id, expires_at)
-		 VALUES ($1, $2, $3)`,
-		hash, userID, time.Now().Add(emailVerificationTTL)); err != nil {
+		`INSERT INTO email_verification_tokens
+		   (token_hash, user_id, expires_at, target_email)
+		 VALUES ($1, $2, $3, $4)`,
+		hash, userID, time.Now().Add(emailVerificationTTL), target); err != nil {
 		return "", err
 	}
 	return raw, nil
@@ -539,14 +547,19 @@ type verifyEmailBody struct {
 // except a token whose account is already verified (double-clicked
 // mail link), which answers 200 already_verified. No session is
 // issued here — the user keeps the session from register/login.
+//
+// Token bertarget (000119, ganti email): hanya berlaku bila
+// pending_email akun masih persis target token; saat dipakai,
+// pending_email menjadi email utama + terverifikasi. Sebelum itu
+// email lama tetap email utama (login/reset tidak berubah).
 func (s *server) verifyEmail(w http.ResponseWriter, r *http.Request) {
-	token := strings.TrimSpace(r.URL.Query().Get("token"))
+	token := r.URL.Query().Get("token")
 	if r.Method == http.MethodPost {
 		var body verifyEmailBody
 		if !decodeStrict(w, r, &body, 4096, false) {
 			return
 		}
-		token = strings.TrimSpace(body.Token)
+		token = body.Token
 	}
 	if token == "" || len(token) > 200 {
 		writeError(w, http.StatusBadRequest, "invalid_verification_token")
@@ -559,24 +572,69 @@ func (s *server) verifyEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var userID string
+	var userID, currentEmail string
+	var targetEmail, pendingEmail *string
 	var expiresAt time.Time
 	var usedAt, verifiedAt sql.NullTime
 	err = tx.QueryRow(ctx,
-		`SELECT t.user_id::text, t.expires_at, t.used_at, u.email_verified_at
+		`SELECT t.user_id::text, t.expires_at, t.used_at,
+		        t.target_email::text, u.email::text,
+		        u.pending_email::text, u.email_verified_at
 		   FROM email_verification_tokens t
 		   JOIN users u ON u.id = t.user_id
 		  WHERE t.token_hash = $1
-		  FOR UPDATE OF t`, hashRefreshToken(token)).
-		Scan(&userID, &expiresAt, &usedAt, &verifiedAt)
+		  FOR UPDATE OF t, u`, hashRefreshToken(token)).
+		Scan(&userID, &expiresAt, &usedAt, &targetEmail,
+			&currentEmail, &pendingEmail, &verifiedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusBadRequest, "invalid_verification_token")
 		return
 	}
 	if err != nil {
-		// Transient DB failure is not a bad token: answer 500 so
-		// the client retries instead of treating the link as dead.
 		s.serverError(w, err)
+		return
+	}
+	if targetEmail != nil {
+		// Klik ulang sesudah berhasil: email utama sudah target.
+		if strings.EqualFold(currentEmail, *targetEmail) && verifiedAt.Valid {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"ok": true, "email_verified": true,
+				"already_verified": true, "email": currentEmail,
+			})
+			return
+		}
+		if pendingEmail == nil ||
+			!strings.EqualFold(*pendingEmail, *targetEmail) ||
+			usedAt.Valid || time.Now().After(expiresAt) {
+			writeError(w, http.StatusBadRequest, "invalid_verification_token")
+			return
+		}
+		if _, err := tx.Exec(ctx,
+			`UPDATE email_verification_tokens SET used_at = now()
+			  WHERE token_hash = $1`, hashRefreshToken(token)); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if _, err := tx.Exec(ctx,
+			`UPDATE users SET email = $2, email_verified_at = now(),
+			        pending_email = NULL,
+			        pending_email_requested_at = NULL,
+			        updated_at = now()
+			  WHERE id = $1`, userID, *targetEmail); err != nil {
+			if code := uniqueViolationCode(err); code != "" {
+				writeError(w, http.StatusConflict, code)
+				return
+			}
+			s.serverError(w, err)
+			return
+		}
+		if err := tx.Commit(ctx); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok": true, "email_verified": true, "email": *targetEmail,
+		})
 		return
 	}
 	if verifiedAt.Valid {
@@ -611,9 +669,11 @@ func (s *server) verifyEmail(w http.ResponseWriter, r *http.Request) {
 }
 
 // resendVerification issues a fresh verification token for the logged-in
-// user (invalidating the previous one) and emails it. Only with
-// APP_ENV=dev is the raw token also returned in the response
-// (see authResponse.VerificationToken).
+// user (invalidating the previous one) and emails it. Bila ada
+// pending_email (ganti email belum selesai, 000119), token baru
+// dikirim ke alamat pending itu; kalau tidak, ke email utama yang
+// belum terverifikasi. Only with APP_ENV=dev is the raw token also
+// returned in the response (see authResponse.VerificationToken).
 func (s *server) resendVerification(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	var body struct{}
@@ -628,19 +688,21 @@ func (s *server) resendVerification(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var verifiedAt sql.NullTime
+	var pendingEmail *string
 	if err := tx.QueryRow(ctx,
-		`SELECT email_verified_at FROM users WHERE id = $1 FOR UPDATE`, u.ID).
-		Scan(&verifiedAt); err != nil {
+		`SELECT email_verified_at, pending_email::text
+		   FROM users WHERE id = $1 FOR UPDATE`, u.ID).
+		Scan(&verifiedAt, &pendingEmail); err != nil {
 		s.serverError(w, err)
 		return
 	}
-	if verifiedAt.Valid {
+	if pendingEmail == nil && verifiedAt.Valid {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok": true, "email_verified": true, "already_verified": true,
 		})
 		return
 	}
-	token, err := issueEmailVerificationToken(ctx, tx, u.ID)
+	token, err := issueEmailVerificationTokenFor(ctx, tx, u.ID, pendingEmail)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -649,11 +711,16 @@ func (s *server) resendVerification(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	resp := map[string]any{"ok": true, "email_verified": false}
+	dest := u.Email
+	resp := map[string]any{"ok": true, "email_verified": verifiedAt.Valid}
+	if pendingEmail != nil {
+		dest = *pendingEmail
+		resp["pending_email"] = *pendingEmail
+	}
 	if exposeDevTokens() {
 		resp["verification_token"] = token
 	}
-	sendVerificationEmail(u.Email, token, s.frontendOriginForRequest(r))
+	sendVerificationEmail(dest, token, s.frontendOriginForRequest(r))
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -681,12 +748,13 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		`SELECT id::text, display_name, full_name, account_type, username::text,
 		        email::text, role, preferred_language,
 		        show_adult_content, password_hash,
-		        email_verified_at, suspended_at, suspended_until
+		        email_verified_at, suspended_at, suspended_until,
+		        pending_email::text, must_change_password
 		   FROM users WHERE email = $1 AND deleted_at IS NULL`, body.Email).
 		Scan(&u.ID, &u.DisplayName, &u.FullName, &u.AccountType, &u.Username,
 			&u.Email, &u.Role, &u.PreferredLanguage,
 			&u.ShowAdultContent, &passwordHash, &verifiedAt, &suspendedAt,
-			&suspendedUntil)
+			&suspendedUntil, &u.PendingEmail, &u.MustChangePassword)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		// Database unreachable/slow is not a wrong password:
 		// a 401 here reads as "session/credentials dead" and the
@@ -745,6 +813,8 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	// Best-effort — the session is already issued.
 	_ = s.presentSelfUser(r.Context(), &resp.User)
 	resp.User.EmailVerified = boolPtr(verifiedAt.Valid)
+	resp.User.PendingEmail = u.PendingEmail
+	resp.User.MustChangePassword = u.MustChangePassword
 	go s.recordAuthDeviceEvent(r, u.ID, "login")
 	s.writeAuthResponse(w, r, http.StatusOK, resp)
 }
@@ -911,12 +981,12 @@ func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 		`SELECT id::text, display_name, full_name, account_type, username::text,
 		        email::text, role, preferred_language,
 		        show_adult_content, email_verified_at, suspended_at,
-		        suspended_until
+		        suspended_until, pending_email::text, must_change_password
 		   FROM users WHERE id = $1 AND deleted_at IS NULL`, userID).
 		Scan(&u.ID, &u.DisplayName, &u.FullName, &u.AccountType, &u.Username,
 			&u.Email, &u.Role, &u.PreferredLanguage,
 			&u.ShowAdultContent, &verifiedAt, &suspendedAt,
-			&suspendedUntil); err != nil {
+			&suspendedUntil, &u.PendingEmail, &u.MustChangePassword); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			// Account deleted: the session really is over.
 			writeError(w, http.StatusUnauthorized, "invalid_refresh_token")
@@ -962,6 +1032,8 @@ func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 	resp.EmailVerified = verifiedAt.Valid
 	_ = s.presentSelfUser(ctx, &resp.User)
 	resp.User.EmailVerified = boolPtr(verifiedAt.Valid)
+	resp.User.PendingEmail = u.PendingEmail
+	resp.User.MustChangePassword = u.MustChangePassword
 	s.writeAuthResponse(w, r, http.StatusOK, resp)
 }
 

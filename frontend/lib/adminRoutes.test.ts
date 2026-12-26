@@ -26,10 +26,9 @@ test("legacy dashboard ?section= redirects to the real route", () => {
     legacyAdminRedirect("/admin", "?section=anti-abuse"),
     "/admin/anti-abuse",
   );
-  assert.equal(
-    legacyAdminRedirect("/admin", "?section=coin-events"),
-    "/admin/coin-events",
-  );
+  // Event/koin dihapus total: section lamanya ke panel aktif.
+  assert.equal(legacyAdminRedirect("/admin", "?section=coin-events"), "/admin");
+  assert.equal(legacyAdminRedirect("/admin", "?section=events"), "/admin");
   assert.equal(legacyAdminRedirect("/admin", "?section=users"), "/admin/users");
 });
 

@@ -1,12 +1,9 @@
-"use client";
+import { notFound } from "next/navigation";
 
-// Admin: content moderation list. Static sibling of [section]
-// (like hero/users) so the inspection pages can live under
-// /admin/moderation/[slug] and .../chapter/[chapterId] —
-// "Periksa" is a real page, not a modal (Maulana, 2026-12-16).
-
-import { AdminDashboardClient } from "@/components/AdminDashboardClient";
-
-export default function AdminModerationPage() {
-  return <AdminDashboardClient section="moderation" />;
+// Konsol admin lama warisan Novelovia dimatikan di AKSPEN RUSA
+// (2026-12-26): panel aktif hanya /admin (AdminBankData) dan
+// redirect bank-data/home. URL langsung section lama = 404,
+// pola sama seperti /admin/chat.
+export default function AdminLegacyRemovedPage() {
+  notFound();
 }

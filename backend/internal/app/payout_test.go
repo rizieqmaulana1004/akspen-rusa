@@ -55,6 +55,7 @@ func seedEarned(t *testing.T, userID string, coins int64, ageDays int, key strin
 }
 
 func TestPayoutEngineFlow(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	adminAccess, _ := makeStaff(t, "admin")
 	superAccess, _ := makeStaff(t, "super_admin")
@@ -265,6 +266,7 @@ func TestPayoutEngineFlow(t *testing.T) {
 }
 
 func TestPayoutPlagiarismDebtBlocks(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	superAccess, _ := makeStaff(t, "super_admin")
 	authorAccess, _, author := register(t, "author", "id")

@@ -59,22 +59,23 @@ test("grid base column cannot size to max-content (role-studio overflow)", () =>
   // (Antrean|Ruang Kerja|+|Statistik|Penawaran; translator
   // disamakan 2026-12-23, Ilustrator/VO diklasifikasi 2026-12-24).
   const writerHub = read("components/StudioHubClient.tsx");
-  assert.ok(writerHub.includes("<WriterStudio"), "writer uses tab studio");
-  assert.ok(
-    read("components/EditorStudioClient.tsx").includes("<EditorStudioFrame"),
-    "editor/translator use floating frame",
-  );
+  assert.ok(writerHub.includes("<WriterStudio"), "writer studio sastra");
+  // Studio role creator lain sudah dihapus: klien stub kosong,
+  // rutenya 404 (bukan frame melayang lagi).
   for (const file of [
+    "components/EditorStudioClient.tsx",
     "components/StudioVoiceClient.tsx",
     "components/StudioIllustratorClient.tsx",
   ]) {
-    const src = read(file);
-    assert.ok(src.includes("<CreatorStudioFrame"), `${file}: must use CreatorStudioFrame`);
-    assert.ok(!src.includes("<StudioShell"), `${file}: no sidebar shell`);
-    assert.ok(
-      !src.includes("overflow-x-auto pb-1 lg:flex-col"),
-      `${file}: role nav strip must be gone`,
-    );
+    assert.ok(read(file).includes("export {};"), `${file} stub`);
+  }
+  for (const route of [
+    "app/studio/editor/page.tsx",
+    "app/studio/translator/page.tsx",
+    "app/studio/illustrator/page.tsx",
+    "app/studio/voice/page.tsx",
+  ]) {
+    assert.ok(read(route).includes("notFound()"), `${route} 404`);
   }
 });
 
@@ -292,62 +293,26 @@ test("marketplace/gift closed in AKSPEN; reader bar stays; ID labels", () => {
   }
 });
 
-test("editor queue table + translator panes + voice upload preview (HP 390)", () => {
-  // Editor queue: compact table, row click opens review, no stacked
-  // Buku/Selesai/Buka buttons (Rizieq, 2026-12-22).
-  const queue = read("components/EditorQueue.tsx");
-  assert.ok(queue.includes("<table"));
-  assert.ok(queue.includes("table-fixed"));
-  assert.ok(queue.includes("onClick={open}"));
-  assert.ok(!queue.includes('t["estudio.queueBook"]'));
-  assert.ok(!queue.includes('t["estudio.queueOpen"]'));
-  // Rows stay one short line (Rizieq, 2026-12-22: "masih
-  // kepanjangan"): title truncates, status is a short badge,
-  // deadline is date-only, Selesai is a small icon button.
-  assert.ok(queue.includes('className="truncate text-[13px]'));
-  assert.ok(queue.includes('L("Baru", "New")'));
-  assert.ok(!queue.includes('t["estudio.stateOpen"]'));
-  assert.ok(queue.includes("h-11 w-11 items-center justify-center rounded-full"));
-  // The second Editor queue (Ruang Kerja panel) follows the same
-  // concise-table rule, not the old stacked list.
-  const panels = read("components/StudioRolePanels.tsx");
-  assert.ok(panels.includes('lang === "id" ? "Pekerjaan" : "Work"'));
-  assert.ok(panels.includes("w-full table-fixed border-collapse"));
-  // Submitted working copy stays honest (no flip back to unsent).
-  const workspace = read("components/EditorWorkspace.tsx");
-  assert.ok(workspace.includes("unsentChangedParagraphs"));
-  assert.ok(workspace.includes("Sudah terkirim sebagai saran"));
-  // Translator: one pane at a time on phones, capped QA, <700 warning.
-  const wb = read("components/TranslatorWorkbench.tsx");
-  assert.ok(wb.includes('pane === "source" ? "" : "hidden lg:block"'));
-  assert.ok(wb.includes('pane === "target" ? "" : "hidden lg:block"'));
-  assert.ok(wb.includes("summarizeQaList(qa.missingNumbers)"));
-  assert.ok(wb.includes("belowFloor"));
+test("antrean editor/translator/voice mati; invalid_state tetap jujur", () => {
+  for (const file of [
+    "components/EditorQueue.tsx",
+    "components/StudioRolePanels.tsx",
+    "components/EditorWorkspace.tsx",
+    "components/TranslatorWorkbench.tsx",
+    "components/VoiceRecordingRoom.tsx",
+    "components/VoiceDeliveries.tsx",
+    "components/RoleProfileSettings.tsx",
+    "components/VoiceAudioPlayer.tsx",
+  ]) {
+    assert.ok(read(file).includes("export {};"), `${file} stub kosong`);
+  }
   // invalid_state is a state conflict, not form validation.
   const mpUi = read("components/MarketplaceUi.tsx");
   assert.ok(mpUi.includes('case "invalid_state":'));
   assert.ok(mpUi.includes("t.errInvalidState"));
-  // Voice: upload stages a preview, never sends on file pick;
-  // accept confirms; play label says play, not "read now".
-  const room = read("components/VoiceRecordingRoom.tsx");
-  assert.ok(room.includes("stageUpload(file)"));
-  assert.ok(!room.includes("void sendUpload(file)"));
-  assert.ok(room.includes("Belum terkirim. Dengarkan dulu"));
-  const deliveries = read("components/VoiceDeliveries.tsx");
-  assert.ok(deliveries.includes("▶ Putar Audio"));
-  assert.ok(!deliveries.includes("t.readNow"));
-  assert.ok(deliveries.includes('decision === "accept"'));
-  // Contoh suara profil VO pindah ke Pengaturan Profil (2026-12-24).
-  const voice = read("components/RoleProfileSettings.tsx");
-  assert.ok(voice.includes("pendingSample"));
-  assert.ok(voice.includes("Belum terpasang. Dengarkan dulu"));
-  assert.ok(!read("components/StudioVoiceClient.tsx").includes("pendingSample"));
-  // Webm Infinity duration is fixed by seeking, not displayed.
-  const player = read("components/VoiceAudioPlayer.tsx");
-  assert.ok(player.includes("Number.MAX_SAFE_INTEGER"));
 });
 
-test("navbar: Beranda/Materi/Tools/Studio Sastra/Event", () => {
+test("navbar: Beranda/Materi/Tools/Studio Sastra, tanpa Event", () => {
   // AKSPEN RUSA menu utama (desktop inline + phone bottom bar):
   // Beranda, Materi, Novel Member, Event. Studio di menu profil;
   // Komunitas/Perpustakaan/Pekerjaan/Kontrak bukan menu utama.
@@ -364,11 +329,8 @@ test("navbar: Beranda/Materi/Tools/Studio Sastra/Event", () => {
   assert.ok(navModel.includes('hrefFor("/tools")'), "Tools Belajar in main nav");
   assert.ok(navModel.includes('hrefFor("/studio/writer")'), "Studio Sastra in main nav");
   assert.ok(navModel.includes("t.navStudioNulis"), "Studio Sastra label in main nav");
-  assert.ok(
-    navModel.includes('hrefFor("/acara")'),
-    "Event in main nav (guest sees gate explanation)",
-  );
-  assert.ok(navModel.includes("t.navEvent"), "Event label in main nav");
+  assert.ok(!navModel.includes('hrefFor("/acara")'), "Event dihapus dari nav");
+  assert.ok(!navModel.includes("t.navEvent"), "label Event hilang");
   assert.ok(!navModel.includes('"/komunitas"'), "Komunitas out of main nav");
   assert.ok(!navModel.includes('"/library"'), "Perpustakaan out of main nav");
   assert.ok(!navModel.includes('href: "/studio"'), "Studio out of root main nav");
@@ -385,15 +347,15 @@ test("navbar: Beranda/Materi/Tools/Studio Sastra/Event", () => {
     "bottom nav floating pill inset",
   );
   assert.ok(
-    shell.includes("rounded-full border border-ink/10 bg-white/95 shadow-lift"),
+    shell.includes("max-w-xl rounded-full max-[360px]:inset-x-2 border border-ink/10 bg-white/70 shadow-lift backdrop-blur-xl"),
     "bottom nav pill surface",
   );
   assert.ok(
-    shell.includes('"shrink-0 bg-ice-calm px-3.5 text-white dark:bg-ice-calmDark"'),
+    shell.includes('"shrink-0 bg-ice-calm px-2.5 text-white dark:bg-ice-calmDark min-[361px]:px-3.5"'),
     "active menu filled ice pill with label",
   );
   assert.ok(
-    shell.includes('"min-w-[44px] flex-1'),
+    shell.includes('"min-w-0 flex-1 basis-0'),
     "inactive menus icon-only, 44px target",
   );
   assert.ok(
@@ -412,9 +374,9 @@ test("navbar: Beranda/Materi/Tools/Studio Sastra/Event", () => {
     "profile card blur header missing",
   );
   assert.ok(
-    shell.includes("user.stats.novels") &&
-      shell.includes("user.stats.likes") &&
-      shell.includes("user.stats.followers") &&
+    shell.includes("user.stats.practicePassed") &&
+      shell.includes("user.stats.practiceRating") &&
+      shell.includes("user.achievements?.badges.length") &&
       shell.includes("grid-cols-3"),
     "profile card real stats bar missing",
   );
@@ -426,14 +388,11 @@ test("navbar: Beranda/Materi/Tools/Studio Sastra/Event", () => {
   // pill koin di navbar ukuran apa pun.
   assert.ok(!shell.includes('href="/coins"'), "no profile menu Koin item");
   assert.ok(!shell.includes("t.navCoins"), "no Koin label in shell");
-  // Studio in the profile menu, with icon, for every signed-in
-  // account (the menu itself never renders for guests; staff
-  // write like members).
-  assert.match(
-    shell,
-    /href=\{creatorHrefForHost\("\/studio"\)\} onClick=\{\(\) => setOpenMenu\(null\)\} className=\{menuItemClass\}>\s*<NavIcon path=\{ICONS\.studio\} \/>\s*\{t\.navStudio\}/,
-    "profile menu Studio item missing",
-  );
+  // Studio Sastra di nav utama; menu profil isinya Tools,
+  // Misi, Panduan (Misi/Admin hanya lewat menu profil).
+  assert.ok(shell.includes('href="/misi"'), "profile menu Misi item");
+  assert.ok(shell.includes('href="/tools"'), "profile menu Tools item");
+  assert.ok(!shell.includes('creatorHrefForHost("/studio")'), "no profile menu Studio dup");
   // Pekerjaan left the profile menu (Rizieq, 2026-12-20) — it
   // moves into Studio; order Koin, Pesan, Studio, Kontrak,
   // Bantuan & Panduan, Pengaturan, Keluar.
@@ -472,7 +431,7 @@ test("navbar: Beranda/Materi/Tools/Studio Sastra/Event", () => {
     "footer Tentang link missing",
   );
   assert.ok(
-    shell.includes('{ href: "/panduan", label: t.navGuide }'),
+    shell.includes('{ href: "/panduan", label: lang === "id" ? "Panduan Belajar" : "Learning Guide" }'),
     "footer Panduan link missing",
   );
   assert.ok(
@@ -484,8 +443,8 @@ test("navbar: Beranda/Materi/Tools/Studio Sastra/Event", () => {
     "footer Materi link missing",
   );
   assert.ok(
-    shell.includes('{ href: "/jelajahi", label: t.navNovelMember }'),
-    "footer Novel Member link missing",
+    !shell.includes('"/jelajahi"'),
+    "footer Novel Member dihapus (katalog novel tidak ada)",
   );
   assert.ok(
     shell.includes('{ href: "/legal", label: "Legal" }'),
@@ -496,8 +455,8 @@ test("navbar: Beranda/Materi/Tools/Studio Sastra/Event", () => {
     "footer legal link row removed",
   );
   assert.ok(
-    shell.includes('{ href: "/acara", label: t.navEvent }'),
-    "footer Event link follows main menu",
+    !shell.includes('"/acara"'),
+    "footer Event dihapus",
   );
   assert.ok(
     !shell.includes('{ href: "/studio", label: t.navStudio }'),
@@ -584,7 +543,7 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
   assert.ok(pubProfile.includes("profile.bannerUrl"), "public profile renders banner");
   assert.ok(pubProfile.includes('href="/pengaturan"'), "ubah profil leads to settings incl banner");
   assert.ok(shell.includes("user.bannerUrl"), "dropdown card uses banner ground");
-  assert.ok(shell.includes("bg-graphite/60"), "dropdown banner darkened for readability");
+  assert.ok(shell.includes("bg-graphite/55"), "dropdown banner darkened for readability");
   const settings = read("components/PengaturanClient.tsx");
   assert.ok(settings.includes('"/api/v1/me/banner"'), "settings uploads banner");
   assert.ok(settings.includes("1920x480"), "banner size guide shown");
@@ -615,7 +574,7 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
   assert.ok(pubProfile.includes("aspect-[15/4]"), "banner ratio mockup A");
   assert.ok(!pubProfile.includes("GiftButton"), "no gift button on profile");
   assert.ok(!pubProfile.includes('t["chat.message"]'), "tidak ada tombol pesan di profil");
-  assert.ok(pubProfile.includes("order-1 min-w-0 flex-1"), "follow primary labelled row");
+  assert.ok(!pubProfile.includes("setFollowing"), "tidak ada tombol Ikuti/follow di profil");
   // AKSPEN: profil hanya Pembaca/Penulis — tidak ada kartu peran
   // worker (Editor/Translator/Ilustrator/VO), paket talenta, atau
   // tombol hadiah di profil publik.
@@ -623,8 +582,8 @@ test("hero never renders an empty black frame; top bar fits phones", () => {
   assert.ok(!pubProfile.includes("TalentPackagesEditor"), "no talent packages");
   assert.ok(!pubProfile.includes("GiftButton"), "no gift on profile");
   // Dropdown profile stats bar (Karya|Suka|Pengikut, real /me stats).
-  assert.ok(shell.includes("user.stats.novels"), "dropdown stats novels");
-  assert.ok(shell.includes("user.stats.likes"), "dropdown stats likes");
-  assert.ok(shell.includes("user.stats.followers"), "dropdown stats followers");
+  assert.ok(shell.includes("user.stats.practicePassed"), "dropdown stats lulus praktik");
+  assert.ok(shell.includes("user.stats.practiceRating"), "dropdown stats rating praktik");
+  assert.ok(!shell.includes("user.stats.followers"), "followers dihapus AKSPEN");
   assert.ok(!shell.includes("ChatBadgeLink"), "tidak ada ikon chat di navbar");
 });

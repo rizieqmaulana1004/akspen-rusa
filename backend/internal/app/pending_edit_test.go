@@ -13,6 +13,7 @@ import (
 )
 
 func TestPendingEditLiveChapter(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	base := wordFloorBase(t)
 	authorToken, _, author := register(t, "author", "id")
 	editorToken, _, editor := register(t, "reader", "id")

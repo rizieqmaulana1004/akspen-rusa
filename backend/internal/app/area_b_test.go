@@ -29,6 +29,7 @@ func verifyEmail(t *testing.T, userID string) {
 }
 
 func TestPartnerNotSelfAssignable(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	token, _, _ := register(t, "reader", "id")
 	res := do(t, "POST", "/api/v1/me/capabilities", token, map[string]any{
@@ -118,8 +119,36 @@ func TestProfileEndpoints(t *testing.T) {
 		"email": newEmail, "current_password": "password-baru-123",
 	})
 	u, _ = res.body["user"].(map[string]any)
-	if res.status != 200 || u["email"] != newEmail {
-		t.Fatalf("change email: %d %s", res.status, res.raw)
+	// Alamat baru belum berlaku sebelum terverifikasi (000119):
+	// email utama tetap lama, pending_email yang baru.
+	if res.status != 200 || u["email"] != email ||
+		u["pending_email"] != newEmail ||
+		res.body["email_verification_required"] != true {
+		t.Fatalf("change email pending: %d %s", res.status, res.raw)
+	}
+	if res := do(t, "POST", "/api/v1/auth/login", "", map[string]any{
+		"email": newEmail, "password": "password-baru-123",
+	}); res.status != 401 {
+		t.Fatalf("login pending email before verify: %d, want 401", res.status)
+	}
+	// Verifikasi lewat token ke alamat baru (dev token dari resend).
+	t.Setenv("APP_ENV", "dev")
+	res = do(t, "POST", "/api/v1/auth/resend-verification", token,
+		map[string]any{})
+	verifyToken, _ := res.body["verification_token"].(string)
+	if res.status != 200 || verifyToken == "" ||
+		res.body["pending_email"] != newEmail {
+		t.Fatalf("resend pending verification: %d %s", res.status, res.raw)
+	}
+	res = do(t, "POST", "/api/v1/auth/verify-email", "",
+		map[string]any{"token": verifyToken})
+	if res.status != 200 || res.body["email"] != newEmail {
+		t.Fatalf("verify pending email: %d %s", res.status, res.raw)
+	}
+	if res := do(t, "POST", "/api/v1/auth/login", "", map[string]any{
+		"email": newEmail, "password": "password-baru-123",
+	}); res.status != 200 {
+		t.Fatalf("login new email after verify: %d %s", res.status, res.raw)
 	}
 }
 
@@ -161,6 +190,7 @@ func TestRefreshGracePeriod(t *testing.T) {
 }
 
 func TestCommentPaginationAndAuthorModeration(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, _ := register(t, "author", "id")
 	readerToken, _, _ := register(t, "reader", "id")
@@ -209,6 +239,7 @@ func TestCommentPaginationAndAuthorModeration(t *testing.T) {
 }
 
 func TestPurchasedChapterGuardsAndScheduleNormalization(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, _ := register(t, "author", "id")
 	readerToken, _, reader := register(t, "reader", "id")
@@ -301,6 +332,7 @@ func TestPurchasedChapterGuardsAndScheduleNormalization(t *testing.T) {
 }
 
 func TestCoverPreviewRedaction(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, author := register(t, "author", "id")
 	illustratorToken, _ := makeIllustrator(t)
@@ -360,6 +392,7 @@ func TestCoverPreviewRedaction(t *testing.T) {
 }
 
 func TestUnapprovedFanficEarnsNothingAndTermsSnapshot(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	origToken, _, orig := register(t, "author", "id")
 	fanToken, _, fan := register(t, "author", "id")
@@ -440,6 +473,7 @@ func TestUnapprovedFanficEarnsNothingAndTermsSnapshot(t *testing.T) {
 }
 
 func TestTranslationQuarantineAndSlugCollision(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, author := register(t, "author", "id")
 	translatorToken, _, _ := register(t, "reader", "en")
@@ -535,6 +569,7 @@ func TestTranslationQuarantineAndSlugCollision(t *testing.T) {
 }
 
 func TestRetainerLedgerBalanceCheck(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, author := register(t, "author", "id")
 	editorToken, _, _ := register(t, "reader", "id")
@@ -571,6 +606,7 @@ func TestRetainerLedgerBalanceCheck(t *testing.T) {
 }
 
 func TestTranslatedFanficKeepsOriginalShare(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	origToken, _, orig := register(t, "author", "id")
 	fanToken, _, fan := register(t, "author", "id")

@@ -80,12 +80,12 @@ function HeroBelajar() {
         <Link href="/materi" className="aks-btn-primary !bg-white px-3 !text-ice-deep hover:!bg-ice-soft sm:px-5">
           Mulai dari Materi
         </Link>
-        <Link href="/studio/writer" className="aks-btn-primary px-3 shadow-lift sm:px-5">
+        <Link href="/studio/writer" className="aks-btn-secondary !border-white/50 !bg-transparent px-3 text-white hover:!bg-white/10 sm:px-5">
           Studio Sastra
         </Link>
         <Link
           href="/tools"
-          className="aks-btn-secondary col-span-2 !border-white/50 !bg-transparent text-white hover:!bg-white/10 sm:col-span-1"
+          className="aks-btn-ghost col-span-2 text-white hover:!bg-white/10 sm:col-span-1"
         >
           Buka Tools Belajar
         </Link>
@@ -97,6 +97,7 @@ function HeroBelajar() {
 function MateriTerbaru({ title = "Materi Terbaru", limit = 8, slugs = [] }: { title?: string; limit?: number; slugs?: string[] }) {
   const [materials, setMaterials] = useState<AkspenMaterial[] | null>(null);
   const [error, setError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -125,15 +126,15 @@ function MateriTerbaru({ title = "Materi Terbaru", limit = 8, slugs = [] }: { ti
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [limit, slugs.join(",")]);
+  }, [limit, slugs.join(","), reloadKey]);
 
   let body: ReactNode;
   if (error) {
     body = (
-      <p role="alert" className="mt-4 text-sm text-ink/65 dark:text-white/65">
-        Materi terbaru belum bisa dimuat. Coba lagi sebentar, atau
-        langsung buka halaman Materi.
-      </p>
+      <div role="alert" className="mt-4 flex flex-wrap items-center gap-3">
+        <p className="text-sm text-ink/65 dark:text-white/65">Materi terbaru belum bisa dimuat.</p>
+        <button type="button" className="aks-btn-secondary" onClick={() => { setError(false); setMaterials(null); setReloadKey((k) => k + 1); }}>Coba Lagi</button>
+      </div>
     );
   } else if (materials === null) {
     body = (
@@ -173,6 +174,7 @@ function JalurBadge({ title = "Jalur Badge", limit = 4 }: { title?: string; limi
   const { user, loading: authLoading } = useAuth();
   const [paths, setPaths] = useState<BadgePath[] | null>(null);
   const [error, setError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (authLoading || !user) return;
@@ -188,7 +190,7 @@ function JalurBadge({ title = "Jalur Badge", limit = 4 }: { title?: string; limi
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authLoading, user?.id]);
+  }, [authLoading, user?.id, reloadKey]);
 
   let body: ReactNode;
   if (!authLoading && !user) {
@@ -204,9 +206,10 @@ function JalurBadge({ title = "Jalur Badge", limit = 4 }: { title?: string; limi
     );
   } else if (error) {
     body = (
-      <p role="alert" className="mt-4 text-sm text-ink/65 dark:text-white/65">
-        Jalur badge belum bisa dimuat. Coba lagi sebentar lagi.
-      </p>
+      <div role="alert" className="mt-4 flex flex-wrap items-center gap-3">
+        <p className="text-sm text-ink/65 dark:text-white/65">Jalur badge belum bisa dimuat.</p>
+        <button type="button" className="aks-btn-secondary" onClick={() => { setError(false); setPaths(null); setReloadKey((k) => k + 1); }}>Coba Lagi</button>
+      </div>
     );
   } else if (paths === null) {
     body = (
@@ -311,13 +314,18 @@ function ToolsBelajar({ title = "Tools Belajar", slugs = [] }: { title?: string;
     .filter((t): t is (typeof TOOL_OPTIONS)[number] => Boolean(t));
   const tampil = dipilih.length > 0
     ? dipilih
-    : TOOL_OPTIONS.filter((t) => ["kbbi", "tesaurus", "kamus-bahasa", "cek-ejaan"].includes(t.slug));
+    : TOOL_OPTIONS.filter((t) => ["tanya-ai", "kbbi", "tesaurus", "kamus-bahasa", "cek-ejaan"].includes(t.slug));
   return (
     <section aria-label={title}>
       <Title href="/tools" hrefLabel="Semua Tools">{title}</Title>
-      <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {tampil.map((tool) => (
-          <Link key={tool.slug} href={`/tools/${tool.slug}`} className="aks-card aks-card-pad flex min-h-[44px] items-center break-words font-semibold text-ink transition hover:border-ice/60 dark:text-white">{tool.name}</Link>
+          <Link key={tool.slug} href={`/tools/${tool.slug}`} className="aks-card aks-card-pad flex min-h-[44px] flex-col items-start gap-2.5 break-words font-semibold text-ink transition hover:-translate-y-0.5 hover:border-ice/60 dark:text-white">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5"><path d={tool.icon} /></svg>
+            </span>
+            <span className="min-w-0">{tool.name}</span>
+          </Link>
         ))}
       </div>
     </section>

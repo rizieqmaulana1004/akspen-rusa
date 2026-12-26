@@ -26,12 +26,26 @@ import { AdminAiConfig, AdminKamus, AdminToolsConfig } from "@/components/AdminT
 import { AdminMateriList } from "@/components/AdminMateriList";
 import { AdminBeranda } from "@/components/AdminNovelsSections";
 import { LogoMark, LogoWordmark } from "@/components/Logo";
-import { authFetch } from "@/lib/api";
-import { adminUploadAkspenMaterialImage, akspenImageUrl } from "@/lib/akspen";
+import { authFetch, fetchMe } from "@/lib/api";
+import {
+  adminUploadAkspenMaterialImage,
+  akspenImageUrl,
+  fetchMateriAccess,
+} from "@/lib/akspen";
+import {
+  AKSPEN_EDITABLE_ROLES,
+  AKSPEN_ROLE_LABEL,
+  canAccessAdminPanel,
+  normalizeAkspenRole,
+  resolveAdminPermissions,
+  type AdminPermissions,
+  type AkspenRole,
+} from "@/lib/akspenAdminPermissions";
 import { AdminSelect, AdminSheet } from "@/components/AdminUi";
 import { AdminList } from "@/components/AdminList";
 import { AdminRingkasan } from "@/components/AdminRingkasan";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { ModalShell } from "@/components/ModalShell";
 
 type Baris = { sel: string[]; status: string };
 type Seksi = {
@@ -96,6 +110,8 @@ type BankItem = {
   email?: string;
   full_name?: string;
   suspended?: boolean;
+  /** Peran AKSPEN (member/admin/admin_utama/super_admin). */
+  peranAkspen?: AkspenRole;
 };
 
 const STATUS_BANK: Record<string, string[]> = {
@@ -109,36 +125,122 @@ const STATUS_AWAL: Record<string, string> = {
   arsip: "Tersimpan",
 };
 
-function SeksiTabel({ seksi }: { seksi: Seksi }) {
+const MEMBER_PAGE = 200;
+
+function SeksiTabel({
+  seksi,
+  bolehUbahPeran,
+}: {
+  seksi: Seksi;
+  /** PATCH peran hanya Super User di backend. */
+  bolehUbahPeran: boolean;
+}) {
   const confirm = useConfirm();
   const [items, setItems] = useState<BankItem[] | null>(null);
   const [error, setError] = useState("");
   const [form, setForm] = useState<BankItem | null>(null);
+  const [formAwal, setFormAwal] = useState<string | null>(null);
+  const [akunAwal, setAkunAwal] = useState<string | null>(null);
+  const [lastLoadedAt, setLastLoadedAt] = useState<Date | null>(null);
+  const [previewPengumuman, setPreviewPengumuman] = useState(false);
+  const bukaForm = (item: BankItem) => {
+    setFormError("");
+    setForm(item);
+    setFormAwal(JSON.stringify(item));
+  };
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
   const [unggah, setUnggah] = useState(false);
   const [editAkun, setEditAkun] = useState<{ id: string; nama: string; peran: string } | null>(null);
   const [akunError, setAkunError] = useState("");
+  // Member: dimuat bertahap 200/halaman dari server (bukan
+  // diam-diam kepotong di 200), pencarian nama/username/email
+  // ke server, total dari server buat indikator jujur.
+  const [memberTotal, setMemberTotal] = useState<number | null>(null);
+  const [memberHasMore, setMemberHasMore] = useState(false);
+  const [memberLoading, setMemberLoading] = useState(false);
+  const memberQueryRef = useRef("");
+  const memberSeqRef = useRef(0);
+  const itemsRef = useRef<BankItem[] | null>(null);
+  useEffect(() => { itemsRef.current = items; }, [items]);
+  const memberDebounceRef = useRef<number | undefined>(undefined);
+  const loadMember = useCallback(async (query: string, offset: number, append: boolean) => {
+    const seq = ++memberSeqRef.current;
+    setMemberLoading(true);
+    try {
+      const params = new URLSearchParams({
+        limit: String(MEMBER_PAGE), offset: String(offset),
+      });
+      if (query) params.set("q", query);
+      const d = await authFetch<{
+        users?: { id: string; display_name?: string; full_name?: string; email: string; username?: string; role?: string; stored_role?: string; akspen_role?: string; permissions_custom?: boolean; suspended_at?: string | null; created_at?: string }[];
+        total?: number; has_more?: boolean;
+      }>(`/api/v1/admin/users?${params.toString()}`);
+      if (seq !== memberSeqRef.current) return; // hasil basi
+      const page = (d.users ?? []).map((u) => {
+        const peranAkspen = normalizeAkspenRole(u);
+        return { id: u.id, title: u.display_name || u.full_name || u.email, category: "@" + (u.username || ""), detail: AKSPEN_ROLE_LABEL[peranAkspen], status: u.suspended_at ? "Banned" : "Aktif", created_at: u.created_at, email: u.email, full_name: u.full_name || u.display_name || "", suspended: Boolean(u.suspended_at), peranAkspen };
+      });
+      setMemberTotal(typeof d.total === "number" ? d.total : null);
+      const prev = itemsRef.current;
+      let freshCount = page.length;
+      if (append && prev) {
+        const seen = new Set(prev.map((b) => b.id));
+        const fresh = page.filter((b) => !seen.has(b.id));
+        freshCount = fresh.length;
+        setItems([...prev, ...fresh]);
+      } else {
+        setItems(page);
+      }
+      // Backend lama tanpa offset mengembalikan halaman sama:
+      // tidak ada baris baru = berhenti, jangan loop.
+      setMemberHasMore(
+        freshCount > 0 &&
+          (typeof d.has_more === "boolean"
+            ? d.has_more
+            : page.length === MEMBER_PAGE),
+      );
+      setError("");
+      setLastLoadedAt(new Date());
+    } catch {
+      if (seq !== memberSeqRef.current) return;
+      // Daftar yang sudah termuat dipertahankan, bukan dikosongkan.
+      setError("Daftar member belum bisa dimuat. Daftar ini hanya untuk admin berizin; coba muat ulang.");
+    } finally {
+      if (seq === memberSeqRef.current) setMemberLoading(false);
+    }
+  }, []);
+  const onSearchMember = useCallback((query: string) => {
+    window.clearTimeout(memberDebounceRef.current);
+    memberDebounceRef.current = window.setTimeout(() => {
+      // "@username" tetap ketemu; backend menolak q > 100.
+      const q = query.trim().replace(/^@+/, "").slice(0, 100);
+      if (q === memberQueryRef.current) return;
+      memberQueryRef.current = q;
+      void loadMember(q, 0, false);
+    }, 350);
+  }, [loadMember]);
   const load = useCallback(async () => {
+    if (seksi.id === "member") {
+      await loadMember(memberQueryRef.current, 0, false);
+      return;
+    }
     setError("");
     try {
-      if (seksi.id === "member") {
-        const d = await authFetch<{ users?: { id: string; display_name?: string; full_name?: string; email: string; username?: string; role?: string; suspended_at?: string | null; created_at?: string }[] }>("/api/v1/admin/users?limit=200");
-        setItems((d.users ?? []).map((u) => ({ id: u.id, title: u.display_name || u.full_name || u.email, category: "@" + (u.username || ""), detail: u.role || "", status: u.suspended_at ? "Banned" : "Aktif", created_at: u.created_at, email: u.email, full_name: u.full_name || u.display_name || "", suspended: Boolean(u.suspended_at) })));
-      } else {
-        const d = await authFetch<{ items?: BankItem[] }>(`/api/v1/admin/akspen-bank?kind=${seksi.id}`);
-        setItems(d.items ?? []);
-      }
+      const d = await authFetch<{ items?: BankItem[] }>(`/api/v1/admin/akspen-bank?kind=${seksi.id}`);
+      setItems(d.items ?? []);
+      setLastLoadedAt(new Date());
     } catch {
-      setItems([]);
-      setError(
-        seksi.id === "member"
-          ? "Daftar member belum bisa dimuat. Daftar ini hanya untuk admin berizin; coba muat ulang."
-          : `Data ${seksi.judul.toLowerCase()} belum bisa dimuat. Coba muat ulang.`,
-      );
+      // Data lama dipertahankan; kosong hanya bila belum pernah termuat.
+      setItems((prev) => prev ?? []);
+      setError(`Data ${seksi.judul.toLowerCase()} belum bisa dimuat. Coba muat ulang.`);
     }
-  }, [seksi.id, seksi.judul]);
+  }, [seksi.id, seksi.judul, loadMember]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => () => {
+    window.clearTimeout(memberDebounceRef.current);
+    memberSeqRef.current++;
+  }, []);
   const baris = items ?? [];
   const save = async () => {
     if (!form?.title.trim() || busy) return;
@@ -180,6 +282,34 @@ function SeksiTabel({ seksi }: { seksi: Seksi }) {
       setBusy(false);
     }
   };
+  const ubahStatusPengajuan = async (b: BankItem, status: string) => {
+    const ok = await confirm(
+      status === "Disetujui"
+        ? `Setujui pengajuan "${b.title}"?`
+        : status === "Ditolak"
+          ? `Tolak pengajuan "${b.title}"?`
+          : `Kembalikan pengajuan "${b.title}" ke status Menunggu?`,
+      {
+        title: status === "Disetujui" ? "Setujui Pengajuan?" : status === "Ditolak" ? "Tolak Pengajuan?" : "Kembalikan Pengajuan?",
+        destructive: status === "Ditolak",
+        confirmLabel: status === "Disetujui" ? "Setujui" : status === "Ditolak" ? "Tolak" : "Kembalikan",
+      },
+    );
+    if (!ok) return;
+    try {
+      await authFetch(`/api/v1/admin/akspen-bank/${b.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          kind: seksi.id, title: b.title, category: b.category,
+          detail: b.detail, status,
+          image_url: b.image_url ?? "", link_url: b.link_url ?? "",
+        }),
+      });
+      await load();
+    } catch {
+      setError(`Pengajuan "${b.title}" gagal diubah statusnya. Coba lagi.`);
+    }
+  };
   const hapus = async (b: BankItem) => {
     if (!(await confirm(`Hapus "${b.title}"?`, { title: `Hapus ${seksi.judul}?`, destructive: true, confirmLabel: "Hapus" }))) return;
     try {
@@ -216,6 +346,10 @@ function SeksiTabel({ seksi }: { seksi: Seksi }) {
   };
   const simpanAkun = async () => {
     if (!editAkun || busy) return;
+    if (!editAkun.nama.trim()) {
+      setAkunError("Nama lengkap wajib diisi.");
+      return;
+    }
     setBusy(true);
     setAkunError("");
     try {
@@ -224,7 +358,7 @@ function SeksiTabel({ seksi }: { seksi: Seksi }) {
         await authFetch(`/api/v1/admin/users/${editAkun.id}/full-name`, {
           method: "PATCH", body: JSON.stringify({ full_name: editAkun.nama.trim() }),
         });
-      if (editAkun.peran !== (asli?.detail ?? ""))
+      if (bolehUbahPeran && editAkun.peran !== (asli?.peranAkspen ?? "member"))
         await authFetch(`/api/v1/admin/users/${editAkun.id}/role`, {
           method: "PATCH", body: JSON.stringify({ role: editAkun.peran }),
         });
@@ -236,17 +370,38 @@ function SeksiTabel({ seksi }: { seksi: Seksi }) {
       setBusy(false);
     }
   };
+  const memberCountText =
+    items === null
+      ? error
+        ? "Member belum termuat"
+        : "Memuat member…"
+      : memberTotal !== null
+        ? `${baris.length} dari ${memberTotal} member termuat`
+        : memberHasMore
+          ? `${baris.length} member termuat, masih ada lagi`
+          : `${baris.length} member`;
   return (
     <section aria-labelledby={`bank-${seksi.id}`} className="aks-admin-glass aks-admin-card scroll-mt-28 rounded-[24px] p-4 sm:p-6">
       <div>
         <h2 id={`bank-${seksi.id}`} className="sr-only">{seksi.judul}</h2>
         <p className="text-sm leading-6 text-ink/65 dark:text-white/65">{seksi.keterangan}</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Chip>{`${baris.length} data`}</Chip>
+          <Chip>{seksi.id === "member" ? memberCountText
+            : items === null ? (error ? "Data belum termuat" : "Memuat data…")
+            : error && baris.length === 0 ? "Jumlah data belum diketahui"
+            : `${baris.length} data`}</Chip>
+          {lastLoadedAt ? (
+            <span className="text-[12px] text-ink/50 dark:text-white/50" role="status">
+              {`Terakhir dimuat ${lastLoadedAt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`}
+            </span>
+          ) : null}
+          <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => void load()}>Muat Ulang</button>
           {seksi.id === "member" ? (
             <AdminCreateAccount onCreated={() => void load()} />
           ) : (
-            <button type="button" className="aks-btn-primary aks-btn-sm" onClick={() => { setFormError(""); setForm({ id: "", title: "", category: "", detail: "", status: STATUS_AWAL[seksi.id] ?? "Draf" }); }}>Tambah</button>
+            <button type="button" className="aks-btn-primary aks-btn-sm" disabled={items === null && !error}
+              title={items === null && !error ? "Tunggu data termuat dulu" : undefined}
+              onClick={() => bukaForm({ id: "", title: "", category: "", detail: "", status: STATUS_AWAL[seksi.id] ?? "Draf" })}>Tambah</button>
           )}
         </div>
       </div>
@@ -259,15 +414,37 @@ function SeksiTabel({ seksi }: { seksi: Seksi }) {
       <div className="mt-5">
         <AdminList
           labelHeader={seksi.kolom[0]}
-          searchPlaceholder={`Cari ${seksi.judul.toLowerCase()}\u2026`}
+          searchPlaceholder={seksi.id === "member"
+            ? "Cari nama, username, atau email\u2026"
+            : `Cari ${seksi.judul.toLowerCase()}\u2026`}
           filterLabel="Semua status"
           countLabel="data"
-          loading={items === null}
+          countText={seksi.id === "member" ? memberCountText : undefined}
+          onSearchChange={seksi.id === "member" ? onSearchMember : undefined}
+          loading={items === null && !error}
+          loadingText={seksi.id === "member" ? "Memuat member\u2026" : undefined}
           emptyText={error ? "Data belum termuat." : "Belum ada data."}
+          belowList={seksi.id === "member" ? (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              {memberHasMore ? (
+                <button type="button" disabled={memberLoading}
+                  className="aks-btn-secondary aks-btn-sm disabled:opacity-60"
+                  onClick={() => void loadMember(memberQueryRef.current, baris.length, true)}>
+                  {memberLoading ? "Memuat…" : `Muat ${MEMBER_PAGE} Berikutnya`}
+                </button>
+              ) : null}
+              <p className="text-[13px] leading-5 text-ink/55 dark:text-white/55">
+                Pencarian nama/username/email mencari ke server.
+                {memberHasMore
+                  ? " Filter status dan urutan berlaku untuk yang sudah termuat."
+                  : ""}
+              </p>
+            </div>
+          ) : undefined}
           items={baris.map((b, idx) => ({
             id: b.id,
             label: b.title,
-            search: `${b.category} ${b.detail} ${b.status}`,
+            search: `${b.category} ${b.detail} ${b.peranAkspen ?? ""} ${b.status}`,
             filter: b.status,
             order: idx,
             detail: (seksi.id === "member" ? [
@@ -277,6 +454,14 @@ function SeksiTabel({ seksi }: { seksi: Seksi }) {
               ["Peran", b.detail],
               ["Bergabung", b.created_at ? new Date(b.created_at).toLocaleDateString("id-ID") : ""],
               ["Status", b.status],
+            ] : seksi.id === "arsip" ? [
+              [seksi.kolom[0], b.title],
+              [seksi.kolom[1], b.category],
+              [seksi.kolom[2], b.detail],
+              ["Lampiran", b.image_url ?? ""],
+              ["Link dokumen", b.link_url ?? ""],
+              [seksi.kolom[3], b.created_at ? new Date(b.created_at).toLocaleDateString("id-ID") : ""],
+              [seksi.kolom[4], b.status],
             ] : seksi.id === "pengumuman" ? [
               [seksi.kolom[0], b.title],
               [seksi.kolom[1], b.category],
@@ -294,27 +479,42 @@ function SeksiTabel({ seksi }: { seksi: Seksi }) {
             ]) as [string, string][],
             actions: seksi.id === "member" ? (
               <>
-                <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => { setAkunError(""); setEditAkun({ id: b.id, nama: b.full_name ?? b.title, peran: b.detail === "admin" ? "admin" : "reader" }); }}>Edit</button>
+                <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => { setAkunError(""); const awal = { id: b.id, nama: b.full_name ?? b.title, peran: b.peranAkspen ?? "member" }; setEditAkun(awal); setAkunAwal(JSON.stringify(awal)); }}>Edit</button>
                 <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={() => void bannedAkun(b)}>{b.suspended ? "Buka Banned" : "Banned"}</button>
                 <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={() => void hapusAkun(b)}>Hapus</button>
               </>
             ) : (
               <>
-                <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => { setFormError(""); setForm({ ...b }); }}>Edit</button>
+                {seksi.id === "pengajuan" && b.status === "Menunggu" ? (
+                  <>
+                    <button type="button" className="aks-btn-ghost aks-btn-sm font-bold text-success dark:text-success-bright"
+                      onClick={() => void ubahStatusPengajuan(b, "Disetujui")}>Setujui</button>
+                    <button type="button" className="aks-btn-ghost aks-btn-sm font-bold text-danger"
+                      onClick={() => void ubahStatusPengajuan(b, "Ditolak")}>Tolak</button>
+                  </>
+                ) : null}
+                {seksi.id === "pengajuan" && b.status !== "Menunggu" ? (
+                  <button type="button" className="aks-btn-ghost aks-btn-sm"
+                    onClick={() => void ubahStatusPengajuan(b, "Menunggu")}>Kembalikan ke Menunggu</button>
+                ) : null}
+                <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => bukaForm({ ...b })}>Edit</button>
                 <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={() => void hapus(b)}>Hapus</button>
               </>
             ),
           }))}
         />
       </div>
-      <AdminSheet open={form !== null} title={form?.id ? `Edit ${seksi.judul}` : `Tambah ${seksi.judul}`} onClose={() => setForm(null)}>
+      <AdminSheet open={form !== null} title={form?.id ? `Edit ${seksi.judul}` : `Tambah ${seksi.judul}`}
+        dirty={form !== null && formAwal !== null && JSON.stringify(form) !== formAwal}
+        closeDisabled={busy || unggah}
+        onClose={() => setForm(null)}>
         {form ? <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <label className="block"><span className="aks-label">Judul / Nama</span><input className="aks-input" required maxLength={200} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
           <label className="block"><span className="aks-label">{seksi.kolom[1]}</span><input className="aks-input" maxLength={120} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} /></label>
           <label className="block"><span className="aks-label">{seksi.kolom[2]}</span><textarea className="aks-input resize-y" rows={3} maxLength={2000} value={form.detail} onChange={(e) => setForm({ ...form, detail: e.target.value })} /></label>
-          {seksi.id === "pengumuman" ? (<>
+          {seksi.id === "pengumuman" || seksi.id === "arsip" ? (<>
             <div>
-              <span className="aks-label">Gambar popup (opsional)</span>
+              <span className="aks-label">{seksi.id === "arsip" ? "Lampiran gambar (opsional)" : "Gambar popup (opsional)"}</span>
               {form.image_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={akspenImageUrl(form.image_url)} alt="Pratinjau gambar pengumuman" className="mt-1.5 max-h-44 w-full rounded-[16px] object-cover ring-1 ring-ink/10 dark:ring-white/10" />
@@ -339,30 +539,77 @@ function SeksiTabel({ seksi }: { seksi: Seksi }) {
                 {form.image_url ? <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={() => setForm({ ...form, image_url: "" })}>Hapus Gambar</button> : null}
               </div>
             </div>
-            <label className="block"><span className="aks-label">Link tujuan (opsional)</span>
+            <label className="block"><span className="aks-label">{seksi.id === "arsip" ? "Link dokumen (opsional)" : "Link tujuan (opsional)"}</span>
               <input className="aks-input" type="text" inputMode="url" placeholder="https://… atau /materi" maxLength={1000} value={form.link_url ?? ""} onChange={(e) => setForm({ ...form, link_url: e.target.value })} />
-              <span className="mt-1 block text-[12px] leading-5 text-ink/55 dark:text-white/55">Klik popup (selain tombol silang) membuka link ini. Cocok buat donasi, promosi novel, atau media sosial.</span>
+              <span className="mt-1 block text-[12px] leading-5 text-ink/55 dark:text-white/55">{seksi.id === "arsip" ? "Link dokumen arsip (Drive, PDF, dll) untuk rujukan admin." : "Klik popup (selain tombol silang) membuka link ini. Cocok buat donasi, promosi, atau media sosial."}</span>
             </label>
           </>) : null}
           <div><span className="aks-label">Status</span>
             <AdminSelect ariaLabel="Status" className="mt-1.5" value={form.status} onChange={(v) => setForm({ ...form, status: v })}
               options={[...new Set([form.status, ...(STATUS_BANK[seksi.id] ?? [])])].filter(Boolean).map((st) => ({ value: st, label: st }))} /></div>
+          {seksi.id === "pengumuman" ? (
+            <div>
+              <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => setPreviewPengumuman(true)}>
+                Pratinjau Popup
+              </button>
+              <span className="ml-2 text-[12px] text-ink/55 dark:text-white/55">
+                {form.status === "Terbit" ? "Status Terbit: popup tampil tiap Beranda dibuka." : "Status Draf: popup belum tampil ke member."}
+              </span>
+            </div>
+          ) : null}
           {formError ? <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright">{formError}</p> : null}
           <div className="flex flex-wrap gap-2"><button type="submit" disabled={busy || !form.title.trim()} className="aks-btn-primary">{busy ? "Menyimpan…" : "Simpan"}</button><button type="button" className="aks-btn-ghost" onClick={() => setForm(null)}>Batal</button></div>
         </form> : null}
       </AdminSheet>
-      <AdminSheet open={editAkun !== null} title="Edit Akun" onClose={() => setEditAkun(null)}>
+      {previewPengumuman && form ? (
+        <ModalShell label="Pratinjau popup pengumuman" layer="confirm" closeOnBack
+          onClose={() => setPreviewPengumuman(false)} panelClassName="max-w-sm !p-0 overflow-hidden">
+          <div className="relative w-full">
+            <button type="button" aria-label="Tutup pratinjau" onClick={() => setPreviewPengumuman(false)}
+              className="absolute right-3 top-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-ink/35 text-lg font-bold text-white backdrop-blur">×</button>
+            {form.image_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={akspenImageUrl(form.image_url)} alt="" className="max-h-[70dvh] w-full object-cover" />
+            ) : (
+              <div className="p-6 pt-14 text-center">
+                <p className="font-reader text-[22px] font-bold text-ink dark:text-white">{form.title || "Judul pengumuman"}</p>
+                <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-ink/70 dark:text-white/70">{form.detail || "Isi pengumuman…"}</p>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-3 px-4 py-3">
+              <span className="text-[12px] font-medium text-ink/60 dark:text-white/60">Jangan tampilkan lagi hari ini</span>
+              <span className="truncate text-[12px] font-bold text-ice-deep dark:text-ice-bright">
+                {form.link_url ? `Klik membuka: ${form.link_url}` : "Tanpa link tujuan"}
+              </span>
+            </div>
+          </div>
+        </ModalShell>
+      ) : null}
+      <AdminSheet open={editAkun !== null} title="Edit Akun"
+        dirty={editAkun !== null && akunAwal !== null && JSON.stringify(editAkun) !== akunAwal}
+        closeDisabled={busy}
+        onClose={() => setEditAkun(null)}>
         {editAkun ? <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void simpanAkun(); }}>
           <label className="block"><span className="aks-label">Nama lengkap</span>
             <input className="aks-input" required maxLength={120} value={editAkun.nama}
               onChange={(e) => setEditAkun({ ...editAkun, nama: e.target.value })} /></label>
           <div><span className="aks-label">Peran</span>
             <AdminSelect ariaLabel="Peran akun" className="mt-1.5" value={editAkun.peran}
+              disabled={!bolehUbahPeran || editAkun.peran === "super_admin"}
               onChange={(v) => setEditAkun({ ...editAkun, peran: v })}
               options={[
-                { value: "reader", label: "Member" },
-                { value: "admin", label: "Admin" },
-              ]} /></div>
+                ...AKSPEN_EDITABLE_ROLES.map((r) => ({ value: r.id, label: r.label })),
+                ...(editAkun.peran === "super_admin"
+                  ? [{ value: "super_admin", label: "Super User" }]
+                  : []),
+              ]} />
+            <span className="mt-1 block text-[12px] leading-5 text-ink/55 dark:text-white/55">
+              {editAkun.peran === "super_admin"
+                ? "Peran Super User tidak diubah dari sini."
+                : !bolehUbahPeran
+                  ? "Peran hanya bisa diubah Super User."
+                  : "Admin = akses panel sesuai izin yang diberikan. Admin Utama = akses admin penuh."}
+            </span></div>
           {akunError ? <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright">{akunError}</p> : null}
           <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={busy || !editAkun.nama.trim()} className="aks-btn-primary">{busy ? "Menyimpan\u2026" : "Simpan Akun"}</button>
@@ -415,11 +662,13 @@ function NavIcon({ d }: { d: string }) {
   );
 }
 
-function panelFromHash(): PanelId {
-  if (typeof window === "undefined") return "ringkasan";
+function panelFromHash(nav: typeof NAV = NAV): PanelId {
+  if (typeof window === "undefined") return nav[0]?.id ?? "ringkasan";
   const raw = window.location.hash.replace("#", "").replace(/^bank-/, "");
-  if (raw === "section-beranda") return "beranda";
-  return NAV.some((n) => n.id === raw) ? (raw as PanelId) : "ringkasan";
+  if (raw === "section-beranda" && nav.some((n) => n.id === "beranda")) {
+    return "beranda";
+  }
+  return nav.some((n) => n.id === raw) ? (raw as PanelId) : (nav[0]?.id ?? "ringkasan");
 }
 
 function SidebarIsi({
@@ -539,9 +788,19 @@ function SidebarIsi({
 }
 
 export function AdminBankData() {
-  // Admin ke atas langsung boleh Studio Materi (izin khusus
-  // dihapus Rizieq 2026-12-26): semua section tampil.
-  const nav = NAV;
+  // Section sensitif (Email/Bank/Ringkasan/Studio Materi/Ujian/
+  // Badge/Kode Akses) hanya tampil bila izin user panel memang
+  // ada: Super User + Admin Utama semua, Admin biasa sesuai set
+  // kustomnya (lib/akspenAdminPermissions). Selama izin belum
+  // terbaca nav tampil semua tapi isi section sensitif menunggu,
+  // supaya tidak memicu 403 sekilas; bila data izin gagal
+  // dimuat, semua tampil dan backend menjawab 403 rapi.
+  const [izin, setIzin] = useState<AdminPermissions>(undefined);
+  const [izinSiap, setIzinSiap] = useState(false);
+  const [peranSaya, setPeranSaya] = useState<string | null>(null);
+  const nav = izinSiap
+    ? NAV.filter((n) => canAccessAdminPanel(izin, peranSaya, n.id))
+    : NAV;
   const [panel, setPanel] = useState<PanelId>("ringkasan");
   const [sidebarBuka, setSidebarBuka] = useState(false);
   const tombolMenuRef = useRef<HTMLButtonElement>(null);
@@ -553,6 +812,49 @@ export function AdminBankData() {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
+
+  useEffect(() => {
+    let hidup = true;
+    Promise.allSettled([fetchMe(), fetchMateriAccess()]).then(
+      ([me, akses]) => {
+        if (!hidup) return;
+        if (me.status === "fulfilled") {
+          setPeranSaya(me.value.role);
+          setIzin(
+            resolveAdminPermissions({
+              role: me.value.role,
+              permissions: me.value.permissions,
+              canWriteMaterials:
+                akses.status === "fulfilled"
+                  ? akses.value.can_write_materials
+                  : undefined,
+            }),
+          );
+        }
+        // fetchMe gagal: izin tetap undefined (semua tampil,
+        // 403 backend ditangani rapi per section).
+        setIzinSiap(true);
+      },
+    );
+    return () => {
+      hidup = false;
+    };
+  }, []);
+
+  // Panel aktif ternyata tidak boleh untuk izin ini (mis. hash
+  // #email dari Admin biasa tanpa email_manage): pindah ke
+  // section pertama yang boleh.
+  useEffect(() => {
+    if (!izinSiap) return;
+    if (!nav.some((n) => n.id === panel)) {
+      const tujuan = nav[0]?.id ?? "beranda";
+      setPanel(tujuan);
+      window.history.replaceState(null, "", `#${tujuan}`);
+    }
+    // nav diturunkan dari izin/peranSaya; panel ikut dicek ulang
+    // setiap izin siap/berubah.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [izinSiap, izin, peranSaya, panel]);
 
   const tutupSidebar = useCallback(() => {
     setSidebarBuka(false);
@@ -622,7 +924,7 @@ export function AdminBankData() {
   };
 
   const seksiAktif = SEKSI.find((s) => s.id === panel);
-  const navAktif = NAV.find((n) => n.id === panel);
+  const navAktif = nav.find((n) => n.id === panel) ?? NAV.find((n) => n.id === panel);
   const chipAktif = panel === "ringkasan" ? `${nav.length} section` : "Dinamis";
 
   return (
@@ -712,28 +1014,36 @@ export function AdminBankData() {
               </span>
             </header>
 
-            {panel === "ringkasan" ? <AdminRingkasan pilih={(id) => pilih(id as PanelId)} /> : null}
+            {!izinSiap ? (
+              <p className="text-sm text-ink/55 dark:text-white/55">
+                Memuat panel…
+              </p>
+            ) : null}
+            {izinSiap && panel === "ringkasan" ? <AdminRingkasan pilih={(id) => pilih(id as PanelId)} /> : null}
 
-            {panel === "materi" ? (
+            {izinSiap && panel === "materi" ? (
               <>
                 <AdminAkspenMateri />
                 <AdminMateriList />
               </>
             ) : null}
-            {panel === "antrean-praktik" ? (
+            {izinSiap && panel === "antrean-praktik" ? (
               <AdminAntreanPraktik />
             ) : null}
-            {panel === "jalur-badge" ? <AdminJalurBadge /> : null}
-            {panel === "kamus" ? <AdminKamus /> : null}
-            {panel === "tools" ? <AdminToolsConfig /> : null}
-            {panel === "ai" ? <AdminAiConfig /> : null}
-            {panel === "beranda" ? <AdminBeranda /> : null}
-            {panel === "email" ? <AdminEmail /> : null}
-            {panel === "kode-akses" ? <AdminAccessCodes /> : null}
+            {izinSiap && panel === "jalur-badge" ? <AdminJalurBadge /> : null}
+            {izinSiap && panel === "kamus" ? <AdminKamus /> : null}
+            {izinSiap && panel === "tools" ? <AdminToolsConfig /> : null}
+            {izinSiap && panel === "ai" ? <AdminAiConfig /> : null}
+            {izinSiap && panel === "beranda" ? <AdminBeranda /> : null}
+            {izinSiap && panel === "email" ? <AdminEmail /> : null}
+            {izinSiap && panel === "kode-akses" ? <AdminAccessCodes /> : null}
 
-            {seksiAktif ? (
+            {izinSiap && seksiAktif ? (
               <div>
-                <SeksiTabel seksi={seksiAktif} />
+                <SeksiTabel
+                  seksi={seksiAktif}
+                  bolehUbahPeran={peranSaya === "super_admin"}
+                />
               </div>
             ) : null}
           </div>

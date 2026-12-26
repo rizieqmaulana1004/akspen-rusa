@@ -160,9 +160,10 @@ test("panduan pembaca + studio + indeks legal routes exist", () => {
 });
 
 test("istilah Indonesia konsisten di permukaan aman", () => {
+  // Gift/koin dihapus total: tombol hadiah stub kosong.
   const gift = read("components/GiftButton.tsx");
-  assert.match(gift, /Beri Hadiah/);
-  assert.doesNotMatch(gift, /Beri Gift/);
+  assert.ok(gift.includes("export {};"), "GiftButton stub");
+  assert.doesNotMatch(gift, /Beri Hadiah|Beri Gift/);
   const docs = read("components/DocsClient.tsx");
   assert.doesNotMatch(docs, /Di Marketplace|lewat Marketplace/);
   // AKSPEN has no Pekerjaan/marketplace creator surface.
@@ -174,8 +175,8 @@ test("istilah Indonesia konsisten di permukaan aman", () => {
   assert.doesNotMatch(reader, /Absen Harian/);
   assert.doesNotMatch(reader, /Hari Beruntun/);
   assert.doesNotMatch(reader, /Beri Hadiah/);
-  assert.match(reader, /Mulai membaca/);
-  assert.match(reader, /Komentar & laporan/);
+  assert.match(reader, /Mulai belajar/);
+  assert.match(reader, /Tes Pemahaman & Ujian Praktik/);
   const dict = read("lib/dictionaries.ts");
   assert.doesNotMatch(dict, /memberi gift/);
   assert.doesNotMatch(dict, /Buka Ruang Editor/);

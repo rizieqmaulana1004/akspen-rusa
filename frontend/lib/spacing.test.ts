@@ -428,5 +428,5 @@ test("hardcoded ID copy carries no leaked English labels (audit #4)", () => {
   assert.ok(tags.includes('labelId: "Sangar"'));
   assert.ok(!tags.includes('labelId: "Badass"'));
   const search = readFileSync(join(root, "components/SearchCard.tsx"), "utf8");
-  assert.ok(search.includes('"mc badass": "tokoh utama sangar"'));
+  assert.ok(!search.includes("mc badass"), "chip pencarian lama hilang");
 });

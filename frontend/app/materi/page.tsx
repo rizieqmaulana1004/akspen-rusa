@@ -4,7 +4,7 @@ import { AkspenMateri } from "@/components/AkspenMateri";
 export const metadata: Metadata = {
   title: "Materi · AKSPEN RUSA",
   description:
-    "Materi AKSPEN RUSA.",
+    "Materi kepenulisan dan bahasa AKSPEN RUSA: baca artikel, tes pemahaman, lalu praktik.",
 };
 
 export default function MateriPage() {

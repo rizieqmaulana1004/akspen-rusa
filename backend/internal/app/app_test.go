@@ -282,6 +282,7 @@ func novelsOf(t *testing.T, res response) []map[string]any {
 }
 
 func TestHealthAndSeedCatalogue(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	res := do(t, "GET", "/health", "", nil)
 	if res.status != 200 || res.body["status"] != "ok" {
@@ -563,6 +564,7 @@ func chapterIDByNumber(t *testing.T, slug string, number float64) string {
 }
 
 func TestLockedChapterUnlockFlow(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	access, _, readerUser := register(t, "reader", "id")
 	verifyEmail(t, readerUser["id"].(string))
@@ -656,6 +658,7 @@ func TestLockedChapterUnlockFlow(t *testing.T) {
 }
 
 func TestAuthorFlowAndForbidden(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	readerAccess, _, _ := register(t, "reader", "en")
 	authorAccess, _, author := register(t, "author", "en")

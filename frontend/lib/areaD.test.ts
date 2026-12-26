@@ -13,14 +13,13 @@ import test from "node:test";
 const root = new URL("..", import.meta.url).pathname;
 const read = (rel: string) => readFileSync(join(root, rel), "utf8");
 
-test("derived creator role reaches the client; admin select edits stored role", () => {
+test("derived creator role reaches the client; admin users lama 404", () => {
   const api = read("lib/api.ts");
-  assert.ok(api.includes('| "creator"'), "Role includes creator");
   assert.ok(api.includes("storedRole: toRole(api.stored_role ?? api.role)"));
-  const page = read("app/admin/users/page.tsx");
-  assert.ok(page.includes("value={target.storedRole}"), "select = stored role");
-  assert.ok(!page.includes("value={target.role}"), "derived role is display-only");
-  assert.ok(read("components/AdminUi.tsx").includes('case "creator":'));
+  assert.ok(read("app/admin/users/page.tsx").includes("notFound()"));
+  // Edit akun panel aktif memakai peran AKSPEN tersimpan.
+  const bank = read("components/AdminBankData.tsx");
+  assert.ok(bank.includes("peranAkspen"), "peran AKSPEN di panel member");
 });
 
 test("gate /me is cached + deduped, deny refetches", () => {
@@ -40,22 +39,17 @@ test("fanshub is gone from Pesan and dead panel deleted", () => {
   assert.ok(!read("lib/authorQueue.ts").includes('href: "/studio/writer?section=queue'));
 });
 
-test("VO selected-text card has safe padding for Kirim buttons", () => {
-  const room = read("components/VoiceRecordingRoom.tsx");
-  assert.ok(room.includes('className="h-[19rem] lg:h-64"'), "spacer under fixed card");
-  assert.ok(room.includes("h-11 w-11 shrink-0"), "close target 44px");
+test("VO mati: ruang rekaman stub, studio voice 404", () => {
+  assert.ok(read("components/VoiceRecordingRoom.tsx").includes("export {};"));
+  assert.ok(read("app/studio/voice/page.tsx").includes("notFound()"));
 });
 
-test("illustrator/VO queues dedupe latest work and cap with see-all", () => {
+test("antrean ilustrator/VO mati: klien stub", () => {
   for (const file of [
     "components/StudioIllustratorClient.tsx",
     "components/StudioVoiceClient.tsx",
   ]) {
-    const src = read(file);
-    assert.ok(src.includes("queueRest"), `${file}: latest excluded`);
-    assert.ok(src.includes("queueExpanded"), `${file}: see-all toggle`);
-    assert.ok(src.includes("slice(0, 5)"), `${file}: home cap`);
-    assert.ok(src.includes("slice(0, 8)"), `${file}: full queue cap`);
+    assert.ok(read(file).includes("export {};"), `${file} stub`);
   }
 });
 
@@ -67,18 +61,13 @@ test("settings anchor has one scroll offset, retried instant scroll", () => {
   assert.ok(settings.includes("[80, 450, 1100]"), "re-anchor after layout settles");
 });
 
-test("gallery chips form one tidy row on small phones", () => {
-  const panels = read("components/StudioRolePanels.tsx");
-  assert.ok(panels.includes("grid grid-cols-4 gap-1.5 sm:flex"));
-  assert.ok(panels.includes("grid grid-cols-3 gap-1.5 sm:flex"));
-  assert.ok(!panels.includes("visOf(item.visibility).hint}</p>"), "no repeated hint per item");
+test("galeri role mati: StudioRolePanels stub", () => {
+  assert.ok(read("components/StudioRolePanels.tsx").includes("export {};"));
 });
 
-test("editor done column fits its 44px button", () => {
-  const queue = read("components/EditorQueue.tsx");
-  assert.ok(queue.includes('w-[72px]'), "column widened");
-  assert.ok(!queue.includes("[&_td:last-child]:pr-5"), "no padding eating the button");
-  assert.ok(queue.includes("h-11 w-11"), "button stays 44px");
+test("antrean editor mati: EditorQueue stub, studio editor 404", () => {
+  assert.ok(read("components/EditorQueue.tsx").includes("export {};"));
+  assert.ok(read("app/studio/editor/page.tsx").includes("notFound()"));
 });
 
 test("no 40px touch targets remain in components", () => {

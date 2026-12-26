@@ -267,10 +267,30 @@ export async function fetchAkspenHome(): Promise<AkspenHomeConfig> {
 }
 
 export async function adminListAkspenMaterials(): Promise<AkspenMaterial[]> {
-  const data = await authFetch<{ materials: AkspenMaterial[] }>(
-    "/api/v1/admin/akspen-materials",
-  );
-  return data.materials ?? [];
+  return (await adminListAkspenMaterialsPage()).materials;
+}
+
+/** Daftar materi admin + total server: backend membatasi 500,
+ *  panel harus bisa bilang jujur bila masih ada sisanya. */
+export async function adminListAkspenMaterialsPage(): Promise<{
+  materials: AkspenMaterial[];
+  total: number | null;
+  hasMore: boolean;
+}> {
+  const data = await authFetch<{
+    materials: AkspenMaterial[];
+    total?: number;
+    has_more?: boolean;
+  }>("/api/v1/admin/akspen-materials");
+  const materials = data.materials ?? [];
+  return {
+    materials,
+    total: typeof data.total === "number" ? data.total : null,
+    hasMore:
+      typeof data.has_more === "boolean"
+        ? data.has_more
+        : materials.length >= 500,
+  };
 }
 
 export type AkspenMaterialInput = Partial<

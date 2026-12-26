@@ -106,7 +106,6 @@ test("missing original stays null; decided flags map through", () => {
   assert.equal(item.original, null);
   assert.equal(item.decisionReason, "Terbukti menyalin.");
   assert.equal(item.takedown, true);
-  assert.equal(item.redirectEarnings, false);
 });
 
 test("open count prefers the server count, else counts open rows", () => {
@@ -264,9 +263,6 @@ test("backend actual case: flat source_* refs, overlap excerpts, coins", () => {
   assert.equal(item.original?.authorName, "Penulis Asli");
   assert.equal(item.originalAuthorId, "u2");
   assert.equal(item.takedown, true);
-  assert.equal(item.redirectEarnings, true);
-  assert.equal(item.redirectedCoins, 320);
-  assert.equal(item.redirectDebtCoins, 180);
   assert.equal(item.evidence.pairs.length, 1);
   assert.equal(item.evidence.pairs[0].accusedLabel, "3");
   assert.equal(item.evidence.pairs[0].originalLabel, "1");
@@ -345,8 +341,6 @@ test("backend actual stats: by_status, daily_trend, scan, monitor", () => {
   ]);
   assert.equal(stats.lastDetectionAt, "2026-12-15T10:00:00Z");
   assert.equal(stats.lastScanAt, "2026-12-15T09:01:00Z");
-  assert.equal(stats.redirectedCoins, 320);
-  assert.equal(stats.redirectDebtCoins, 180);
   assert.equal(stats.monitorEnabled, true);
   assert.equal(stats.monitorIntervalSeconds, 21600);
 });

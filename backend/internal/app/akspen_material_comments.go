@@ -172,6 +172,35 @@ func (s *server) createAkspenMaterialComment(w http.ResponseWriter, r *http.Requ
 		s.serverError(w, err)
 		return
 	}
+	// Notifikasi: balasan -> penulis komentar induk; komentar
+	// utama -> pembuat materi. Best-effort, tidak menggagalkan
+	// komentar yang sudah tersimpan.
+	{
+		var slug, title string
+		var createdBy, parentAuthor *string
+		_ = s.pool.QueryRow(r.Context(),
+			`SELECT m.slug, m.title, m.created_by::text,
+			        (SELECT c.author_id::text
+			           FROM akspen_material_comments c
+			          WHERE c.id = $2)
+			   FROM akspen_materials m WHERE m.id = $1`,
+			materialID, parentID).Scan(&slug, &title, &createdBy, &parentAuthor)
+		recipient := ""
+		kind := "material_comment"
+		if parentAuthor != nil {
+			recipient = *parentAuthor
+			kind = "material_comment_reply"
+		} else if createdBy != nil {
+			recipient = *createdBy
+		}
+		if recipient != "" {
+			s.notify(r.Context(), recipient, u.ID, kind, "materi",
+				"/materi/"+slug, map[string]any{
+					"actor_name": u.DisplayName, "material_title": title,
+					"material_slug": slug,
+				})
+		}
+	}
 	comment, err := scanAkspenMaterialComment(s.pool.QueryRow(r.Context(),
 		`SELECT `+akspenMaterialCommentCols+`
 		   FROM akspen_material_comments c
@@ -184,7 +213,8 @@ func (s *server) createAkspenMaterialComment(w http.ResponseWriter, r *http.Requ
 }
 
 // DELETE /akspen-materials/{slug}/comments/{commentId} —
-// pemilik komentar atau admin (moderasi).
+// pemilik komentar atau staff berizin content_moderation
+// (Super User + Admin Utama selalu, Admin biasa eksplisit).
 func (s *server) deleteAkspenMaterialComment(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	materialID := s.materialIDForComments(w, r)
@@ -209,7 +239,7 @@ func (s *server) deleteAkspenMaterialComment(w http.ResponseWriter, r *http.Requ
 		s.serverError(w, err)
 		return
 	}
-	if u.ID != authorID && !isAdmin(u) {
+	if u.ID != authorID && !userCan(u, actionContentModeration) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}

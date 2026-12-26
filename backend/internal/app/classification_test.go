@@ -24,6 +24,7 @@ func slugsOf(novels []map[string]any) map[string]bool {
 }
 
 func TestClassificationTaxonomyAndFilters(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 
 	// Taxonomy: grouped by facet in display order, bilingual labels.
@@ -158,6 +159,7 @@ func TestClassificationTaxonomyAndFilters(t *testing.T) {
 }
 
 func TestAuthorTagAssignmentAndPatch(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorAccess, _, _ := register(t, "author", "id")
 	otherAccess, _, _ := register(t, "author", "id")

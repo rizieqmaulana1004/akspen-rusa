@@ -95,7 +95,11 @@ func (s *server) saveCoverUpload(w http.ResponseWriter, r *http.Request) (string
 // sniffed jpg/png/webp only, random name, 5MB cap.
 func (s *server) saveImageUpload(w http.ResponseWriter, r *http.Request, field, subdir string) (string, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxCoverBytes+(1<<20))
-	if err := r.ParseMultipartForm(maxCoverBytes); err != nil {
+	// Memori multipart dibatasi 1MB; sisanya spill ke file
+	// sementara (dihapus RemoveAll di bawah), jadi unggahan
+	// 5MB bersamaan tidak menahan 5MB RAM per request di VPS
+	// kecil. Sanitasi tetap membaca file utuh (maks 5MB).
+	if err := r.ParseMultipartForm(1 << 20); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_upload")
 		return "", false
 	}
@@ -130,6 +134,17 @@ func (s *server) saveImageUpload(w http.ResponseWriter, r *http.Request, field, 
 		writeError(w, http.StatusBadRequest, "invalid_cover_type")
 		return "", false
 	}
+	// Kuota total (akspen_uploads.go) + cleanup yatim
+	// oportunistik sebelum file baru masuk disk.
+	uploaderID := ""
+	if u, ok := userFromContext(r.Context()); ok {
+		uploaderID = u.ID
+	}
+	s.cleanupOrphanUploads(r.Context())
+	if !s.checkUploadQuota(r.Context(), uploaderID, int64(len(data))) {
+		writeError(w, http.StatusRequestEntityTooLarge, "upload_quota_exceeded")
+		return "", false
+	}
 	random := make([]byte, 16)
 	if _, err := rand.Read(random); err != nil {
 		s.serverError(w, err)
@@ -160,6 +175,7 @@ func (s *server) saveImageUpload(w http.ResponseWriter, r *http.Request, field, 
 		s.serverError(w, err)
 		return "", false
 	}
+	s.registerUpload(r.Context(), uploaderID, subdir, name, int64(len(data)))
 	return "/uploads/" + subdir + "/" + name, true
 }
 
@@ -261,18 +277,29 @@ func (s *server) serveUploadedImageCache(w http.ResponseWriter, r *http.Request,
 	// A symlink inside the upload dir (planted via some other
 	// bug or local access) must not turn this public route into
 	// a file-read primitive.
-	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
-	data, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
-	// Re-sniff on serve: bytes on disk that no longer match the
-	// extension (tampering, partial write) are not served.
-	if coverTypes[http.DetectContentType(data)] != filepath.Ext(name) {
+	defer f.Close()
+	// Re-sniff on serve (512 byte pertama saja): bytes on disk
+	// that no longer match the extension (tampering, partial
+	// write) are not served. Sisanya di-stream ServeContent
+	// (range/conditional) tanpa memuat file utuh ke memori —
+	// penting di VPS 1GB dengan banyak gambar bersamaan.
+	head := make([]byte, 512)
+	n, _ := f.Read(head)
+	if coverTypes[http.DetectContentType(head[:n])] != filepath.Ext(name) {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
@@ -287,8 +314,7 @@ func (s *server) serveUploadedImageCache(w http.ResponseWriter, r *http.Request,
 	w.Header().Set("Content-Disposition", "inline; filename=\""+name+"\"")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", cacheControl)
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
+	http.ServeContent(w, r, name, info.ModTime(), f)
 }
 
 // --- Image sanitising ----------------------------------------------------

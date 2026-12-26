@@ -27,6 +27,7 @@ func makeAdmin(t *testing.T, userID string) {
 }
 
 func TestAuditReadsCountAndSelfLike(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, _ := register(t, "author", "id")
 	readerToken, _, _ := register(t, "reader", "id")
@@ -64,6 +65,7 @@ func TestAuditReadsCountAndSelfLike(t *testing.T) {
 }
 
 func TestAuditDocumentsAndTextRoundTrip(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, _ := register(t, "author", "id")
 	slug := makeNovel(t, authorToken, []int{50}, []bool{false})
@@ -107,6 +109,7 @@ func TestAuditDocumentsAndTextRoundTrip(t *testing.T) {
 }
 
 func TestAuditCheckInStateAndLedgerBalance(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	readerToken, _, reader := register(t, "reader", "id")
 
@@ -137,6 +140,7 @@ func TestAuditCheckInStateAndLedgerBalance(t *testing.T) {
 }
 
 func TestAuditAdminAdjustAbuseAndDispute(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	adminToken, _, admin := register(t, "reader", "id")
 	makeAdmin(t, admin["id"].(string))
@@ -211,6 +215,7 @@ func TestAuditAdminAdjustAbuseAndDispute(t *testing.T) {
 }
 
 func TestAuditEscrowSnapshotAndBulkEmpty(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	authorToken, _, author := register(t, "author", "id")
 	translatorToken, _, translator := register(t, "reader", "en")

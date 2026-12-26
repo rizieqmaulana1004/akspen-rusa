@@ -184,7 +184,8 @@ func (s *server) createAccountTx(ctx context.Context, tx pgx.Tx,
 	var usernameTaken, emailTaken, googleTaken bool
 	if err := tx.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM users WHERE username = $1),
-		        EXISTS (SELECT 1 FROM users WHERE email = $2),
+		        EXISTS (SELECT 1 FROM users
+		                 WHERE email = $2 OR pending_email = $2),
 		        EXISTS (SELECT 1 FROM users
 		                 WHERE $3::text IS NOT NULL AND google_sub = $3)`,
 		p.Username, p.Email, p.GoogleSub).

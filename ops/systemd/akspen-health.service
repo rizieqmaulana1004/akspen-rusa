@@ -1,0 +1,9 @@
+[Unit]
+Description=Healthcheck AKSPEN RUSA (Beranda, /materi, /health)
+After=network.target
+
+[Service]
+Type=oneshot
+User=akspen
+EnvironmentFile=/etc/akspen/ops.env
+ExecStart=/opt/akspen-rusa/ops/healthcheck.sh

@@ -8,7 +8,6 @@ import {
   createPersonalDictionary,
   findCommonFixes,
   findUnknownWords,
-  forecastEarnings,
   isKnownWord,
   mergePersonalDictionaries,
   normalizeDictionaryWord,
@@ -396,100 +395,3 @@ test("progress: from statuses and weighted items", () => {
 });
 
 // --- earnings forecast ------------------------------------------------------
-
-test("forecast: share + retainer across low/base/high", () => {
-  const forecast = forecastEarnings({
-    revenueSharePercent: 20,
-    unlockPriceCoins: 10,
-    projectedUnlocks: { low: 100, base: 200, high: 500 },
-    retainerCoinsPerMonth: 5,
-    retainerMonths: 6,
-  });
-  assert.deepEqual(forecast.scenarios.base, {
-    projectedUnlocks: 200,
-    grossCoins: 2000,
-    shareCoins: 400,
-    retainerCoins: 30,
-    fixedCoins: 0,
-    totalCoins: 430,
-    monthlyAverageCoins: 71.7,
-  });
-  assert.equal(forecast.scenarios.low.totalCoins, 230);
-  assert.equal(forecast.scenarios.high.totalCoins, 1030);
-  assert.equal(forecast.assumptions.revenueSharePercent, 20);
-  assert.equal(forecast.assumptions.retainerMonths, 6);
-});
-
-test("forecast: single base expands by multipliers, unsorted sorted", () => {
-  const single = forecastEarnings({
-    revenueSharePercent: 10,
-    unlockPriceCoins: 10,
-    projectedUnlocks: 200,
-  });
-  assert.deepEqual(
-    [
-      single.scenarios.low.projectedUnlocks,
-      single.scenarios.base.projectedUnlocks,
-      single.scenarios.high.projectedUnlocks,
-    ],
-    [100, 200, 400],
-  );
-  assert.equal(single.scenarios.base.monthlyAverageCoins, null); // no months
-
-  const custom = forecastEarnings({
-    revenueSharePercent: 10,
-    unlockPriceCoins: 10,
-    projectedUnlocks: 200,
-    scenarioMultipliers: { low: 0.25, high: 3 },
-  });
-  assert.equal(custom.scenarios.low.projectedUnlocks, 50);
-  assert.equal(custom.scenarios.high.projectedUnlocks, 600);
-
-  const unsorted = forecastEarnings({
-    revenueSharePercent: 10,
-    unlockPriceCoins: 10,
-    projectedUnlocks: { low: 500, base: 100, high: 200 },
-  });
-  assert.deepEqual(
-    [
-      unsorted.scenarios.low.projectedUnlocks,
-      unsorted.scenarios.base.projectedUnlocks,
-      unsorted.scenarios.high.projectedUnlocks,
-    ],
-    [100, 200, 500],
-  );
-});
-
-test("forecast: platform fee, fixed coins, months alias, clamping", () => {
-  const net = forecastEarnings({
-    revenueSharePercent: 20,
-    unlockPriceCoins: 10,
-    projectedUnlocks: 200,
-    platformFeePercent: 10,
-    fixedCoins: 150,
-    retainerCoinsPerMonth: 5,
-    months: 6,
-  });
-  assert.equal(net.scenarios.base.shareCoins, 360); // 2000 × 0.9 × 0.2
-  assert.equal(net.scenarios.base.totalCoins, 360 + 150 + 30);
-
-  const retainerOnly = forecastEarnings({
-    revenueSharePercent: null,
-    unlockPriceCoins: 10,
-    projectedUnlocks: 1000,
-    retainerCoinsPerMonth: 5,
-    retainerMonths: 12,
-  });
-  assert.equal(retainerOnly.scenarios.base.shareCoins, 0);
-  assert.equal(retainerOnly.scenarios.base.totalCoins, 60);
-  assert.equal(retainerOnly.scenarios.base.monthlyAverageCoins, 5);
-
-  const clamped = forecastEarnings({
-    revenueSharePercent: 150,
-    unlockPriceCoins: -10,
-    projectedUnlocks: -5,
-  });
-  assert.equal(clamped.assumptions.revenueSharePercent, 100);
-  assert.equal(clamped.scenarios.base.grossCoins, 0);
-  assert.equal(clamped.scenarios.base.totalCoins, 0);
-});

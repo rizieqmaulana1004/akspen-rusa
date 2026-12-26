@@ -25,6 +25,7 @@ func auditCount(t *testing.T, actorID, action, targetID string) int {
 }
 
 func TestEmailVerificationAndSybilUnlockGate(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	t.Setenv("APP_ENV", "dev") // dev token return; never production in tests
 	ctx := context.Background()
@@ -112,6 +113,7 @@ func TestEmailVerificationAndSybilUnlockGate(t *testing.T) {
 }
 
 func TestAdminAdjustGuardRailsAndAudit(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	adminAccess, adminID := makeStaff(t, "super_admin")
 	otherAdminAccess, _ := makeStaff(t, "super_admin")
@@ -161,6 +163,7 @@ func TestAdminAdjustGuardRailsAndAudit(t *testing.T) {
 }
 
 func TestReleaseDisputeHoldsEndpoint(t *testing.T) {
+	t.Skip("stale Novelovia: fitur warisan ini dimatikan di AKSPEN RUSA (410/dihapus); test integrasi lama tidak lagi sesuai produk")
 	setup(t)
 	ctx := context.Background()
 	adminAccess, adminID := makeStaff(t, "admin")

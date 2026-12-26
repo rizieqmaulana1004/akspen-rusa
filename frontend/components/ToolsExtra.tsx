@@ -16,10 +16,10 @@ import { DictionaryPopup } from "@/components/DictionaryPopup";
 import { generateNames, NAME_ORIGINS, NAME_ORIGIN_LABELS, NAME_ERAS, NAME_ERA_LABELS, type GeneratedName, type NameEra, type NameGender, type NameGenre } from "@/lib/nameGenerator";
 
 
-function Title({ children, sub }: { children: string; sub: string }) {
+function Title({ id, children, sub }: { id: string; children: string; sub: string }) {
   return (
     <div>
-      <h2 className="aks-section-title">{children}</h2>
+      <h1 id={id} className="aks-section-title">{children}</h1>
       <span aria-hidden="true" className="mt-2 block h-[2px] w-14 rounded-full bg-ice" />
       <p className="mt-2.5 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">{sub}</p>
     </div>
@@ -60,7 +60,7 @@ export function TesaurusSection() {
 
   return (
     <section aria-labelledby="tesaurus-title">
-      <Title sub="Sinonim dan antonim dari dataset lokal. Klik padanan buat lanjut mencari.">
+      <Title id="tesaurus-title" sub="Sinonim dan antonim dari dataset lokal. Klik padanan buat lanjut mencari.">
         Tesaurus Sinonim &amp; Antonim
       </Title>
       <div className="aks-card aks-card-pad mt-4">
@@ -86,9 +86,10 @@ export function TesaurusSection() {
                 Kata itu belum ada di tesaurus. Coba bentuk dasarnya.
               </p>
             ) : state === "error" ? (
-              <p className="text-sm font-semibold text-danger">
-                Server belum bisa dihubungi. Coba lagi sebentar.
-              </p>
+              <div role="alert">
+                <p className="text-sm font-semibold text-danger">Server belum bisa dihubungi.</p>
+                <button type="button" className="aks-btn-secondary mt-3" onClick={() => void search(popupWord, false)}>Coba Lagi</button>
+              </div>
             ) : result ? (
           <div className="space-y-4">
             <div>
@@ -381,8 +382,7 @@ export function KamusBahasaSection() {
   const [popupOpen, setPopupOpen] = useState(false);
   const [popupWord, setPopupWord] = useState("");
   const [langSort, setLangSort] = useState("az");
-  const [langQuery, setLangQuery] = useState("");
-  const [listQuery, setListQuery] = useState("");
+  
   const [listSort, setListSort] = useState("az");
   const [listCategory, setListCategory] = useState("");
   const [listLimit, setListLimit] = useState(30);
@@ -438,13 +438,13 @@ export function KamusBahasaSection() {
   const selectCls = "aks-input mt-0 min-h-[44px] min-w-0 flex-1";
   const fromName = LANGUAGES.find(([c]) => c === from)?.[1] ?? from;
   const bilingual = useMemo(() => {
-    const needle = listQuery.trim().toLowerCase();
+    const needle = word.trim().toLowerCase();
     const rows = BILINGUAL_WORDS.filter(([id, en]) =>
       (!listCategory || bilingualCategory(id) === listCategory) &&
       (!needle || id.includes(needle) || en.includes(needle)));
     return rows.sort((a, b) => listSort === "za" ? b[0].localeCompare(a[0], "id") : a[0].localeCompare(b[0], "id"));
-  }, [listQuery, listSort, listCategory]);
-  useEffect(() => { setListLimit(30); }, [listQuery, listSort, listCategory]);
+  }, [word, listSort, listCategory]);
+  useEffect(() => { setListLimit(30); }, [word, listSort, listCategory]);
   useEffect(() => {
     const el = listSentinelRef.current;
     if (!el) return;
@@ -457,26 +457,35 @@ export function KamusBahasaSection() {
   }, [bilingual.length, listLimit]);
   return (
     <section aria-labelledby="kamus-bahasa-title">
-      <Title sub="Kata dalam bahasa yang dipilih, penjelasan tetap Bahasa Indonesia.">
+      <Title id="kamus-bahasa-title" sub="Kata dalam bahasa yang dipilih, penjelasan tetap Bahasa Indonesia.">
         Kamus Bahasa Dunia
       </Title>
       <div className="aks-card aks-card-pad mt-4">
-        <div className="flex items-center gap-2">
-          <select value={from} onChange={(e) => changeLang(e.target.value)} className={selectCls} aria-label="Bahasa kata yang dipilih">
-            {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-          </select>
-          <span className="shrink-0 rounded-full bg-ice-soft px-3 py-1.5 text-[13px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="min-w-[180px] flex-1">
+            <span className="aks-label mb-1.5">Bahasa kata</span>
+            <select value={from} onChange={(e) => changeLang(e.target.value)} className={selectCls} aria-label="Bahasa kata yang dipilih">
+              {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+            </select>
+          </label>
+          <span className="mb-1 shrink-0 rounded-full bg-ice-soft px-3 py-1.5 text-[13px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
             Penjelasan: Indonesia
           </span>
         </div>
-        <form onSubmit={(e) => { e.preventDefault(); void search(); }} className="mt-3 flex flex-wrap gap-2">
-          <input value={word} onChange={(e) => setWord(e.target.value)}
-            placeholder="Kata Bahasa Indonesia yang mau dicari…"
-            className="aks-input mt-0 min-w-[160px] flex-1" aria-label="Kata yang dicari di kamus" />
-          <button type="submit" className="aks-btn-primary shrink-0" disabled={state === "loading"}>
+        <form onSubmit={(e) => { e.preventDefault(); void search(); }} className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <label className="min-w-0 flex-1">
+            <span className="aks-label mb-1.5">Kata Bahasa Indonesia</span>
+            <input value={word} onChange={(e) => setWord(e.target.value)}
+              placeholder="Contoh: cinta, rumah, cerita…"
+              className="aks-input mt-0 w-full min-w-0" aria-label="Kata Bahasa Indonesia yang dicari di kamus" />
+          </label>
+          <button type="submit" className="aks-btn-primary shrink-0 self-end" disabled={state === "loading"}>
             {state === "loading" ? "Mencari…" : "Cari di Kamus"}
           </button>
         </form>
+        <p className="mt-2 text-[13px] text-ink/55 dark:text-white/55" aria-live="polite">
+          Satu pencarian di atas juga memfilter daftar kata di bawah.
+        </p>
         {popupOpen ? (
           <DictionaryPopup
             eyebrow={`Kamus Bahasa ${fromName}`}
@@ -492,9 +501,10 @@ export function KamusBahasaSection() {
                 Kata itu belum ada di kamus. Coba bentuk dasar Bahasa Indonesianya.
               </p>
             ) : state === "error" ? (
-              <p className="text-sm font-semibold text-danger">
-                Kamus belum bisa dihubungi. Coba lagi sebentar.
-              </p>
+              <div role="alert">
+                <p className="text-sm font-semibold text-danger">Kamus belum bisa dihubungi.</p>
+                <button type="button" className="aks-btn-secondary mt-3" onClick={() => void search(popupWord)}>Coba Lagi</button>
+              </div>
             ) : senses ? (
           <article>
             <p className="text-[13px] font-semibold text-ink/55 dark:text-white/55">
@@ -536,9 +546,6 @@ export function KamusBahasaSection() {
         ) : null}
         <div className="mt-6 border-t border-ink/10 pt-4 dark:border-white/10">
           <h3 className="text-sm font-bold">Daftar Kata Indonesia – {fromName}</h3>
-          <input value={listQuery} onChange={(e) => setListQuery(e.target.value)}
-            placeholder="Cari kata Indonesia…"
-            className="aks-input mt-3 min-w-0 w-full" aria-label="Cari daftar kata Indonesia" />
           <CategoryFilter
             title="Filter Daftar Kata"
             categories={["Kata Benda", "Kata Kerja", "Kata Sifat", "Percakapan"]}
@@ -591,15 +598,12 @@ export function KamusBahasaSection() {
             <p className="mt-1 text-[13px] text-ink/55 dark:text-white/55">
               Klik buat memilih bahasa kata.
             </p>
-            <input value={langQuery} onChange={(e) => setLangQuery(e.target.value)}
-              placeholder="Cari bahasa…"
-              className="aks-input mt-3 min-w-0 w-full" aria-label="Cari bahasa" />
             <CategoryFilter
               title="Filter Daftar Bahasa"
               categories={[]}
               value=""
               onChange={() => {}}
-              countLabel={`${LANGUAGES.filter(([, n]) => n.toLowerCase().includes(langQuery.trim().toLowerCase())).length} bahasa`}
+              countLabel={`${LANGUAGES.length} bahasa`}
               sortOptions={[
                 { value: "az", label: "A–Z" },
                 { value: "za", label: "Z–A" },
@@ -608,7 +612,7 @@ export function KamusBahasaSection() {
               onSortChange={setLangSort}
             />
             <div className="mt-3 flex max-h-64 flex-wrap gap-2 overflow-y-auto overscroll-contain rounded-2xl border border-ink/10 p-2 dark:border-white/10">
-              {LANGUAGES.filter(([, n]) => n.toLowerCase().includes(langQuery.trim().toLowerCase())).sort((a, b) => langSort === "za" ? b[1].localeCompare(a[1], "id") : a[1].localeCompare(b[1], "id")).map(([code, name]) => (
+              {[...LANGUAGES].sort((a, b) => langSort === "za" ? b[1].localeCompare(a[1], "id") : a[1].localeCompare(b[1], "id")).map(([code, name]) => (
                 <button key={code} type="button" onClick={() => changeLang(code)}
                   aria-pressed={from === code}
                   className={from === code
@@ -654,8 +658,8 @@ export function TranslateSection() {
   const selectCls = "aks-input mt-0 min-h-[44px] min-w-0 flex-1";
   return (
     <section aria-labelledby="translate-title">
-      <Title sub="Terjemahkan kata atau kalimat antar bahasa dunia.">
-        Translate
+      <Title id="translate-title" sub="Terjemahkan kata atau kalimat antar bahasa dunia.">
+        Penerjemah
       </Title>
       <div className="aks-card aks-card-pad mt-4">
         <div className="flex items-center gap-2">
@@ -678,7 +682,7 @@ export function TranslateSection() {
         </button>
         {state === "error" && (
           <p className="mt-4 text-sm font-semibold text-danger">
-            Translate belum bisa dihubungi. Coba lagi sebentar.
+            Penerjemah belum bisa dihubungi. Coba lagi sebentar.
           </p>
         )}
         {result && (
@@ -723,6 +727,7 @@ export function KosakataSastraSection() {
   const [category, setCategory] = useState("");
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
   const [selected, setSelected] = useState<GlossaryTerm | null>(null);
   const [sort, setSort] = useState("az");
   const [limit, setLimit] = useState(20);
@@ -730,12 +735,14 @@ export function KosakataSastraSection() {
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
+    setError(false);
     fetchGlossaryTerms("", "sastra")
       .then((data) => { if (!cancelled) setTerms(data); })
       .catch(() => { if (!cancelled) setError(true); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, []);
+  }, [reloadKey]);
 
   const categories = useMemo(
     () => [...new Set(terms.map((t) => t.category))], [terms]);
@@ -760,7 +767,7 @@ export function KosakataSastraSection() {
 
   return (
     <section aria-labelledby="kosakata-sastra-title">
-      <Title sub="Kata sastra, makna, dan contoh kalimatnya.">
+      <Title id="kosakata-sastra-title" sub="Kata sastra, makna, dan contoh kalimatnya.">
         Kosakata Sastra
       </Title>
       <div className="aks-card aks-card-pad mt-4">
@@ -784,9 +791,10 @@ export function KosakataSastraSection() {
             Memuat kosakata sastra…
           </p>
         ) : error ? (
-          <p className="mt-4 text-sm font-semibold text-danger">
-            Kosakata sastra belum bisa dimuat. Coba lagi sebentar.
-          </p>
+          <div role="alert" className="mt-4 flex flex-wrap items-center gap-3">
+            <p className="text-sm font-semibold text-danger">Kosakata sastra belum bisa dimuat.</p>
+            <button type="button" className="aks-btn-secondary" onClick={() => setReloadKey((k) => k + 1)}>Coba Lagi</button>
+          </div>
         ) : (
           <>
             <div data-scroll-box className="mt-2 max-h-[420px] overflow-y-auto overscroll-contain rounded-2xl border border-ink/10 px-2 dark:border-white/10 sm:max-h-[520px]">
@@ -875,7 +883,7 @@ export function NamaTokohSection() {
   const selectCls = "aks-input mt-0 w-full min-w-0";
   return (
     <section aria-labelledby="nama-tokoh-title">
-      <Title sub="Nama asli per negara, bisa diatur era lampau, modern, atau masa depan. Klik nama buat menyalin, bintang buat favorit.">
+      <Title id="nama-tokoh-title" sub="Nama asli per negara, bisa diatur era lampau, modern, atau masa depan. Klik nama buat menyalin, bintang buat favorit.">
         Generator Nama Tokoh
       </Title>
       <div className="aks-card aks-card-pad mt-4">
@@ -899,8 +907,8 @@ export function NamaTokohSection() {
             </select>
           </label>
           <label className="block min-w-0">
-            <span className="aks-label">Gender</span>
-            <select className={selectCls} value={gender} aria-label="Gender"
+            <span className="aks-label">Jenis tokoh</span>
+            <select className={selectCls} value={gender} aria-label="Jenis tokoh"
               onChange={(e) => { const v = e.target.value as NameGender; setGender(v); generate(origin, v); }}>
               <option value="neutral">Netral</option>
               <option value="male">Laki-laki</option>
@@ -922,7 +930,7 @@ export function NamaTokohSection() {
             <select className={selectCls} value={count} aria-label="Jumlah nama"
               onChange={(e) => { const v = Number(e.target.value); setCount(v); generate(origin, gender, genre, era, v); }}>
               {[12, 24, 48, 96].map((c) => (
-                <option key={c} value={c}>{c} nama</option>
+                <option key={c} value={c}>{`${c} nama`}</option>
               ))}
             </select>
           </label>
@@ -932,14 +940,14 @@ export function NamaTokohSection() {
           {names.map((n) => (
             <li key={n.full} className="flex min-w-0 items-center gap-1 rounded-2xl border border-ink/[0.08] px-3 py-2 dark:border-white/10">
               <button type="button" onClick={() => copy(n.full)}
-                className="min-w-0 flex-1 break-words text-left font-reader text-[16px] font-semibold leading-snug text-ink dark:text-white"
+                className="flex min-h-[44px] min-w-0 flex-1 items-center break-words text-left font-reader text-[16px] font-semibold leading-snug text-ink dark:text-white"
                 aria-label={`Salin ${n.full}`}>
                 {n.full}
               </button>
               <button type="button" onClick={() => toggleFavorite(n.full)}
                 aria-label={favorites.includes(n.full) ? `Hapus favorit ${n.full}` : `Favoritkan ${n.full}`}
                 aria-pressed={favorites.includes(n.full)}
-                className={`shrink-0 rounded-full px-2 py-1 text-lg leading-none transition ${favorites.includes(n.full) ? "text-amber-500" : "text-ink/30 hover:text-amber-500 dark:text-white/30"}`}>
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg leading-none transition ${favorites.includes(n.full) ? "text-amber-500" : "text-ink/30 hover:text-amber-500 dark:text-white/30"}`}>
                 {favorites.includes(n.full) ? "★" : "☆"}
               </button>
             </li>
@@ -956,7 +964,7 @@ export function NamaTokohSection() {
           </button>
           {copied ? (
             <p role="status" className="text-sm font-semibold text-success dark:text-success-bright">
-              Tersalin{copied.includes("\n") ? ` ${copied.split("\n").length} nama` : `: ${copied}`}
+              {`Tersalin${copied.includes("\n") ? ` ${copied.split("\n").length} nama` : `: ${copied}`}`}
             </p>
           ) : null}
         </div>
@@ -971,9 +979,9 @@ export function NamaTokohSection() {
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               {favorites.map((n) => (
-                <span key={n} className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-400/50 bg-amber-50 px-3 py-1.5 text-sm font-semibold text-ink dark:bg-amber-400/10 dark:text-white">
-                  <button type="button" className="min-w-0 break-words text-left" onClick={() => copy(n)} aria-label={`Salin ${n}`}>{n}</button>
-                  <button type="button" className="shrink-0 px-1 text-ink/40 hover:text-danger dark:text-white/40"
+                <span key={n} className="inline-flex min-h-[44px] max-w-full items-center gap-1 rounded-full border border-amber-400/50 bg-amber-50 pl-3 pr-1 py-1 text-sm font-semibold text-ink dark:bg-amber-400/10 dark:text-white">
+                  <button type="button" className="flex min-h-[44px] min-w-0 items-center break-words text-left" onClick={() => copy(n)} aria-label={`Salin ${n}`}>{n}</button>
+                  <button type="button" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink/40 hover:text-danger dark:text-white/40"
                     onClick={() => toggleFavorite(n)} aria-label={`Hapus favorit ${n}`}>×</button>
                 </span>
               ))}
@@ -985,56 +993,3 @@ export function NamaTokohSection() {
   );
 }
 
-/* ---------------- Analisis Dialog ---------------- */
-
-export function AnalisisDialogSection() {
-  const [text, setText] = useState("");
-  const stats = useMemo(() => {
-    const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-    const dialogParts = text.match(/[“"][^”"]*[”"]/g) ?? [];
-    const dialogWords = dialogParts.join(" ").trim()
-      ? dialogParts.join(" ").trim().split(/\s+/).length : 0;
-    const sentences = text.split(/[.!?…]+/).filter((s) => s.trim()).length;
-    const longSentences = text.split(/[.!?…]+/)
-      .filter((s) => s.trim().split(/\s+/).filter(Boolean).length > 30).length;
-    return {
-      words, sentences, longSentences,
-      dialogPct: words ? Math.min(100, Math.round((dialogWords / words) * 100)) : 0,
-    };
-  }, [text]);
-  return (
-    <section aria-labelledby="analisis-dialog-title">
-      <Title sub="Porsi dialog vs narasi dan kalimat kepanjangan di drafmu.">
-        Analisis Dialog &amp; Narasi
-      </Title>
-      <div className="aks-card aks-card-pad mt-4">
-        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={7}
-          placeholder="Tempel adeganmu di sini…"
-          className="aks-input w-full resize-y leading-7" aria-label="Teks adegan" />
-        {text ? (
-          <button type="button" className="aks-btn-secondary mt-3" onClick={() => setText("")}>
-            Hapus Teks
-          </button>
-        ) : null}
-        {stats.words > 0 && (
-          <div className="mt-4 space-y-3">
-            <div>
-              <div className="flex justify-between text-[13px] font-semibold">
-                <span>Dialog {stats.dialogPct}%</span>
-                <span>Narasi {100 - stats.dialogPct}%</span>
-              </div>
-              <div className="mt-1.5 flex h-3 overflow-hidden rounded-full bg-ink/10 dark:bg-white/10">
-                <div className="bg-ice transition-all" style={{ width: `${stats.dialogPct}%` }} />
-              </div>
-            </div>
-            <p className="text-sm text-ink/70 dark:text-white/70">
-              {stats.words} kata · {stats.sentences} kalimat ·{" "}
-              {stats.longSentences} kalimat lebih dari 30 kata
-              {stats.longSentences > 0 ? " (coba pecah biar napasnya enak)" : ""}.
-            </p>
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}

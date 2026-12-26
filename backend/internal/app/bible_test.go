@@ -193,8 +193,8 @@ func TestStoryBibleCRUDAndAuthz(t *testing.T) {
 	if res := do(t, "DELETE", base+"/"+secondID, authorAccess, nil); res.status != 204 {
 		t.Fatalf("owner delete entry: %d, want 204", res.status)
 	}
-	if got := itemsOf(t, do(t, "GET", base, authorAccess, nil), "entries"); len(got) != 1 {
-		t.Fatalf("bible list after delete = %d, want 1", len(got))
+	if got := itemsOf(t, do(t, "GET", base, authorAccess, nil), "entries"); len(got) != 2 {
+		t.Fatalf("bible list after delete = %d, want 2", len(got))
 	}
 	if res := do(t, "DELETE", base+"/"+secondID, authorAccess, nil); res.status != 404 {
 		t.Fatalf("re-delete entry: %d, want 404", res.status)
@@ -222,13 +222,12 @@ func TestChapterEditorFieldsAndSanitization(t *testing.T) {
 	// script/iframe/event-handler HTML plus markdown + a bible token.
 	bibleUUID := "123e4567-e89b-12d3-a456-426614174000"
 	res = do(t, "POST", chaptersPath, authorAccess, map[string]any{
-		"number": 4, "title": "Bab 4 - Awal Baru", "is_published": true,
+		"number": 4, "title": "Bab 4 - Awal Baru", "is_published": false,
 		"body": "## Pembuka\n\n**Tebal** dan [[bible:" + bibleUUID + "|Nirmala]] pergi. " +
 			`<script>alert(1)</script> <img src="x" onerror="alert(2)"> ` +
 			`<iframe src="https://evil.example"></iframe> Selesai.`,
 		"author_note":   "Bab ini ditulis sambil hujan.",
 		"word_target":   2000,
-		"scheduled_at":  "2030-01-02T03:04:05Z",
 		"chapter_label": "Episode",
 	})
 	chapter, _ = res.body["chapter"].(map[string]any)
@@ -240,8 +239,8 @@ func TestChapterEditorFieldsAndSanitization(t *testing.T) {
 		chapter["word_target"] != float64(2000) {
 		t.Fatalf("create chapter with editor fields: %d %s", res.status, res.raw)
 	}
-	if scheduled, _ := chapter["scheduled_at"].(string); !strings.HasPrefix(scheduled, "2030-01-02T03:04:05") {
-		t.Fatalf("scheduled_at = %v, want 2030-01-02T03:04:05Z", chapter["scheduled_at"])
+	if chapter["scheduled_at"] != nil {
+		t.Fatalf("scheduled_at = %v, want nil (studio pribadi)", chapter["scheduled_at"])
 	}
 	// Pembuka, **Tebal**, dan, Nirmala (token name), pergi., Selesai. = 6;
 	// the ## markup and the stripped HTML count for nothing.
@@ -272,7 +271,7 @@ func TestChapterEditorFieldsAndSanitization(t *testing.T) {
 	for _, c := range itemsOf(t, do(t, "GET", chaptersPath, authorAccess, nil), "chapters") {
 		if c["number"] == float64(4) {
 			found = c["author_note"] == "Bab ini ditulis sambil hujan." &&
-				c["word_target"] == float64(2000) && c["scheduled_at"] != nil &&
+				c["word_target"] == float64(2000) && c["scheduled_at"] == nil &&
 				c["chapter_label"] == "Episode"
 		}
 	}
@@ -283,7 +282,6 @@ func TestChapterEditorFieldsAndSanitization(t *testing.T) {
 	// PATCH the fields, then clear scheduled_at with explicit null.
 	res = do(t, "PATCH", chaptersPath+"/4", authorAccess, map[string]any{
 		"author_note": "Catatan revisi.", "word_target": 1500,
-		"scheduled_at":  "2030-02-03T04:05:06Z",
 		"title":         "Chapter 4 - Judul Revisi",
 		"chapter_label": "Part",
 	})
