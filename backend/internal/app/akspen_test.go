@@ -11,17 +11,17 @@ func TestValidateAkspenMaterial(t *testing.T) {
 	if m.Slug != "pov-ruangan" {
 		t.Fatalf("slug = %q", m.Slug)
 	}
+	// Tanpa status: apa pun status masukannya, materi langsung
+	// terbit (dinormalisasi published), isi kosong pun boleh
+	// disimpan admin.
 	m.Body = ""
-	if code := validateAkspenMaterial(&m); code != "empty_body" {
-		t.Fatalf("published without body: %s", code)
-	}
 	m.Status = "draft"
-	if code := validateAkspenMaterial(&m); code != "" {
-		t.Fatalf("draft without body rejected: %s", code)
+	if code := validateAkspenMaterial(&m); code != "" || m.Status != "published" {
+		t.Fatalf("no-status material: code %q status %q", code, m.Status)
 	}
 	m.Status = "bogus"
-	if code := validateAkspenMaterial(&m); code != "invalid_status" {
-		t.Fatalf("bogus status: %s", code)
+	if code := validateAkspenMaterial(&m); code != "" || m.Status != "published" {
+		t.Fatalf("bogus status normalized: code %q status %q", code, m.Status)
 	}
 	// Gambar sisipan di isi: unggahan sendiri / http(s) boleh,
 	// skema lain ditolak.

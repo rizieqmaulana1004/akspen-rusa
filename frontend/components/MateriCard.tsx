@@ -1,8 +1,8 @@
 "use client";
 
 // Kartu materi model kartu novel (NovelCard): bingkai hairline +
-// bayangan lembut, cover 2:3 di atas (pill level kanan atas,
-// pill status Terbit/Segera kanan bawah), lalu di dalam bingkai
+// bayangan lembut, cover 2:3 di atas (pill level kanan atas),
+// lalu di dalam bingkai
 // judul maks 2 baris, penulis · tema, dan baris statistik
 // durasi kiri / tipe materi kanan (Kepenulisan, Bahasa, … dari
 // tipe dinamis admin; materi lama yang belum bertipe jatuh ke
@@ -51,8 +51,6 @@ function TagIcon() {
 }
 
 export function MateriCard({ materi }: { materi: AkspenMaterial }) {
-  const hold = materi.status === "hold";
-  const statusLabel = hold ? "Segera" : "Terbit";
   // Tipe dinamis dari admin; materi yang belum bertipe memakai
   // temanya supaya baris statistik tidak kosong.
   const typeLabel = materiTypeLabel(materi) || materi.theme;
@@ -64,7 +62,7 @@ export function MateriCard({ materi }: { materi: AkspenMaterial }) {
     <article className="aks-novel-card group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-ink/10 bg-white shadow-card dark:border-white/10 dark:bg-graphite-surface">
       <Link
         href={`/materi/${materi.slug}`}
-        aria-label={`${materi.title}, tipe ${typeLabel}, ${materi.theme}, ${materi.level}${materi.duration ? `, durasi ${materi.duration}` : ""}, ${statusLabel} — Lihat Detail`}
+        aria-label={`${materi.title}, tipe ${typeLabel}, ${materi.theme}, ${materi.level}${materi.duration ? `, durasi ${materi.duration}` : ""} — Lihat Detail`}
         className="flex w-full flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ice"
       >
         <span className="relative block overflow-hidden">
@@ -83,15 +81,6 @@ export function MateriCard({ materi }: { materi: AkspenMaterial }) {
                 {materi.level}
               </span>
             )}
-          </span>
-          {/* Status: pill kanan bawah, posisi pill status novel. */}
-          <span
-            aria-hidden="true"
-            className={`absolute bottom-2 right-2 max-w-[calc(100%-1rem)] truncate rounded-full px-2 py-1 text-[11px] font-bold leading-none text-white ${
-              hold ? "bg-black/60 backdrop-blur-sm" : "bg-ice-calm"
-            }`}
-          >
-            {statusLabel}
           </span>
         </span>
         <span className="flex flex-1 flex-col px-3 pb-3 pt-2.5">

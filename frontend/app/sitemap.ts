@@ -26,7 +26,6 @@ const STATIC_PATHS: { path: string; priority: number }[] = [
 
 interface ApiMaterialRow {
   slug?: string;
-  status?: string;
   updated_at?: string;
   published_at?: string;
 }
@@ -41,10 +40,7 @@ async function fetchMaterials(): Promise<ApiMaterialRow[]> {
     if (!res.ok) return [];
     const data = (await res.json()) as { materials?: ApiMaterialRow[] };
     return (data.materials ?? []).filter(
-      (m) =>
-        typeof m.slug === "string" &&
-        m.slug.length > 0 &&
-        m.status === "published",
+      (m) => typeof m.slug === "string" && m.slug.length > 0,
     );
   } catch {
     return [];

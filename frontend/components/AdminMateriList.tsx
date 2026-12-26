@@ -1,10 +1,11 @@
 "use client";
 
 // Daftar materi panel admin: tabel ringkas satu baris,
-// cari/filter status+tipe/pagination (materi ribuan tetap
-// ringan), Edit tiap materi (cover, klasifikasi/tema, tipe,
-// level, durasi, ringkasan, kata kunci, status, urutan) dan
-// Hapus. Isi artikel tetap di Studio Materi.
+// cari/filter tipe/pagination (materi ribuan tetap ringan),
+// Edit tiap materi (cover, klasifikasi/tema, tipe, level,
+// durasi, ringkasan, kata kunci, urutan) dan Hapus. Tanpa
+// status: materi admin langsung terbit. Isi artikel tetap di
+// Studio Materi.
 
 import { useEffect, useMemo, useState } from "react";
 import { useConfirm } from "@/components/ConfirmDialog";
@@ -26,7 +27,6 @@ export function AdminMateriList() {
   const [materials, setMaterials] = useState<AkspenMaterial[]>([]);
   const [types, setTypes] = useState<AkspenMaterialType[]>([]);
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("all");
   const [typeId, setTypeId] = useState("all");
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<AkspenMaterial | null>(null);
@@ -48,17 +48,16 @@ export function AdminMateriList() {
     }
   };
   useEffect(() => { void load(); }, []);
-  useEffect(() => { setPage(1); }, [query, status, typeId]);
+  useEffect(() => { setPage(1); }, [query, typeId]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return materials.filter((m) =>
-      (status === "all" || m.status === status) &&
       (typeId === "all" || (m.type_id ?? "") === typeId) &&
       (!q || `${m.title} ${m.theme} ${m.type_name ?? ""} ${m.keywords.join(" ")}`
         .toLowerCase().includes(q)),
     );
-  }, [materials, query, status, typeId]);
+  }, [materials, query, typeId]);
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE));
   const halaman = Math.min(page, pages);
   const rows = filtered.slice((halaman - 1) * PAGE, halaman * PAGE);
@@ -83,7 +82,7 @@ export function AdminMateriList() {
         title: editing.title, slug: editing.slug, theme: editing.theme,
         type_id: editing.type_id ?? "", summary: editing.summary,
         image_url: editing.image_url, level: editing.level,
-        duration: editing.duration, status: editing.status,
+        duration: editing.duration,
         sort_order: editing.sort_order,
         keywords: keywords.split(",").map((x) => x.trim()).filter(Boolean),
       });
@@ -111,14 +110,6 @@ export function AdminMateriList() {
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
           placeholder="Cari materi…" aria-label="Cari materi"
           className="aks-input col-span-2 min-w-0 flex-1 rounded-full sm:col-span-1 sm:min-w-[180px]" />
-        <AdminSelect ariaLabel="Filter status" value={status} onChange={setStatus}
-          className="min-w-0 sm:w-44"
-          options={[
-            { value: "all", label: "Semua status" },
-            { value: "published", label: "Terbit" },
-            { value: "draft", label: "Draf" },
-            { value: "hold", label: "Segera" },
-          ]} />
         <AdminSelect ariaLabel="Filter tipe" value={typeId} onChange={setTypeId}
           className="min-w-0 sm:w-44"
           options={[
@@ -131,14 +122,14 @@ export function AdminMateriList() {
         <table className="aks-admin-stack w-full border-collapse text-left text-sm sm:min-w-[680px]">
           <thead className="sticky top-0 bg-ice-soft/85 backdrop-blur-xl dark:bg-graphite-raised/90">
             <tr>
-              {["Judul", "Tipe", "Tema", "Level", "Status", "Aksi"].map((h) => (
+              {["Judul", "Tipe", "Tema", "Level", "Aksi"].map((h) => (
                 <th key={h} scope="col" className={`whitespace-nowrap px-3.5 py-2.5 text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60 ${h === "Tema" || h === "Level" ? "hidden lg:table-cell" : ""}`}>{h}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={6} className="px-4 py-8 text-center text-ink/55 dark:text-white/55">
+              <tr><td colSpan={5} className="px-4 py-8 text-center text-ink/55 dark:text-white/55">
                 Tidak ada materi yang cocok.</td></tr>
             ) : rows.map((m) => (
               <tr key={m.id} className="border-t border-ink/[0.07] hover:bg-ice-soft/50 dark:border-white/[0.07] dark:hover:bg-white/[0.05]">
@@ -146,9 +137,6 @@ export function AdminMateriList() {
                 <td data-label="Tipe" className="px-3.5 py-2">{m.type_name ?? "—"}</td>
                 <td data-label="Tema" className="max-w-[160px] px-3.5 py-2 sm:hidden lg:table-cell"><span className="line-clamp-2 break-words" title={m.theme}>{m.theme || "—"}</span></td>
                 <td data-label="Level" className="px-3.5 py-2 sm:hidden lg:table-cell">{m.level || "—"}</td>
-                <td data-label="Status" className="whitespace-nowrap px-3.5 py-2">
-                  {m.status === "published" ? "Terbit" : m.status === "hold" ? "Segera" : "Draf"}
-                </td>
                 <td data-label="Aksi" className="whitespace-nowrap px-3.5 py-2">
                   <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => openEdit(m)}>Edit</button>
                   <a href="/studio/materi" className="aks-btn-ghost aks-btn-sm">Isi</a>
@@ -197,14 +185,6 @@ export function AdminMateriList() {
                 options={[
                   { value: "", label: "Tanpa tipe" },
                   ...types.map((t) => ({ value: t.id, label: t.name })),
-                ]} /></div>
-            <div><span className="aks-label">Status</span>
-              <AdminSelect ariaLabel="Status" className="mt-1.5" value={editing.status}
-                onChange={(v) => set({ status: v as AkspenMaterial["status"] })}
-                options={[
-                  { value: "draft", label: "Draf" },
-                  { value: "published", label: "Terbit" },
-                  { value: "hold", label: "Segera" },
                 ]} /></div>
             <label className="block"><span className="aks-label">Level</span>
               <input className="aks-input" value={editing.level} onChange={(e) => set({ level: e.target.value })} /></label>

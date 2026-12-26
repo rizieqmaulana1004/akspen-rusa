@@ -79,7 +79,6 @@ export function MateriDetailClient({ slug }: { slug: string }) {
     );
   }
 
-  const hold = materi.status !== "published";
   const totalWords = materiWordCount(blocks);
   const rawBackdrop = materi.image_url
     ? akspenImageUrl(materi.image_url)
@@ -95,7 +94,7 @@ export function MateriDetailClient({ slug }: { slug: string }) {
     },
     {
       label: "Kata",
-      value: hold ? "—" : formatCompactCount(totalWords),
+      value: formatCompactCount(totalWords),
       icon: <WordsIcon className="h-5 w-5 shrink-0 text-ice-bright" />,
     },
     {
@@ -107,7 +106,7 @@ export function MateriDetailClient({ slug }: { slug: string }) {
 
   const renderActions = (onDark: boolean) => (
     <div className="min-w-0">
-      {hold || blocks.length === 0 ? (
+      {blocks.length === 0 ? (
         <p
           role="status"
           className={`mt-5 border-t pt-5 font-reader text-[17px] italic ${
@@ -116,9 +115,7 @@ export function MateriDetailClient({ slug }: { slug: string }) {
               : "border-ink/10 text-ink/65 dark:border-white/10 dark:text-white/65"
           }`}
         >
-          {hold
-            ? "Materi ini masih disiapkan admin dan belum terbit."
-            : "Admin belum menerbitkan isi materi ini."}
+          {"Admin belum mengisi isi materi ini."}
         </p>
       ) : (
         <div className="mt-5 flex w-full items-stretch gap-2 sm:mt-6 sm:gap-2.5">
@@ -269,7 +266,7 @@ export function MateriDetailClient({ slug }: { slug: string }) {
               </div>
             </section>
 
-            {!hold && <MateriComments slug={materi.slug} />}
+            <MateriComments slug={materi.slug} />
           </div>
         </div>
 

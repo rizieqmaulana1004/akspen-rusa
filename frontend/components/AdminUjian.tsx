@@ -632,9 +632,7 @@ export function AdminJalurBadge() {
                       />
                       <span className="min-w-0 flex-1 truncate">{m.title}</span>
                       <span className="shrink-0 text-[12px] font-bold text-ink/50 dark:text-white/50">
-                        {[materiTypeLabel(m), m.status === "published" ? "Terbit" : m.status === "hold" ? "Segera" : "Draf"]
-                          .filter(Boolean)
-                          .join(" · ")}
+                        {materiTypeLabel(m)}
                       </span>
                     </label>
                   );

@@ -529,9 +529,7 @@ export function AdminBeranda() {
       .then((data) => {
         if (!alive) return;
         setMateriPilihan(
-          data.materials
-            .filter((m) => m.status === "published")
-            .map((m) => ({ slug: m.slug, name: m.title })),
+          data.materials.map((m) => ({ slug: m.slug, name: m.title })),
         );
       })
       .catch(() => {

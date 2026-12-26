@@ -3,8 +3,11 @@ package app
 // AKSPEN RUSA dynamic content (2026-12-25): materials are articles
 // managed by admins in /admin, and the homepage configuration
 // (hero, announcement, featured material/event/novels, section
-// order/visibility) is stored server-side. Public reads never
-// expose drafts; writes require staff actions.
+// order/visibility) is stored server-side. Materi tidak punya
+// status (Rizieq, 2026-12-26): yang dibuat/diubah admin
+// langsung terbit. Kolom status lama dipertahankan internal
+// dan selalu 'published' (migrasi 000114); API tidak menerima
+// maupun mengembalikan status. Writes require staff actions.
 
 import (
 	"context"
@@ -38,7 +41,7 @@ type akspenMaterial struct {
 	Level       string     `json:"level"`
 	Duration    string     `json:"duration"`
 	Keywords    []string   `json:"keywords"`
-	Status      string     `json:"status"` // draft | published | hold
+	Status      string     `json:"-"` // internal, selalu published
 	SortOrder   int        `json:"sort_order"`
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
@@ -81,8 +84,8 @@ func collectAkspenMaterials(rows pgx.Rows) ([]akspenMaterial, error) {
 	return out, rows.Err()
 }
 
-// GET /akspen-materials?q=&tema=&type= — published + hold
-// (Segera), no drafts, body omitted from the list. type menerima
+// GET /akspen-materials?q=&tema=&type= — semua materi (tanpa
+// status, langsung terbit), body omitted from the list. type menerima
 // slug tipe (utama, mis. ?type=kepenulisan), id tipe, atau nama
 // tipe; type_id adalah aliasnya. Respons ikut membawa daftar
 // tipe lengkap (sama seperti GET /akspen-material-types) supaya
@@ -97,8 +100,7 @@ func (s *server) listAkspenMaterials(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := s.pool.Query(r.Context(),
 		`SELECT `+akspenMaterialCols+` FROM `+akspenMaterialFrom+`
-		  WHERE m.status IN ('published','hold')
-		    AND ($1 = '' OR m.theme = $1)
+		  WHERE ($1 = '' OR m.theme = $1)
 		    AND ($3 = '' OR t.slug = $3 OR t.id::text = $3
 		         OR lower(t.name) = lower($3))
 		    AND ($2 = '' OR m.title ILIKE '%'||$2||'%' OR m.theme ILIKE '%'||$2||'%'
@@ -133,13 +135,12 @@ func (s *server) listAkspenMaterials(w http.ResponseWriter, r *http.Request) {
 		"materials": materials, "themes": themes, "types": types})
 }
 
-// GET /akspen-materials/{slug} — published body; hold returns
-// metadata only, draft 404s for the public.
+// GET /akspen-materials/{slug} — isi materi utuh.
 func (s *server) getAkspenMaterial(w http.ResponseWriter, r *http.Request) {
 	slug := chi.URLParam(r, "slug")
 	m, err := scanAkspenMaterial(s.pool.QueryRow(r.Context(),
 		`SELECT `+akspenMaterialCols+` FROM `+akspenMaterialFrom+`
-		  WHERE m.slug = $1 AND m.status IN ('published','hold')`, slug))
+		  WHERE m.slug = $1`, slug))
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "material_not_found")
 		return
@@ -147,9 +148,6 @@ func (s *server) getAkspenMaterial(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.serverError(w, err)
 		return
-	}
-	if m.Status != "published" {
-		m.Body = ""
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"material": m})
 }
@@ -172,6 +170,8 @@ type akspenMaterialBody struct {
 	Level     optional[string]   `json:"level"`
 	Duration  optional[string]   `json:"duration"`
 	Keywords  optional[[]string] `json:"keywords"`
+	// Status diterima tapi diabaikan: klien lama yang masih
+	// mengirim status tidak boleh gagal, materi tetap terbit.
 	Status    optional[string]   `json:"status"`
 	SortOrder optional[int]      `json:"sort_order"`
 }
@@ -190,7 +190,7 @@ func (b *akspenMaterialBody) applyTo(m *akspenMaterial) bool {
 	ok := str(b.Slug, &m.Slug) && str(b.Title, &m.Title) &&
 		str(b.Theme, &m.Theme) && str(b.Summary, &m.Summary) &&
 		str(b.ImageURL, &m.ImageURL) && str(b.Level, &m.Level) &&
-		str(b.Duration, &m.Duration) && str(b.Status, &m.Status)
+		str(b.Duration, &m.Duration)
 	if b.Body.Set {
 		if b.Body.Value == nil {
 			return false
@@ -340,14 +340,8 @@ func validateAkspenMaterial(m *akspenMaterial) string {
 			return "invalid_image_url"
 		}
 	}
-	switch m.Status {
-	case "draft", "published", "hold":
-	default:
-		return "invalid_status"
-	}
-	if m.Status == "published" && strings.TrimSpace(m.Body) == "" {
-		return "empty_body"
-	}
+	// Tanpa status: materi admin langsung terbit.
+	m.Status = "published"
 	if len(m.Keywords) > 20 {
 		return "invalid_keywords"
 	}
@@ -396,7 +390,7 @@ func (s *server) adminCreateAkspenMaterial(w http.ResponseWriter, r *http.Reques
 	if !decodeStrict(w, r, &body, 262144, false) {
 		return
 	}
-	m := akspenMaterial{Theme: "Fondasi", Level: "Dasar", Status: "draft",
+	m := akspenMaterial{Theme: "Fondasi", Level: "Dasar", Status: "published",
 		Keywords: []string{}}
 	if !body.applyTo(&m) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
@@ -423,7 +417,7 @@ func (s *server) adminCreateAkspenMaterial(w http.ResponseWriter, r *http.Reques
 		      duration,keywords,status,sort_order,created_by,
 		      updated_by,published_at)
 		   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,
-		           CASE WHEN $11='published' THEN now() END)
+		           now())
 		   RETURNING *)
 		 SELECT `+akspenMaterialCols+` FROM ins m
 		   LEFT JOIN akspen_material_types t ON t.id = m.type_id`,
@@ -477,7 +471,6 @@ func (s *server) adminPatchAkspenMaterial(w http.ResponseWriter, r *http.Request
 		s.serverError(w, err)
 		return
 	}
-	wasPublished := m.Status == "published"
 	if !body.applyTo(&m) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
@@ -502,14 +495,13 @@ func (s *server) adminPatchAkspenMaterial(w http.ResponseWriter, r *http.Request
 		     type_id=$5,summary=$6,body=$7,image_url=$8,level=$9,
 		     duration=$10,keywords=$11,status=$12,sort_order=$13,
 		     updated_by=$14,updated_at=now(),
-		     published_at=CASE WHEN $12='published' AND NOT $15
-		                       THEN now() ELSE published_at END
+		     published_at=COALESCE(published_at, now())
 		    WHERE id=$1 RETURNING *)
 		 SELECT `+akspenMaterialCols+` FROM upd m
 		   LEFT JOIN akspen_material_types t ON t.id = m.type_id`,
 		id, m.Slug, m.Title, m.Theme, typeID, m.Summary, m.Body,
 		m.ImageURL, m.Level, m.Duration, m.Keywords, m.Status,
-		m.SortOrder, u.ID, wasPublished))
+		m.SortOrder, u.ID))
 	if err != nil {
 		if isUniqueViolation(err) {
 			writeError(w, http.StatusConflict, "slug_taken")

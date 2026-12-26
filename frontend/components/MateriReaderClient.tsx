@@ -60,7 +60,6 @@ export function MateriReaderClient({ slug }: { slug: string }) {
   useEffect(() => {
     if (
       materi &&
-      materi.status === "published" &&
       blocks.length > 0 &&
       openedAtRef.current?.slug !== materi.slug
     ) {
@@ -109,16 +108,16 @@ export function MateriReaderClient({ slug }: { slug: string }) {
     );
   }
 
-  if (!materi || materi.status !== "published" || blocks.length === 0) {
+  if (!materi || blocks.length === 0) {
     return (
       <div className="aks-empty mx-auto my-16 max-w-lg">
         <h1 className="aks-page-title">
-          {!materi ? "Materi tidak ditemukan" : "Materi masih disiapkan"}
+          {!materi ? "Materi tidak ditemukan" : "Isi materi kosong"}
         </h1>
         <p className="aks-page-sub">
           {!materi
             ? error || "Materi ini belum bisa dibuka."
-            : "Materi ini belum terbit. Kembali lagi nanti ya."}
+            : "Admin belum mengisi isi materi ini."}
         </p>
         <Link
           href={materi ? `/materi/${materi.slug}` : "/materi"}

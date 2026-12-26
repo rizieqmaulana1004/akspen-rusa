@@ -1,9 +1,8 @@
 "use client";
 
-// Muat satu materi dinamis dari API untuk detail + reader.
-// Status "hold" tetap kembali (metadata saja, body kosong dari
-// server); slug tak dikenal / API gagal jadi keadaan error yang
-// jujur, bukan halaman kosong.
+// Muat satu materi dinamis dari API untuk detail + reader
+// (tanpa status, langsung terbit). Slug tak dikenal / API gagal
+// jadi keadaan error yang jujur, bukan halaman kosong.
 
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -38,7 +37,7 @@ export function useAkspenMaterial(slug: string): AkspenMaterialState {
       .catch(() => {
         if (alive) {
           setError(
-            "Materi ini belum bisa dibuka. Mungkin belum terbit, atau koneksi ke server sedang bermasalah.",
+            "Materi ini belum bisa dibuka. Mungkin sudah dihapus, atau koneksi ke server sedang bermasalah.",
           );
         }
       })

@@ -6,8 +6,7 @@ import {
   normalizeAkspenHomeConfig,
 } from "./akspenHome";
 
-export type AkspenMaterialStatus = "draft" | "published" | "hold";
-
+// Materi tanpa status (2026-12-26): admin simpan = langsung terbit.
 export interface AkspenMaterial {
   id: string;
   slug: string;
@@ -33,7 +32,6 @@ export interface AkspenMaterial {
   level: string;
   duration: string;
   keywords: string[];
-  status: AkspenMaterialStatus;
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -125,7 +123,7 @@ export interface AkspenMaterialType {
   name: string;
   slug?: string;
   sort_order?: number;
-  /** Jumlah materi bertipe ini (admin: semua status). */
+  /** Jumlah materi bertipe ini. */
   material_count?: number;
 }
 

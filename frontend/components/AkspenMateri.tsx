@@ -7,10 +7,10 @@
 // dicabut, panel filter modal (draft, Terapkan/Reset), lalu
 // grid kartu cover 2:3 dua kolom di HP. Bedanya cuma isi:
 // facet-nya Tipe Materi (dinamis dari admin: Kepenulisan,
-// Bahasa, …), Tema, Level, Status, dan kartu materi tanpa
+// Bahasa, …), Tema, Level, dan kartu materi tanpa
 // like/view — statistiknya durasi + tipe (MateriCard).
 // Filter/sort jalan di klien atas daftar publik (maks 200),
-// state tercermin di URL (?q=&tipe=&tema=&level=&status=&sort=)
+// state tercermin di URL (?q=&tipe=&tema=&level=&sort=)
 // supaya chip tema/kata kunci di detail materi tetap mendarat
 // terfilter dan tautan hasil filter bisa dibagikan.
 
@@ -33,10 +33,9 @@ interface MateriFilters {
   tipe: string;
   tema: string;
   level: string;
-  status: "" | "published" | "hold";
 }
 
-const EMPTY_FILTERS: MateriFilters = { q: "", tipe: "", tema: "", level: "", status: "" };
+const EMPTY_FILTERS: MateriFilters = { q: "", tipe: "", tema: "", level: "" };
 
 const SORT_OPTIONS: { value: MateriSort; label: string }[] = [
   { value: "urutan", label: "Urutan Materi" },
@@ -47,7 +46,7 @@ const SORT_OPTIONS: { value: MateriSort; label: string }[] = [
 ];
 
 function activeCount(f: MateriFilters): number {
-  return [f.q, f.tipe, f.tema, f.level, f.status].filter(Boolean).length;
+  return [f.q, f.tipe, f.tema, f.level].filter(Boolean).length;
 }
 
 /** Tipe efektif kartu/filter: tipe dinamis, jatuh ke tema. */
@@ -55,7 +54,7 @@ function effectiveType(m: AkspenMaterial): string {
   return materiTypeLabel(m) || m.theme;
 }
 
-/** "±8 menit" -> 8, "1 jam" -> 60, "Segera"/"" -> null. */
+/** "±8 menit" -> 8, "1 jam" -> 60, "" -> null. */
 function durationMinutes(duration: string): number | null {
   const match = /(\d+(?:[.,]\d+)?)\s*(jam|menit|detik)?/i.exec(duration);
   if (!match) return null;
@@ -86,7 +85,7 @@ function sortMaterials(list: AkspenMaterial[], sort: MateriSort): AkspenMaterial
       sorted.sort((a, b) => {
         const da = durationMinutes(a.duration);
         const db = durationMinutes(b.duration);
-        // Durasi belum diketahui ("Segera") selalu di belakang,
+        // Durasi belum diketahui selalu di belakang,
         // dua arah urutan.
         if (da === null && db === null) return byOrder(a, b);
         if (da === null) return 1;
@@ -118,7 +117,6 @@ export function AkspenMateri() {
   // dengan ?tema= / ?q= terisi; ?tipe= dst ikut dibaca.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const status = params.get("status");
     const sortParam = params.get("sort");
     setFilters({
       q: params.get("q")?.trim() ?? "",
@@ -128,7 +126,6 @@ export function AkspenMateri() {
       tipe: params.get("tipe")?.trim() || params.get("type")?.trim() || "",
       tema: params.get("tema")?.trim() ?? "",
       level: params.get("level")?.trim() ?? "",
-      status: status === "published" || status === "hold" ? status : "",
     });
     if (SORT_OPTIONS.some((o) => o.value === sortParam)) {
       setSort(sortParam as MateriSort);
@@ -145,7 +142,6 @@ export function AkspenMateri() {
     if (filters.tipe) params.set("tipe", filters.tipe);
     if (filters.tema) params.set("tema", filters.tema);
     if (filters.level) params.set("level", filters.level);
-    if (filters.status) params.set("status", filters.status);
     if (sort !== "urutan") params.set("sort", sort);
     const qs = params.toString();
     window.history.replaceState(
@@ -226,7 +222,6 @@ export function AkspenMateri() {
         return false;
       if (filters.tema && m.theme !== filters.tema) return false;
       if (filters.level && m.level !== filters.level) return false;
-      if (filters.status && m.status !== filters.status) return false;
       if (q) {
         const haystack = [
           m.title,
@@ -252,8 +247,6 @@ export function AkspenMateri() {
     onToggle: () => setOpenSection((cur) => (cur === name ? null : name)),
   });
 
-  const statusLabel = (s: MateriFilters["status"]) =>
-    s === "published" ? "Terbit" : s === "hold" ? "Segera" : "";
   const activePills: { key: string; label: string; clear: () => void }[] = [];
   if (filters.q)
     activePills.push({
@@ -279,19 +272,12 @@ export function AkspenMateri() {
       label: filters.level,
       clear: () => setFilters({ ...filters, level: "" }),
     });
-  if (filters.status)
-    activePills.push({
-      key: "status",
-      label: statusLabel(filters.status),
-      clear: () => setFilters({ ...filters, status: "" }),
-    });
 
   const draftSummary = [
     draft.q ? `“${draft.q}”` : "",
     draft.tipe,
     draft.tema,
     draft.level,
-    statusLabel(draft.status),
   ].filter(Boolean);
 
   const radioSection = (
@@ -380,17 +366,6 @@ export function AkspenMateri() {
           levels.map((name) => ({ value: name, label: name })),
           draft.level,
           (level) => setDraft({ ...draft, level }),
-        )}
-        {radioSection(
-          "filter-status",
-          "Status",
-          "Semua Status",
-          [
-            { value: "published", label: "Terbit" },
-            { value: "hold", label: "Segera" },
-          ],
-          draft.status,
-          (status) => setDraft({ ...draft, status: status as MateriFilters["status"] }),
         )}
       </div>
 

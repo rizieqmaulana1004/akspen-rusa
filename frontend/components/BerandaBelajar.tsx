@@ -95,7 +95,7 @@ function MateriTerbaru({ title = "Materi Terbaru", limit = 8, slugs = [] }: { ti
     fetchAkspenMaterials()
       .then((data) => {
         if (cancelled) return;
-        const terbit = data.materials.filter((m) => m.status === "published");
+        const terbit = data.materials;
         const terbaru = slugs.length > 0
           ? slugs
               .map((slug) => terbit.find((m) => m.slug === slug))

@@ -49,7 +49,7 @@ export function SearchCard({
   }, [open]);
 
   const results = useMemo(() => {
-    const list = (materials ?? []).filter((m) => m.status === "published");
+    const list = materials ?? [];
     const q = query.trim().toLowerCase();
     const matched = q
       ? list.filter((m) =>
