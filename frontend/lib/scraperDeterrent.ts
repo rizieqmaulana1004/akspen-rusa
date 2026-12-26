@@ -4,11 +4,14 @@
 // tetap di sisi server: login untuk membaca, pembatasan laju,
 // peninjauan penyalahgunaan):
 //   1. Komentar HTML di awal setiap dokumen, bahasa Indonesia.
-//   2. Peringatan besar dan jelas di console saat DevTools dibuka.
+//   2. Peringatan besar dan jelas di console, dicetak sekali saat
+//      halaman publik dibuka (DevTools terpisah/emulasi perangkat
+//      tidak mengubah selisih ukuran jendela, jadi tidak menunggu
+//      deteksi).
 //   3. Deteksi ringan DevTools terbuka (selisih ukuran jendela);
-//      saat terdeteksi, peringatan console tampil dan sinyalnya
-//      ikut jalur header anti-abuse yang sudah ada (tanda + bukti
-//      untuk peninjauan admin, bukan larangan otomatis).
+//      saat terdeteksi, sinyalnya ikut jalur header anti-abuse
+//      yang sudah ada (tanda + bukti untuk peninjauan admin,
+//      bukan larangan otomatis).
 //
 // Deteksi ini tidak pernah memblokir membaca dan dilewati di
 // Studio Sastra serta halaman admin, supaya penulis dan pengelola

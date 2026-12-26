@@ -1,10 +1,12 @@
 "use client";
 
 // Scraper deterrent: console warning + DevTools-open heuristic.
-// Deterrent only — never blocks reading, never bans anyone. On
-// detection it prints the warning and marks the anti-abuse signal
-// header (see lib/deviceSignals) so the next authenticated request
-// records a 'devtools' signal for admin review (flag + evidence).
+// Deterrent only — never blocks reading, never bans anyone. The
+// warning prints once when a public page opens (so it is there
+// whenever DevTools is opened, docked or undocked). Detection
+// separately marks the anti-abuse signal header (see
+// lib/deviceSignals) so the next authenticated request records a
+// 'devtools' signal for admin review (flag + evidence).
 // Skipped in Studio/admin so writers and staff are not punished.
 
 import { usePathname } from "next/navigation";
@@ -32,12 +34,21 @@ function printConsoleWarning() {
 export function ScraperDeterrent() {
   const pathname = usePathname() ?? "/";
   const warnedRef = useRef(false);
+  const markedRef = useRef(false);
 
   useEffect(() => {
     if (!shouldRunDeterrent(pathname)) return;
 
+    // Print once on the first public page, without waiting for
+    // DevTools detection: undocked DevTools and device emulation
+    // keep the window delta small, so detection alone missed it.
+    if (!warnedRef.current) {
+      warnedRef.current = true;
+      printConsoleWarning();
+    }
+
     const check = () => {
-      if (warnedRef.current) return;
+      if (markedRef.current) return;
       const open = isDevToolsLikelyOpen({
         outerWidth: window.outerWidth,
         innerWidth: window.innerWidth,
@@ -45,8 +56,7 @@ export function ScraperDeterrent() {
         innerHeight: window.innerHeight,
       });
       if (!open) return;
-      warnedRef.current = true;
-      printConsoleWarning();
+      markedRef.current = true;
       markDevToolsSuspected();
     };
 
