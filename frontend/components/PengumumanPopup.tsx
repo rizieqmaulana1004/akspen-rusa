@@ -75,7 +75,7 @@ export function PengumumanPopup() {
         <img
           src={akspenImageUrl(kini.image_url)}
           alt={kini.title}
-          className="mb-4 max-h-[46dvh] w-full rounded-[20px] object-cover ring-1 ring-ink/10 dark:ring-white/10"
+          className="mb-4 max-h-[58dvh] w-full rounded-[20px] object-contain ring-1 ring-ink/10 dark:ring-white/10"
         />
       ) : null}
       <p className="aks-kicker">Pengumuman</p>
