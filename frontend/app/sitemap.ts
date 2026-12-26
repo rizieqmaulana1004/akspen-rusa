@@ -16,6 +16,9 @@ import { SITE_URL } from "@/lib/site";
 import { TOOL_OPTIONS } from "@/lib/toolsList";
 
 export const revalidate = 3600;
+// Jangan prerender saat build: backend belum tentu hidup di
+// mesin build, sitemap terbit tanpa materi (terbukti live).
+export const dynamic = "force-dynamic";
 
 const STATIC_PATHS: { path: string; priority: number }[] = [
   { path: "/", priority: 1 },
