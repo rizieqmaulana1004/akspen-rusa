@@ -45,7 +45,8 @@ type akspenMaterialType struct {
 const akspenMaterialTypeCols = `t.id::text, t.name, t.slug, t.sort_order,
 	(SELECT COUNT(*) FROM akspen_materials m
 	  WHERE m.type_id = t.id
-	    AND (NOT $1 OR m.status IN ('published','hold'))),
+	    AND (NOT $1 OR (m.status IN ('published','hold')
+	    AND (m.scheduled_at IS NULL OR m.scheduled_at <= now())))),
 	t.created_at, t.updated_at`
 
 func scanAkspenMaterialType(row pgx.Row) (akspenMaterialType, error) {

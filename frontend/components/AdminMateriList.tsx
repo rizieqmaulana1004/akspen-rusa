@@ -14,6 +14,9 @@ import {
   adminListAkspenMaterialTypes,
   adminPatchAkspenMaterial,
   adminUploadAkspenMaterialImage,
+  materiScheduledLabel,
+  scheduledFromLocalInput,
+  scheduledToLocalInput,
   type AkspenMaterial,
   type AkspenMaterialType,
 } from "@/lib/akspen";
@@ -87,6 +90,7 @@ export function AdminMateriList() {
         image_url: editing.image_url, level: editing.level,
         duration: editing.duration,
         sort_order: editing.sort_order,
+        scheduled_at: editing.scheduled_at ?? null,
         keywords: keywords.split(",").map((x) => x.trim()).filter(Boolean),
       });
       setEditing(null);
@@ -148,7 +152,11 @@ export function AdminMateriList() {
             ) : rows.map((m) => (
               <tr key={m.id} onClick={(e) => { if (!(e.target as HTMLElement).closest("button, a")) setDetail(m); }}
                 className="cursor-pointer border-t border-ink/[0.07] hover:bg-ice-soft/50 dark:border-white/[0.07] dark:hover:bg-white/[0.05]">
-                <td className="px-3.5 py-2 font-semibold"><button type="button" onClick={() => setDetail(m)} className="block max-w-full text-left"><span className="line-clamp-2 break-words" title={m.title}>{m.title}</span></button></td>
+                <td className="px-3.5 py-2 font-semibold"><button type="button" onClick={() => setDetail(m)} className="block max-w-full text-left"><span className="line-clamp-2 break-words" title={m.title}>{m.title}</span>
+                        {materiScheduledLabel(m) ? (
+                          <span className="mt-0.5 block text-[12px] font-bold text-ice-deep dark:text-ice-bright">{materiScheduledLabel(m)}</span>
+                        ) : null}
+                      </button></td>
                 <td className="whitespace-nowrap px-3.5 py-2 text-right">
                   <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => openEdit(m)}>Edit</button>
                   <a href="/studio/materi" className="aks-btn-ghost aks-btn-sm">Isi</a>
@@ -184,6 +192,7 @@ export function AdminMateriList() {
               ["Ringkasan", detail.summary],
               ["Kata kunci", detail.keywords.join(", ")],
               ["Urutan", String(detail.sort_order)],
+              ["Jadwal publish", materiScheduledLabel(detail) ?? "Langsung terbit"],
             ] as [string, string][]).map(([k, v]) => (
               <div key={k}><dt className="aks-label">{k}</dt>
                 <dd className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-6">{v || "—"}</dd></div>
@@ -236,6 +245,19 @@ export function AdminMateriList() {
             <label className="block"><span className="aks-label">Urutan</span>
               <input type="number" className="aks-input" value={editing.sort_order}
                 onChange={(e) => set({ sort_order: Number(e.target.value) })} /></label>
+            <div className="sm:col-span-2">
+              <label className="block"><span className="aks-label">Jadwal publish</span>
+                <input type="datetime-local" className="aks-input"
+                  value={scheduledToLocalInput(editing.scheduled_at)}
+                  onChange={(e) => set({ scheduled_at: scheduledFromLocalInput(e.target.value) })} /></label>
+              <p className="mt-1 text-[12px] leading-5 text-ink/55 dark:text-white/55">
+                Kosongkan untuk langsung terbit. Sebelum jadwalnya, materi belum tampil publik.
+                {editing.scheduled_at ? (
+                  <button type="button" className="ml-2 font-bold text-ice-deep dark:text-ice-bright"
+                    onClick={() => set({ scheduled_at: null })}>Terbit langsung</button>
+                ) : null}
+              </p>
+            </div>
           </div>
           {editing.image_url ? (
             // eslint-disable-next-line @next/next/no-img-element

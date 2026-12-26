@@ -6,7 +6,9 @@ import {
   normalizeAkspenHomeConfig,
 } from "./akspenHome";
 
-// Materi tanpa status (2026-12-26): admin simpan = langsung terbit.
+// Materi tanpa status (2026-12-26): admin simpan = langsung
+// terbit, kecuali admin menjadwalkan publish (scheduled_at):
+// sebelum jadwalnya materi belum tampil publik.
 export interface AkspenMaterial {
   id: string;
   slug: string;
@@ -36,6 +38,38 @@ export interface AkspenMaterial {
   created_at: string;
   updated_at: string;
   published_at?: string;
+  /** Jadwal publish ISO; null/absen = langsung terbit. */
+  scheduled_at?: string | null;
+}
+
+/** Label jadwal publish bila masih di masa depan, else null. */
+export function materiScheduledLabel(
+  m: Pick<AkspenMaterial, "scheduled_at">,
+): string | null {
+  if (!m.scheduled_at) return null;
+  const at = new Date(m.scheduled_at);
+  if (Number.isNaN(at.getTime()) || at.getTime() <= Date.now()) return null;
+  const label = at.toLocaleString("id-ID", {
+    day: "numeric", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit",
+  });
+  return `Terjadwal ${label}`;
+}
+
+/** ISO server -> nilai input datetime-local (zona perangkat). */
+export function scheduledToLocalInput(iso?: string | null): string {
+  if (!iso) return "";
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`;
+}
+
+/** Nilai datetime-local -> ISO server; kosong = null (langsung). */
+export function scheduledFromLocalInput(value: string): string | null {
+  if (!value) return null;
+  const at = new Date(value);
+  return Number.isNaN(at.getTime()) ? null : at.toISOString();
 }
 
 export interface AkspenHomeSection {

@@ -117,3 +117,32 @@ func TestValidateAkspenMaterialType(t *testing.T) {
 		t.Fatalf("explicit slug: code %q slug %q", code, typ.Slug)
 	}
 }
+
+// Jadwal publish materi: scheduled_at terisi = terjadwal,
+// null = hapus jadwal (langsung terbit), tidak dikirim =
+// jadwal lama dipertahankan.
+func TestAkspenMaterialScheduledAt(t *testing.T) {
+	var body akspenMaterialBody
+	if err := body.ScheduledAt.UnmarshalJSON(
+		[]byte(`"2026-12-27T09:00:00+07:00"`)); err != nil {
+		t.Fatal(err)
+	}
+	m := akspenMaterial{}
+	if !body.applyTo(&m) || m.ScheduledAt == nil ||
+		m.ScheduledAt.Hour() != 9 {
+		t.Fatalf("scheduled not applied: %+v", m.ScheduledAt)
+	}
+	// Tidak dikirim: jadwal dipertahankan.
+	empty := akspenMaterialBody{}
+	if !empty.applyTo(&m) || m.ScheduledAt == nil {
+		t.Fatal("omitted scheduled_at cleared the schedule")
+	}
+	// Null eksplisit: jadwal dihapus.
+	var clear akspenMaterialBody
+	if err := clear.ScheduledAt.UnmarshalJSON([]byte("null")); err != nil {
+		t.Fatal(err)
+	}
+	if !clear.applyTo(&m) || m.ScheduledAt != nil {
+		t.Fatal("null scheduled_at did not clear the schedule")
+	}
+}

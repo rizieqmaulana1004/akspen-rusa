@@ -397,7 +397,8 @@ func akspenPublishedMaterialID(ctx context.Context,
 	var id string
 	err := q.QueryRow(ctx,
 		`SELECT id::text FROM akspen_materials
-		  WHERE slug = $1 AND status = 'published'`, slug).Scan(&id)
+		  WHERE slug = $1 AND status = 'published'
+		  AND (scheduled_at IS NULL OR scheduled_at <= now())`, slug).Scan(&id)
 	return id, err
 }
 
@@ -556,7 +557,8 @@ func awardAkspenBadges(ctx context.Context, q akspenExamQuerier,
 			               AND qa.passed))
 			   FROM akspen_badge_path_materials bpm
 			   JOIN akspen_materials m ON m.id = bpm.material_id
-			  WHERE bpm.path_id = $1 AND m.status = 'published'`,
+			  WHERE bpm.path_id = $1 AND m.status = 'published'
+			  AND (m.scheduled_at IS NULL OR m.scheduled_at <= now())`,
 			c.id, userID).Scan(&totalMaterials, &unfinished)
 		if err != nil {
 			return nil, err
@@ -569,7 +571,8 @@ func awardAkspenBadges(ctx context.Context, q akspenExamQuerier,
 				          JOIN akspen_materials m
 				            ON m.id = pr.material_id
 				           WHERE pr.material_id = $2 AND pr.enabled
-				             AND m.status = 'published'),
+				             AND m.status = 'published'
+		             AND (m.scheduled_at IS NULL OR m.scheduled_at <= now())),
 				        EXISTS (
 				          SELECT 1 FROM akspen_practice_submissions ps
 				           WHERE ps.user_id = $1
@@ -666,7 +669,8 @@ func listAkspenBadgePaths(ctx context.Context, q akspenExamQuerier,
 		   FROM akspen_badge_path_materials bpm
 		   JOIN akspen_materials m ON m.id = bpm.material_id
 		   JOIN akspen_badge_paths p ON p.id = bpm.path_id
-		  WHERE ($2 OR (p.is_active AND m.status = 'published'))
+		  WHERE ($2 OR (p.is_active AND m.status = 'published'
+		    AND (m.scheduled_at IS NULL OR m.scheduled_at <= now())))
 		    AND ($3 = '' OR p.id::text = $3)
 		  ORDER BY bpm.sort_order, m.sort_order, m.created_at, m.id`,
 		userArg, admin, onlyID)
@@ -718,6 +722,7 @@ func listAkspenBadgePaths(ctx context.Context, q akspenExamQuerier,
 		   JOIN akspen_material_practice pr
 		     ON pr.material_id = m.id AND pr.enabled
 		  WHERE m.status = 'published'
+	    AND (m.scheduled_at IS NULL OR m.scheduled_at <= now())
 		    AND ($2 OR p.is_active)
 		    AND ($3 = '' OR p.id::text = $3)`,
 		userArg, admin, onlyID)
@@ -884,7 +889,8 @@ func (s *server) submitAkspenMaterialQuiz(w http.ResponseWriter, r *http.Request
 	var materialID string
 	err = tx.QueryRow(ctx,
 		`SELECT id::text FROM akspen_materials
-		  WHERE slug = $1 AND status = 'published' FOR SHARE`,
+		  WHERE slug = $1 AND status = 'published'
+		  AND (scheduled_at IS NULL OR scheduled_at <= now()) FOR SHARE`,
 		chi.URLParam(r, "slug")).Scan(&materialID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "material_not_found")
@@ -1061,6 +1067,7 @@ func (s *server) listAkspenPractices(w http.ResponseWriter, r *http.Request) {
 		      ORDER BY created_at DESC, id DESC LIMIT 1
 		   ) sub ON true
 		  WHERE m.status = 'published'
+	    AND (m.scheduled_at IS NULL OR m.scheduled_at <= now())
 		  ORDER BY m.sort_order, m.title`, u.ID)
 	if err != nil {
 		s.serverError(w, err)
@@ -1129,7 +1136,8 @@ func (s *server) submitAkspenMaterialPractice(w http.ResponseWriter, r *http.Req
 	var materialID string
 	err = tx.QueryRow(ctx,
 		`SELECT id::text FROM akspen_materials
-		  WHERE slug = $1 AND status = 'published' FOR SHARE`,
+		  WHERE slug = $1 AND status = 'published'
+		  AND (scheduled_at IS NULL OR scheduled_at <= now()) FOR SHARE`,
 		chi.URLParam(r, "slug")).Scan(&materialID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "material_not_found")

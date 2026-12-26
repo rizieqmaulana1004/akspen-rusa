@@ -138,6 +138,7 @@ func (st pgAkspenAIStore) publishedMaterials(ctx context.Context) (
 		SELECT title, slug, summary, theme, keywords, sort_order
 		  FROM akspen_materials
 		 WHERE status = 'published'
+		   AND (scheduled_at IS NULL OR scheduled_at <= now())
 		 ORDER BY sort_order, created_at, id
 		 LIMIT 200`)
 	if err != nil {

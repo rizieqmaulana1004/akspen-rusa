@@ -5,7 +5,10 @@ package app
 // (hero, announcement, featured material/event/novels, section
 // order/visibility) is stored server-side. Materi tidak punya
 // status (Rizieq, 2026-12-26): yang dibuat/diubah admin
-// langsung terbit. Kolom status lama dipertahankan internal
+// langsung terbit, kecuali admin menjadwalkan publish
+// (scheduled_at, 2026-12-26): sebelum jadwalnya materi belum
+// tampil publik di mana pun, admin tetap melihatnya. Kolom
+// status lama dipertahankan internal
 // dan selalu 'published' (migrasi 000114); API tidak menerima
 // maupun mengembalikan status. Writes require staff actions.
 
@@ -46,6 +49,10 @@ type akspenMaterial struct {
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
 	PublishedAt *time.Time `json:"published_at,omitempty"`
+	// ScheduledAt = jadwal publish pilihan admin (null =
+	// langsung terbit). Publik hanya melihat materi yang
+	// scheduled_at-nya null atau sudah lewat.
+	ScheduledAt *time.Time `json:"scheduled_at"`
 }
 
 // akspenMaterialCols mengandaikan alias m = akspen_materials dan
@@ -55,7 +62,8 @@ type akspenMaterial struct {
 const akspenMaterialCols = `m.id::text, m.slug, m.title, m.theme,
 	m.type_id::text, t.name, t.slug, m.summary, m.body,
 	m.image_url, m.level, m.duration, m.keywords, m.status,
-	m.sort_order, m.created_at, m.updated_at, m.published_at`
+	m.sort_order, m.created_at, m.updated_at, m.published_at,
+	m.scheduled_at`
 
 const akspenMaterialFrom = `akspen_materials m
 	LEFT JOIN akspen_material_types t ON t.id = m.type_id`
@@ -65,7 +73,8 @@ func scanAkspenMaterial(row pgx.Row) (akspenMaterial, error) {
 	err := row.Scan(&m.ID, &m.Slug, &m.Title, &m.Theme,
 		&m.TypeID, &m.TypeName, &m.TypeSlug, &m.Summary, &m.Body,
 		&m.ImageURL, &m.Level, &m.Duration, &m.Keywords, &m.Status,
-		&m.SortOrder, &m.CreatedAt, &m.UpdatedAt, &m.PublishedAt)
+		&m.SortOrder, &m.CreatedAt, &m.UpdatedAt, &m.PublishedAt,
+		&m.ScheduledAt)
 	if m.Keywords == nil {
 		m.Keywords = []string{}
 	}
@@ -100,7 +109,8 @@ func (s *server) listAkspenMaterials(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := s.pool.Query(r.Context(),
 		`SELECT `+akspenMaterialCols+` FROM `+akspenMaterialFrom+`
-		  WHERE ($1 = '' OR m.theme = $1)
+		  WHERE (m.scheduled_at IS NULL OR m.scheduled_at <= now())
+		    AND ($1 = '' OR m.theme = $1)
 		    AND ($3 = '' OR t.slug = $3 OR t.id::text = $3
 		         OR lower(t.name) = lower($3))
 		    AND ($2 = '' OR m.title ILIKE '%'||$2||'%' OR m.theme ILIKE '%'||$2||'%'
@@ -140,7 +150,9 @@ func (s *server) getAkspenMaterial(w http.ResponseWriter, r *http.Request) {
 	slug := chi.URLParam(r, "slug")
 	m, err := scanAkspenMaterial(s.pool.QueryRow(r.Context(),
 		`SELECT `+akspenMaterialCols+` FROM `+akspenMaterialFrom+`
-		  WHERE m.slug = $1`, slug))
+		  WHERE m.slug = $1
+		    AND (m.scheduled_at IS NULL OR m.scheduled_at <= now())`,
+		slug))
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "material_not_found")
 		return
@@ -162,18 +174,22 @@ type akspenMaterialBody struct {
 	// (PATCH) / tipe bawaan Kepenulisan (POST, lihat
 	// resolveAkspenMaterialTypeID). Diselesaikan terpisah dari
 	// applyTo karena butuh lookup DB.
-	TypeID    optional[string]   `json:"type_id"`
-	Type      optional[string]   `json:"type"`
-	Summary   optional[string]   `json:"summary"`
-	Body      optional[string]   `json:"body"`
-	ImageURL  optional[string]   `json:"image_url"`
-	Level     optional[string]   `json:"level"`
-	Duration  optional[string]   `json:"duration"`
-	Keywords  optional[[]string] `json:"keywords"`
+	TypeID   optional[string]   `json:"type_id"`
+	Type     optional[string]   `json:"type"`
+	Summary  optional[string]   `json:"summary"`
+	Body     optional[string]   `json:"body"`
+	ImageURL optional[string]   `json:"image_url"`
+	Level    optional[string]   `json:"level"`
+	Duration optional[string]   `json:"duration"`
+	Keywords optional[[]string] `json:"keywords"`
 	// Status diterima tapi diabaikan: klien lama yang masih
 	// mengirim status tidak boleh gagal, materi tetap terbit.
-	Status    optional[string]   `json:"status"`
-	SortOrder optional[int]      `json:"sort_order"`
+	Status    optional[string] `json:"status"`
+	SortOrder optional[int]    `json:"sort_order"`
+	// ScheduledAt = jadwal publish (RFC3339). Tidak dikirim =
+	// tidak berubah (PATCH) / langsung terbit (POST); null =
+	// hapus jadwal, langsung terbit.
+	ScheduledAt optional[time.Time] `json:"scheduled_at"`
 }
 
 func (b *akspenMaterialBody) applyTo(m *akspenMaterial) bool {
@@ -208,6 +224,10 @@ func (b *akspenMaterialBody) applyTo(m *akspenMaterial) bool {
 			return false
 		}
 		m.SortOrder = *b.SortOrder.Value
+	}
+	if b.ScheduledAt.Set {
+		// null = hapus jadwal (langsung terbit).
+		m.ScheduledAt = b.ScheduledAt.Value
 	}
 	return ok
 }
@@ -415,14 +435,15 @@ func (s *server) adminCreateAkspenMaterial(w http.ResponseWriter, r *http.Reques
 		   INSERT INTO akspen_materials
 		     (slug,title,theme,type_id,summary,body,image_url,level,
 		      duration,keywords,status,sort_order,created_by,
-		      updated_by,published_at)
+		      updated_by,published_at,scheduled_at)
 		   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,
-		           now())
+		           now(),$14)
 		   RETURNING *)
 		 SELECT `+akspenMaterialCols+` FROM ins m
 		   LEFT JOIN akspen_material_types t ON t.id = m.type_id`,
 		m.Slug, m.Title, m.Theme, typeID, m.Summary, m.Body, m.ImageURL,
-		m.Level, m.Duration, m.Keywords, m.Status, m.SortOrder, u.ID))
+		m.Level, m.Duration, m.Keywords, m.Status, m.SortOrder, u.ID,
+		m.ScheduledAt))
 	if err != nil {
 		if isUniqueViolation(err) {
 			writeError(w, http.StatusConflict, "slug_taken")
@@ -494,14 +515,14 @@ func (s *server) adminPatchAkspenMaterial(w http.ResponseWriter, r *http.Request
 		   UPDATE akspen_materials SET slug=$2,title=$3,theme=$4,
 		     type_id=$5,summary=$6,body=$7,image_url=$8,level=$9,
 		     duration=$10,keywords=$11,status=$12,sort_order=$13,
-		     updated_by=$14,updated_at=now(),
+		     updated_by=$14,updated_at=now(),scheduled_at=$15,
 		     published_at=COALESCE(published_at, now())
 		    WHERE id=$1 RETURNING *)
 		 SELECT `+akspenMaterialCols+` FROM upd m
 		   LEFT JOIN akspen_material_types t ON t.id = m.type_id`,
 		id, m.Slug, m.Title, m.Theme, typeID, m.Summary, m.Body,
 		m.ImageURL, m.Level, m.Duration, m.Keywords, m.Status,
-		m.SortOrder, u.ID))
+		m.SortOrder, u.ID, m.ScheduledAt))
 	if err != nil {
 		if isUniqueViolation(err) {
 			writeError(w, http.StatusConflict, "slug_taken")

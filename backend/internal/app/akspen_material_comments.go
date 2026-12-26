@@ -51,7 +51,8 @@ func (s *server) materialIDForComments(w http.ResponseWriter, r *http.Request) s
 	var id string
 	err := s.pool.QueryRow(r.Context(),
 		`SELECT id::text FROM akspen_materials
-		  WHERE slug = $1 AND status = 'published'`,
+		  WHERE slug = $1 AND status = 'published'
+		  AND (scheduled_at IS NULL OR scheduled_at <= now())`,
 		chi.URLParam(r, "slug")).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "material_not_found")
