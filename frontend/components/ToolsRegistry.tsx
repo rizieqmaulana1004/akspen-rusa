@@ -51,6 +51,25 @@ export const TOOLS: ToolDef[] = [
   { slug: "prompt-latihan", name: "Prompt Latihan", desc: "Prompt lokal atau dibuat AI.", icon: "M13 2L3 14h7l-1 8 10-12h-7z", render: () => <PromptLatihanAi /> },
 ];
 
+// Tools Lain hanya menampilkan yang relevan dengan tool yang sedang dibuka,
+// bukan semua tool. Urutan = paling relevan dulu; diambil 6 teratas yang tampil.
+const RELATED_TOOLS: Record<string, string[]> = {
+  "tanya-ai": ["analisis-bab", "analisis-dialog", "analisis-narasi", "prompt-latihan", "kamus-istilah", "kosakata-sastra", "nama-tokoh", "cek-ejaan"],
+  kbbi: ["tesaurus", "cek-ejaan", "kosakata-sastra", "kamus-istilah", "kamus-bahasa", "translate", "tanya-ai", "hitung-kata"],
+  tesaurus: ["kbbi", "kosakata-sastra", "kamus-istilah", "cek-ejaan", "kamus-bahasa", "translate", "tanya-ai", "hitung-kata"],
+  "kamus-bahasa": ["translate", "kbbi", "tesaurus", "kosakata-sastra", "kamus-istilah", "cek-ejaan", "tanya-ai", "hitung-kata"],
+  translate: ["kamus-bahasa", "kbbi", "tesaurus", "kosakata-sastra", "kamus-istilah", "cek-ejaan", "tanya-ai", "hitung-kata"],
+  "kosakata-sastra": ["tesaurus", "kbbi", "kamus-istilah", "cek-ejaan", "nama-tokoh", "prompt-latihan", "tanya-ai", "kamus-bahasa"],
+  "kamus-istilah": ["kosakata-sastra", "kbbi", "tesaurus", "cek-ejaan", "tanya-ai", "analisis-bab", "prompt-latihan", "hitung-kata"],
+  "cek-ejaan": ["kbbi", "tesaurus", "kamus-istilah", "kosakata-sastra", "hitung-kata", "tanya-ai", "analisis-narasi", "kamus-bahasa"],
+  "hitung-kata": ["analisis-bab", "analisis-dialog", "analisis-narasi", "cek-ejaan", "kbbi", "tanya-ai", "prompt-latihan", "kamus-istilah"],
+  "analisis-bab": ["analisis-dialog", "analisis-narasi", "hitung-kata", "tanya-ai", "prompt-latihan", "kamus-istilah", "nama-tokoh", "kosakata-sastra"],
+  "analisis-dialog": ["analisis-narasi", "analisis-bab", "hitung-kata", "tanya-ai", "kosakata-sastra", "kamus-istilah", "prompt-latihan", "nama-tokoh"],
+  "analisis-narasi": ["analisis-dialog", "analisis-bab", "hitung-kata", "kosakata-sastra", "tanya-ai", "kamus-istilah", "cek-ejaan", "prompt-latihan"],
+  "nama-tokoh": ["prompt-latihan", "kosakata-sastra", "kamus-istilah", "tanya-ai", "analisis-bab", "analisis-dialog", "kamus-bahasa", "tesaurus"],
+  "prompt-latihan": ["nama-tokoh", "analisis-bab", "analisis-dialog", "analisis-narasi", "tanya-ai", "kosakata-sastra", "kamus-istilah", "hitung-kata"],
+};
+
 function useToolsConfig() {
   const [cfg, setCfg] = useState<{ slug: string; visible: boolean; sort: number }[] | null>(null);
   useEffect(() => {
@@ -67,6 +86,21 @@ function useToolsConfig() {
     .sort((a, b) => (order.get(a.slug)?.sort ?? 999) - (order.get(b.slug)?.sort ?? 999));
 }
 
+function ToolCard({ tool }: { tool: ToolDef }) {
+  return (
+    <Link href={`/tools/${tool.slug}`}
+      className="aks-card group flex aspect-square flex-col items-center justify-center gap-2 p-2 text-center transition hover:-translate-y-0.5 sm:gap-3 sm:p-4">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright sm:h-12 sm:w-12">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 sm:h-6 sm:w-6">
+          <path d={tool.icon} />
+        </svg>
+      </span>
+      <span className="block break-words text-[11px] font-bold leading-tight sm:text-sm sm:leading-snug">{tool.name}</span>
+    </Link>
+  );
+}
+
 export function ToolsIndex() {
   const tools = useToolsConfig();
   return (
@@ -78,16 +112,7 @@ export function ToolsIndex() {
       </header>
       <div className="mt-6 grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 lg:grid-cols-5">
         {tools.map((tool) => (
-          <Link key={tool.slug} href={`/tools/${tool.slug}`}
-            className="aks-card group flex aspect-square flex-col items-center justify-center gap-2 p-2 text-center transition hover:-translate-y-0.5 sm:gap-3 sm:p-4">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright sm:h-12 sm:w-12">
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 sm:h-6 sm:w-6">
-                <path d={tool.icon} />
-              </svg>
-            </span>
-            <span className="block break-words text-[11px] font-bold leading-tight sm:text-sm sm:leading-snug">{tool.name}</span>
-          </Link>
+          <ToolCard key={tool.slug} tool={tool} />
         ))}
       </div>
     </div>
@@ -105,21 +130,24 @@ export function ToolPage({ slug }: { slug: string }) {
       </div>
     );
   }
-  const others = tools.filter((t) => t.slug !== slug);
+  const relatedSlugs = RELATED_TOOLS[slug] ?? [];
+  const others = relatedSlugs
+    .map((relatedSlug) => tools.find((t) => t.slug === relatedSlug))
+    .filter((t): t is ToolDef => Boolean(t))
+    .slice(0, 6);
   return (
     <div className="mx-auto w-full max-w-5xl pb-10 pt-6 sm:py-10 lg:pb-4">
       {tool.render()}
-      <nav aria-label="Tools lain" className="mt-12 border-t border-ink/10 pt-6 dark:border-white/10">
-        <h2 className="text-sm font-bold">Tools Lain</h2>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {others.map((t) => (
-            <Link key={t.slug} href={`/tools/${t.slug}`}
-              className="aks-pill max-w-full">
-              {t.name}
-            </Link>
-          ))}
-        </div>
-      </nav>
+      {others.length > 0 && (
+        <nav aria-label="Tools lain" className="mt-12 border-t border-ink/10 pt-6 dark:border-white/10">
+          <h2 className="text-sm font-bold">Tools Lain</h2>
+          <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 lg:grid-cols-5">
+            {others.map((t) => (
+              <ToolCard key={t.slug} tool={t} />
+            ))}
+          </div>
+        </nav>
+      )}
     </div>
   );
 }
