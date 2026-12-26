@@ -220,7 +220,11 @@ function SeksiTabel({ seksi }: { seksi: Seksi }) {
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           <Chip>{`${baris.length} data`}</Chip><Chip>Dinamis</Chip>
-          {seksi.id !== "member" ? <button type="button" className="aks-btn-primary aks-btn-sm" onClick={() => { setFormError(""); setForm({ id: "", title: "", category: "", detail: "", status: "Draf" }); }}>Tambah</button> : null}
+          {seksi.id === "member" ? (
+            <AdminCreateAccount onCreated={() => void load()} />
+          ) : (
+            <button type="button" className="aks-btn-primary aks-btn-sm" onClick={() => { setFormError(""); setForm({ id: "", title: "", category: "", detail: "", status: "Draf" }); }}>Tambah</button>
+          )}
         </div>
       </div>
       {error ? (
@@ -693,16 +697,10 @@ export function AdminBankData() {
             {panel === "ai" ? <AdminAiConfig /> : null}
             {panel === "beranda" ? <AdminBeranda /> : null}
             {panel === "email" ? <AdminEmail /> : null}
-            {panel === "kode-akses" ? (
-              <>
-                <AdminCreateAccount />
-                <AdminAccessCodes />
-              </>
-            ) : null}
+            {panel === "kode-akses" ? <AdminAccessCodes /> : null}
 
             {seksiAktif ? (
               <div>
-                {panel === "member" ? <AdminCreateAccount /> : null}
                 <SeksiTabel seksi={seksiAktif} />
               </div>
             ) : null}

@@ -16,6 +16,7 @@ import {
 } from "@/lib/akspenAdminUsers";
 import { useAuth } from "@/lib/auth";
 import { authErrorField } from "@/lib/authErrors";
+import { AdminSheet } from "@/components/AdminUi";
 import {
   FULL_NAME_MAX,
   fullNameProblem,
@@ -41,7 +42,8 @@ function kataSandiAcak(): string {
   return Array.from(acak, (n) => huruf[n % huruf.length]).join("");
 }
 
-export function AdminCreateAccount() {
+export function AdminCreateAccount({ onCreated }: { onCreated?: () => void }) {
+  const [open, setOpen] = useState(false);
   const { user, loading } = useAuth();
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
@@ -135,6 +137,7 @@ export function AdminCreateAccount() {
       setEmail("");
       setPassword("");
       setPasswordTampil(false);
+      onCreated?.();
     } catch (err) {
       // Pesan server apa adanya ditempel ke field penyebabnya;
       // sisanya jadi banner. Tidak ada error generik yang
@@ -173,30 +176,15 @@ export function AdminCreateAccount() {
             : "3–30 karakter: huruf kecil, angka, garis bawah; diawali huruf.";
 
   return (
-    <section
-      aria-labelledby="buat-akun-langsung"
-      className="aks-admin-glass aks-admin-card mb-4 rounded-[24px] p-4 sm:p-6"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2
-            id="buat-akun-langsung"
-            className="font-reader text-[22px] font-bold leading-tight text-ink dark:text-white"
-          >
-            Buat Akun Langsung
-          </h2>
-          <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
-          <p className="mt-2.5 line-clamp-2 text-sm leading-6 text-ink/65 dark:text-white/65">
-            Buatkan akun member tanpa kode akses.
-          </p>
-        </div>
-        <span className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full bg-ice-soft/80 px-3 text-[12px] font-bold text-ice-deep ring-1 ring-inset ring-ice-calm/20 backdrop-blur dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30">
-          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
-          Super User
-        </span>
-      </div>
-
-      <form onSubmit={onSubmit} className="mt-5 space-y-5" noValidate>
+    <>
+      <button type="button" className="aks-btn-primary aks-btn-sm" onClick={() => setOpen(true)}>
+        Buat Akun
+      </button>
+      <AdminSheet open={open} title="Buat Akun" onClose={() => setOpen(false)}>
+        <p className="text-sm leading-6 text-ink/65 dark:text-white/65">
+          Buatkan akun member tanpa kode akses. Khusus Super User.
+        </p>
+      <form onSubmit={onSubmit} className="mt-4 space-y-5" noValidate>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="akun-nama" className="aks-label">
@@ -378,14 +366,18 @@ export function AdminCreateAccount() {
           </p>
         ) : null}
 
-        <button
-          type="submit"
-          disabled={membuat || usernameStatus === "checking"}
-          className="aks-btn-primary w-full disabled:opacity-50 sm:w-auto"
-        >
-          {membuat ? "Membuat akun…" : "Buat Akun"}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="submit"
+            disabled={membuat || usernameStatus === "checking"}
+            className="aks-btn-primary disabled:opacity-50"
+          >
+            {membuat ? "Membuat akun…" : "Buat Akun"}
+          </button>
+          <button type="button" className="aks-btn-ghost" onClick={() => setOpen(false)}>Batal</button>
+        </div>
       </form>
-    </section>
+      </AdminSheet>
+    </>
   );
 }
