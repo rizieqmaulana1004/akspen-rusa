@@ -6989,7 +6989,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           moveBlock(1);
           break;
         case "help":
-          void flushAndNavigateRef.current("/panduan", t.navGuide ?? "Panduan");
+          void flushAndNavigateRef.current("/panduan/studio", lang === "id" ? "Panduan Editor" : "Editor Guide");
           break;
       }
       // Panel/navigation/save commands do not edit the text:
@@ -8302,12 +8302,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       }
       if ((e.ctrlKey || e.metaKey) && e.key === "/") {
         e.preventDefault();
-        void flushAndNavigateRef.current("/panduan", t.navGuide ?? "Panduan");
+        void flushAndNavigateRef.current("/panduan/studio", lang === "id" ? "Panduan Editor" : "Editor Guide");
         return;
       }
       if (e.key === "?" && !inField) {
         e.preventDefault();
-        void flushAndNavigateRef.current("/panduan", t.navGuide ?? "Panduan");
+        void flushAndNavigateRef.current("/panduan/studio", lang === "id" ? "Panduan Editor" : "Editor Guide");
         return;
       }
       if (e.key === "Escape") {
@@ -9310,7 +9310,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <span aria-hidden="true" className="flex w-6 shrink-0 justify-center"><RailIcon path={ICON.focus} /></span>
                 <span className="min-w-0 flex-1">{t.wrFocus}</span>
               </button>
-              <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); void flushAndNavigate("/panduan", t.navGuide ?? "Panduan"); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
+              <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); void flushAndNavigate("/panduan/studio", lang === "id" ? "Panduan Editor" : "Editor Guide"); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
                 <span aria-hidden="true" className="w-6 shrink-0 text-center text-base font-semibold">?</span>
                 <span className="min-w-0 flex-1">{t.wrShortcuts}</span>
               </button>

@@ -492,7 +492,11 @@ function SlimFooter() {
       href: "/panduan#tentang",
       label: lang === "id" ? "Tentang" : "About",
     },
-    { href: "/panduan", label: t.navGuide },
+    { href: "/panduan", label: lang === "id" ? "Panduan Belajar" : "Learning Guide" },
+    {
+      href: "/panduan/studio",
+      label: lang === "id" ? "Panduan Editor" : "Editor Guide",
+    },
     {
       href: "/panduan#hubungi-kami",
       label: lang === "id" ? "Hubungi kami" : "Contact us",
@@ -717,7 +721,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       "/materi": t.navMateri,
       "/tools": t.navToolsBelajar,
       "/komunitas": t.navCommunity,
-      "/panduan": t.navGuide,
+      "/panduan": lang === "id" ? "Panduan Belajar" : "Learning Guide",
+      "/panduan/studio": lang === "id" ? "Panduan Editor" : "Editor Guide",
       "/pengaturan": t.tabSettings,
       "/verify-email": t.verifyEmailTitle,
       "/admin": t.navAdmin,

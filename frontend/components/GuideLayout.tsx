@@ -1,12 +1,29 @@
 "use client";
 
-// Layout panduan belajar (/panduan): PageHeader + sticky TOC
-// rail + ruled sections. Pivot belajar 2026-12-25: tab
-// panduan studio writer dibuang, tinggal satu panduan.
+// Layout dua panduan yang terpisah: Panduan Belajar
+// (/panduan) dan Panduan Editor Studio Sastra
+// (/panduan/studio). Pemilih dua pill di atas menegaskan
+// pemisahannya; isi masing-masing tidak dicampur.
 
 import type { ReactNode } from "react";
+import Link from "@/components/LocaleLink";
 import { useI18n } from "@/lib/i18n";
 import { PageHeader } from "@/components/UiPrimitives";
+
+/** Render **tebal** sebaris pada butir panduan. */
+function richText(text: string): ReactNode {
+  const parts = text.split(/\*\*(.+?)\*\*/g);
+  if (parts.length === 1) return text;
+  return parts.map((part, i) =>
+    i % 2 === 1 ? (
+      <strong key={i} className="font-semibold text-ink dark:text-white">
+        {part}
+      </strong>
+    ) : (
+      part
+    ),
+  );
+}
 
 export interface GuideRow {
   keys: string;
@@ -26,18 +43,53 @@ export interface GuideContent {
 }
 
 export function GuideLayout({
+  audience = "reader",
   content,
   footer,
 }: {
-  /** Warisan pemisah panduan pembaca/studio; tidak dipakai lagi. */
+  /** Panduan Belajar dan Panduan Editor adalah dua halaman terpisah. */
   audience?: "reader" | "studio";
   content: GuideContent;
   footer?: ReactNode;
 }) {
   const { lang } = useI18n();
   const id = lang !== "en";
+  const guides = [
+    {
+      key: "reader" as const,
+      href: "/panduan",
+      label: id ? "Panduan Belajar" : "Learning Guide",
+    },
+    {
+      key: "studio" as const,
+      href: "/panduan/studio",
+      label: id ? "Panduan Editor" : "Editor Guide",
+    },
+  ];
   return (
     <div className="w-full py-8 sm:py-12">
+      <nav
+        aria-label={id ? "Pilih panduan" : "Choose a guide"}
+        className="mb-8 inline-flex max-w-full rounded-full border border-ink/10 bg-white/70 p-1 shadow-sm backdrop-blur dark:border-white/10 dark:bg-white/[0.06]"
+      >
+        {guides.map((guide) => {
+          const active = guide.key === audience;
+          return (
+            <Link
+              key={guide.key}
+              href={guide.href}
+              aria-current={active ? "page" : undefined}
+              className={`inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-full px-4 text-sm font-semibold transition active:scale-[0.98] sm:px-5 ${
+                active
+                  ? "bg-navy text-white shadow-sm dark:bg-white dark:text-navy"
+                  : "text-ink/65 hover:bg-ink/[0.04] hover:text-ice-deep dark:text-white/65 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+              }`}
+            >
+              {guide.label}
+            </Link>
+          );
+        })}
+      </nav>
       <PageHeader title={content.title} sub={content.subtitle} />
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-14">
@@ -88,22 +140,22 @@ export function GuideLayout({
                 {section.title}
               </h2>
               {section.intro && (
-                <p className="mt-3 max-w-4xl text-[15px] leading-[1.75] text-ink/75 dark:text-white/75">
+                <p className="mt-3 max-w-3xl font-reader text-[17px] italic leading-[1.7] text-ink/75 dark:text-white/75">
                   {section.intro}
                 </p>
               )}
               {section.bullets && (
-                <ul className="mt-4 max-w-4xl space-y-3">
+                <ul className="mt-5 max-w-3xl space-y-4">
                   {section.bullets.map((bullet) => (
                     <li
                       key={bullet}
-                      className="flex gap-3 text-[15px] leading-[1.75] text-ink/85 dark:text-white/85"
+                      className="flex gap-3 text-[15px] leading-[1.8] text-ink/85 dark:text-white/85"
                     >
                       <span
                         aria-hidden="true"
-                        className="mt-[13px] h-px w-4 shrink-0 bg-ink/30 dark:bg-white/35"
+                        className="mt-[14px] h-px w-4 shrink-0 bg-ice-deep/50 dark:bg-ice-bright/50"
                       />
-                      <span className="min-w-0">{bullet}</span>
+                      <span className="min-w-0">{richText(bullet)}</span>
                     </li>
                   ))}
                 </ul>

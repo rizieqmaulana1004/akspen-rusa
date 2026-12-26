@@ -1,11 +1,10 @@
-import { pageTitle } from "@/lib/pageTitle";
-
-export const generateMetadata = () => pageTitle("navGuide");
+export const generateMetadata = () => ({ title: "Panduan Editor Studio Sastra — AKSPEN RUSA" });
 
 import { DocsClient } from "@/components/DocsClient";
 
-// Writer guide: editor shortcuts, symbol commands, dialogue comma
-// trigger, story bible, markdown, always-on typewriter, publishing.
+// Panduan Editor Studio Sastra, terpisah dari Panduan Belajar:
+// perintah simbol, dialog koma, Tokoh & Kata, Kerangka, kotak
+// teks, alat tulis, mesin tik, impor dan ekspor. Pribadi.
 export default function PanduanStudioPage() {
   return <DocsClient />;
 }
