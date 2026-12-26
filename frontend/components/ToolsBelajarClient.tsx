@@ -16,7 +16,6 @@ import {
   useRef,
   useState,
   type FormEvent,
-  type ReactNode,
 } from "react";
 import {
   fetchAkspenAiHistory,
@@ -24,7 +23,8 @@ import {
   type AkspenAiMessage,
 } from "@/lib/akspenAi";
 import { ApiError } from "@/lib/api";
-import { AiResultPopup, CleanAiText } from "@/components/AiResultCard";
+import { CleanAiText } from "@/components/AiResultCard";
+import { LogoMark } from "@/components/Logo";
 import { EjaanSection, KbbiSection } from "@/components/KbbiTools";
 import { GlossarySection } from "@/components/GlossaryTools";
 import {
@@ -68,6 +68,20 @@ function isInactive(err: unknown): boolean {
   return err instanceof ApiError && err.status === 503;
 }
 
+const SUGGESTIONS = [
+  "Bedanya dialog tag dan dialog aksi apa?",
+  "Kasih contoh POV ruangan yang kuat.",
+  "Dialogku kaku, gimana benerinnya?",
+  "Tokohku datar, mulai dari mana?",
+];
+
+function bubbleTime(createdAt: string | null): string {
+  if (!createdAt) return "";
+  const d = new Date(createdAt);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }).replace(":", ".");
+}
+
 export function TanyaAi() {
   const { user, loading: authLoading } = useAuth();
   const [state, setState] = useState<AiState>({ kind: "loading" });
@@ -76,8 +90,8 @@ export function TanyaAi() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
-  const [popupReply, setPopupReply] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (authLoading) return;
@@ -113,10 +127,21 @@ export function TanyaAi() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading, user?.id]);
 
-  useEffect(() => {
+  const scrollToBottom = () => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, sending]);
+  };
+
+  useEffect(scrollToBottom, [messages, sending, state.kind]);
+
+  // Keyboard HP membuka/menutup: jaga bubble terakhir tetap kelihatan.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const onResize = () => scrollToBottom();
+    vv.addEventListener("resize", onResize);
+    return () => vv.removeEventListener("resize", onResize);
+  }, []);
 
   async function onSend(e: FormEvent) {
     e.preventDefault();
@@ -125,17 +150,17 @@ export function TanyaAi() {
     setSending(true);
     setSendError("");
     setDraft("");
+    if (inputRef.current) inputRef.current.style.height = "auto";
     setMessages((prev) => [
       ...prev,
-      { role: "user", content: message, createdAt: null },
+      { role: "user", content: message, createdAt: new Date().toISOString() },
     ]);
     try {
       const result = await sendAkspenAiChat(message);
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: result.reply, createdAt: null },
+        { role: "assistant", content: result.reply, createdAt: new Date().toISOString() },
       ]);
-      setPopupReply(result.reply);
       if (result.remaining !== null) setRemaining(result.remaining);
     } catch (err) {
       // Pesan member tetap tampil; yang gagal cuma balasannya.
@@ -143,7 +168,7 @@ export function TanyaAi() {
         setState({ kind: "inactive" });
       } else if (err instanceof ApiError && err.status === 429) {
         setSendError(
-          "Kuota Tanya AI hari ini sudah habis. Coba lagi besok, atau lanjut latihan pakai tools di bawah.",
+          "Kuota Tanya AI hari ini sudah habis. Coba lagi besok, atau lanjut latihan pakai tools lain.",
         );
         setRemaining(0);
       } else {
@@ -158,150 +183,215 @@ export function TanyaAi() {
     }
   }
 
-  let body: ReactNode;
-  if (state.kind === "loading") {
-    body = (
-      <p role="status" className="py-10 text-center text-sm font-semibold text-ink/60 dark:text-white/60">
-        Memuat Tanya AI…
-      </p>
-    );
-  } else if (state.kind === "guest") {
-    body = (
-      <div className="py-8 text-center">
-        <p className="mx-auto max-w-md text-sm leading-6 text-ink/70 dark:text-white/70">
-          Masuk dulu buat tanya-tanya soal materi, dialog, POV, dan
-          kebahasaan ke AI pendamping belajar AKSPEN RUSA.
-        </p>
-        <Link href="/login?next=/tools/tanya-ai" className="aks-btn-primary mt-5">
-          Masuk
-        </Link>
-      </div>
-    );
-  } else if (state.kind === "inactive") {
-    body = (
-      <div className="py-8 text-center" role="status">
-        <p className="text-[15px] font-bold text-ink dark:text-white">
-          Tanya AI belum aktif
-        </p>
-        <p className="mx-auto mt-1.5 max-w-md text-sm leading-6 text-ink/65 dark:text-white/65">
-          Fitur ini sedang disiapkan admin. Sambil menunggu, materi
-          dan tools latihan di bawah tetap bisa dipakai.
-        </p>
-        <Link href="/materi" className="aks-btn-secondary mt-5">
-          Buka Materi
-        </Link>
-      </div>
-    );
-  } else if (state.kind === "error") {
-    body = (
-      <p role="alert" className="py-8 text-center text-sm font-semibold text-danger">
-        {state.message}
-      </p>
-    );
-  } else {
-    body = (
-      <>
-        <div
-          ref={listRef}
-          aria-live="polite"
-          aria-label="Percakapan Tanya AI"
-          className="max-h-[480px] space-y-3 overflow-y-auto pr-1"
-        >
-          {messages.length === 0 ? (
-            <p className="py-6 text-center text-sm leading-6 text-ink/60 dark:text-white/60">
-              Belum ada percakapan. Contoh tanya: “Bedanya dialog tag
-              dan dialog aksi apa?” atau “Kasih contoh POV ruangan
-              yang kuat.”
-            </p>
-          ) : (
-            messages.map((msg, i) => (
-              <div
-                key={`${i}-${msg.createdAt ?? ""}`}
-                className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
-              >
-                <div
-                  className={`max-w-[85%] break-words rounded-2xl px-4 py-3 text-sm leading-6 sm:max-w-[75%] ${
-                    msg.role === "user"
-                      ? "rounded-br-md bg-ice-calm text-white"
-                      : "rounded-bl-md bg-ink/[0.05] text-ink/90 dark:bg-white/[0.07] dark:text-white/90"
-                  }`}
-                >
-                  <span className="sr-only">
-                    {msg.role === "user" ? "Kamu: " : "AI: "}
-                  </span>
-                  {msg.role === "assistant" ? (
-                    <button type="button" className="block w-full text-left"
-                      aria-label="Lihat jawaban AI sebagai popup"
-                      onClick={() => setPopupReply(msg.content)}>
-                      <CleanAiText text={msg.content} />
-                    </button>
-                  ) : <span className="whitespace-pre-line">{msg.content}</span>}
-                </div>
-              </div>
-            ))
-          )}
-          {sending ? (
-            <p role="status" className="text-sm font-semibold text-ink/55 dark:text-white/55">
-              AI sedang mikir…
-            </p>
-          ) : null}
-        </div>
-        {sendError ? (
-          <p role="alert" className="mt-3 break-words text-sm font-semibold text-danger">
-            {sendError}
-          </p>
-        ) : null}
-        {popupReply ? (
-          <AiResultPopup eyebrow="Tanya AI" title="Jawaban AI"
-            note={remaining !== null ? `Sisa kuota tanya: ${remaining}` : undefined}
-            onClose={() => setPopupReply("")}>
-            <div className="rounded-[20px] border border-ice/25 bg-white/60 px-4 py-3.5 text-sm leading-6 text-ink/90 dark:border-ice/20 dark:bg-black/20 dark:text-white/90">
-              <CleanAiText text={popupReply} />
-            </div>
-          </AiResultPopup>
-        ) : null}
-        <form onSubmit={onSend} className="mt-4 flex items-end gap-2">
-          <label htmlFor="tanya-ai-input" className="sr-only">
-            Tulis pertanyaanmu
-          </label>
-          <textarea
-            id="tanya-ai-input"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                e.currentTarget.form?.requestSubmit();
-              }
-            }}
-            rows={2}
-            maxLength={2000}
-            placeholder="Tanya soal materi, dialog, POV, kebahasaan…"
-            className="aks-input mt-0 min-h-[52px] min-w-0 flex-1 resize-y"
-          />
-          <button
-            type="submit"
-            disabled={sending || draft.trim().length === 0}
-            className="aks-btn-primary shrink-0"
-          >
-            {sending ? "Mengirim…" : "Kirim"}
-          </button>
-        </form>
-        {remaining !== null ? (
-          <p className="mt-2.5 text-[13px] font-semibold text-ink/55 dark:text-white/55">
-            {`Sisa kuota tanya: ${remaining}`}
-          </p>
-        ) : null}
-      </>
-    );
-  }
+  const statusText =
+    state.kind === "ready"
+      ? sending
+        ? "sedang mengetik…"
+        : "online · pendamping belajar"
+      : state.kind === "loading"
+        ? "memuat…"
+        : "pendamping belajar";
 
   return (
-    <section id="tanya-ai" aria-labelledby="tanya-ai-title" className="scroll-mt-24">
-      <SectionTitle id="tanya-ai-title" sub="Tanya materi kepenulisan dan bahasa.">
-        Tanya AI
-      </SectionTitle>
-      <div className="aks-card aks-card-pad mt-4">{body}</div>
+    <section
+      id="tanya-ai"
+      aria-labelledby="tanya-ai-title"
+      className="flex h-dvh flex-col bg-[#e8eef6] dark:bg-[#0d151d]"
+    >
+      {/* Header chat ala WhatsApp: kembali, logo, nama, status. */}
+      <header className="shrink-0 border-b border-ink/10 bg-white/85 pt-[env(safe-area-inset-top)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite/90">
+        <div className="mx-auto flex w-full max-w-3xl items-center gap-1 px-2 py-2 sm:px-4">
+          <Link
+            href="/tools"
+            aria-label="Kembali ke Tools Belajar"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink/75 transition hover:bg-ink/[0.05] dark:text-white/80 dark:hover:bg-white/[0.07]"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+          </Link>
+          <LogoMark className="h-10 w-10 shrink-0" />
+          <div className="min-w-0 flex-1 leading-tight">
+            <h1 id="tanya-ai-title" className="truncate text-[16px] font-bold text-ink dark:text-white">
+              Tanya AI
+            </h1>
+            <p className="truncate text-[12px] font-medium text-ink/55 dark:text-white/55">
+              {statusText}
+            </p>
+          </div>
+          {remaining !== null && state.kind === "ready" ? (
+            <span className="shrink-0 rounded-full bg-ice-soft px-2.5 py-1 text-[11px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+              {`Sisa ${remaining}`}
+            </span>
+          ) : null}
+        </div>
+      </header>
+
+      {/* Area bubble: satu-satunya yang scroll. */}
+      <div
+        ref={listRef}
+        aria-live="polite"
+        aria-label="Percakapan Tanya AI"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+      >
+        <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-3 py-4 sm:px-4">
+          {state.kind === "loading" ? (
+            <p role="status" className="m-auto text-sm font-semibold text-ink/60 dark:text-white/60">
+              Memuat Tanya AI…
+            </p>
+          ) : state.kind === "guest" ? (
+            <div className="m-auto w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-lift dark:bg-graphite-surface">
+              <LogoMark className="mx-auto h-16 w-16" />
+              <p className="mt-3 text-sm leading-6 text-ink/70 dark:text-white/70">
+                Masuk dulu buat tanya-tanya soal materi, dialog, POV, dan
+                kebahasaan ke AI pendamping belajar AKSPEN RUSA.
+              </p>
+              <Link href="/login?next=/tools/tanya-ai" className="aks-btn-primary mt-5">
+                Masuk
+              </Link>
+            </div>
+          ) : state.kind === "inactive" ? (
+            <div className="m-auto w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-lift dark:bg-graphite-surface" role="status">
+              <p className="text-[15px] font-bold text-ink dark:text-white">
+                Tanya AI belum aktif
+              </p>
+              <p className="mt-1.5 text-sm leading-6 text-ink/65 dark:text-white/65">
+                Fitur ini sedang disiapkan admin. Sambil menunggu, materi
+                dan tools latihan tetap bisa dipakai.
+              </p>
+              <Link href="/materi" className="aks-btn-secondary mt-5">
+                Buka Materi
+              </Link>
+            </div>
+          ) : state.kind === "error" ? (
+            <p role="alert" className="m-auto max-w-sm text-center text-sm font-semibold text-danger">
+              {state.message}
+            </p>
+          ) : messages.length === 0 && !sending ? (
+            <div className="m-auto w-full max-w-md text-center">
+              <LogoMark className="mx-auto h-20 w-20" />
+              <p className="mt-3 text-[17px] font-bold text-ink dark:text-white">
+                Halo, mau tanya apa?
+              </p>
+              <p className="mx-auto mt-1.5 max-w-sm text-sm leading-6 text-ink/60 dark:text-white/60">
+                Tanya materi kepenulisan dan bahasa, atau ketuk contoh di bawah.
+              </p>
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                {SUGGESTIONS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => {
+                      setDraft(s);
+                      inputRef.current?.focus();
+                    }}
+                    className="rounded-full border border-ice/35 bg-white/85 px-3.5 py-2 text-[13px] font-semibold text-ice-deep shadow-sm transition hover:bg-white dark:border-ice/25 dark:bg-graphite-surface/90 dark:text-ice-bright"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="mt-auto space-y-2">
+              {messages.map((msg, i) => {
+                const mine = msg.role === "user";
+                const time = bubbleTime(msg.createdAt);
+                return (
+                  <div key={`${i}-${msg.createdAt ?? ""}`} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+                    <div
+                      className={`max-w-[85%] break-words px-3.5 py-2.5 text-[14.5px] leading-[1.55] shadow-sm sm:max-w-[72%] ${
+                        mine
+                          ? "rounded-2xl rounded-br-md bg-ice-calm text-white"
+                          : "rounded-2xl rounded-bl-md bg-white text-ink/90 dark:bg-graphite-surface dark:text-white/90"
+                      }`}
+                    >
+                      <span className="sr-only">{mine ? "Kamu: " : "AI: "}</span>
+                      {mine ? (
+                        <span className="whitespace-pre-line">{msg.content}</span>
+                      ) : (
+                        <CleanAiText text={msg.content} />
+                      )}
+                      {time ? (
+                        <span
+                          aria-hidden="true"
+                          className={`float-right ml-2 mt-2 text-[10.5px] font-medium leading-none ${mine ? "text-white/70" : "text-ink/40 dark:text-white/40"}`}
+                        >
+                          {time}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+              {sending ? (
+                <div className="flex justify-start" role="status" aria-label="AI sedang mengetik">
+                  <div className="flex items-center gap-1.5 rounded-2xl rounded-bl-md bg-white px-4 py-3.5 shadow-sm dark:bg-graphite-surface">
+                    {[0, 1, 2].map((d) => (
+                      <span
+                        key={d}
+                        aria-hidden="true"
+                        className="h-2 w-2 animate-bounce rounded-full bg-ink/35 dark:bg-white/40"
+                        style={{ animationDelay: `${d * 0.15}s` }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              {sendError ? (
+                <p role="alert" className="mx-auto w-fit max-w-full break-words rounded-full bg-danger/10 px-3.5 py-1.5 text-center text-[12.5px] font-semibold text-danger">
+                  {sendError}
+                </p>
+              ) : null}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Composer nempel bawah kayak WhatsApp. */}
+      {state.kind === "ready" ? (
+        <form
+          onSubmit={onSend}
+          className="shrink-0 pb-[calc(0.6rem+env(safe-area-inset-bottom))] pt-2"
+        >
+          <div className="mx-auto flex w-full max-w-3xl items-end gap-2 px-3 sm:px-4">
+            <label htmlFor="tanya-ai-input" className="sr-only">
+              Tulis pertanyaanmu
+            </label>
+            <textarea
+              ref={inputRef}
+              id="tanya-ai-input"
+              value={draft}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                const el = e.currentTarget;
+                el.style.height = "auto";
+                el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  e.currentTarget.form?.requestSubmit();
+                }
+              }}
+              rows={1}
+              maxLength={2000}
+              placeholder="Tanya soal materi, dialog, POV…"
+              className="max-h-32 min-h-[48px] min-w-0 flex-1 resize-none rounded-[24px] border border-ink/10 bg-white px-4 py-3 text-[15px] leading-6 text-ink shadow-sm outline-none transition placeholder:text-ink/40 focus:border-ice/60 focus:ring-2 focus:ring-ice/25 dark:border-white/10 dark:bg-graphite-surface dark:text-white dark:placeholder:text-white/40"
+            />
+            <button
+              type="submit"
+              disabled={sending || draft.trim().length === 0}
+              aria-label="Kirim pertanyaan"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-ice-calm text-white shadow-lift transition enabled:hover:brightness-110 enabled:active:scale-95 disabled:opacity-40"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="ml-0.5 h-5 w-5">
+                <path d="M3.4 20.4 21.8 12 3.4 3.6l2.9 6.9L16 12l-9.7 1.5-2.9 6.9Z" />
+              </svg>
+            </button>
+          </div>
+        </form>
+      ) : null}
     </section>
   );
 }
@@ -455,7 +545,6 @@ export function ToolsBelajarClient() {
         </p>
       </header>
       <div className="mt-8 space-y-10 sm:mt-10 sm:space-y-12">
-        <TanyaAi />
         <KbbiSection />
         <TesaurusSection />
         <KamusBahasaSection />

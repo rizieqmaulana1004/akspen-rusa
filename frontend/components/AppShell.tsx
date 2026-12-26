@@ -817,6 +817,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     return guardPlaceholder ?? <>{children}</>;
   }
 
+  // Tanya AI full layar kayak WhatsApp (Rizieq, 2026-12-26):
+  // chat punya header + composer sendiri, jadi navbar, footer,
+  // dan bottom nav dilepas di route ini.
+  if (internalPathname === "/tools/tanya-ai") {
+    return guardPlaceholder ?? <>{children}</>;
+  }
+
   return (
     <div>
       <a
