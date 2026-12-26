@@ -49,9 +49,10 @@ export default function OpengraphImage() {
             style={{
               display: "flex",
               marginTop: 26,
-              fontSize: 68,
+              fontSize: 62,
               fontWeight: 800,
               lineHeight: 1.12,
+              maxWidth: 560,
               letterSpacing: -1,
             }}
           >
