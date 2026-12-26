@@ -2,7 +2,7 @@ package app
 
 // AKSPEN RUSA tipe materi dinamis (000099): pengelompokan besar
 // materi (Kepenulisan, Bahasa, ...) yang dikelola admin berizin
-// can_write_materials — izin yang sama dengan Studio Materi.
+// admin ke atas, sama seperti Studio Materi.
 // Materi menunjuk tipe lewat akspen_materials.type_id (nullable,
 // boleh tanpa tipe); kolom theme teks bebas yang lama tetap ada
 // sebagai sub-tema dan tidak diubah fitur ini.

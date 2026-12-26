@@ -10,7 +10,7 @@ package app
 //
 // Admins manage codes at /admin/akspen-access-codes (permission
 // manage_access_codes: Super User + Admin Utama by default, Admin
-// biasa only when granted — same shape as can_write_materials).
+// biasa only when granted).
 // Existing accounts are untouched: login/Google login never ask
 // for a code, only account creation does.
 

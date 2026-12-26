@@ -25,10 +25,6 @@ import { AdminEmail } from "@/components/AdminEmail";
 import { AdminAiConfig, AdminKamus, AdminToolsConfig } from "@/components/AdminToolsAi";
 import { AdminMateriList } from "@/components/AdminMateriList";
 import { AdminBeranda } from "@/components/AdminNovelsSections";
-import {
-  AdminMateriAccess,
-  useMateriAccess,
-} from "@/components/AdminMateriAccess";
 import { LogoMark, LogoWordmark } from "@/components/Logo";
 import { authFetch } from "@/lib/api";
 import { AdminSelect, AdminSheet } from "@/components/AdminUi";
@@ -403,19 +399,9 @@ function SidebarIsi({
 }
 
 export function AdminBankData() {
-  const materiAccess = useMateriAccess();
-  const bolehMateri = materiAccess?.can_write_materials === true;
-  const nav = bolehMateri
-    ? NAV
-    : NAV.filter(
-        (n) =>
-          n.id !== "materi" &&
-          n.id !== "antrean-praktik" &&
-          n.id !== "jalur-badge" &&
-          n.id !== "kamus" &&
-          n.id !== "tools" &&
-          n.id !== "ai",
-      );
+  // Admin ke atas langsung boleh Studio Materi (izin khusus
+  // dihapus Rizieq 2026-12-26): semua section tampil.
+  const nav = NAV;
   const [panel, setPanel] = useState<PanelId>("ringkasan");
   const [query, setQuery] = useState("");
   const [sidebarBuka, setSidebarBuka] = useState(false);
@@ -496,21 +482,6 @@ export function AdminBankData() {
       tombolMenuRef.current?.focus({ preventScroll: true });
     });
   };
-
-  useEffect(() => {
-    if (
-      materiAccess &&
-      !bolehMateri &&
-      (panel === "materi" ||
-        panel === "antrean-praktik" ||
-        panel === "jalur-badge" ||
-        panel === "kamus" ||
-        panel === "tools" ||
-        panel === "ai")
-    ) {
-      setPanel("ringkasan");
-    }
-  }, [materiAccess, bolehMateri, panel]);
 
   const seksiAktif = SEKSI.find((s) => s.id === panel);
   const navAktif = NAV.find((n) => n.id === panel);
@@ -636,26 +607,19 @@ export function AdminBankData() {
               </section>
             ) : null}
 
-            {!materiAccess &&
-            (panel === "materi" || panel === "antrean-praktik" || panel === "jalur-badge" || panel === "kamus" || panel === "tools" || panel === "ai") ? (
-              <section className="aks-admin-glass aks-admin-card rounded-[24px] p-4 sm:p-6" aria-busy="true">
-                <p className="text-sm font-semibold text-ink/60 dark:text-white/60">Memeriksa izin…</p>
-              </section>
-            ) : null}
-            {panel === "materi" && bolehMateri ? (
+            {panel === "materi" ? (
               <>
-                <AdminMateriAccess />
                 <AdminAkspenMateri />
                 <AdminMateriList />
               </>
             ) : null}
-            {panel === "antrean-praktik" && bolehMateri ? (
+            {panel === "antrean-praktik" ? (
               <AdminAntreanPraktik />
             ) : null}
-            {panel === "jalur-badge" && bolehMateri ? <AdminJalurBadge /> : null}
-            {panel === "kamus" && bolehMateri ? <AdminKamus /> : null}
-            {panel === "tools" && bolehMateri ? <AdminToolsConfig /> : null}
-            {panel === "ai" && bolehMateri ? <AdminAiConfig /> : null}
+            {panel === "jalur-badge" ? <AdminJalurBadge /> : null}
+            {panel === "kamus" ? <AdminKamus /> : null}
+            {panel === "tools" ? <AdminToolsConfig /> : null}
+            {panel === "ai" ? <AdminAiConfig /> : null}
             {panel === "beranda" ? <AdminBeranda /> : null}
             {panel === "email" ? <AdminEmail /> : null}
             {panel === "kode-akses" ? (

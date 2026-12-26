@@ -40,8 +40,8 @@ func TestValidateAkspenMaterial(t *testing.T) {
 	}
 }
 
-// Studio Materi: Super User + Admin Utama selalu boleh, Admin
-// biasa hanya dengan izin can_write_materials eksplisit.
+// Studio Materi: admin ke atas langsung boleh, tanpa izin
+// khusus; member tidak.
 func TestCanWriteMaterialsMatrix(t *testing.T) {
 	superUser := user{Role: "super_admin"}
 	adminUtama := user{Role: "admin"} // Permissions nil = default set
@@ -57,18 +57,15 @@ func TestCanWriteMaterialsMatrix(t *testing.T) {
 		write  bool
 		manage bool
 	}{
-		"super user":          {superUser, true, true},
-		"admin utama":         {adminUtama, true, true},
-		"admin biasa tanpa":   {adminBiasaTanpa, false, false},
-		"admin biasa kosong":  {adminBiasaKosong, false, false},
+		"super user":          {superUser, true, false},
+		"admin utama":         {adminUtama, true, false},
+		"admin biasa tanpa":   {adminBiasaTanpa, true, false},
+		"admin biasa kosong":  {adminBiasaKosong, true, false},
 		"admin biasa berizin": {adminBiasaBerizin, true, false},
 		"member":              {member, false, false},
 	} {
 		if got := userCan(tc.u, actionMaterialsWrite); got != tc.write {
 			t.Errorf("%s write = %v, want %v", name, got, tc.write)
-		}
-		if got := canManageMaterialsPermission(tc.u); got != tc.manage {
-			t.Errorf("%s manage = %v, want %v", name, got, tc.manage)
 		}
 	}
 }

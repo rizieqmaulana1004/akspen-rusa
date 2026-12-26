@@ -257,10 +257,8 @@ const (
 	actionTaxonomyManage       adminAction = "taxonomy_manage"
 	actionContentModeration    adminAction = "content_moderation"
 	// Studio Materi AKSPEN RUSA: menulis/mengelola materi.
-	// Super User (super_admin) dan Admin Utama (admin tanpa
-	// custom grant set, jadi default set berlaku) selalu bisa;
-	// Admin biasa (custom grant set) hanya bila diberi izin
-	// can_write_materials ini secara eksplisit.
+	// Admin ke atas langsung boleh, tanpa izin khusus
+	// (Rizieq, 2026-12-26: izin Studio Materi dihapus).
 	actionMaterialsWrite adminAction = "can_write_materials"
 	// Kode akses registrasi AKSPEN RUSA: membuat/mengubah/
 	// menonaktifkan kode undangan member. Sama seperti materi:
@@ -292,7 +290,7 @@ var allAdminActionsList = []adminAction{
 	actionHeroManage, actionAuditLogRead, actionCoinPackagesRead,
 	actionPlatformSettingsRead, actionUsersList, actionUsersManage,
 	actionCoinAdjust, actionSuspendUser, actionTaxonomyManage,
-	actionContentModeration, actionMaterialsWrite, actionAccessCodesManage,
+	actionContentModeration, actionAccessCodesManage,
 	actionPayoutsManage,
 	actionChatManage,
 	actionRoleChange, actionPartnerChange, actionRetainersBatch,
@@ -312,8 +310,8 @@ var defaultEmployeeActions = map[adminAction]bool{
 	actionUsersList: true, actionUsersManage: true,
 	actionCoinAdjust: true, actionSuspendUser: true,
 	actionTaxonomyManage: true, actionContentModeration: true,
-	actionMaterialsWrite: true, actionAccessCodesManage: true,
-	actionPayoutsManage: true, actionChatManage: true,
+	actionAccessCodesManage: true,
+	actionPayoutsManage:     true, actionChatManage: true,
 }
 
 // grantableToEmployee reports whether the owner may put this
@@ -354,6 +352,11 @@ func staffCan(actorRole string, action adminAction) bool {
 // always allowed for staff so a stripped admin can still land on
 // the console and see why everything else is closed.
 func userCan(u user, action adminAction) bool {
+	// Studio Materi: admin ke atas langsung boleh, bukan izin
+	// yang bisa diberikan/dicabut.
+	if action == actionMaterialsWrite {
+		return isAdmin(u)
+	}
 	if u.Role == "super_admin" {
 		return knownAdminAction(action)
 	}

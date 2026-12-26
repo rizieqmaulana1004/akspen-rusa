@@ -44,7 +44,6 @@ var permissionLabels = map[adminAction][2]string{
 	actionSuspendUser:            {"Tangguhkan pengguna", "Ban/suspend users"},
 	actionTaxonomyManage:         {"Kelola kategori Novel", "Manage novel categories"},
 	actionContentModeration:      {"Moderasi konten", "Content moderation"},
-	actionMaterialsWrite:         {"Tulis materi (Studio Materi)", "Write materials (Materials Studio)"},
 	actionAccessCodesManage:      {"Kelola kode akses registrasi", "Manage registration access codes"},
 	actionPayoutsManage:          {"Konfirmasi Penarikan", "Confirm withdrawals"},
 	actionChatManage:             {"Kelola chat dukungan", "Manage support chat"},

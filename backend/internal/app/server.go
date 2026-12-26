@@ -868,10 +868,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 				Post("/admin/studio-disputes/{refType}/{id}/resolve", s.resolveStudioDispute)
 			// AKSPEN RUSA: materi artikel + konfigurasi Beranda,
 			// dikelola dari /admin (permission dicek di handler).
-			// Studio Materi dijaga can_write_materials: Super
-			// User/Admin Utama selalu, Admin biasa hanya bila
-			// diberi izin (toggle di bawah, khusus Super
-			// User/Admin Utama).
+			// Studio Materi: admin ke atas langsung boleh,
+			// tanpa izin khusus.
 			r.Get("/admin/akspen-materials/access", s.getAkspenMaterialsAccess)
 			r.With(s.rateLimit("akspen-material-image-upload", 60, time.Hour, userKey)).
 				Post("/admin/akspen-materials/image-upload", s.uploadAkspenMaterialImage)
@@ -885,7 +883,6 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/admin/akspen-material-types", s.adminCreateAkspenMaterialType)
 			r.Patch("/admin/akspen-material-types/{id}", s.adminPatchAkspenMaterialType)
 			r.Delete("/admin/akspen-material-types/{id}", s.adminDeleteAkspenMaterialType)
-			r.Patch("/admin/admins/{id}/materials-permission", s.patchAdminMaterialsPermission)
 			// Kamus Istilah Kepenulisan: izin Studio Materi.
 			r.Get("/admin/akspen-glossary", s.adminListAkspenGlossary)
 			r.Post("/admin/akspen-glossary", s.adminCreateAkspenGlossary)

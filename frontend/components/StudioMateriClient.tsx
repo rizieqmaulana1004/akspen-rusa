@@ -8,8 +8,7 @@
 // judul truncate, menu ..., satu aksi utama Terbitkan),
 // toolbar bawah sisip gambar + hitungan kata, pratinjau artikel.
 // Tanpa status: Simpan = langsung terbit.
-// Akses hanya Super User, Admin Utama, dan Admin berizin
-// can_write_materials; guard server tetap di API.
+// Akses admin ke atas langsung boleh; guard server di API.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useConfirm } from "@/components/ConfirmDialog";

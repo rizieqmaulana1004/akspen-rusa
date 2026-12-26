@@ -1,11 +1,10 @@
 "use client";
 
-// Daftar materi panel admin: tabel ringkas satu baris,
-// cari/filter tipe/pagination (materi ribuan tetap ringan),
-// Edit tiap materi (cover, klasifikasi/tema, tipe, level,
-// durasi, ringkasan, kata kunci, urutan) dan Hapus. Tanpa
-// status: materi admin langsung terbit. Isi artikel tetap di
-// Studio Materi.
+// Daftar materi panel admin: tabel scroll di kotaknya,
+// baris cuma label nama + tombol Edit/Isi/Hapus (Rizieq,
+// 2026-12-26). Search + filter tipe + sort seragam, tanpa
+// pagination: baris dimuat bertahap saat scroll. Tanpa
+// status: materi admin langsung terbit.
 
 import { useEffect, useMemo, useState } from "react";
 import { useConfirm } from "@/components/ConfirmDialog";
@@ -20,7 +19,7 @@ import {
 } from "@/lib/akspen";
 import { AdminSelect, AdminSheet } from "@/components/AdminUi";
 
-const PAGE = 20;
+const PAGE = 30;
 
 export function AdminMateriList() {
   const confirm = useConfirm();
@@ -28,7 +27,8 @@ export function AdminMateriList() {
   const [types, setTypes] = useState<AkspenMaterialType[]>([]);
   const [query, setQuery] = useState("");
   const [typeId, setTypeId] = useState("all");
-  const [page, setPage] = useState(1);
+  const [sort, setSort] = useState("az");
+  const [visible, setVisible] = useState(PAGE);
   const [editing, setEditing] = useState<AkspenMaterial | null>(null);
   const [keywords, setKeywords] = useState("");
   const [msg, setMsg] = useState("");
@@ -48,19 +48,21 @@ export function AdminMateriList() {
     }
   };
   useEffect(() => { void load(); }, []);
-  useEffect(() => { setPage(1); }, [query, typeId]);
+  useEffect(() => { setVisible(PAGE); }, [query, typeId, sort]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return materials.filter((m) =>
+    const out = materials.filter((m) =>
       (typeId === "all" || (m.type_id ?? "") === typeId) &&
       (!q || `${m.title} ${m.theme} ${m.type_name ?? ""} ${m.keywords.join(" ")}`
         .toLowerCase().includes(q)),
     );
-  }, [materials, query, typeId]);
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE));
-  const halaman = Math.min(page, pages);
-  const rows = filtered.slice((halaman - 1) * PAGE, halaman * PAGE);
+    if (sort === "az") out.sort((a, b) => a.title.localeCompare(b.title, "id"));
+    else if (sort === "za") out.sort((a, b) => b.title.localeCompare(a.title, "id"));
+    else out.sort((a, b) => a.sort_order - b.sort_order || a.title.localeCompare(b.title, "id"));
+    return out;
+  }, [materials, query, typeId, sort]);
+  const rows = filtered.slice(0, visible);
 
   const openEdit = (m: AkspenMaterial) => {
     setEditing({ ...m });
@@ -116,28 +118,36 @@ export function AdminMateriList() {
             { value: "all", label: "Semua tipe" },
             ...types.map((t) => ({ value: t.id, label: t.name })),
           ]} />
+        <AdminSelect ariaLabel="Urutkan materi" value={sort} onChange={setSort}
+          className="min-w-0 sm:w-40"
+          options={[
+            { value: "az", label: "A–Z" },
+            { value: "za", label: "Z–A" },
+            { value: "urutan", label: "Urutan tampil" },
+          ]} />
       </div>
 
-      <div className="mt-4 max-h-[420px] max-w-full overflow-auto rounded-[20px] border border-ink/10 bg-white/45 dark:border-white/10 dark:bg-black/20">
-        <table className="aks-admin-stack w-full border-collapse text-left text-sm sm:min-w-[680px]">
+      <div className="mt-4 max-h-[420px] max-w-full overflow-auto overscroll-contain rounded-[20px] border border-ink/10 bg-white/45 dark:border-white/10 dark:bg-black/20"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          if (el.scrollHeight - el.scrollTop - el.clientHeight < 240)
+            setVisible((v) => Math.min(v + PAGE, filtered.length));
+        }}>
+        <table className="w-full border-collapse text-left text-sm">
           <thead className="sticky top-0 bg-ice-soft/85 backdrop-blur-xl dark:bg-graphite-raised/90">
             <tr>
-              {["Judul", "Tipe", "Tema", "Level", "Aksi"].map((h) => (
-                <th key={h} scope="col" className={`whitespace-nowrap px-3.5 py-2.5 text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60 ${h === "Tema" || h === "Level" ? "hidden lg:table-cell" : ""}`}>{h}</th>
-              ))}
+              <th scope="col" className="px-3.5 py-2.5 text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60">Nama Materi</th>
+              <th scope="col" className="px-3.5 py-2.5 text-right text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60">Aksi</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={5} className="px-4 py-8 text-center text-ink/55 dark:text-white/55">
+              <tr><td colSpan={2} className="px-4 py-8 text-center text-ink/55 dark:text-white/55">
                 Tidak ada materi yang cocok.</td></tr>
             ) : rows.map((m) => (
               <tr key={m.id} className="border-t border-ink/[0.07] hover:bg-ice-soft/50 dark:border-white/[0.07] dark:hover:bg-white/[0.05]">
-                <td className="max-w-[260px] px-3.5 py-2 font-semibold"><span className="line-clamp-2 break-words" title={m.title}>{m.title}</span></td>
-                <td data-label="Tipe" className="px-3.5 py-2">{m.type_name ?? "—"}</td>
-                <td data-label="Tema" className="max-w-[160px] px-3.5 py-2 sm:hidden lg:table-cell"><span className="line-clamp-2 break-words" title={m.theme}>{m.theme || "—"}</span></td>
-                <td data-label="Level" className="px-3.5 py-2 sm:hidden lg:table-cell">{m.level || "—"}</td>
-                <td data-label="Aksi" className="whitespace-nowrap px-3.5 py-2">
+                <td className="px-3.5 py-2 font-semibold"><span className="line-clamp-2 break-words" title={m.title}>{m.title}</span></td>
+                <td className="whitespace-nowrap px-3.5 py-2 text-right">
                   <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => openEdit(m)}>Edit</button>
                   <a href="/studio/materi" className="aks-btn-ghost aks-btn-sm">Isi</a>
                   <button type="button" className="aks-btn-ghost aks-btn-sm text-danger" onClick={async () => {
@@ -157,17 +167,9 @@ export function AdminMateriList() {
         </table>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-ink/60 dark:text-white/60">
-          {filtered.length} materi · halaman {halaman}/{pages}
-        </span>
-        <span className="ml-auto flex gap-1">
-          <button type="button" className="aks-btn-ghost aks-btn-sm" disabled={halaman <= 1}
-            onClick={() => setPage(halaman - 1)}>Sebelumnya</button>
-          <button type="button" className="aks-btn-ghost aks-btn-sm" disabled={halaman >= pages}
-            onClick={() => setPage(halaman + 1)}>Berikutnya</button>
-        </span>
-      </div>
+      <p className="mt-3 text-sm text-ink/60 dark:text-white/60">
+        {filtered.length} materi
+      </p>
 
       {editing ? (
         <AdminSheet open title="Edit materi" onClose={() => setEditing(null)}>

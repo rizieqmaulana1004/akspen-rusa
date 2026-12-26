@@ -285,8 +285,7 @@ export async function adminDeleteAkspenMaterial(id: string): Promise<void> {
 
 /**
  * Unggah gambar materi (infografis/cover atau sisipan isi).
- * Dijaga izin can_write_materials di server, sama seperti CRUD
- * materi — bukan izin banner hero.
+ * Admin ke atas langsung boleh, sama seperti CRUD materi.
  */
 export async function adminUploadAkspenMaterialImage(
   file: File,
@@ -300,45 +299,13 @@ export async function adminUploadAkspenMaterialImage(
   return data.image_url;
 }
 
-export type MateriAdminKind = "super_user" | "admin_utama" | "admin";
-
-export interface MateriAccessAdmin {
-  id: string;
-  display_name: string;
-  email: string;
-  kind: MateriAdminKind;
-  can_write_materials: boolean;
-  /** Toggle hanya Admin biasa; Super User/Admin Utama selalu boleh. */
-  manageable: boolean;
-}
-
 export interface MateriAccess {
-  /** Aktor boleh membuka Studio Materi. */
+  /** Admin ke atas selalu boleh membuka Studio Materi. */
   can_write_materials: boolean;
-  /** Aktor Super User/Admin Utama: boleh mengelola izin Admin biasa. */
-  can_manage: boolean;
-  /** Daftar admin untuk toggle; kosong bila tidak can_manage. */
-  admins: MateriAccessAdmin[];
 }
 
 export async function fetchMateriAccess(): Promise<MateriAccess> {
-  const data = await authFetch<MateriAccess>(
-    "/api/v1/admin/akspen-materials/access",
-  );
-  return { ...data, admins: data.admins ?? [] };
-}
-
-export async function patchAdminMaterialsPermission(
-  id: string,
-  canWriteMaterials: boolean,
-): Promise<void> {
-  await authFetch(
-    `/api/v1/admin/admins/${encodeURIComponent(id)}/materials-permission`,
-    {
-      method: "PATCH",
-      body: JSON.stringify({ can_write_materials: canWriteMaterials }),
-    },
-  );
+  return authFetch<MateriAccess>("/api/v1/admin/akspen-materials/access");
 }
 
 export async function adminGetAkspenHome(): Promise<AkspenHomeConfig> {

@@ -2,7 +2,7 @@ package app
 
 // Kamus Istilah Kepenulisan AKSPEN RUSA (000104): istilah +
 // penjelasan singkat + contoh di Tools Belajar, dinamis dari
-// server. Admin berizin can_write_materials (izin Studio Materi)
+// server. Admin ke atas
 // bisa tambah/edit/hapus dari panel admin.
 //
 //   GET    /akspen-glossary?q=dialog   publik, cari istilah/isi
