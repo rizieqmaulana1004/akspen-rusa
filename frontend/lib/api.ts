@@ -626,18 +626,24 @@ const ACCESS_EXP_KEY = "novelovia_access_exp_ms";
 const ACCESS_TTL_MS = 15 * 60 * 1000;
 
 function accessExpiresAtMs(): number | null {
+  // Ambil yang paling akhir: sesudah refresh, localStorage segar
+  // bisa lebih baru dari cookie yang belum kebaca ulang (dan
+  // sebaliknya login subdomain lain memperbarui cookie saja).
+  let latest: number | null = null;
   if (typeof document !== "undefined") {
     const match = document.cookie.match(
       /(?:^|;\s*)novelovia_access_exp=(\d+)/,
     );
-    if (match) return Number(match[1]) * 1000;
+    if (match) latest = Number(match[1]) * 1000;
   }
   if (typeof window !== "undefined") {
     const raw = window.localStorage.getItem(ACCESS_EXP_KEY);
     const value = raw ? Number(raw) : NaN;
-    if (Number.isFinite(value) && value > 0) return value;
+    if (Number.isFinite(value) && value > 0) {
+      latest = latest === null ? value : Math.max(latest, value);
+    }
   }
-  return null;
+  return latest;
 }
 const LOGGED_OUT_KEY = "novelovia_logged_out";
 // Pre-SSO token keys: read once for migration, then deleted.
