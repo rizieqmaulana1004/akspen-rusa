@@ -75,6 +75,13 @@ export function StudioMateriClient() {
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [deletingId, setDeletingId] = useState("");
+  // Popup Edit di daftar: judul, deskripsi, cover, dll tanpa
+  // masuk editor isi (Rizieq, 2026-12-26).
+  const [editing, setEditing] = useState<AkspenMaterial | null>(null);
+  const [editKeywords, setEditKeywords] = useState("");
+  const [editBusy, setEditBusy] = useState(false);
+  const [editUploading, setEditUploading] = useState(false);
+  const [editError, setEditError] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -223,6 +230,42 @@ export function StudioMateriClient() {
     } finally { setDeletingId(""); }
   };
 
+  const openEdit = (m: AkspenMaterial) => {
+    setEditing({ ...m, type_id: materiTypeId(m) });
+    setEditKeywords(m.keywords.join(", "));
+    setEditError("");
+  };
+  const setEdit = (patch: Partial<AkspenMaterial>) =>
+    setEditing((e) => (e ? { ...e, ...patch } : e));
+  const saveEdit = async () => {
+    if (!editing || editBusy) return;
+    if (!editing.title.trim()) { setEditError("Judul materi wajib diisi."); return; }
+    setEditBusy(true); setEditError("");
+    try {
+      await adminPatchAkspenMaterial(editing.id, {
+        title: editing.title.trim(), slug: editing.slug.trim(),
+        theme: editing.theme.trim(), type_id: editing.type_id ?? "",
+        summary: editing.summary.trim(), image_url: editing.image_url.trim(),
+        level: editing.level.trim(), duration: editing.duration.trim(),
+        keywords: editKeywords.split(",").map((k) => k.trim()).filter(Boolean),
+        sort_order: editing.sort_order,
+      });
+      setEditing(null);
+      setNotice("Materi tersimpan.");
+      await reload();
+    } catch {
+      setEditError("Gagal menyimpan. Cek judul dan slug, lalu coba lagi.");
+    } finally { setEditBusy(false); }
+  };
+  const uploadEditCover = async (file: File | undefined) => {
+    if (!file || editBusy || editUploading) return;
+    setEditUploading(true); setEditError("");
+    try {
+      setEdit({ image_url: await adminUploadAkspenMaterialImage(file) });
+    } catch { setEditError("Cover gagal diunggah. Coba lagi sebentar."); }
+    finally { setEditUploading(false); }
+  };
+
   const dirty = Boolean(
     draft && savedDraft && JSON.stringify(draft) !== JSON.stringify(savedDraft),
   );
@@ -365,13 +408,29 @@ export function StudioMateriClient() {
   // Buka editor / buka menu / drawer: chrome selalu tampil.
   useEffect(() => { setChromeVisible(true); lastScrollYRef.current = 0; }, [editorOpen, draft?.id]);
   useEffect(() => { if (menu || meta) setChromeVisible(true); }, [menu, meta]);
+  const touchStartYRef = useRef<number | null>(null);
   const onEditorScroll = (e: React.UIEvent<HTMLElement>) => {
     const y = e.currentTarget.scrollTop;
     const delta = y - lastScrollYRef.current;
-    if (y < 80) setChromeVisible(true);
-    else if (delta > 8 && !menu && !meta) setChromeVisible(false);
-    else if (delta < -8) setChromeVisible(true);
-    if (Math.abs(delta) > 8) lastScrollYRef.current = y;
+    if (y <= 4) setChromeVisible(true);
+    else if (delta > 4 && y > 24 && !menu && !meta) setChromeVisible(false);
+    else if (delta < -4) setChromeVisible(true);
+    if (Math.abs(delta) > 4) lastScrollYRef.current = y;
+  };
+  // Isi masih pendek (materi baru) scroll-nya nyaris tidak
+  // bergerak, jadi arah geser/rodanya tetap dibaca: geser ke
+  // atas menyembunyikan chrome, geser ke bawah memunculkan.
+  const onEditorWheel = (e: React.WheelEvent<HTMLElement>) => {
+    if (menu || meta) return;
+    if (e.deltaY > 4) setChromeVisible(false);
+    else if (e.deltaY < -4) setChromeVisible(true);
+  };
+  const onEditorTouchMove = (e: React.TouchEvent<HTMLElement>) => {
+    const startY = touchStartYRef.current;
+    const y = e.touches[0]?.clientY;
+    if (startY === null || y === undefined || menu || meta) return;
+    if (startY - y > 24) { setChromeVisible(false); touchStartYRef.current = y; }
+    else if (y - startY > 24) { setChromeVisible(true); touchStartYRef.current = y; }
   };
 
   // Esc menutup lapisan teratas dulu: menu ⋯, lalu drawer Detail.
@@ -495,38 +554,122 @@ export function StudioMateriClient() {
         </ModalShell>
       ) : null}
 
+      {notice ? <p role="status" className="mt-4 text-sm font-semibold text-success">{notice}</p> : null}
       {materials.length === 0 ? (
         <div className="aks-card aks-card-pad mt-8 text-center text-sm text-ink/65 dark:text-white/65">Belum ada materi. Klik Materi Baru untuk menulis.</div>
       ) : (
-        <ul className="aks-stagger mt-6 grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 sm:gap-x-4 lg:grid-cols-6">
-          {materials.map((m) => (
-            <li key={m.id} className="min-w-0">
-              <button type="button" onClick={() => open(m)} className="group block w-full text-left">
-                <span className="block overflow-hidden rounded-[18px] border border-ink/10 bg-navy shadow-lift dark:border-white/10">
-                  {m.image_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={m.image_url} alt="" className="aspect-[2/3] w-full object-cover transition duration-300 group-hover:scale-[1.03]" />
-                  ) : (
-                    <span className="flex aspect-[2/3] w-full items-center justify-center p-4 text-center font-reader text-[18px] font-bold text-white">
-                      <span className="line-clamp-4 break-words">{m.title}</span>
-                    </span>
-                  )}
-                </span>
-                <span className="mt-2 block truncate text-sm font-bold text-ink dark:text-white">{m.title}</span>
-                <span className="block truncate text-[12px] font-semibold text-ink/55 dark:text-white/55">{[m.theme, materiTypeLabel(m)].filter(Boolean).join(" · ")}</span>
-              </button>
-              <button
-                type="button"
-                disabled={deletingId === m.id}
-                className="-ml-2 inline-flex min-h-11 items-center px-2 text-[12px] font-semibold text-danger disabled:opacity-50"
-                onClick={() => void removeMaterial(m)}
-              >
-                {deletingId === m.id ? "Menghapus…" : "Hapus"}
-              </button>
-            </li>
-          ))}
-        </ul>
+        /* Tabel daftar materi: 2 baris tampil, sisanya scroll
+           di dalam kotak (Rizieq, 2026-12-26). Klik nama/cover
+           masuk editor isi, Edit popup detail, Hapus di sebelahnya. */
+        <div className="mt-6 max-h-[calc(2*76px+41px)] overflow-y-auto overscroll-contain rounded-[20px] border border-ink/10 bg-white/60 backdrop-blur dark:border-white/10 dark:bg-graphite-surface/60">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead className="sticky top-0 z-10 bg-ice-soft/90 backdrop-blur-xl dark:bg-graphite-raised/95">
+              <tr>
+                <th scope="col" className="h-[41px] px-3.5 py-2.5 text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60">Materi</th>
+                <th scope="col" className="h-[41px] px-3.5 py-2.5 text-right text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {materials.map((m) => (
+                <tr key={m.id} className="h-[76px] border-t border-ink/[0.07] hover:bg-ice-soft/50 dark:border-white/[0.07] dark:hover:bg-white/[0.05]">
+                  <td className="max-w-0 px-3.5 py-2">
+                    <button type="button" onClick={() => open(m)} className="flex w-full min-w-0 items-center gap-3 text-left">
+                      {m.image_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={m.image_url} alt="" className="h-[60px] w-10 shrink-0 rounded-[8px] object-cover" />
+                      ) : (
+                        <span className="flex h-[60px] w-10 shrink-0 items-center justify-center rounded-[8px] bg-navy p-1 text-center font-reader text-[10px] font-bold leading-tight text-white">
+                          <span className="line-clamp-3 break-words">{m.title}</span>
+                        </span>
+                      )}
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-bold text-ink dark:text-white">{m.title}</span>
+                        <span className="block truncate text-[12px] font-semibold text-ink/55 dark:text-white/55">{[m.theme, materiTypeLabel(m)].filter(Boolean).join(" · ")}</span>
+                      </span>
+                    </button>
+                  </td>
+                  <td className="whitespace-nowrap px-2 py-2 text-right sm:px-3.5">
+                    <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => openEdit(m)}>Edit</button>
+                    <button
+                      type="button"
+                      disabled={deletingId === m.id}
+                      className="aks-btn-ghost aks-btn-sm text-danger disabled:opacity-50"
+                      onClick={() => void removeMaterial(m)}
+                    >
+                      {deletingId === m.id ? "Menghapus…" : "Hapus"}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
+      <p className="mt-3 text-sm text-ink/60 dark:text-white/60">{materials.length} materi</p>
+
+      {editing ? (
+        <ModalShell label="Edit Materi" onClose={() => { if (!editBusy && !editUploading) setEditing(null); }} closeOnBack frosted panelClassName="max-w-lg">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-reader text-[20px] font-bold text-ink dark:text-white">Edit Materi</h2>
+            <button type="button" aria-label="Tutup" disabled={editBusy || editUploading} onClick={() => setEditing(null)} className="aks-icon-btn disabled:opacity-50">×</button>
+          </div>
+          <form className="mt-4" onSubmit={(e) => { e.preventDefault(); void saveEdit(); }}>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block sm:col-span-2"><span className="aks-label">Judul</span>
+                <input className="aks-input" value={editing.title} onChange={(e) => setEdit({ title: e.target.value })} /></label>
+              <label className="block sm:col-span-2"><span className="aks-label">Deskripsi</span>
+                <textarea className="aks-input" rows={3} value={editing.summary} onChange={(e) => setEdit({ summary: e.target.value })} /></label>
+              <div className="sm:col-span-2">
+                <span className="aks-label">Cover</span>
+                <div className="mt-1.5 flex items-start gap-3">
+                  {editing.image_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={editing.image_url} alt="Pratinjau cover" className="aspect-[2/3] w-20 shrink-0 rounded-[12px] object-cover" />
+                  ) : (
+                    <span className="flex aspect-[2/3] w-20 shrink-0 items-center justify-center rounded-[12px] bg-navy p-2 text-center font-reader text-[12px] font-bold text-white">Tanpa cover</span>
+                  )}
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <input className="aks-input" placeholder="URL cover" value={editing.image_url} onChange={(e) => setEdit({ image_url: e.target.value })} />
+                    <label className={`aks-btn-secondary aks-btn-sm inline-flex ${editBusy || editUploading ? "pointer-events-none opacity-50" : "cursor-pointer"}`}>
+                      {editUploading ? "Mengunggah…" : "Unggah Cover"}
+                      <input type="file" accept="image/*" className="hidden" disabled={editBusy || editUploading} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void uploadEditCover(f); }} />
+                    </label>
+                    {editing.image_url ? (
+                      <button type="button" disabled={editBusy || editUploading} onClick={() => setEdit({ image_url: "" })} className="aks-btn-ghost aks-btn-sm text-danger disabled:opacity-50">Hapus Cover</button>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+              <label className="block"><span className="aks-label">Tema</span>
+                <input className="aks-input" value={editing.theme} onChange={(e) => setEdit({ theme: e.target.value })} /></label>
+              <label className="block"><span className="aks-label">Tipe Materi</span>
+                <select className="aks-input" value={editing.type_id ?? ""} onChange={(e) => setEdit({ type_id: e.target.value })}>
+                  <option value="">Tanpa Tipe</option>
+                  {editing.type_id && !types.some((t) => t.id === editing.type_id) ? (
+                    <option value={editing.type_id}>Tipe saat ini</option>
+                  ) : null}
+                  {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select></label>
+              <label className="block"><span className="aks-label">Level</span>
+                <input className="aks-input" value={editing.level} onChange={(e) => setEdit({ level: e.target.value })} /></label>
+              <label className="block"><span className="aks-label">Durasi baca</span>
+                <input className="aks-input" placeholder="10 menit" value={editing.duration} onChange={(e) => setEdit({ duration: e.target.value })} /></label>
+              <label className="block"><span className="aks-label">Slug</span>
+                <input className="aks-input" value={editing.slug} onChange={(e) => setEdit({ slug: e.target.value })} /></label>
+              <label className="block"><span className="aks-label">Urutan tampil</span>
+                <input type="number" className="aks-input" value={editing.sort_order} onChange={(e) => setEdit({ sort_order: Number(e.target.value) })} /></label>
+              <label className="block sm:col-span-2"><span className="aks-label">Kata kunci (pisah koma)</span>
+                <input className="aks-input" value={editKeywords} onChange={(e) => setEditKeywords(e.target.value)} /></label>
+            </div>
+            {editError ? <p role="alert" className="mt-3 text-sm font-semibold text-danger">{editError}</p> : null}
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button type="submit" disabled={editBusy || editUploading} className="aks-btn-primary shadow-lift disabled:opacity-60">
+                {editBusy ? "Menyimpan…" : "Simpan"}</button>
+              <button type="button" disabled={editBusy || editUploading} className="aks-btn-ghost disabled:opacity-50" onClick={() => setEditing(null)}>Batal</button>
+            </div>
+          </form>
+        </ModalShell>
+      ) : null}
     </div>
   );
 
@@ -667,7 +810,7 @@ export function StudioMateriClient() {
 
         {/* Satu-satunya scroll editor: selebar layar, scrollbar
             di tepi kanan; kolom tulisnya yang dibatasi 720. */}
-        <main onScroll={onEditorScroll} className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
+        <main onScroll={onEditorScroll} onWheel={onEditorWheel} onTouchStart={(e) => { touchStartYRef.current = e.touches[0]?.clientY ?? null; }} onTouchMove={onEditorTouchMove} className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
          <div className="mx-auto w-full max-w-[720px] px-5 pb-40 pt-32 sm:pt-28">
           <input
             aria-label="Judul materi"
