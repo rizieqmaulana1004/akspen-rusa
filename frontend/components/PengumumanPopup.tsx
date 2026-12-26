@@ -166,10 +166,10 @@ export function PengumumanPopup() {
   // tombol silang, blur backdrop tipis. Tanpa judul/kicker/
   // tombol Mengerti. Tanpa gambar: teks + silang saja.
   const isi = bergambar ? (
-    // Reserve aspect-ratio sebelum gambar termuat: panel tidak
-    // melompat (layout shift) saat gambar datang; gambar utuh
-    // object-contain di dalam kotak yang sudah dipesan.
-    <span className="block aspect-[4/5] w-[min(92vw,560px,65.6dvh)] overflow-hidden rounded-[24px] shadow-lift">
+    // Kotak mengikuti ukuran gambar asli (bukan rasio paksa):
+    // tombol silang nempel di dalam pojok gambar, bukan di
+    // area kosong letterbox.
+    <span className="block w-fit overflow-hidden rounded-[24px] shadow-lift">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={gambarVarian ?? gambarAsli}
@@ -180,8 +180,8 @@ export function PengumumanPopup() {
         }
         sizes="(max-width: 640px) 92vw, 560px"
         alt={kini.title}
-        width={560}
-        height={700}
+        width={1080}
+        height={1080}
         loading="eager"
         fetchPriority="auto"
         decoding="async"
@@ -189,7 +189,7 @@ export function PengumumanPopup() {
           if (gambarVarian) setVarianGagal(kini.id);
           else setGambarGagal(kini.id);
         }}
-        className="block h-full w-full object-contain"
+        className="block h-auto max-h-[82dvh] w-auto max-w-[min(92vw,560px)] object-contain"
       />
     </span>
   ) : (
