@@ -48,6 +48,7 @@ import {
   type StudioGateRole,
 } from "@/lib/studioGate";
 import { LoadingCards, StudioHeader, formatDate } from "./StudioUi";
+import { StudioTrashPanel } from "@/components/StudioTrashPanel";
 
 // Padding horizontal dari main AppShell; studioPageClass lama
 // menambah px lagi di atasnya (padding dobel di HP/desktop).
@@ -760,7 +761,10 @@ export function StudioHubClient({
       ) : showGatewayExplanation ? (
         gatewayExplanation
       ) : (
-        summaryContent
+        <>
+          {summaryContent}
+          <StudioTrashPanel />
+        </>
       )}
     </div>
   );

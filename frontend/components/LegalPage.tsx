@@ -94,6 +94,9 @@ export function LegalIndex() {
             : "AKSPEN RUSA's Terms of Service, Privacy Policy, DMCA & Copyright, and Community Guidelines — the version shown here is the one currently in force."
         }
       />
+      <p className="mt-2 text-sm leading-6 text-ink/65 dark:text-white/65">
+        Sumber data dan lisensi dataset ada di <Link href="/kredit-lisensi" className="font-semibold underline">Kredit dan Lisensi</Link>.
+      </p>
       <div className="mt-2">
         {LEGAL_DOCS.map((doc, i) => {
           const document_ = LEGAL_CONTENT.id[doc];

@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   CHUNK_RELOAD_GUARD_MS,
   isChunkLoadError,
+  isHydrationError,
   shouldAutoReload,
 } from "./chunkRecovery.ts";
 
@@ -31,6 +32,25 @@ test("does not swallow ordinary errors", () => {
   assert.equal(isChunkLoadError(new TypeError("x is not a function")), false);
   assert.equal(isChunkLoadError(null), false);
   assert.equal(isChunkLoadError(undefined), false);
+});
+
+test("detects React hydration mismatch errors", () => {
+  assert.equal(
+    isHydrationError(
+      new Error(
+        "Minified React error #418; visit https://react.dev/errors/418?args[]=HTML&args[]= for the full message",
+      ),
+    ),
+    true,
+  );
+  assert.equal(
+    isHydrationError(
+      new Error("Hydration failed because the server rendered HTML didn't match the client."),
+    ),
+    true,
+  );
+  assert.equal(isHydrationError(new Error("Network request failed")), false);
+  assert.equal(isHydrationError(null), false);
 });
 
 test("auto reload guard prevents loops but allows later deploys", () => {

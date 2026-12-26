@@ -36,6 +36,38 @@ export function isChunkLoadError(error: unknown): boolean {
   );
 }
 
+const HYDRATION_ERROR_PATTERNS = [
+  /Minified React error #(418|423|425)\b/i,
+  /Hydration failed/i,
+  /server rendered HTML didn't match/i,
+  /Text content does not match server-rendered HTML/i,
+  /hydration-mismatch/i,
+];
+
+/**
+ * Hydration mismatch (React #418, hit 2026-12-26): the HTML in the
+ * tab no longer matches the JS hydrating it — a tab left open
+ * across a deploy, or a browser extension / auto-translate
+ * rewriting text nodes before React hydrates. Guest + logged-in
+ * sweeps of the public pages reproduce clean, so the mismatch is
+ * environmental, not a render difference in the code. React
+ * discards the server tree and client-renders, which can leave
+ * the page half-interactive; one guarded hard reload fetches a
+ * consistent HTML + chunk pair and clears it.
+ */
+export function isHydrationError(error: unknown): boolean {
+  if (!error) return false;
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : typeof error === "object" && "message" in error
+          ? String((error as { message?: unknown }).message ?? "")
+          : "";
+  return HYDRATION_ERROR_PATTERNS.some((pattern) => pattern.test(message));
+}
+
 export const CHUNK_RELOAD_GUARD_KEY = "novelovia_chunk_reload_at";
 export const CHUNK_RELOAD_GUARD_MS = 30_000;
 

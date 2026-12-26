@@ -43,6 +43,7 @@ import { useConfirm } from "./ConfirmDialog";
 import { formatDate, studioGenreLabel } from "./StudioUi";
 import { NovelCover } from "./NovelCover";
 import { StudioContinueCard } from "./StudioContinueCard";
+import { StudioKepenulisanButton } from "./KepenulisanTools";
 import { PendingLink } from "./PendingLink";
 
 const ICONS = {
@@ -981,6 +982,9 @@ export function WriterStudio({
               />
             );
           })()}
+        <div className="mt-3 flex justify-center lg:justify-start">
+          <StudioKepenulisanButton />
+        </div>
 
         <div>
           <div className="mt-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">

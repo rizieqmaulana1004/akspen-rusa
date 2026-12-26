@@ -8,18 +8,20 @@
 import { useEffect } from "react";
 import {
   isChunkLoadError,
+  isHydrationError,
   reloadOnceForStaleChunk,
 } from "@/lib/chunkRecovery";
 
 export function ChunkRecovery() {
   useEffect(() => {
     const onError = (event: ErrorEvent) => {
-      if (isChunkLoadError(event.error ?? event.message)) {
+      const error = event.error ?? event.message;
+      if (isChunkLoadError(error) || isHydrationError(error)) {
         reloadOnceForStaleChunk();
       }
     };
     const onRejection = (event: PromiseRejectionEvent) => {
-      if (isChunkLoadError(event.reason)) {
+      if (isChunkLoadError(event.reason) || isHydrationError(event.reason)) {
         reloadOnceForStaleChunk();
       }
     };

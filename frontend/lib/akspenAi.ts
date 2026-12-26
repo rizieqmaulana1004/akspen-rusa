@@ -94,11 +94,18 @@ export async function sendAkspenAiChat(
 
 export type AkspenAiToolKind = "bab" | "dialog" | "narasi" | "prompt";
 
+/** Tools Kepenulisan tahap 1 (diagnosis AI, kuota sama).
+ *  Tipe terpisah supaya Exclude<AkspenAiToolKind, "prompt">
+ *  di tool Analisis lama tidak ikut melebar. */
+export type KepenulisanAiToolKind =
+  | "kemiripan" | "konsistensi" | "plothole" | "showtell"
+  | "pov" | "blurb" | "outline";
+
 /** Tools AI (analisis bab/dialog/narasi, prompt latihan):
  *  kuota bersama Tanya AI. Error dilempar apa adanya supaya
  *  UI fallback ke analisis lokal. */
 export async function runAkspenAiTool(
-  kind: AkspenAiToolKind,
+  kind: AkspenAiToolKind | KepenulisanAiToolKind,
   text = "",
   tema = "",
 ): Promise<AkspenAiChatResult> {

@@ -5,8 +5,16 @@
 
 import Link from "@/components/LocaleLink";
 import { useEffect, useState, type ReactNode } from "react";
-import { API_URL } from "@/lib/api";
-import { TOOL_OPTIONS } from "@/lib/toolsList";
+import { API_URL, authFetch } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import {
+  clearGuestToolSaves, clearPendingFlashcards, fuzzyFilter,
+  loadGuestToolSaves, loadPendingFlashcards, loadToolFavorites,
+  loadToolHistory, recordToolVisit, saveToolFavorites,
+  toggleFavorite, toolSavesClaimPayload,
+} from "@/lib/toolShell";
+import { createFlashcard } from "@/lib/flashcard";
+import { TOOL_CATEGORIES, TOOL_OPTIONS, type ToolCategory } from "@/lib/toolsList";
 import { EjaanSection, KbbiSection } from "@/components/KbbiTools";
 import { GlossarySection } from "@/components/GlossaryTools";
 import {
@@ -20,6 +28,12 @@ import {
   AnalisisNarasiSection,
   PromptLatihanAi,
 } from "@/components/AiAnalysisTools";
+import { CekPovSection, JudulBlurbSection, KemiripanTeksSection, KonsistensiTokohSection, OutlineBeatSection, PlotHoleSection, ShowDontTellSection } from "@/components/KepenulisanTools";
+import { PuisiSection, StrukturKalimatSection, TataBahasaSection, UngkapanSection } from "@/components/BahasaSastraTools";
+import { FonetikIpaSection, KonjugasiSection, KoreksiKalimatSection, TesCefrSection } from "@/components/BahasaAsingTools";
+import { FlashcardSrsSection } from "@/components/FlashcardTools";
+import { AREA_G_TOOL_COMPONENTS } from "@/components/AreaGTools";
+import { AREA_H_TOOL_COMPONENTS } from "@/components/AreaHTools";
 import {
   KamusBahasaSection,
   KosakataSastraSection,
@@ -30,6 +44,7 @@ import {
 
 export interface ToolDef {
   slug: string;
+  category: ToolCategory;
   name: string;
   desc: string;
   icon: string;
@@ -52,6 +67,24 @@ const TOOL_RENDER: Record<string, () => ReactNode> = {
   "riwayat-analisis": () => <RiwayatAnalisisSection />,
   "nama-tokoh": () => <NamaTokohSection />,
   "prompt-latihan": () => <PromptLatihanAi />,
+  "cek-kemiripan": () => <KemiripanTeksSection />,
+  "konsistensi-tokoh": () => <KonsistensiTokohSection />,
+  "plot-hole": () => <PlotHoleSection />,
+  "show-dont-tell": () => <ShowDontTellSection />,
+  "cek-pov": () => <CekPovSection />,
+  "judul-blurb": () => <JudulBlurbSection />,
+  "outline-beat": () => <OutlineBeatSection />,
+  "tata-bahasa": () => <TataBahasaSection />,
+  "struktur-kalimat": () => <StrukturKalimatSection />,
+  "idiom-peribahasa-majas": () => <UngkapanSection />,
+  puisi: () => <PuisiSection />,
+  "fonetik-ipa": () => <FonetikIpaSection />,
+  konjugasi: () => <KonjugasiSection />,
+  "tes-cefr": () => <TesCefrSection />,
+  "koreksi-kalimat": () => <KoreksiKalimatSection />,
+  "flashcard-srs": () => <FlashcardSrsSection />,
+  ...AREA_G_TOOL_COMPONENTS,
+  ...AREA_H_TOOL_COMPONENTS,
 };
 
 // Nama/deskripsi/ikon/urutan satu sumber lib/toolsList, sama
@@ -79,6 +112,22 @@ const RELATED_TOOLS: Record<string, string[]> = {
   "riwayat-analisis": ["analisis-bab", "analisis-dialog", "analisis-narasi", "hitung-kata", "tanya-ai", "prompt-latihan", "kamus-istilah", "kosakata-sastra"],
   "nama-tokoh": ["prompt-latihan", "kosakata-sastra", "kamus-istilah", "tanya-ai", "analisis-bab", "analisis-dialog", "kamus-bahasa", "tesaurus"],
   "prompt-latihan": ["nama-tokoh", "analisis-bab", "analisis-dialog", "analisis-narasi", "tanya-ai", "kosakata-sastra", "kamus-istilah", "hitung-kata"],
+  "cek-kemiripan": ["analisis-bab", "show-dont-tell", "cek-pov", "hitung-kata", "riwayat-analisis", "tanya-ai"],
+  "konsistensi-tokoh": ["plot-hole", "outline-beat", "nama-tokoh", "analisis-bab", "cek-pov", "riwayat-analisis"],
+  "plot-hole": ["outline-beat", "konsistensi-tokoh", "analisis-bab", "judul-blurb", "prompt-latihan", "riwayat-analisis"],
+  "show-dont-tell": ["cek-pov", "analisis-narasi", "analisis-dialog", "hitung-kata", "kosakata-sastra", "riwayat-analisis"],
+  "cek-pov": ["show-dont-tell", "analisis-narasi", "konsistensi-tokoh", "kamus-istilah", "analisis-bab", "riwayat-analisis"],
+  "judul-blurb": ["outline-beat", "plot-hole", "prompt-latihan", "analisis-bab", "nama-tokoh", "tanya-ai"],
+  "outline-beat": ["plot-hole", "judul-blurb", "konsistensi-tokoh", "prompt-latihan", "analisis-bab", "nama-tokoh"],
+  "tata-bahasa": ["struktur-kalimat", "cek-ejaan", "kbbi", "tesaurus", "idiom-peribahasa-majas", "tanya-ai"],
+  "struktur-kalimat": ["tata-bahasa", "cek-ejaan", "kbbi", "show-dont-tell", "hitung-kata", "tanya-ai"],
+  "idiom-peribahasa-majas": ["puisi", "kosakata-sastra", "tesaurus", "kbbi", "tata-bahasa", "prompt-latihan"],
+  puisi: ["idiom-peribahasa-majas", "kosakata-sastra", "hitung-kata", "prompt-latihan", "tesaurus", "tanya-ai"],
+  "fonetik-ipa": ["konjugasi", "kamus-bahasa", "flashcard-srs", "koreksi-kalimat", "tes-cefr", "translate"],
+  konjugasi: ["fonetik-ipa", "koreksi-kalimat", "kamus-bahasa", "flashcard-srs", "tes-cefr", "translate"],
+  "tes-cefr": ["flashcard-srs", "koreksi-kalimat", "fonetik-ipa", "konjugasi", "kamus-bahasa", "tanya-ai"],
+  "koreksi-kalimat": ["konjugasi", "fonetik-ipa", "tes-cefr", "translate", "kamus-bahasa", "flashcard-srs"],
+  "flashcard-srs": ["tes-cefr", "kamus-bahasa", "fonetik-ipa", "konjugasi", "koreksi-kalimat", "kosakata-sastra"],
 };
 
 function useToolsConfig() {
@@ -100,8 +149,24 @@ function useToolsConfig() {
       (canonical.get(a.slug) ?? 0) - (canonical.get(b.slug) ?? 0));
 }
 
-function ToolCard({ tool }: { tool: ToolDef }) {
+function ToolCard({ tool, favorite, onToggleFavorite }: {
+  tool: ToolDef;
+  favorite?: boolean;
+  onToggleFavorite?: (slug: string) => void;
+}) {
   return (
+    <div className="relative">
+      {onToggleFavorite ? (
+        <button type="button"
+          aria-label={favorite
+            ? `Hapus ${tool.name} dari favorit`
+            : `Favoritkan ${tool.name}`}
+          aria-pressed={Boolean(favorite)}
+          onClick={() => onToggleFavorite(tool.slug)}
+          className="absolute right-1 top-1 z-10 flex h-9 w-9 items-center justify-center rounded-full text-base text-ink/40 transition hover:text-ice-deep dark:text-white/40 dark:hover:text-ice-bright">
+          <span aria-hidden="true">{favorite ? "★" : "☆"}</span>
+        </button>
+      ) : null}
     <Link href={`/tools/${tool.slug}`}
       className="aks-card group flex aspect-square flex-col items-center justify-center gap-2 p-2 text-center transition hover:-translate-y-0.5 sm:gap-3 sm:p-4">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright sm:h-12 sm:w-12">
@@ -112,11 +177,66 @@ function ToolCard({ tool }: { tool: ToolDef }) {
       </span>
       <span className="block break-words text-[11px] font-bold leading-tight sm:text-sm sm:leading-snug">{tool.name}</span>
     </Link>
+    </div>
   );
+}
+
+// Hasil tamu terbawa login: klaim simpan hasil + pending
+// flashcard + sinkron favorit sekali sesudah login.
+function useGuestClaim() {
+  const { user } = useAuth();
+  useEffect(() => {
+    if (!user) return;
+    const saves = loadGuestToolSaves();
+    if (saves.length > 0) {
+      authFetch("/api/v1/akspen-tool-saves/claim", {
+        method: "POST",
+        body: JSON.stringify(toolSavesClaimPayload(saves)),
+      }).then(() => clearGuestToolSaves()).catch(() => {});
+    }
+    const pending = loadPendingFlashcards();
+    if (pending.length > 0) {
+      Promise.allSettled(pending.map((c) => createFlashcard({
+        language: c.language, word: c.word, meaning: c.meaning,
+        example: c.example,
+        source: (c.source as "kamus") || "kamus",
+      }))).then(() => clearPendingFlashcards());
+    }
+    for (const slug of loadToolFavorites()) {
+      authFetch(`/api/v1/akspen-tool-favorites/${slug}`,
+        { method: "PUT" }).catch(() => {});
+    }
+  }, [user]);
 }
 
 export function ToolsIndex() {
   const tools = useToolsConfig();
+  useGuestClaim();
+  const [query, setQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<string>("Semua");
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [history, setHistory] = useState<string[]>([]);
+  useEffect(() => {
+    setFavorites(loadToolFavorites());
+    setHistory(loadToolHistory());
+  }, []);
+  function onToggleFavorite(slug: string) {
+    setFavorites((prev) => {
+      const next = toggleFavorite(prev, slug);
+      saveToolFavorites(next);
+      return next;
+    });
+  }
+  const inCategory = tools.filter((tool) =>
+    categoryFilter === "Semua" || tool.category === categoryFilter);
+  const visible = fuzzyFilter(inCategory, query,
+    (tool) => `${tool.name} ${tool.desc} ${tool.category}`);
+  const favoriteTools = favorites
+    .map((slug) => tools.find((t) => t.slug === slug))
+    .filter((t): t is ToolDef => Boolean(t));
+  const historyTools = history
+    .map((slug) => tools.find((t) => t.slug === slug))
+    .filter((t): t is ToolDef => Boolean(t));
   return (
     <div className="mx-auto w-full max-w-5xl pb-10 pt-6 sm:py-10 lg:pb-4">
       <header>
@@ -124,17 +244,78 @@ export function ToolsIndex() {
         <h1 className="aks-section-title mt-1.5 text-[32px] sm:text-[38px]">Tools Belajar</h1>
         <span aria-hidden="true" className="mt-2.5 block h-[2px] w-14 rounded-full bg-ice" />
       </header>
-      <div className="mt-6 grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 lg:grid-cols-5">
-        {tools.map((tool) => (
-          <ToolCard key={tool.slug} tool={tool} />
-        ))}
+      <div className="mt-6 grid gap-3">
+        <label className="sr-only" htmlFor="tools-search">Cari tools</label>
+        <input id="tools-search" className="aks-input w-full" value={query}
+          onChange={(e) => setQuery(e.target.value)} placeholder="Cari tools…" inputMode="search" />
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter kategori tools">
+          {["Semua", ...TOOL_CATEGORIES].map((category) => (
+            <button key={category} type="button" aria-pressed={categoryFilter === category}
+              onClick={() => setCategoryFilter(category)}
+              className={categoryFilter === category ? "aks-btn-primary aks-btn-sm" : "aks-btn-secondary aks-btn-sm"}>
+              {category}
+            </button>
+          ))}
+        </div>
+        <p role="status" className="text-sm font-semibold text-ink/60 dark:text-white/60">
+          {`${visible.length} tools`}
+        </p>
       </div>
+      {visible.length === 0 ? (
+        <div className="aks-empty mt-8">
+          <h2 className="aks-page-title">Tools tidak ditemukan</h2>
+          <p className="aks-page-sub">Coba kata lain atau kategori Semua.</p>
+        </div>
+      ) : null}
+      {!query && favoriteTools.length > 0 ? (
+        <section aria-labelledby="tools-favorit" className="mt-8">
+          <h2 id="tools-favorit" className="text-base font-bold">Favorit</h2>
+          <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 lg:grid-cols-5">
+            {favoriteTools.map((tool) => (
+              <ToolCard key={tool.slug} tool={tool} favorite
+                onToggleFavorite={onToggleFavorite} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {!query && historyTools.length > 0 ? (
+        <section aria-labelledby="tools-riwayat" className="mt-8">
+          <h2 id="tools-riwayat" className="text-base font-bold">
+            Terakhir Dibuka
+          </h2>
+          <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 lg:grid-cols-5">
+            {historyTools.slice(0, 5).map((tool) => (
+              <ToolCard key={tool.slug} tool={tool}
+                favorite={favorites.includes(tool.slug)}
+                onToggleFavorite={onToggleFavorite} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {TOOL_CATEGORIES.map((category) => {
+        const inCategory = visible.filter((tool) => tool.category === category);
+        if (!inCategory.length) return null;
+        return (
+          <section key={category} aria-labelledby={`tools-${category}`} className="mt-8">
+            <h2 id={`tools-${category}`} className="text-base font-bold">{category}</h2>
+            <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 lg:grid-cols-5">
+              {inCategory.map((tool) => (
+                <ToolCard key={tool.slug} tool={tool}
+                  favorite={favorites.includes(tool.slug)}
+                  onToggleFavorite={onToggleFavorite} />
+              ))}
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 }
 
 export function ToolPage({ slug }: { slug: string }) {
   const tools = useToolsConfig();
+  useGuestClaim();
+  useEffect(() => { recordToolVisit(slug); }, [slug]);
   const tool = tools.find((t) => t.slug === slug);
   if (!tool) {
     return (
@@ -152,7 +333,8 @@ export function ToolPage({ slug }: { slug: string }) {
   // tanpa wrapper, tanpa Tools Lain; AppShell juga melepas
   // navbar/footer/bottom nav di route ini.
   if (slug === "tanya-ai") return <>{tool.render()}</>;
-  const relatedSlugs = RELATED_TOOLS[slug] ?? [];
+  const relatedSlugs = RELATED_TOOLS[slug] ??
+    tools.filter((t) => t.category === tool.category && t.slug !== slug).map((t) => t.slug);
   const others = relatedSlugs
     .map((relatedSlug) => tools.find((t) => t.slug === relatedSlug))
     .filter((t): t is ToolDef => Boolean(t))

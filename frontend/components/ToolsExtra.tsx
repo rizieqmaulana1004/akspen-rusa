@@ -13,6 +13,7 @@ import { API_URL } from "@/lib/apiUrl";
 import { CategoryFilter } from "@/components/CategoryFilter";
 import { DictionaryList } from "@/components/DictionaryList";
 import { DictionaryPopup } from "@/components/DictionaryPopup";
+import { SaveToFlashcardButton } from "@/components/FlashcardTools";
 import { generateNames, NAME_ORIGINS, NAME_ORIGIN_LABELS, NAME_ERAS, NAME_ERA_LABELS, type GeneratedName, type NameEra, type NameGender, type NameGenre } from "@/lib/nameGenerator";
 
 
@@ -537,6 +538,16 @@ export function KamusBahasaSection() {
                 </ol>
               </div>
             ))}
+            {translation && from !== "id" ? (
+              <div className="mt-4">
+                <SaveToFlashcardButton
+                  language={from}
+                  word={translation}
+                  meaning={popupWord}
+                  source="kamus"
+                />
+              </div>
+            ) : null}
             <p className="mt-4 border-t border-ink/10 pt-3 text-[12px] leading-5 text-ink/50 dark:border-white/10 dark:text-white/50">
               Penjelasan Bahasa Indonesia dari KBBI / Wiktionary (CC BY-SA).
             </p>
