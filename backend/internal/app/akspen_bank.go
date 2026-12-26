@@ -72,7 +72,13 @@ func (s *server) adminCreateAkspenBank(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if b.Status == "" {
-		b.Status = "Draf"
+		// Pengumuman admin langsung terbit supaya popup
+		// pas buka web muncul; status Draf buat menyembunyikan.
+		if b.Kind == "pengumuman" {
+			b.Status = "Terbit"
+		} else {
+			b.Status = "Draf"
+		}
 	}
 	var it akspenBankItem
 	err := s.pool.QueryRow(r.Context(), `INSERT INTO akspen_bank_items(kind,title,category,detail,status) VALUES($1,$2,$3,$4,$5) RETURNING id::text,kind,title,category,detail,status,created_at,updated_at`, b.Kind, b.Title, b.Category, b.Detail, b.Status).Scan(&it.ID, &it.Kind, &it.Title, &it.Category, &it.Detail, &it.Status, &it.CreatedAt, &it.UpdatedAt)
@@ -111,4 +117,26 @@ func (s *server) adminDeleteAkspenBank(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// Pengumuman publik buat popup pas buka web (Rizieq,
+// 2026-12-26): hanya yang Terbit/Aktif, terbaru dulu.
+// Pengajuan/Arsip tetap data internal admin, tidak keluar.
+func (s *server) listPublicAkspenAnnouncements(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.pool.Query(r.Context(), `SELECT id::text,kind,title,category,detail,status,created_at,updated_at FROM akspen_bank_items WHERE kind='pengumuman' AND status IN ('Terbit','Aktif') ORDER BY created_at DESC LIMIT 5`)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	items := []akspenBankItem{}
+	for rows.Next() {
+		var it akspenBankItem
+		if err := rows.Scan(&it.ID, &it.Kind, &it.Title, &it.Category, &it.Detail, &it.Status, &it.CreatedAt, &it.UpdatedAt); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		items = append(items, it)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }

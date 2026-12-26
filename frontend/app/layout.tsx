@@ -6,6 +6,7 @@ import { ConfirmProvider } from "@/components/ConfirmDialog";
 import { DropdownDismiss } from "@/components/DropdownDismiss";
 import { ChunkRecovery } from "@/components/ChunkRecovery";
 import { PwaRegister } from "@/components/PwaRegister";
+import { PengumumanPopup } from "@/components/PengumumanPopup";
 import { ScraperDeterrent } from "@/components/ScraperDeterrent";
 import { SCRAPER_NOTICE_HTML } from "@/lib/scraperDeterrent";
 import { AuthProvider } from "@/lib/auth";
@@ -125,6 +126,7 @@ export default async function RootLayout({
                   <DropdownDismiss />
                   <PwaRegister />
                   <ChunkRecovery />
+                  <PengumumanPopup />
                   <AppShell>{children}</AppShell>
                 </ConfirmProvider>
             </LibraryProvider>

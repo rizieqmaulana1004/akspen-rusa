@@ -59,7 +59,7 @@ const SEKSI: Seksi[] = [
   {
     id: "pengumuman",
     judul: "Pengumuman",
-    keterangan: "Info resmi untuk member dan pengunjung.",
+    keterangan: "Muncul sebagai popup pas web dibuka (status Terbit).",
     kolom: ["Judul", "Sasaran", "Isi", "Dibuat", "Status"],
     baris: [],
   },
@@ -95,10 +95,16 @@ type BankItem = {
   suspended?: boolean;
 };
 
-const STATUS_BANK = [
-  "Draf", "Terbit", "Aktif", "Menunggu", "Disetujui",
-  "Ditolak", "Segera", "Tersimpan", "Nonaktif",
-];
+const STATUS_BANK: Record<string, string[]> = {
+  pengumuman: ["Terbit", "Draf"],
+  pengajuan: ["Menunggu", "Disetujui", "Ditolak"],
+  arsip: ["Tersimpan", "Nonaktif"],
+};
+const STATUS_AWAL: Record<string, string> = {
+  pengumuman: "Terbit",
+  pengajuan: "Menunggu",
+  arsip: "Tersimpan",
+};
 
 function SeksiTabel({ seksi }: { seksi: Seksi }) {
   const confirm = useConfirm();
@@ -213,18 +219,15 @@ function SeksiTabel({ seksi }: { seksi: Seksi }) {
   };
   return (
     <section aria-labelledby={`bank-${seksi.id}`} className="aks-admin-glass aks-admin-card scroll-mt-28 rounded-[24px] p-4 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <h2 id={`bank-${seksi.id}`} className="font-reader text-[22px] font-bold leading-tight text-ink dark:text-white">{seksi.judul}</h2>
-          <span aria-hidden="true" className="mt-2 block h-[3px] w-12 rounded-full bg-ice" />
-          <p className="mt-2.5 line-clamp-2 text-sm leading-6 text-ink/65 dark:text-white/65">{seksi.keterangan}</p>
-        </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <Chip>{`${baris.length} data`}</Chip><Chip>Dinamis</Chip>
+      <div>
+        <h2 id={`bank-${seksi.id}`} className="sr-only">{seksi.judul}</h2>
+        <p className="text-sm leading-6 text-ink/65 dark:text-white/65">{seksi.keterangan}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Chip>{`${baris.length} data`}</Chip>
           {seksi.id === "member" ? (
             <AdminCreateAccount onCreated={() => void load()} />
           ) : (
-            <button type="button" className="aks-btn-primary aks-btn-sm" onClick={() => { setFormError(""); setForm({ id: "", title: "", category: "", detail: "", status: "Draf" }); }}>Tambah</button>
+            <button type="button" className="aks-btn-primary aks-btn-sm" onClick={() => { setFormError(""); setForm({ id: "", title: "", category: "", detail: "", status: STATUS_AWAL[seksi.id] ?? "Draf" }); }}>Tambah</button>
           )}
         </div>
       </div>
@@ -284,7 +287,7 @@ function SeksiTabel({ seksi }: { seksi: Seksi }) {
           <label className="block"><span className="aks-label">{seksi.kolom[2]}</span><textarea className="aks-input resize-y" rows={3} maxLength={2000} value={form.detail} onChange={(e) => setForm({ ...form, detail: e.target.value })} /></label>
           <div><span className="aks-label">Status</span>
             <AdminSelect ariaLabel="Status" className="mt-1.5" value={form.status} onChange={(v) => setForm({ ...form, status: v })}
-              options={[...new Set([form.status, ...STATUS_BANK])].filter(Boolean).map((st) => ({ value: st, label: st }))} /></div>
+              options={[...new Set([form.status, ...(STATUS_BANK[seksi.id] ?? [])])].filter(Boolean).map((st) => ({ value: st, label: st }))} /></div>
           {formError ? <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright">{formError}</p> : null}
           <div className="flex flex-wrap gap-2"><button type="submit" disabled={busy || !form.title.trim()} className="aks-btn-primary">{busy ? "Menyimpan…" : "Simpan"}</button><button type="button" className="aks-btn-ghost" onClick={() => setForm(null)}>Batal</button></div>
         </form> : null}
