@@ -561,8 +561,9 @@ export function StudioMateriClient() {
         /* Tabel daftar materi: 2 baris tampil, sisanya scroll
            di dalam kotak (Rizieq, 2026-12-26). Klik nama/cover
            masuk editor isi, Edit popup detail, Hapus di sebelahnya. */
-        <div className="mt-6 max-h-[calc(2*76px+41px)] overflow-y-auto overscroll-contain rounded-[20px] border border-ink/10 bg-white/60 backdrop-blur dark:border-white/10 dark:bg-graphite-surface/60">
-          <table className="w-full border-collapse text-left text-sm">
+        <div className="mt-6 max-h-[calc(42px+2*78px)] overflow-y-auto overscroll-contain rounded-[20px] border border-ink/10 bg-white/60 backdrop-blur dark:border-white/10 dark:bg-graphite-surface/60">
+          <table className="w-full table-fixed border-collapse text-left text-sm">
+            <colgroup><col /><col className="w-[136px] sm:w-[160px]" /></colgroup>
             <thead className="sticky top-0 z-10 bg-ice-soft/90 backdrop-blur-xl dark:bg-graphite-raised/95">
               <tr>
                 <th scope="col" className="h-[41px] px-3.5 py-2.5 text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60">Materi</th>
