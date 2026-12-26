@@ -25,7 +25,10 @@ import (
 
 type ctxKey int
 
-const userCtxKey ctxKey = iota
+const (
+	userCtxKey ctxKey = iota
+	sessionFamilyCtxKey
+)
 
 type profileStats struct {
 	Followers int64 `json:"followers"`
@@ -92,6 +95,14 @@ type user struct {
 func userFromContext(ctx context.Context) (user, bool) {
 	u, ok := ctx.Value(userCtxKey).(user)
 	return u, ok && u.ID != ""
+}
+
+// sessionFamilyFromContext is the refresh-token family of the
+// access token that authenticated this request ("" for legacy
+// tokens minted before the family claim existed).
+func sessionFamilyFromContext(ctx context.Context) string {
+	family, _ := ctx.Value(sessionFamilyCtxKey).(string)
+	return family
 }
 
 // requireAuth verifies the access token (httpOnly SSO cookie, or
@@ -177,7 +188,9 @@ func (s *server) requireAuth(next http.Handler) http.Handler {
 		}
 		u = decorateUser(u)
 		go s.recordRequestSignals(r, u)
-		s.requireNotSuspended(next).ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userCtxKey, u)))
+		ctx := context.WithValue(r.Context(), userCtxKey, u)
+		ctx = context.WithValue(ctx, sessionFamilyCtxKey, claims.Family)
+		s.requireNotSuspended(next).ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 

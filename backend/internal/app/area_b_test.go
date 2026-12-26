@@ -64,16 +64,32 @@ func TestProfileEndpoints(t *testing.T) {
 	if res.status != http.StatusUnauthorized {
 		t.Fatalf("change pw wrong current: %d, want 401", res.status)
 	}
+	// A second session (other device) for the same account.
+	res = do(t, "POST", "/api/v1/auth/login", "", map[string]any{
+		"email": email, "password": "password-tes-123",
+	})
+	if res.status != 200 {
+		t.Fatalf("second login: %d %s", res.status, res.raw)
+	}
+	otherRefresh, _ := res.body["refresh_token"].(string)
 	res = do(t, "POST", "/api/v1/me/change-password", token, map[string]any{
 		"current_password": "password-tes-123", "new_password": "password-baru-123",
 	})
 	if res.status != 200 {
 		t.Fatalf("change pw: %d %s", res.status, res.raw)
 	}
-	// All refresh tokens revoked; old password dead, new one works.
+	// This session stays signed in; the other session is revoked.
+	// Old password dead, new one works.
+	if res := do(t, "GET", "/api/v1/me", token, nil); res.status != 200 {
+		t.Fatalf("me after pw change: %d, want 200 (session kept)", res.status)
+	}
 	if res := do(t, "POST", "/api/v1/auth/refresh", "",
-		map[string]any{"refresh_token": refresh}); res.status != 401 {
-		t.Fatalf("refresh after pw change: %d, want 401", res.status)
+		map[string]any{"refresh_token": otherRefresh}); res.status != 401 {
+		t.Fatalf("other refresh after pw change: %d, want 401", res.status)
+	}
+	if res := do(t, "POST", "/api/v1/auth/refresh", "",
+		map[string]any{"refresh_token": refresh}); res.status != 200 {
+		t.Fatalf("own refresh after pw change: %d, want 200", res.status)
 	}
 	if res := do(t, "POST", "/api/v1/auth/login", "", map[string]any{
 		"email": email, "password": "password-tes-123",
@@ -99,7 +115,7 @@ func TestProfileEndpoints(t *testing.T) {
 	}
 	newEmail := uniqueEmail("baru")
 	res = do(t, "PATCH", "/api/v1/me/email", token, map[string]any{
-		"email": newEmail, "password": "password-baru-123",
+		"email": newEmail, "current_password": "password-baru-123",
 	})
 	u, _ = res.body["user"].(map[string]any)
 	if res.status != 200 || u["email"] != newEmail {

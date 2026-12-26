@@ -2,11 +2,12 @@ package app
 
 // Self-service profile endpoints (Pengaturan): display name /
 // language, password change, and email change. Credential changes
-// require the current password and revoke every refresh token, so
-// other sessions must log in again with the new credential. (The
-// stateless access token still lives out its <=15min TTL.)
+// require the current password and revoke every OTHER session, so
+// other devices must log in again with the new credential while
+// this session stays signed in.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -201,8 +202,24 @@ type changePasswordBody struct {
 	NewPassword     string `json:"new_password"`
 }
 
+// revokeOtherSessions revokes every refresh family except the one
+// that authenticated this request, so changing credentials signs
+// out other devices while this session stays signed in (the UI
+// promises exactly that). Legacy tokens without a family claim
+// cannot be told apart, so all families are revoked for them.
+// Returns whether the current session was kept.
+func revokeOtherSessions(ctx context.Context, tx pgx.Tx, userID, family string) (bool, error) {
+	_, err := tx.Exec(ctx,
+		`UPDATE refresh_tokens
+		    SET revoked_at = now(), revoked_reason = 'password_change'
+		  WHERE user_id = $1 AND revoked_at IS NULL
+		    AND ($2 = '' OR family_id::text <> $2)`, userID, family)
+	return family != "", err
+}
+
 // changePassword: POST /me/change-password
-// {current_password, new_password}. Revokes all refresh tokens.
+// {current_password, new_password}. Other sessions are revoked;
+// the current session stays signed in.
 func (s *server) changePassword(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	var body changePasswordBody
@@ -241,10 +258,9 @@ func (s *server) changePassword(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	if _, err := tx.Exec(r.Context(),
-		`UPDATE refresh_tokens
-		    SET revoked_at = now(), revoked_reason = 'password_change'
-		  WHERE user_id = $1 AND revoked_at IS NULL`, u.ID); err != nil {
+	kept, err := revokeOtherSessions(r.Context(), tx, u.ID,
+		sessionFamilyFromContext(r.Context()))
+	if err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -252,20 +268,25 @@ func (s *server) changePassword(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	// Every refresh family was just revoked; clear the SSO
-	// cookies too so no subdomain keeps a dead session shell.
-	s.clearSessionCookies(w, r)
+	if !kept {
+		// Legacy token: every family was revoked; clear the SSO
+		// cookies too so no subdomain keeps a dead session shell.
+		s.clearSessionCookies(w, r)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 type changeEmailBody struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
+	// The settings UI sends current_password (same name as the
+	// change-password form); accept both spellings.
+	CurrentPassword string `json:"current_password"`
 }
 
 // changeEmail: PATCH /me/email {email, password}. Password-confirmed;
 // the new address starts unverified (email_verified_at cleared,
-// 000021) and all refresh tokens are revoked.
+// 000021) and other sessions are revoked.
 func (s *server) changeEmail(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	var body changeEmailBody
@@ -273,6 +294,9 @@ func (s *server) changeEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body.Email = strings.ToLower(strings.TrimSpace(body.Email))
+	if body.Password == "" {
+		body.Password = body.CurrentPassword
+	}
 	if len(body.Email) > 254 || !emailRe.MatchString(body.Email) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
@@ -308,10 +332,9 @@ func (s *server) changeEmail(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	if _, err := tx.Exec(r.Context(),
-		`UPDATE refresh_tokens
-		    SET revoked_at = now(), revoked_reason = 'password_change'
-		  WHERE user_id = $1 AND revoked_at IS NULL`, u.ID); err != nil {
+	kept, err := revokeOtherSessions(r.Context(), tx, u.ID,
+		sessionFamilyFromContext(r.Context()))
+	if err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -328,7 +351,9 @@ func (s *server) changeEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sendVerificationEmail(updated.Email, verifyToken, s.frontendOriginForRequest(r))
-	s.clearSessionCookies(w, r)
+	if !kept {
+		s.clearSessionCookies(w, r)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"user": decorateUser(updated)})
 }
 
