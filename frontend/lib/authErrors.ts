@@ -29,7 +29,7 @@ export type AuthErrorKey =
   | "nameTooShort"
   | "nameTooLong"
   // Register flow (account type / full name / username / creator
-  // payment) and Google sign-in.
+  // payment).
   | "authInvalidAccountType"
   | "fullNameInvalid"
   | "fullNameTooLong"
@@ -43,10 +43,7 @@ export type AuthErrorKey =
   | "authAccessCodeRequired"
   | "authAccessCodeInvalid"
   | "authAccessCodeExpired"
-  | "authAccessCodeUsed"
-  | "authGoogleEmailExists"
-  | "authGoogleFailed"
-  | "authGoogleExpired";
+  | "authAccessCodeUsed";
 
 const BY_CODE: Record<string, AuthErrorKey> = {
   email_taken: "authEmailTaken",
@@ -72,8 +69,6 @@ const BY_CODE: Record<string, AuthErrorKey> = {
   payment_required: "paymentRequired",
   invalid_destination: "paymentDestinationInvalid",
   payment_name_mismatch: "paymentNameMismatch",
-  // Google callback bounces to /login?google_error=email_exists;
-  // the same code can also surface from complete/exchange.
   access_code_required: "authAccessCodeRequired",
   invalid_access_code: "authAccessCodeInvalid",
   access_code_invalid: "authAccessCodeInvalid",
@@ -83,14 +78,6 @@ const BY_CODE: Record<string, AuthErrorKey> = {
   access_code_used: "authAccessCodeUsed",
   access_code_exhausted: "authAccessCodeUsed",
   access_code_already_used: "authAccessCodeUsed",
-  email_exists: "authGoogleEmailExists",
-  google_email_exists: "authGoogleEmailExists",
-  invalid_google_token: "authGoogleExpired",
-  google_token_expired: "authGoogleExpired",
-  google_pending_not_found: "authGoogleExpired",
-  invalid_google_code: "authGoogleFailed",
-  google_exchange_failed: "authGoogleFailed",
-  google_not_enabled: "authGoogleFailed",
   timeout: "authTimeout",
   internal: "authServerError",
   database_unavailable: "authServerError",

@@ -1,5 +1,5 @@
 // Pure helpers for the register flow (account-type choice,
-// username/full-name/payment validation, Google start URL, safe
+// username/full-name/payment validation, safe
 // return path). Kept framework-free so the rules are unit-tested
 // without rendering the form (lib/registerFlow.test.ts).
 
@@ -85,27 +85,3 @@ export function paymentProblem(input: {
   return problems;
 }
 
-/**
- * Google OAuth start URL on the API origin. Omitting accountType
- * (login page) lets the backend default a brand-new Google user
- * to reader; the register flow always passes the chosen type.
- * `next` is sanitized here so an off-site return path can never
- * ride along; referral code is forwarded trimmed/capped.
- */
-export function googleStartUrl(
-  apiBase: string,
-  input: {
-    accountType?: AccountType | null;
-    next?: string | null;
-    referralCode?: string | null;
-  } = {},
-): string {
-  const params = new URLSearchParams();
-  if (input.accountType) params.set("account_type", input.accountType);
-  const next = safeNextPath(input.next);
-  if (next !== "/") params.set("next", next);
-  const ref = (input.referralCode ?? "").trim().slice(0, 64);
-  if (ref) params.set("ref", ref);
-  const query = params.toString();
-  return `${apiBase.replace(/\/$/, "")}/api/v1/auth/google/start${query ? `?${query}` : ""}`;
-}

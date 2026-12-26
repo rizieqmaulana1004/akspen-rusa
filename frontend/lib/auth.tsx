@@ -24,17 +24,13 @@ import {
   hasLegacySession,
   hasPendingLogout,
   sessionHintPresent,
-  completeGoogleRegistration as apiCompleteGoogle,
-  exchangeGoogleCode as apiExchangeGoogle,
   login as apiLogin,
   logout as apiLogout,
   updateStoredUser,
   register as apiRegister,
   type RegisterInput,
-  type RegisterPayment,
   type User,
 } from "./api";
-import type { Language } from "./mock";
 import { isStudioHostname } from "./studioHost";
 
 interface AuthContextValue {
@@ -43,17 +39,6 @@ interface AuthContextValue {
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
   register: (input: RegisterInput) => Promise<User>;
-  /** Finish a pending Google registration (saves the session). */
-  completeGoogle: (input: {
-    token: string;
-    username: string;
-    preferredLanguage: Language;
-    referralCode?: string;
-    payment?: RegisterPayment;
-    accessCode: string;
-  }) => Promise<User>;
-  /** Trade the Google callback code for a session. */
-  exchangeGoogle: (code: string) => Promise<User>;
   logout: () => Promise<void>;
   /** Replace the current user and persist it. */
   updateUser: (user: User) => void;
@@ -287,33 +272,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [setCurrentUser],
   );
 
-  const completeGoogle = useCallback(
-    async (input: {
-      token: string;
-      username: string;
-      preferredLanguage: Language;
-      referralCode?: string;
-      payment?: RegisterPayment;
-      accessCode: string;
-    }) => {
-      const auth = await apiCompleteGoogle(input);
-      if (getStoredUser()?.id !== auth.user.id) return auth.user;
-      setCurrentUser(auth.user);
-      return auth.user;
-    },
-    [setCurrentUser],
-  );
-
-  const exchangeGoogle = useCallback(
-    async (code: string) => {
-      const auth = await apiExchangeGoogle(code);
-      if (getStoredUser()?.id !== auth.user.id) return auth.user;
-      setCurrentUser(auth.user);
-      return auth.user;
-    },
-    [setCurrentUser],
-  );
-
   const logout = useCallback(async () => {
     const forUserId = currentUserIdRef.current;
     await apiLogout().catch(() => undefined);
@@ -346,8 +304,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         login,
         register,
-        completeGoogle,
-        exchangeGoogle,
         logout,
         updateUser,
       }}

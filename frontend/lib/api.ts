@@ -60,7 +60,6 @@ import {
 } from "./achievements.ts";
 import { toDeviceDetail, type DeviceDetail } from "./abuseFlagExplain.ts";
 import {
-  googleStartUrl as buildGoogleStartUrl,
   normalizeUsername,
   type AccountType,
 } from "./registerFlow";
@@ -865,99 +864,6 @@ export async function checkUsernameAvailable(
     `/api/v1/auth/username-available?username=${encodeURIComponent(normalizeUsername(username))}`,
   );
   return Boolean(data.available);
-}
-
-/** Whether Google sign-in is configured on this server. Any
- *  failure (older backend, network) reads as disabled so the
- *  button can say so honestly instead of bouncing to a dead end. */
-export async function getGoogleAuthConfig(): Promise<{ enabled: boolean }> {
-  try {
-    const data = await fetchJson<{ enabled: boolean }>(
-      "/api/v1/auth/google/config",
-    );
-    return { enabled: Boolean(data.enabled) };
-  } catch {
-    return { enabled: false };
-  }
-}
-
-/** Full-page redirect target that starts Google OAuth on the API
- *  origin. Omit accountType on the login page: the backend
- *  defaults a brand-new Google user to reader. */
-export function googleStartUrl(input: {
-  accountType?: AccountType | null;
-  next?: string | null;
-  referralCode?: string | null;
-} = {}): string {
-  return buildGoogleStartUrl(API_URL, input);
-}
-
-/** Pending Google registration (callback -> /register?google_token=):
- *  identity fields are locked to the Google account. */
-export interface GooglePending {
-  fullName: string;
-  email: string;
-  accountType: AccountType;
-  next: string;
-}
-
-export async function fetchGooglePending(
-  token: string,
-): Promise<GooglePending> {
-  const data = await fetchJson<{
-    full_name: string;
-    email: string;
-    account_type: string;
-    next?: string;
-  }>(`/api/v1/auth/google/pending?token=${encodeURIComponent(token)}`);
-  return {
-    fullName: data.full_name ?? "",
-    email: data.email ?? "",
-    accountType: data.account_type === "creator" ? "creator" : "reader",
-    next: data.next ?? "/",
-  };
-}
-
-export async function completeGoogleRegistration(input: {
-  token: string;
-  username: string;
-  preferredLanguage: Language;
-  referralCode?: string;
-  payment?: RegisterPayment;
-  /** Kode akses AKSPEN: wajib buat akun baru, backend menolak
-   *  complete tanpa access_code (pendaftaran tertutup). */
-  accessCode: string;
-}): Promise<AuthResponse> {
-  const data = await fetchJson<ApiAuth>("/api/v1/auth/google/complete", {
-    method: "POST",
-    body: JSON.stringify({
-      token: input.token,
-      username: normalizeUsername(input.username),
-      preferred_language: input.preferredLanguage,
-      access_code: input.accessCode.trim(),
-      ...(input.referralCode
-        ? { referral_code: input.referralCode }
-        : {}),
-      ...(input.payment ? { payment: paymentBody(input.payment) } : {}),
-    }),
-  });
-  const auth = toAuth(data);
-  saveSession(auth);
-  return auth;
-}
-
-/** Existing-account Google callback (/auth/google?code=): trade
- *  the one-time code for a session. */
-export async function exchangeGoogleCode(
-  code: string,
-): Promise<AuthResponse> {
-  const data = await fetchJson<ApiAuth>("/api/v1/auth/google/exchange", {
-    method: "POST",
-    body: JSON.stringify({ code }),
-  });
-  const auth = toAuth(data);
-  saveSession(auth);
-  return auth;
 }
 
 export async function submitSuspensionAppeal(

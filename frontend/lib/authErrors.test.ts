@@ -47,7 +47,6 @@ test("every mapped key exists in ID", () => {
     "authInvalidAccountType", "fullNameInvalid", "fullNameTooLong",
     "usernameInvalid", "usernameTaken", "passwordConfirmationMismatch",
     "paymentRequired", "paymentDestinationInvalid", "paymentNameMismatch",
-    "authGoogleEmailExists", "authGoogleFailed", "authGoogleExpired",
     "authAccessCodeRequired", "authAccessCodeInvalid",
     "authAccessCodeExpired", "authAccessCodeUsed",
   ] as const;
@@ -68,7 +67,6 @@ test("register-flow server codes map to specific messages + fields", () => {
     ["payment_required", "paymentRequired", "payment"],
     ["invalid_destination", "paymentDestinationInvalid", "paymentDestination"],
     ["payment_name_mismatch", "paymentNameMismatch", "paymentAccountName"],
-    ["email_exists", "authGoogleEmailExists", null],
     ["access_code_required", "authAccessCodeRequired", "accessCode"],
     ["invalid_access_code", "authAccessCodeInvalid", "accessCode"],
     ["access_code_expired", "authAccessCodeExpired", "accessCode"],

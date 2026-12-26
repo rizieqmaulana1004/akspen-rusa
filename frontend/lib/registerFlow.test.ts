@@ -3,7 +3,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   fullNameProblem,
-  googleStartUrl,
   isValidUsername,
   normalizeUsername,
   parseAccountType,
@@ -63,30 +62,6 @@ test("creator payment fields validated per field", () => {
   );
 });
 
-test("google start URL carries type/next/ref, sanitized", () => {
-  assert.equal(
-    googleStartUrl("http://localhost:8080/", {
-      accountType: "creator",
-      next: "/studio",
-      referralCode: " ABC ",
-    }),
-    "http://localhost:8080/api/v1/auth/google/start?account_type=creator&next=%2Fstudio&ref=ABC",
-  );
-  // Login page: no account_type -> backend defaults new users to reader.
-  assert.equal(
-    googleStartUrl("https://api.example", { next: "/" }),
-    "https://api.example/api/v1/auth/google/start",
-  );
-  // Off-site next never rides along.
-  assert.equal(
-    googleStartUrl("https://api.example", {
-      accountType: "reader",
-      next: "//evil.example",
-    }),
-    "https://api.example/api/v1/auth/google/start?account_type=reader",
-  );
-});
-
 test("register-flow dictionary keys exist in ID", () => {
   const keys = [
     "registerChooseTitle", "registerChooseSubtitle", "registerAsReader",
@@ -97,13 +72,10 @@ test("register-flow dictionary keys exist in ID", () => {
     "usernameChecking", "usernameAvailable", "usernameTaken",
     "usernameInvalid", "passwordConfirmation",
     "passwordConfirmationRequired", "passwordConfirmationMismatch",
-    "authOr", "googleLogin", "googleUnavailable", "authInvalidAccountType",
+    "authInvalidAccountType",
     "registerPaymentTitle", "registerPaymentIntro", "paymentMethodRequired",
     "paymentDestinationRequired", "paymentDestinationInvalid",
     "paymentRequired", "paymentNameMismatch", "paymentNameLockedNote",
-    "authGoogleEmailExists", "authGoogleFailed", "authGoogleExpired",
-    "googleCompleteTitle", "googleCompleteSubtitle", "googlePendingError",
-    "googleExchangeTitle", "googleExchangeError",
     "registerSubtitle", "accessCode", "accessCodePlaceholder",
     "accessCodeHint", "accessCodeRequired", "registerLegalNoteBefore",
     "payout.accountNameLockedNote", "admFullName", "admFullNameHint",

@@ -59,13 +59,9 @@ function VerifyEmailInner() {
   const ok = state === "done" || state === "already";
 
   return (
-    <div className="relative z-10 mx-auto max-w-md py-12 sm:py-16">
+    <div className="aks-auth-shell relative z-10 mx-auto flex min-h-[calc(100dvh-3.5rem)] w-full max-w-md items-center justify-center px-1 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-6 sm:pt-10 lg:pb-14">
       <AuthBackdrop />
-      <div className="aks-card relative overflow-hidden p-6 sm:p-9">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-ice"
-        />
+      <div className="aks-admin-glass aks-panel-in relative w-full overflow-hidden rounded-[28px] p-6 sm:p-8">
         <p aria-hidden="true" className="flex justify-center">
           <Logo markClassName="h-9 w-9" wordmarkClassName="text-2xl" />
         </p>

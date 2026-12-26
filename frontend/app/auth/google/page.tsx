@@ -1,9 +1,6 @@
-import { pageTitle } from "@/lib/pageTitle";
+import { redirect } from "next/navigation";
 
-export const generateMetadata = () => pageTitle("tabLogin");
-
-import { GoogleAuthClient } from "@/components/GoogleAuthClient";
-
-export default function GoogleAuthPage() {
-  return <GoogleAuthClient />;
+// Login pihak ketiga sudah dihapus; tautan lama kembali ke masuk email.
+export default function LegacyAuthPage() {
+  redirect("/login");
 }

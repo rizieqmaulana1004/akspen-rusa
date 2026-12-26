@@ -149,21 +149,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.With(s.rateLimit("auth-register", 15, time.Minute, ipKey),
 			s.rateLimitEmail("auth-register-email", 5, time.Hour, false)).
 			Post("/auth/register", s.register)
-		// Google OAuth (000059) + public username check for the
-		// register form. Callback/start are browser redirects;
-		// complete/exchange are POSTs with their own buckets.
-		r.With(s.rateLimit("auth-google-config", 120, time.Minute, ipKey)).
-			Get("/auth/google/config", s.googleConfig)
-		r.With(s.rateLimit("auth-google-start", 30, time.Minute, ipKey)).
-			Get("/auth/google/start", s.googleStart)
-		r.With(s.rateLimit("auth-google-callback", 30, time.Minute, ipKey)).
-			Get("/auth/google/callback", s.googleCallback)
-		r.With(s.rateLimit("auth-google-pending", 30, time.Minute, ipKey)).
-			Get("/auth/google/pending", s.googlePendingInfo)
-		r.With(s.rateLimit("auth-google-complete", 15, time.Minute, ipKey)).
-			Post("/auth/google/complete", s.googleComplete)
-		r.With(s.rateLimit("auth-google-exchange", 30, time.Minute, ipKey)).
-			Post("/auth/google/exchange", s.googleExchange)
+		// Public username check for the register form.
 		r.With(s.rateLimit("auth-username-check", 60, time.Minute, ipKey)).
 			Get("/auth/username-available", s.publicUsernameAvailable)
 		r.With(s.rateLimit("auth-login-attempts", 120, time.Minute, ipKey),
@@ -1303,12 +1289,6 @@ var errorMessagesID = map[string]string{
 	"payment_required":                 "Kreator wajib mengisi data pembayaran.",
 	"payment_not_allowed":              "Data pembayaran hanya untuk akun Kreator.",
 	"payment_name_mismatch":            "Nama pemilik pembayaran harus sama dengan nama lengkap. Hubungi admin untuk mengubahnya.",
-	"google_not_configured":            "Login Google belum dikonfigurasi di server ini.",
-	"google_auth_failed":               "Login Google gagal. Coba lagi.",
-	"google_account_exists":            "Akun Google tersebut sudah terdaftar. Silakan masuk.",
-	"invalid_google_token":             "Sesi Google kedaluwarsa. Ulangi login Google.",
-	"google_token_expired":             "Sesi Google kedaluwarsa. Ulangi login Google.",
-	"invalid_google_code":              "Kode login Google tidak valid. Ulangi login Google.",
 	"invalid_reset_token":              "Tautan atur ulang kata sandi tidak valid atau sudah kedaluwarsa. Minta tautan baru.",
 	"invalid_verification_token":       "Tautan verifikasi tidak valid atau sudah kedaluwarsa. Minta tautan baru.",
 	"email_verification_required":      "Verifikasi email terlebih dahulu untuk membuka Bab berbayar, atau tunggu hingga akun berusia 24 jam.",
