@@ -13,7 +13,7 @@
 // - Terang/gelap ikut tema web; animasi mati di
 //   prefers-reduced-motion.
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { stripLocalePrefix } from "@/lib/locale";

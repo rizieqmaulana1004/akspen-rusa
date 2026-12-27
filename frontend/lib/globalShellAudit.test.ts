@@ -34,7 +34,8 @@ test("gateway: explanation without a creator role, no triple nav", () => {
   // menyebut peran kreator lain): penjelasan pribadi + hint
   // aktivasi tetap ada di gerbang.
   assert.ok(!hub.includes("hubCreatorPathBody"));
-  assert.ok(hub.includes("Ruang menulis pribadi: karya Anda tidak diterbitkan"));
+  // Karya mulai pribadi, bisa diterbitkan ke member (2026-12-28).
+  assert.ok(hub.includes("karya mulai sebagai pribadi, lalu"));
   assert.ok(hub.includes("role.activateHint"));
   assert.ok(hub.includes("studioActivationHref(role.section)"));
   // Sidebar no longer duplicates role doors / Pekerjaan. AKSPEN

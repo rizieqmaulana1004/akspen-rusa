@@ -394,7 +394,7 @@ export function StudioHubClient({
         <LoginPrompt
           next={isWriterStudio ? "/studio/writer" : "/studio"}
           title="Masuk untuk membuka Studio Sastra"
-          description="Tulisan Anda pribadi dan tidak diterbitkan. Masuk atau daftar dulu untuk membukanya."
+          description="Ruang menulis Anda. Masuk atau daftar dulu untuk membukanya."
         />
       </div>
     );
@@ -543,9 +543,9 @@ export function StudioHubClient({
         </h1>
         <h2 className="aks-h2 mt-6">Studio Sastra</h2>
         <p className="aks-meta mt-2 max-w-2xl leading-6">
-          Ruang menulis pribadi: karya Anda tidak diterbitkan dan
-          tidak dilihat anggota lain. Buat karya pertama untuk
-          mulai.
+          Ruang menulis Anda: karya mulai sebagai pribadi, lalu
+          bisa diterbitkan gratis ke sesama member. Buat karya
+          pertama untuk mulai.
         </p>
       </header>
       {gateNotice}

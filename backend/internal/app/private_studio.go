@@ -1,13 +1,13 @@
 package app
 
-// Studio Nulis pribadi AKSPEN RUSA: karya member hanya untuk
-// pemiliknya. Tidak ada publish ke publik/katalog dari studio —
-// tombol Terbitkan disembunyikan di UI dan server menolak setiap
-// transisi publish novel/bab (termasuk jadwal rilis dan
-// Terbitkan Perubahan), jadi status tetap draf/pribadi walau
-// klien lama/API langsung yang memintanya. Membagikan karya ke
-// luar dilakukan lewat export file (PDF/DOC/TXT/MD/EPUB), bukan
-// lewat katalog publik.
+// Studio Nulis AKSPEN RUSA: karya member pribadi secara default.
+// Satu-satunya pintu terbit adalah lapisan AKSPEN 000127
+// (/akspen-novels/{slug}/publish, gratis sesama member);
+// transisi publish warisan Novelovia (is_public/is_published/
+// jadwal rilis/Terbitkan Perubahan, yang terikat koin) tetap
+// ditolak server-side di sini supaya tidak ada karya yang bocor
+// ke katalog lama atau terbaca berbayar. Export file
+// (PDF/DOC/TXT/MD/EPUB) tetap jalan seperti biasa.
 
 import (
 	"net/http"

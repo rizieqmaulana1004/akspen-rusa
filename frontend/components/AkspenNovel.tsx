@@ -1,0 +1,2272 @@
+"use client";
+
+// Novel member AKSPEN RUSA: katalog /novel, detail, baca bab,
+// komentar, suka, bookmark, rating, dan tombol publish dari
+// Studio Sastra. Gratis sesama member, tanpa koin. Tema navy/
+// putih pill blur ala iPhone, pola katalog sama dengan Materi
+// (bar pill melayang + Filter popup + grid cover 2:3).
+// Anti-copas halaman baca: AntiCopas global (semua rute kecuali
+// admin/studio) + select-none + paragraf obfuscate, sama reader
+// materi.
+
+import Link from "@/components/LocaleLink";
+import { useRouter } from "next/navigation";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { useConfirm } from "@/components/ConfirmDialog";
+import { ModalShell } from "@/components/ModalShell";
+import { NovelCover } from "@/components/NovelCover";
+import { ApiError } from "@/lib/api";
+import {
+  hasAnyAdminPermission,
+  resolveAdminPermissions,
+} from "@/lib/akspenAdminPermissions";
+import { useAuth } from "@/lib/auth";
+import { formatCompactCount } from "@/lib/compactCount";
+import { FormattedParagraph, formatChapterTitle } from "@/lib/formatChapter";
+import { profileHref } from "@/lib/profileHref";
+import {
+  deleteAkspenNovelComment,
+  deleteAkspenNovelRating,
+  fetchAkspenAuthorProfile,
+  fetchAkspenNovelBookmarksPage,
+  fetchAkspenNovelChapter,
+  fetchAkspenNovelComments,
+  fetchAkspenNovelDetail,
+  fetchAkspenNovelsPage,
+  fetchMyAkspenNovels,
+  novelGenreLabel,
+  novelStatusText,
+  postAkspenNovelComment,
+  rateAkspenNovel,
+  setAkspenNovelBookmark,
+  setAkspenNovelLike,
+  setAkspenNovelPublished,
+  sortAkspenNovels,
+  type AkspenNovel,
+  type AkspenNovelChapter,
+  type AkspenNovelChapterMeta,
+  type AkspenNovelComment,
+  type AkspenNovelServerSort,
+  type AkspenNovelSort,
+  type AkspenPublicationStatus,
+} from "@/lib/akspenNovel";
+
+/* ---------- ikon garis flat, bahasa yang sama AppShell ---------- */
+
+function Icon({
+  d,
+  className = "h-5 w-5",
+  filled = false,
+}: {
+  d: string;
+  className?: string;
+  filled?: boolean;
+}) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill={filled ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`${className} shrink-0`}
+    >
+      <path d={d} />
+    </svg>
+  );
+}
+
+const ICON = {
+  book: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 0 4 5.5v14ZM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5",
+  heart:
+    "M12 20.7C6.4 17 3 13.6 3 9.9 3 7.2 5 5 7.6 5c1.7 0 3.4.9 4.4 2.4C13 5.9 14.7 5 16.4 5 19 5 21 7.2 21 9.9c0 3.7-3.4 7.1-9 10.8Z",
+  bookmark: "M6 3h12v18l-6-4.5L6 21z",
+  star: "m12 3 2.7 5.6 6.1.8-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.4l6.1-.8z",
+  eye: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Zm9.5 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
+  comment: "M21 12a8 8 0 0 1-8 8H4l2.3-2.9A8 8 0 1 1 21 12Z",
+  filter: "M4 5h16l-6.2 7.2V19l-3.6-2v-4.8L4 5Z",
+  share: "M12 15V4m0 0L8.5 7.5M12 4l3.5 3.5M5 13v7h14v-7",
+  globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-9-9h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3Z",
+  lock: "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5zM12 15.5v2",
+  chevronLeft: "m14.5 5.5-6.5 6.5 6.5 6.5",
+  chevronRight: "m9.5 5.5 6.5 6.5-6.5 6.5",
+  x: "M6 6l12 12M18 6L6 18",
+};
+
+function ratingText(novel: AkspenNovel): string {
+  if (novel.ratingCount <= 0 || novel.ratingAvg <= 0) return "Belum dinilai";
+  const avg = novel.ratingAvg.toLocaleString("id-ID", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+  return `${avg} (${formatCompactCount(novel.ratingCount)})`;
+}
+
+function dateText(iso: string | null): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function timeAgo(iso: string): string {
+  const then = new Date(iso).getTime();
+  if (!Number.isFinite(then)) return "";
+  const mins = Math.max(0, Math.floor((Date.now() - then) / 60000));
+  if (mins < 1) return "baru saja";
+  if (mins < 60) return `${mins} menit lalu`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} jam lalu`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days} hari lalu`;
+  return dateText(iso);
+}
+
+function isLoginError(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 401;
+}
+
+/** Pesan error backend siap tampil (kontrak: message Indonesia). */
+function errorText(err: unknown, fallback: string): string {
+  return err instanceof ApiError && err.message && err.message !== err.code
+    ? err.message
+    : fallback;
+}
+
+/** Staff content_moderation (hapus komentar orang lain):
+ *  Super User/Admin Utama semua boleh, Admin biasa hanya izin
+ *  eksplisitnya; data izin belum terbaca = tampilkan, backend
+ *  penjaga asli (403). */
+function canModerateNovelContent(
+  user: ReturnType<typeof useAuth>["user"],
+): boolean {
+  if (!user) return false;
+  if (user.role === "super_admin") return true;
+  if (user.role !== "admin") return false;
+  return hasAnyAdminPermission(
+    resolveAdminPermissions({
+      role: user.role,
+      permissions: user.permissions,
+      permissionsCustom: user.permissionsCustom,
+    }),
+    ["content_moderation"],
+  );
+}
+
+function LoginGate({ next, text }: { next: string; text: string }) {
+  return (
+    <div className="aks-empty mx-auto my-10 max-w-lg">
+      <p className="aks-empty-title">Masuk dulu ya</p>
+      <p className="aks-empty-sub">{text}</p>
+      <div className="mt-4 flex flex-wrap justify-center gap-2">
+        <Link href={`/login?next=${encodeURIComponent(next)}`} className="aks-btn-primary">
+          Masuk
+        </Link>
+        <Link href={`/register?next=${encodeURIComponent(next)}`} className="aks-btn-secondary">
+          Daftar
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function LoadError({ onRetry, text }: { onRetry: () => void; text: string }) {
+  return (
+    <div className="aks-empty mx-auto my-10 max-w-lg">
+      <p role="alert" className="aks-empty-title">{text}</p>
+      <button type="button" onClick={onRetry} className="aks-btn-secondary mt-4">
+        Coba Lagi
+      </button>
+    </div>
+  );
+}
+
+/* ---------- kartu novel (katalog, profil penulis) ---------- */
+
+export function AkspenNovelCard({ novel }: { novel: AkspenNovel }) {
+  return (
+    <article className="min-w-0">
+      <Link
+        href={`/novel/${encodeURIComponent(novel.slug)}`}
+        className="group block min-w-0"
+        aria-label={`${novel.title} oleh ${novel.author.displayName}`}
+      >
+        <span className="block overflow-hidden rounded-2xl border border-ink/10 bg-white shadow-card transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-lift dark:border-white/10 dark:bg-graphite-surface">
+          <NovelCover
+            title={novel.title}
+            author={novel.author.displayName}
+            genre={novelGenreLabel(novel.genre)}
+            coverUrl={novel.coverUrl}
+            coverTone=""
+            bare={Boolean(novel.coverUrl)}
+            card
+            className="aspect-[2/3] w-full"
+          />
+        </span>
+        <span className="mt-2.5 block px-0.5">
+          <span className="line-clamp-2 break-words font-reader text-[16px] font-bold leading-snug text-ink dark:text-white">
+            {novel.title}
+          </span>
+          <span className="aks-meta mt-0.5 block truncate">
+            {novel.author.displayName}
+            {novel.genre ? ` · ${novelGenreLabel(novel.genre)}` : ""}
+          </span>
+          <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] font-semibold tabular-nums text-ink/60 dark:text-white/60">
+            <span className="inline-flex items-center gap-1">
+              <Icon d={ICON.star} className="h-3.5 w-3.5 text-ice-deep dark:text-ice-bright" filled={novel.ratingCount > 0} />
+              {`${ratingText(novel)} `}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Icon d={ICON.heart} className="h-3.5 w-3.5" />
+              {`${formatCompactCount(novel.likesCount)} `}
+            </span>
+            <span>{`${formatCompactCount(novel.chapterCount)} bab `}</span>
+            <span>{novelStatusText(novel.status)}</span>
+            {novel.isAdult && (
+              <span className="rounded-full bg-danger-soft px-1.5 py-0.5 text-[10px] font-bold text-danger dark:bg-danger/15 dark:text-danger-bright">
+                18+
+              </span>
+            )}
+          </span>
+        </span>
+      </Link>
+    </article>
+  );
+}
+
+/* ---------- katalog /novel ---------- */
+
+interface CatalogFilters {
+  q: string;
+  genre: string;
+  status: string;
+  /** Slug tag dari tautan tag di detail (?tag=). */
+  tag: string;
+}
+
+const EMPTY_FILTERS: CatalogFilters = {
+  q: "",
+  genre: "",
+  status: "",
+  tag: "",
+};
+
+const SORT_OPTIONS: { value: AkspenNovelSort; label: string }[] = [
+  { value: "terbaru", label: "Bab Terbaru" },
+  { value: "populer", label: "Paling Dibaca" },
+  { value: "suka", label: "Paling Disukai" },
+  { value: "rating", label: "Rating Tertinggi" },
+  { value: "judul", label: "Judul A–Z" },
+];
+
+/** Sort UI -> nilai sort katalog kontrak backend. */
+const SERVER_SORT: Record<AkspenNovelSort, AkspenNovelServerSort> = {
+  terbaru: "latest",
+  populer: "popular",
+  suka: "likes",
+  rating: "rating",
+  judul: "title",
+};
+
+export function AkspenNovelCatalog() {
+  const { user, loading: authLoading } = useAuth();
+  const [tab, setTab] = useState<"semua" | "bookmark">("semua");
+  const [novels, setNovels] = useState<AkspenNovel[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<"login" | "gagal" | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [filters, setFilters] = useState<CatalogFilters>(EMPTY_FILTERS);
+  const [draft, setDraft] = useState<CatalogFilters>(EMPTY_FILTERS);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [sort, setSort] = useState<AkspenNovelSort>("terbaru");
+  // Genre yang pernah terlihat: opsi filter tidak menyusut saat
+  // katalog sedang terfilter genre itu sendiri.
+  const [knownGenres, setKnownGenres] = useState<Map<string, string>>(
+    new Map(),
+  );
+
+  // ?q= / ?tag= dari tautan luar ikut dibaca sekali di awal.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get("q")?.trim();
+    const tag = params.get("tag")?.trim();
+    if (q || tag) {
+      setFilters((f) => ({ ...f, q: q ?? "", tag: tag ?? "" }));
+    }
+  }, []);
+
+  // Katalog: q/genre/status/tag/sort dikirim ke server
+  // (kontrak), halaman 60. Bookmark: endpoint /bookmarks
+  // (terbaru dulu), filter/sort diterapkan di klien.
+  useEffect(() => {
+    if (tab !== "semua") return;
+    let cancelled = false;
+    setNovels(null);
+    setError(null);
+    fetchAkspenNovelsPage({
+      q: filters.q,
+      genre: filters.genre,
+      status: filters.status as AkspenNovel["status"] | "",
+      tag: filters.tag,
+      sort: SERVER_SORT[sort],
+      offset: 0,
+    })
+      .then((page) => {
+        if (cancelled) return;
+        setNovels(page.novels);
+        setTotal(page.total);
+        setKnownGenres((known) => {
+          const next = new Map(known);
+          for (const novel of page.novels) {
+            if (novel.genre) {
+              next.set(novel.genre, novelGenreLabel(novel.genre));
+            }
+          }
+          return next;
+        });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setNovels([]);
+        setTotal(0);
+        setError(isLoginError(err) ? "login" : "gagal");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, filters, sort, reloadKey, user?.id]);
+
+  useEffect(() => {
+    if (tab !== "bookmark") return;
+    if (!user && !authLoading) {
+      setNovels([]);
+      setTotal(0);
+      setError("login");
+      return;
+    }
+    if (!user) return;
+    let cancelled = false;
+    setNovels(null);
+    setError(null);
+    fetchAkspenNovelBookmarksPage({ offset: 0 })
+      .then((page) => {
+        if (cancelled) return;
+        setNovels(page.novels);
+        setTotal(page.total);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setNovels([]);
+        setTotal(0);
+        setError(isLoginError(err) ? "login" : "gagal");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, user, authLoading, reloadKey]);
+
+  const loadMore = async () => {
+    if (!novels || loadingMore || novels.length >= total) return;
+    setLoadingMore(true);
+    try {
+      const page =
+        tab === "bookmark"
+          ? await fetchAkspenNovelBookmarksPage({
+              offset: novels.length,
+            })
+          : await fetchAkspenNovelsPage({
+              q: filters.q,
+              genre: filters.genre,
+              status: filters.status as AkspenNovel["status"] | "",
+              tag: filters.tag,
+              sort: SERVER_SORT[sort],
+              offset: novels.length,
+            });
+      setNovels((rows) => {
+        const seen = new Set((rows ?? []).map((n) => n.id));
+        return [
+          ...(rows ?? []),
+          ...page.novels.filter((n) => !seen.has(n.id)),
+        ];
+      });
+      setTotal(page.total);
+    } catch {
+      setError("gagal");
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const genres = useMemo(
+    () =>
+      [...knownGenres.entries()].sort((a, b) =>
+        a[1].localeCompare(b[1], "id"),
+      ),
+    [knownGenres],
+  );
+
+  const visible = useMemo(() => {
+    if (tab === "semua") return novels ?? [];
+    const q = filters.q.trim().toLowerCase();
+    const rows = (novels ?? []).filter((novel) => {
+      if (
+        q &&
+        !`${novel.title} ${novel.author.displayName} ${novel.tags.join(" ")}`
+          .toLowerCase()
+          .includes(q)
+      ) {
+        return false;
+      }
+      if (filters.genre && novel.genre !== filters.genre) return false;
+      if (filters.status && novel.status !== filters.status) return false;
+      if (
+        filters.tag &&
+        !novel.tagItems.some((tag) => tag.slug === filters.tag)
+      ) {
+        return false;
+      }
+      return true;
+    });
+    // "terbaru" bookmark = urutan server (terbaru dibookmark).
+    return sort === "terbaru" ? rows : sortAkspenNovels(rows, sort);
+  }, [tab, novels, filters, sort]);
+
+  const activePills: { key: keyof CatalogFilters; label: string }[] = [
+    ...(filters.q ? [{ key: "q" as const, label: `“${filters.q}”` }] : []),
+    ...(filters.genre
+      ? [{ key: "genre" as const, label: novelGenreLabel(filters.genre) }]
+      : []),
+    ...(filters.status
+      ? [
+          {
+            key: "status" as const,
+            label: novelStatusText(
+              filters.status as AkspenNovel["status"],
+            ),
+          },
+        ]
+      : []),
+    ...(filters.tag
+      ? [{ key: "tag" as const, label: `Tag: ${filters.tag}` }]
+      : []),
+  ];
+
+  const filterPanel = (
+    <div>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="aks-h2">Filter Novel</h2>
+        <button
+          type="button"
+          onClick={() => setPanelOpen(false)}
+          aria-label="Tutup filter"
+          className="aks-icon-btn -mr-2"
+        >
+          <Icon d={ICON.x} />
+        </button>
+      </div>
+      <label htmlFor="cari-novel" className="aks-label mt-4">
+        Cari judul, penulis, atau tag
+      </label>
+      <input
+        id="cari-novel"
+        type="search"
+        value={draft.q}
+        onChange={(e) => setDraft((d) => ({ ...d, q: e.target.value }))}
+        placeholder="Ketik kata kunci…"
+        className="aks-input max-w-xl"
+      />
+      {genres.length > 0 && (
+        <>
+          <p className="aks-label mt-5">Genre</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              aria-pressed={!draft.genre}
+              onClick={() => setDraft((d) => ({ ...d, genre: "" }))}
+              className={`aks-pill ${!draft.genre ? "aks-pill-active" : ""}`}
+            >
+              Semua Genre
+            </button>
+            {genres.map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={draft.genre === value}
+                onClick={() => setDraft((d) => ({ ...d, genre: value }))}
+                className={`aks-pill ${draft.genre === value ? "aks-pill-active" : ""}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <p className="aks-label mt-5">Status</p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {[
+          { value: "", label: "Semua Status" },
+          { value: "ongoing", label: "Berlanjut" },
+          { value: "completed", label: "Tamat" },
+          { value: "hiatus", label: "Hiatus" },
+        ].map((option) => (
+          <button
+            key={option.value || "semua"}
+            type="button"
+            aria-pressed={draft.status === option.value}
+            onClick={() => setDraft((d) => ({ ...d, status: option.value }))}
+            className={`aks-pill ${draft.status === option.value ? "aks-pill-active" : ""}`}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+      <div className="mt-6 flex items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => setDraft(EMPTY_FILTERS)}
+          className="aks-btn-secondary"
+        >
+          Reset
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setFilters({ ...draft, q: draft.q.trim() });
+            setPanelOpen(false);
+          }}
+          className="aks-btn-primary"
+        >
+          Terapkan
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="pb-4">
+      <div className="mt-10">
+        <h1 className="aks-page-title flex items-center gap-2.5">
+          <span className="text-ice-calm dark:text-ice">
+            <Icon d={ICON.book} className="h-7 w-7 sm:h-8 sm:w-8" />
+          </span>
+          Novel Member
+        </h1>
+        <p className="aks-page-sub">
+          Novel gratis dari sesama member AKSPEN RUSA. Baca, beri
+          rating, dan semangati penulisnya di komentar.
+        </p>
+      </div>
+
+      <div
+        role="tablist"
+        aria-label="Katalog novel"
+        className="mt-5 inline-flex rounded-full border border-ink/10 bg-white/70 p-1 shadow-card backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70"
+      >
+        {(
+          [
+            { value: "semua", label: "Semua Novel" },
+            { value: "bookmark", label: "Bookmark Saya" },
+          ] as const
+        ).map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            role="tab"
+            aria-selected={tab === option.value}
+            onClick={() => setTab(option.value)}
+            className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-semibold transition active:scale-[0.98] ${
+              tab === option.value
+                ? "bg-ice-calm text-white shadow-card dark:bg-ice-calmDark"
+                : "text-ink/65 hover:text-ink dark:text-white/65 dark:hover:text-white"
+            }`}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-4">
+        <div className="sticky top-[4.75rem] z-30 flex items-center gap-2 rounded-full border border-ink/10 bg-white/70 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70 sm:gap-3 sm:p-2">
+          <button
+            type="button"
+            onClick={() => {
+              setDraft(filters);
+              setPanelOpen(true);
+            }}
+            aria-haspopup="dialog"
+            className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition active:scale-[0.97] sm:gap-2 sm:px-4 ${
+              activePills.length > 0
+                ? "bg-ice-calm text-white shadow-card hover:bg-ice-calmHover dark:bg-ice-calmDark"
+                : "bg-ice-soft text-ice-deep hover:bg-ice/20 dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25"
+            }`}
+          >
+            <Icon d={ICON.filter} className="h-[18px] w-[18px]" />
+            Filter
+            {activePills.length > 0 && (
+              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white/25 px-1 text-[11px] font-bold tabular-nums text-white">
+                {activePills.length}
+              </span>
+            )}
+          </button>
+          <p aria-live="polite" className="aks-meta shrink-0 whitespace-nowrap tabular-nums">
+            {novels === null
+              ? "Memuat…"
+              : tab === "semua"
+                ? `${formatCompactCount(total)} novel`
+                : `${visible.length} novel`}
+          </p>
+          <label className="ml-auto flex min-w-0 items-center justify-end gap-2 text-sm font-medium text-ink/60 dark:text-white/60">
+            <span className="hidden sm:inline">Urutkan</span>
+            <span className="relative inline-flex min-w-0 max-w-[190px] flex-1 sm:flex-none">
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value as AkspenNovelSort)}
+                aria-label="Urutkan novel"
+                className="min-h-[44px] w-full min-w-0 cursor-pointer appearance-none truncate rounded-full border border-transparent bg-ink/[0.05] py-2 pl-3.5 pr-9 text-sm font-semibold text-ink outline-none transition [background-image:none] hover:bg-ink/[0.08] focus:border-ice-deep focus:ring-2 focus:ring-ice/25 active:scale-[0.98] dark:bg-white/[0.08] dark:text-white dark:hover:bg-white/[0.12] [&>option]:bg-white [&>option]:text-ink dark:[&>option]:bg-graphite-surface dark:[&>option]:text-white"
+              >
+                {SORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="pointer-events-none absolute right-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-ink/45 dark:text-white/45"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </span>
+          </label>
+        </div>
+
+        {activePills.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            {activePills.map((pill) => (
+              <button
+                key={pill.key}
+                type="button"
+                onClick={() =>
+                  setFilters((f) => ({ ...f, [pill.key]: "" }))
+                }
+                aria-label={`Hapus filter: ${pill.label}`}
+                className="aks-fade-in aks-pill max-w-full !bg-ice-soft text-ice-deep hover:!bg-ice/25 dark:!bg-ice/15 dark:text-ice-bright dark:hover:!bg-ice/25"
+              >
+                <span className="min-w-0 truncate">{pill.label}</span>
+                <span aria-hidden="true" className="shrink-0 text-base leading-none">
+                  ×
+                </span>
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setFilters(EMPTY_FILTERS)}
+              className="inline-flex min-h-[44px] items-center rounded-md px-2.5 text-[13px] font-semibold text-ink/60 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/60 dark:hover:text-ice-bright"
+            >
+              Hapus Filter
+            </button>
+          </div>
+        )}
+      </div>
+
+      {error === "login" ? (
+        <LoginGate
+          next="/novel"
+          text={
+            tab === "bookmark"
+              ? "Bookmark novelmu tersimpan di akunmu. Masuk dulu buat melihatnya."
+              : "Novel member dibaca sesama member. Masuk dulu buat mulai membaca."
+          }
+        />
+      ) : error === "gagal" ? (
+        <LoadError
+          text="Katalog novel belum bisa dimuat."
+          onRetry={() => setReloadKey((k) => k + 1)}
+        />
+      ) : novels === null ? (
+        <div
+          aria-busy="true"
+          className="mt-6 grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-[repeat(auto-fit,minmax(185px,1fr))] [&>*]:max-w-[340px]"
+        >
+          <span className="sr-only" role="status">
+            Memuat novel…
+          </span>
+          {Array.from({ length: 10 }, (_, i) => (
+            <div
+              key={i}
+              aria-hidden="true"
+              className="overflow-hidden rounded-2xl border border-ink/10 bg-white shadow-card dark:border-white/10 dark:bg-graphite-surface"
+            >
+              <div className="aspect-[2/3] w-full animate-pulse bg-ink/[0.06] dark:bg-white/[0.06]" />
+              <div className="space-y-2 px-3 pb-3 pt-2.5">
+                <div className="h-4 animate-pulse rounded bg-ink/[0.06] dark:bg-white/[0.06]" />
+                <div className="h-3 w-2/3 animate-pulse rounded bg-ink/[0.06] dark:bg-white/[0.06]" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : visible.length === 0 ? (
+        <div className="aks-empty mt-6">
+          <p className="aks-empty-title">
+            {activePills.length > 0
+              ? "Novel tidak ditemukan."
+              : tab === "bookmark"
+                ? "Belum ada bookmark."
+                : "Belum ada novel yang terbit."}
+          </p>
+          <p className="aks-empty-sub">
+            {activePills.length > 0
+              ? "Coba kata kunci lain atau longgarkan filternya."
+              : tab === "bookmark"
+                ? "Tekan Bookmark di halaman novel buat menyimpannya di sini."
+                : "Jadi yang pertama: tulis di Studio Sastra, lalu terbitkan buat sesama member."}
+          </p>
+          {activePills.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setFilters(EMPTY_FILTERS)}
+              className="aks-btn-secondary mt-4"
+            >
+              Hapus Filter
+            </button>
+          ) : tab === "semua" ? (
+            <Link href="/studio/writer" className="aks-btn-primary mt-4">
+              Buka Studio Sastra
+            </Link>
+          ) : null}
+        </div>
+      ) : (
+        <div
+          key={`${tab}|${JSON.stringify(filters)}|${sort}`}
+          className="aks-stagger mt-6 grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-[repeat(auto-fit,minmax(185px,1fr))] [&>*]:max-w-[340px]"
+        >
+          {visible.map((novel) => (
+            <AkspenNovelCard key={novel.id} novel={novel} />
+          ))}
+        </div>
+      )}
+
+      {novels !== null && novels.length < total && error === null && (
+        <div className="mt-8 flex justify-center">
+          <button
+            type="button"
+            disabled={loadingMore}
+            onClick={() => void loadMore()}
+            className="aks-btn-secondary min-h-[48px] rounded-full px-6"
+          >
+            {loadingMore ? "Memuat…" : "Muat Novel Lainnya"}
+          </button>
+        </div>
+      )}
+
+      {panelOpen && (
+        <ModalShell
+          label="Filter Novel"
+          onClose={() => setPanelOpen(false)}
+          closeOnBack
+          frosted
+          panelClassName="max-w-4xl"
+        >
+          {filterPanel}
+        </ModalShell>
+      )}
+    </div>
+  );
+}
+
+/* ---------- aksi pembaca: suka, bookmark, rating ---------- */
+
+function useNovelActions(
+  novel: AkspenNovel,
+  onChange: (patch: Partial<AkspenNovel>) => void,
+) {
+  const router = useRouter();
+  const { user } = useAuth();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+
+  const needLogin = () => {
+    router.push(
+      `/login?next=${encodeURIComponent(`/novel/${novel.slug}`)}`,
+    );
+  };
+
+  const toggleLike = async () => {
+    if (!user) return needLogin();
+    if (busy) return;
+    const next = !novel.liked;
+    setBusy("like");
+    setNotice("");
+    onChange({
+      liked: next,
+      likesCount: Math.max(0, novel.likesCount + (next ? 1 : -1)),
+    });
+    try {
+      const result = await setAkspenNovelLike(novel.slug, next);
+      onChange({
+        liked: result.active,
+        ...(result.count !== null ? { likesCount: result.count } : {}),
+      });
+    } catch (err) {
+      onChange({ liked: novel.liked, likesCount: novel.likesCount });
+      setNotice(errorText(err, "Suka gagal disimpan. Coba lagi ya."));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const toggleBookmark = async () => {
+    if (!user) return needLogin();
+    if (busy) return;
+    const next = !novel.bookmarked;
+    setBusy("bookmark");
+    setNotice("");
+    onChange({
+      bookmarked: next,
+      bookmarksCount: Math.max(0, novel.bookmarksCount + (next ? 1 : -1)),
+    });
+    try {
+      const result = await setAkspenNovelBookmark(novel.slug, next);
+      onChange({
+        bookmarked: result.active,
+        ...(result.count !== null
+          ? { bookmarksCount: result.count }
+          : {}),
+      });
+    } catch (err) {
+      onChange({
+        bookmarked: novel.bookmarked,
+        bookmarksCount: novel.bookmarksCount,
+      });
+      setNotice(
+        errorText(err, "Bookmark gagal disimpan. Coba lagi ya."),
+      );
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const rate = async (rating: number) => {
+    if (!user) return needLogin();
+    if (busy) return;
+    setBusy("rating");
+    setNotice("");
+    // Klik bintang yang sama lagi = hapus rating (DELETE).
+    const removing = novel.myRating === rating;
+    try {
+      const result = removing
+        ? await deleteAkspenNovelRating(novel.slug)
+        : await rateAkspenNovel(novel.slug, rating);
+      onChange({
+        myRating: result.myRating,
+        ratingAvg: result.ratingAvg ?? 0,
+        ...(result.ratingCount !== null
+          ? { ratingCount: result.ratingCount }
+          : {}),
+      });
+    } catch (err) {
+      setNotice(errorText(err, "Rating gagal disimpan. Coba lagi ya."));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return { busy, notice, toggleLike, toggleBookmark, rate };
+}
+
+function NovelActionBar({
+  novel,
+  onChange,
+}: {
+  novel: AkspenNovel;
+  onChange: (patch: Partial<AkspenNovel>) => void;
+}) {
+  const { user } = useAuth();
+  const { busy, notice, toggleLike, toggleBookmark, rate } =
+    useNovelActions(novel, onChange);
+  const [hoverStar, setHoverStar] = useState(0);
+  const [copied, setCopied] = useState(false);
+  const isMine =
+    novel.mine || (user !== null && user.id === novel.author.id);
+
+  const share = async () => {
+    const url = `${window.location.origin}/novel/${encodeURIComponent(novel.slug)}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: novel.title, url });
+        return;
+      }
+      throw new Error("no-share");
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") return;
+      try {
+        await navigator.clipboard.writeText(url);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 2000);
+      } catch {
+        /* clipboard ditolak browser: diam saja */
+      }
+    }
+  };
+
+  const pill =
+    "inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold tabular-nums transition active:scale-[0.97] disabled:opacity-60";
+  const pillOff =
+    "border-ink/12 bg-white/70 text-ink/75 backdrop-blur hover:border-ice-calm/50 hover:text-ice-deep dark:border-white/15 dark:bg-graphite/70 dark:text-white/75 dark:hover:text-ice-bright";
+  const pillOn =
+    "border-ice-calm bg-ice-soft text-ice-deep dark:border-ice/60 dark:bg-ice/15 dark:text-ice-bright";
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          aria-pressed={novel.liked}
+          disabled={busy !== null || isMine}
+          title={isMine ? "Karyamu sendiri" : undefined}
+          onClick={() => void toggleLike()}
+          className={`${pill} ${novel.liked ? pillOn : pillOff}`}
+        >
+          <Icon d={ICON.heart} className="h-[18px] w-[18px]" filled={novel.liked} />
+          {`Suka · ${formatCompactCount(novel.likesCount)}`}
+        </button>
+        <button
+          type="button"
+          aria-pressed={novel.bookmarked}
+          disabled={busy !== null}
+          onClick={() => void toggleBookmark()}
+          className={`${pill} ${novel.bookmarked ? pillOn : pillOff}`}
+        >
+          <Icon d={ICON.bookmark} className="h-[18px] w-[18px]" filled={novel.bookmarked} />
+          {novel.bookmarked ? "Tersimpan" : "Bookmark"}
+        </button>
+        <button
+          type="button"
+          onClick={() => void share()}
+          className={`${pill} ${pillOff}`}
+        >
+          <Icon d={ICON.share} className="h-[18px] w-[18px]" />
+          {copied ? "Tautan Tersalin" : "Bagikan"}
+        </button>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="text-sm font-semibold text-ink/70 dark:text-white/70">
+          {isMine ? "Rating pembaca" : "Beri rating"}
+        </span>
+        <span
+          role="radiogroup"
+          aria-label="Rating novel"
+          className="inline-flex items-center"
+          onMouseLeave={() => setHoverStar(0)}
+        >
+          {[1, 2, 3, 4, 5].map((star) => {
+            const active = (hoverStar || novel.myRating || 0) >= star;
+            return (
+              <button
+                key={star}
+                type="button"
+                role="radio"
+                aria-checked={novel.myRating === star}
+                aria-label={`${star} bintang`}
+                disabled={busy !== null || isMine}
+                onMouseEnter={() => setHoverStar(star)}
+                onFocus={() => setHoverStar(star)}
+                onBlur={() => setHoverStar(0)}
+                onClick={() => void rate(star)}
+                className={`flex h-11 w-9 items-center justify-center transition active:scale-95 disabled:opacity-60 ${
+                  active
+                    ? "text-ice-deep dark:text-ice-bright"
+                    : "text-ink/30 hover:text-ice-deep dark:text-white/30 dark:hover:text-ice-bright"
+                }`}
+              >
+                <Icon d={ICON.star} className="h-6 w-6" filled={active} />
+              </button>
+            );
+          })}
+        </span>
+        <span className="aks-meta tabular-nums">
+          {ratingText(novel)}
+          {novel.myRating
+            ? ` · ratingmu ${novel.myRating} (klik lagi buat menghapus)`
+            : ""}
+        </span>
+      </div>
+      {notice && (
+        <p role="alert" className="mt-2 text-sm font-semibold text-danger dark:text-danger-bright">
+          {notice}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* ---------- komentar per bab (akhir halaman baca) ---------- */
+
+// Kontrak backend: komentar hanya per bab
+// (/chapters/{number}/comments), wajib login member buat
+// membaca maupun menulis. Halaman detail tidak punya komentar.
+export function AkspenNovelComments({
+  slug,
+  chapterNumber,
+}: {
+  slug: string;
+  chapterNumber: number;
+}) {
+  const confirm = useConfirm();
+  const { user, loading: authLoading } = useAuth();
+  const [comments, setComments] = useState<AkspenNovelComment[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [draft, setDraft] = useState("");
+  const [replyTo, setReplyTo] = useState<string | null>(null);
+  const [replyDraft, setReplyDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!user) {
+      setComments([]);
+      setTotal(0);
+      setLoading(false);
+      return;
+    }
+    try {
+      const data = await fetchAkspenNovelComments(slug, chapterNumber);
+      setComments(data.comments);
+      setTotal(data.total);
+      setError("");
+    } catch (err) {
+      setError(
+        isLoginError(err)
+          ? "Masuk dulu buat membaca komentar member."
+          : errorText(err, "Komentar belum bisa dimuat. Coba lagi sebentar."),
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [slug, chapterNumber, user]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const submit = async (body: string, parentId: string | null) => {
+    const text = body.trim();
+    if (!text || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await postAkspenNovelComment(slug, chapterNumber, text, parentId);
+      if (parentId) {
+        setReplyDraft("");
+        setReplyTo(null);
+      } else {
+        setDraft("");
+      }
+      await load();
+    } catch (err) {
+      setError(errorText(err, "Komentar gagal dikirim. Coba lagi ya."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (id: string) => {
+    if (busy || !(await confirm("Hapus komentar ini?"))) return;
+    setBusy(true);
+    setError("");
+    try {
+      await deleteAkspenNovelComment(slug, chapterNumber, id);
+      await load();
+    } catch (err) {
+      setError(errorText(err, "Komentar gagal dihapus. Coba lagi ya."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const canModerate = canModerateNovelContent(user);
+
+  const renderComment = (
+    comment: AkspenNovelComment,
+    isReply: boolean,
+  ): ReactNode => (
+    <article key={comment.id} className={isReply ? "ml-6 mt-4 sm:ml-12" : "mt-6"}>
+      <div className="flex items-start gap-3">
+        {comment.author.avatarUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={comment.author.avatarUrl}
+            alt=""
+            draggable={false}
+            loading="lazy"
+            decoding="async"
+            className="h-9 w-9 shrink-0 rounded-full object-cover"
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-navy text-sm font-bold text-white"
+          >
+            {(comment.author.displayName || "?").slice(0, 1).toUpperCase()}
+          </span>
+        )}
+        <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md bg-ink/[0.05] px-4 py-3 dark:bg-white/[0.07]">
+          <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+            <Link
+              href={profileHref(comment.author.username, comment.author.id)}
+              className="min-w-0 break-words font-bold text-ink hover:text-ice-deep dark:text-white dark:hover:text-ice-bright"
+            >
+              {comment.author.displayName}
+            </Link>
+            {(comment.author.role === "admin" ||
+              comment.author.role === "super_admin") && (
+              <span className="rounded-full bg-ice-calm px-2 py-0.5 text-[11px] font-bold text-white">
+                Admin
+              </span>
+            )}
+            <span className="text-xs text-ink/50 dark:text-white/50">
+              {timeAgo(comment.createdAt)}
+            </span>
+          </p>
+          <p className="mt-1 whitespace-pre-wrap break-words text-[15px] leading-relaxed">
+            {comment.body}
+          </p>
+          <div className="mt-1 flex gap-4 text-[13px] font-semibold">
+            {user && !isReply && (
+              <button
+                type="button"
+                className="inline-flex min-h-[44px] items-center text-ice-deep dark:text-ice-bright"
+                onClick={() => {
+                  setReplyTo(replyTo === comment.id ? null : comment.id);
+                  setReplyDraft("");
+                }}
+              >
+                Balas
+              </button>
+            )}
+            {(comment.mine || canModerate) && (
+              <button
+                type="button"
+                disabled={busy}
+                className="inline-flex min-h-[44px] items-center text-red-600 dark:text-red-400"
+                onClick={() => void remove(comment.id)}
+              >
+                Hapus
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+      {replyTo === comment.id && user && (
+        <div className="ml-0 mt-3 sm:ml-12">
+          <textarea
+            value={replyDraft}
+            rows={2}
+            maxLength={1000}
+            autoFocus
+            onChange={(e) => setReplyDraft(e.target.value)}
+            placeholder={`Balas ${comment.author.displayName}…`}
+            aria-label={`Balas ${comment.author.displayName}`}
+            className="aks-input w-full resize-y"
+          />
+          <div className="mt-2 flex justify-end gap-2">
+            <button
+              type="button"
+              className="aks-btn-ghost aks-btn-sm"
+              onClick={() => setReplyTo(null)}
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              disabled={busy || !replyDraft.trim()}
+              className="aks-btn-primary aks-btn-sm"
+              onClick={() => void submit(replyDraft, comment.id)}
+            >
+              Kirim Balasan
+            </button>
+          </div>
+        </div>
+      )}
+      {comment.replies.map((reply) => renderComment(reply, true))}
+    </article>
+  );
+
+  return (
+    <section
+      aria-label="Komentar"
+      className="mt-12 border-t border-ink/10 pt-8 dark:border-white/10"
+    >
+      <h2 className="aks-section-title">
+        {`Komentar Bab ${chapterNumber}${total > 0 ? ` (${formatCompactCount(total)})` : ""}`}
+      </h2>
+
+      {authLoading ? null : user ? (
+        <div className="mt-5">
+          <label htmlFor={`komentar-novel-${slug}`} className="sr-only">
+            Tulis komentar
+          </label>
+          <textarea
+            id={`komentar-novel-${slug}`}
+            value={draft}
+            rows={3}
+            maxLength={1000}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder={`Tulis komentar soal Bab ${chapterNumber}…`}
+            className="aks-input w-full resize-y"
+          />
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <span className="text-xs tabular-nums text-ink/50 dark:text-white/50">
+              {draft.length}/1000
+            </span>
+            <button
+              type="button"
+              disabled={busy || !draft.trim()}
+              className="aks-btn-primary aks-btn-sm"
+              onClick={() => void submit(draft, null)}
+            >
+              Kirim Komentar
+            </button>
+          </div>
+        </div>
+      ) : (
+        <p className="mt-4 text-sm text-ink/70 dark:text-white/70">
+          <Link
+            href={`/login?next=${encodeURIComponent(`/novel/${slug}`)}`}
+            className="inline-flex min-h-[44px] items-center font-bold text-ice-deep dark:text-ice-bright"
+          >
+            Masuk
+          </Link>
+          {" atau "}
+          <Link
+            href={`/register?next=${encodeURIComponent(`/novel/${slug}`)}`}
+            className="inline-flex min-h-[44px] items-center font-bold text-ice-deep dark:text-ice-bright"
+          >
+            Daftar
+          </Link>
+          {" dulu buat membaca dan ikut komentar."}
+        </p>
+      )}
+
+      {error && (
+        <div role="alert" className="mt-4 flex flex-wrap items-center gap-3">
+          <p className="text-sm font-semibold text-red-600 dark:text-red-400">
+            {error}
+          </p>
+          <button
+            type="button"
+            className="aks-btn-secondary aks-btn-sm"
+            onClick={() => {
+              setLoading(true);
+              void load();
+            }}
+          >
+            Coba Lagi
+          </button>
+        </div>
+      )}
+
+      {loading ? (
+        <p role="status" className="mt-6 text-sm text-ink/60 dark:text-white/60">
+          Memuat komentar…
+        </p>
+      ) : !user || (error && comments.length === 0) ? null : comments.length === 0 ? (
+        <p className="mt-6 text-sm text-ink/60 dark:text-white/60">
+          Belum ada komentar di bab ini. Jadi yang pertama
+          menyemangati penulisnya.
+        </p>
+      ) : (
+        comments.map((comment) => renderComment(comment, false))
+      )}
+    </section>
+  );
+}
+
+/* ---------- detail /novel/[slug] ---------- */
+
+function DetailSkeleton() {
+  return (
+    <div role="status" aria-label="Memuat novel" aria-busy="true" className="pb-4 pt-6 sm:pt-10">
+      <span className="sr-only">Memuat novel…</span>
+      <div aria-hidden="true" className="flex gap-5 sm:gap-8">
+        <div className="aks-skeleton aspect-[2/3] w-32 shrink-0 rounded-2xl sm:w-52" />
+        <div className="min-w-0 flex-1">
+          <div className="aks-skeleton h-4 w-32" />
+          <div className="aks-skeleton mt-3 h-9 w-4/5" />
+          <div className="aks-skeleton mt-3 h-4 w-48" />
+          <div className="aks-skeleton mt-6 h-11 w-56 rounded-full" />
+          <div className="aks-skeleton mt-4 h-4 w-full max-w-xl" />
+          <div className="aks-skeleton mt-2 h-4 w-3/4 max-w-xl" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function AkspenNovelDetailClient({ slug }: { slug: string }) {
+  const { user } = useAuth();
+  const [novel, setNovel] = useState<AkspenNovel | null>(null);
+  const [chapters, setChapters] = useState<AkspenNovelChapterMeta[]>([]);
+  const [state, setState] = useState<
+    "loading" | "ready" | "login" | "notfound" | "error"
+  >("loading");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [chapterQuery, setChapterQuery] = useState("");
+  const [descOpen, setDescOpen] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setState("loading");
+    fetchAkspenNovelDetail(slug)
+      .then((detail) => {
+        if (cancelled) return;
+        setNovel(detail.novel);
+        setChapters(detail.chapters);
+        setState("ready");
+        document.title = `${detail.novel.title} — AKSPEN RUSA`;
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (isLoginError(err)) setState("login");
+        else if (err instanceof ApiError && err.status === 404) {
+          setState("notfound");
+        } else setState("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+    // user?.id: state penonton (suka/bookmark/rating) segar
+    // setelah login tanpa memuat ulang tiap refresh /me.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug, user?.id, reloadKey]);
+
+  if (state === "loading") return <DetailSkeleton />;
+  if (state === "login") {
+    return (
+      <LoginGate
+        next={`/novel/${slug}`}
+        text="Novel member dibaca sesama member. Masuk dulu buat membaca dan berkomentar."
+      />
+    );
+  }
+  if (state === "notfound") {
+    return (
+      <div className="aks-empty mx-auto my-10 max-w-lg">
+        <p className="aks-empty-title">Novel tidak ditemukan.</p>
+        <p className="aks-empty-sub">
+          Mungkin novelnya sudah ditarik penulisnya dari katalog.
+        </p>
+        <Link href="/novel" className="aks-btn-primary mt-4">
+          Lihat Katalog Novel
+        </Link>
+      </div>
+    );
+  }
+  if (state === "error" || !novel) {
+    return (
+      <LoadError
+        text="Novel belum bisa dimuat."
+        onRetry={() => setReloadKey((k) => k + 1)}
+      />
+    );
+  }
+
+  const patchNovel = (patch: Partial<AkspenNovel>) =>
+    setNovel((current) => (current ? { ...current, ...patch } : current));
+  const firstChapter =
+    chapters.find((chapter) => chapter.published) ?? null;
+  const previewStatus =
+    novel.publicationStatus && novel.publicationStatus !== "published"
+      ? novel.publicationStatus
+      : null;
+  const visibleChapters = chapters.filter((chapter) =>
+    formatChapterTitle(chapter.label, chapter.number, chapter.title)
+      .toLowerCase()
+      .includes(chapterQuery.trim().toLowerCase()),
+  );
+  const stats: { icon: string; label: string; value: string }[] = [
+    { icon: ICON.eye, label: "Dibaca", value: formatCompactCount(novel.readsCount) },
+    { icon: ICON.heart, label: "Suka", value: formatCompactCount(novel.likesCount) },
+    { icon: ICON.book, label: "Bab", value: formatCompactCount(novel.chapterCount) },
+    { icon: ICON.comment, label: "Komentar", value: formatCompactCount(novel.commentsCount) },
+  ];
+
+  return (
+    <div className="pb-4 pt-6 sm:pt-10">
+      <div className="flex flex-col gap-5 sm:flex-row sm:gap-8">
+        <div className="w-36 shrink-0 overflow-hidden rounded-2xl border border-ink/10 shadow-lift dark:border-white/10 sm:w-52">
+          <NovelCover
+            title={novel.title}
+            author={novel.author.displayName}
+            genre={novelGenreLabel(novel.genre)}
+            coverUrl={novel.coverUrl}
+            coverTone=""
+            bare={Boolean(novel.coverUrl)}
+            className="aspect-[2/3] w-full"
+          />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="aks-kicker">
+            {[
+              novelGenreLabel(novel.genre),
+              novelStatusText(novel.status),
+              novel.isAdult ? "18+" : "",
+              "Gratis",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          <h1 className="mt-1.5 break-words font-reader text-[30px] font-bold leading-[1.12] tracking-[-0.015em] text-ink dark:text-white sm:text-[40px]">
+            {novel.title}
+          </h1>
+          <p className="aks-meta mt-2">
+            {"oleh "}
+            <Link
+              href={profileHref(novel.author.username, novel.author.id)}
+              className="font-bold text-ice-deep hover:underline dark:text-ice-bright"
+            >
+              {novel.author.displayName}
+            </Link>
+            {novel.updatedAt
+              ? ` · diperbarui ${dateText(novel.updatedAt)}`
+              : ""}
+          </p>
+
+          <dl className="mt-5 grid max-w-lg grid-cols-4 gap-2 border-y border-ink/10 py-3.5 text-center dark:border-white/10">
+            {stats.map((stat) => (
+              <div key={stat.label} className="min-w-0">
+                <dd className="flex items-center justify-center gap-1 text-[17px] font-extrabold tabular-nums text-ink dark:text-white">
+                  <Icon d={stat.icon} className="h-4 w-4 text-ice-deep dark:text-ice-bright" />
+                  {stat.value}
+                </dd>
+                <dt className="mt-0.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink/55 dark:text-white/55">
+                  {stat.label}
+                </dt>
+              </div>
+            ))}
+          </dl>
+
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            {firstChapter && !previewStatus ? (
+              <Link
+                href={`/novel/${encodeURIComponent(slug)}/chapter/${firstChapter.number}`}
+                className="aks-btn-primary min-h-[48px] rounded-full px-6"
+              >
+                <Icon d={ICON.book} className="h-[18px] w-[18px]" />
+                {`Baca ${formatChapterTitle(firstChapter.label, firstChapter.number, "")}`}
+              </Link>
+            ) : (
+              <p className="aks-meta font-semibold">
+                {previewStatus
+                  ? "Bab terbaca member setelah novel terbit."
+                  : "Belum ada bab yang terbit."}
+              </p>
+            )}
+          </div>
+
+          {previewStatus ? (
+            <p
+              role="status"
+              className="mt-5 max-w-lg rounded-2xl border border-ice/30 bg-ice-soft/60 px-4 py-3 text-sm leading-6 text-ink/85 dark:border-ice/25 dark:bg-ice/10 dark:text-white/85"
+            >
+              {previewStatus === "taken_down"
+                ? `Novel ini diturunkan admin dari katalog${novel.takedownReason ? `: ${novel.takedownReason}` : "."} Penulis tetap bisa mengedit di Studio Sastra, tapi tidak bisa menerbitkan lagi sampai admin memulihkannya.`
+                : "Pratinjau: novel ini belum terbit ke katalog member. Terbitkan dari Studio Sastra buat membagikannya ke sesama member."}
+            </p>
+          ) : (
+            <div className="mt-5">
+              <NovelActionBar novel={novel} onChange={patchNovel} />
+            </div>
+          )}
+        </div>
+      </div>
+
+      {novel.synopsis && (
+        <section aria-label="Sinopsis" className="mt-10 max-w-3xl">
+          <h2 className="aks-section-title">Sinopsis</h2>
+          <span aria-hidden="true" className="mt-2 block h-[2px] w-14 rounded-full bg-ice" />
+          <p
+            className={`mt-3 whitespace-pre-line break-words text-[15px] leading-7 text-ink/85 dark:text-white/85 ${
+              descOpen ? "" : "line-clamp-5"
+            }`}
+          >
+            {novel.synopsis}
+          </p>
+          {novel.synopsis.length > 420 && (
+            <button
+              type="button"
+              onClick={() => setDescOpen((v) => !v)}
+              aria-expanded={descOpen}
+              className="inline-flex min-h-[44px] items-center text-sm font-bold text-ice-deep dark:text-ice-bright"
+            >
+              {descOpen ? "Tutup Sinopsis" : "Baca Sinopsis Lengkap"}
+            </button>
+          )}
+          {novel.tagItems.length > 0 && (
+            <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Tag">
+              {novel.tagItems.map((tag) => (
+                <li key={tag.slug}>
+                  <Link
+                    href={`/novel?tag=${encodeURIComponent(tag.slug)}`}
+                    className="aks-pill"
+                  >
+                    {tag.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      <section aria-label="Daftar bab" className="mt-10 max-w-3xl">
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <h2 className="aks-section-title">Daftar Bab</h2>
+          <span className="aks-meta tabular-nums">
+            {`${formatCompactCount(chapters.length)} bab · ${novelStatusText(novel.status)}`}
+          </span>
+        </div>
+        <span aria-hidden="true" className="mt-2 block h-[2px] w-14 rounded-full bg-ice" />
+        {chapters.length > 8 && (
+          <input
+            type="search"
+            value={chapterQuery}
+            onChange={(e) => setChapterQuery(e.target.value)}
+            placeholder="Cari bab…"
+            aria-label="Cari bab"
+            className="aks-input mt-4 max-w-sm rounded-full"
+          />
+        )}
+        {chapters.length === 0 ? (
+          <p className="aks-meta mt-4">
+            Penulisnya belum menerbitkan bab. Pantau terus ya.
+          </p>
+        ) : visibleChapters.length === 0 ? (
+          <p className="aks-meta mt-4">Tidak ada bab yang cocok.</p>
+        ) : (
+          <ul className="mt-4 max-h-[560px] divide-y divide-ink/[0.07] overflow-y-auto overscroll-contain rounded-2xl border border-ink/10 bg-white/60 px-2 backdrop-blur dark:divide-white/[0.07] dark:border-white/10 dark:bg-graphite/60">
+            {visibleChapters.map((chapter) => {
+              const row = (
+                <>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-semibold text-ink dark:text-white">
+                      {formatChapterTitle(
+                        chapter.label,
+                        chapter.number,
+                        chapter.title,
+                      )}
+                    </span>
+                    <span className="aks-meta block truncate tabular-nums">
+                      {[
+                        chapter.wordCount
+                          ? `${formatCompactCount(chapter.wordCount)} kata`
+                          : "",
+                        chapter.commentsCount
+                          ? `${formatCompactCount(chapter.commentsCount)} komentar`
+                          : "",
+                        dateText(chapter.publishedAt ?? chapter.updatedAt),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </span>
+                  {chapter.published ? (
+                    <span className="shrink-0 text-ink/35 dark:text-white/35">
+                      <Icon d={ICON.chevronRight} className="h-5 w-5" />
+                    </span>
+                  ) : (
+                    <span className="aks-badge shrink-0 bg-ink/[0.06] text-ink/60 dark:bg-white/10 dark:text-white/60">
+                      Belum Terbit
+                    </span>
+                  )}
+                </>
+              );
+              const rowClass =
+                "flex min-h-[52px] min-w-0 items-center gap-3 rounded-xl px-2.5 py-2";
+              return (
+                <li key={chapter.id}>
+                  {chapter.published && !previewStatus ? (
+                    <Link
+                      href={`/novel/${encodeURIComponent(slug)}/chapter/${chapter.number}`}
+                      className={`${rowClass} transition hover:bg-ice-soft/60 dark:hover:bg-white/[0.05]`}
+                    >
+                      {row}
+                    </Link>
+                  ) : (
+                    <span className={rowClass}>{row}</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <p className="aks-meta mt-10 max-w-3xl">
+        Komentar ada di akhir tiap bab. Buka babnya, baca, lalu
+        semangati penulisnya di sana.
+      </p>
+    </div>
+  );
+}
+
+/* ---------- baca bab /novel/[slug]/chapter/[number] ---------- */
+
+const FONT_SCALES = [0.92, 1, 1.12, 1.26];
+
+export function AkspenNovelReaderClient({
+  slug,
+  number,
+}: {
+  slug: string;
+  number: number;
+}) {
+  const { user } = useAuth();
+  const [novel, setNovel] = useState<AkspenNovel | null>(null);
+  const [chapter, setChapter] = useState<AkspenNovelChapter | null>(null);
+  const [prevNumber, setPrevNumber] = useState<number | null>(null);
+  const [nextNumber, setNextNumber] = useState<number | null>(null);
+  const [state, setState] = useState<
+    "loading" | "ready" | "login" | "notfound" | "error"
+  >("loading");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [fontStep, setFontStep] = useState(1);
+  const [scrollPercent, setScrollPercent] = useState(0);
+  const [barVisible, setBarVisible] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setState("loading");
+    // Satu respons kontrak: novel + bab + prev/next_number
+    // (hanya bab terbaca), tanpa fetch detail terpisah.
+    fetchAkspenNovelChapter(slug, number)
+      .then((read) => {
+        if (cancelled) return;
+        setChapter(read.chapter);
+        setNovel(read.novel);
+        setPrevNumber(read.prevNumber);
+        setNextNumber(read.nextNumber);
+        if (read.novel) {
+          document.title = `${formatChapterTitle(read.chapter.label, read.chapter.number, read.chapter.title)} · ${read.novel.title} — AKSPEN RUSA`;
+        }
+        setState("ready");
+        window.scrollTo({ top: 0 });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (isLoginError(err)) setState("login");
+        else if (err instanceof ApiError && err.status === 404) {
+          setState("notfound");
+        } else setState("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug, number, user?.id, reloadKey]);
+
+  // Progres baca + bar bawah menyusut saat scroll turun,
+  // muncul lagi saat scroll naik (pola reader materi).
+  useEffect(() => {
+    let lastY = window.scrollY;
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        const y = window.scrollY;
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        setScrollPercent(max > 0 ? Math.min(100, Math.max(0, (y / max) * 100)) : 0);
+        if (y < 80) setBarVisible(true);
+        else if (y - lastY > 8) setBarVisible(false);
+        else if (lastY - y > 8) setBarVisible(true);
+        if (Math.abs(y - lastY) > 8) lastY = y;
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [state]);
+
+  if (state === "loading") {
+    return (
+      <div role="status" aria-label="Memuat bab" aria-busy="true" className="mx-auto w-full max-w-2xl pb-24 pt-10">
+        <span className="sr-only">Memuat bab…</span>
+        <div aria-hidden="true">
+          <div className="aks-skeleton mx-auto h-4 w-40" />
+          <div className="aks-skeleton mx-auto mt-4 h-9 w-3/4" />
+          <div className="mt-10 space-y-3">
+            {Array.from({ length: 8 }, (_, i) => (
+              <div key={i} className={`aks-skeleton h-4 ${i % 3 === 2 ? "w-2/3" : "w-full"}`} />
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (state === "login") {
+    return (
+      <LoginGate
+        next={`/novel/${slug}/chapter/${number}`}
+        text="Novel member dibaca sesama member. Masuk dulu buat melanjutkan membaca."
+      />
+    );
+  }
+  if (state === "notfound" || !chapter) {
+    return (
+      <div className="aks-empty mx-auto my-10 max-w-lg">
+        <p className="aks-empty-title">Bab tidak ditemukan.</p>
+        <p className="aks-empty-sub">
+          Mungkin babnya belum terbit atau novelnya sudah ditarik.
+        </p>
+        <Link href={`/novel/${encodeURIComponent(slug)}`} className="aks-btn-primary mt-4">
+          Ke Halaman Novel
+        </Link>
+      </div>
+    );
+  }
+  if (state === "error") {
+    return (
+      <LoadError
+        text="Bab belum bisa dimuat."
+        onRetry={() => setReloadKey((k) => k + 1)}
+      />
+    );
+  }
+
+  const prev = prevNumber;
+  const next = nextNumber;
+  const paragraphs = chapter.body
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const fontScale = FONT_SCALES[fontStep];
+  const chapterTitle = formatChapterTitle(
+    chapter.label,
+    chapter.number,
+    chapter.title,
+  );
+  const barBtn =
+    "flex h-12 min-w-[44px] items-center justify-center rounded-full px-2 text-ink/70 transition hover:text-ice-deep disabled:opacity-35 dark:text-white/70 dark:hover:text-ice-bright";
+
+  return (
+    <div className="mx-auto w-full max-w-2xl pb-[calc(9rem+env(safe-area-inset-bottom))] pt-8 sm:pt-12">
+      <article aria-label={chapterTitle}>
+        <p className="text-center text-[11px] font-bold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
+          {novel ? (
+            <Link
+              href={`/novel/${encodeURIComponent(slug)}`}
+              className="hover:underline"
+            >
+              {novel.title}
+            </Link>
+          ) : (
+            "Novel Member"
+          )}
+        </p>
+        <h1 className="mt-3 select-none break-words px-1 text-center font-reader text-[clamp(1.6rem,7vw,2.25rem)] font-bold leading-[1.2] tracking-[-0.01em] text-ink text-balance [-webkit-touch-callout:none] dark:text-white">
+          {chapterTitle}
+        </h1>
+        {novel && (
+          <p className="aks-meta mt-3 text-center">
+            {"oleh "}
+            <Link
+              href={profileHref(novel.author.username, novel.author.id)}
+              className="font-bold text-ice-deep hover:underline dark:text-ice-bright"
+            >
+              {novel.author.displayName}
+            </Link>
+            {chapter.wordCount
+              ? ` · ${formatCompactCount(chapter.wordCount)} kata`
+              : ""}
+          </p>
+        )}
+
+        {/* Anti-copas: select-none + obfuscate di sini, blokir
+            salin/klik kanan dari AntiCopas global. */}
+        <div
+          className="mt-8 select-none break-words font-reader text-pretty text-ink/92 [-webkit-touch-callout:none] dark:text-white/92 sm:mt-10"
+          style={{
+            fontSize: `calc(clamp(1.05rem, 4.7vw, 1.22rem) * ${fontScale})`,
+            fontWeight: 450,
+            lineHeight: 1.8,
+          }}
+        >
+          {paragraphs.length === 0 ? (
+            <p className="text-center text-ink/60 dark:text-white/60">
+              Isi bab ini masih kosong.
+            </p>
+          ) : (
+            paragraphs.map((line, i) => (
+              <div key={i} className="mb-5 sm:mb-6">
+                <FormattedParagraph
+                  text={line}
+                  lang="id"
+                  obfuscate
+                  indent={i > 0}
+                />
+              </div>
+            ))
+          )}
+        </div>
+
+        {chapter.authorNote && (
+          <aside className="mt-10 rounded-2xl border border-ice/30 bg-ice-soft/60 px-5 py-4 dark:border-ice/25 dark:bg-ice/10">
+            <p className="aks-kicker">Catatan Penulis</p>
+            <p className="mt-1.5 whitespace-pre-line break-words text-sm leading-6 text-ink/85 dark:text-white/85">
+              {chapter.authorNote}
+            </p>
+          </aside>
+        )}
+
+        <div aria-hidden="true" className="mt-14 flex flex-col items-center">
+          <span className="h-8 w-px bg-ink/15 dark:bg-white/20" />
+          <span className="mt-2 font-reader text-lg text-ink/35 dark:text-white/35">
+            ❦
+          </span>
+        </div>
+        <p className="mt-3 text-center text-[13px] font-semibold uppercase tracking-[0.18em] text-ink/40 dark:text-white/40">
+          {next ? "Selesai bab ini" : "Selesai membaca"}
+        </p>
+
+        {novel && (
+          <div className="mt-8 rounded-2xl border border-ink/10 bg-white/70 p-5 backdrop-blur dark:border-white/10 dark:bg-graphite/70">
+            <p className="aks-h3">
+              {next
+                ? "Suka bab ini? Semangati penulisnya."
+                : "Sudah sampai bab terakhir. Semangati penulisnya."}
+            </p>
+            <div className="mt-3">
+              <NovelActionBar
+                novel={novel}
+                onChange={(patch) =>
+                  setNovel((current) =>
+                    current ? { ...current, ...patch } : current,
+                  )
+                }
+              />
+            </div>
+          </div>
+        )}
+      </article>
+
+      <AkspenNovelComments slug={slug} chapterNumber={number} />
+
+      <div
+        className="fixed inset-x-0 bottom-0 z-40 h-[3px] bg-ink/[0.08] dark:bg-white/10"
+        role="progressbar"
+        aria-valuenow={Math.round(scrollPercent)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label="Progres membaca"
+      >
+        <div
+          className="h-full bg-ice-calm transition-all dark:bg-ice"
+          style={{ width: `${scrollPercent}%` }}
+        />
+      </div>
+
+      <nav
+        aria-label="Kontrol membaca"
+        inert={!barVisible}
+        style={{
+          transform: barVisible
+            ? "translateY(0)"
+            : "translateY(calc(100% + 1rem))",
+        }}
+        className={`fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto flex w-auto max-w-xl items-stretch gap-2.5 will-change-transform motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out ${
+          barVisible ? "" : "pointer-events-none"
+        }`}
+      >
+        <div className="flex shrink-0 items-center gap-0.5 rounded-full border border-ink/10 bg-white/70 px-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70 sm:gap-1 sm:px-2.5">
+          {prev ? (
+            <Link
+              href={`/novel/${encodeURIComponent(slug)}/chapter/${prev}`}
+              aria-label="Bab sebelumnya"
+              title="Bab sebelumnya"
+              className={barBtn}
+            >
+              <Icon d={ICON.chevronLeft} className="h-[22px] w-[22px]" />
+            </Link>
+          ) : (
+            <span aria-hidden="true" className={`${barBtn} opacity-35`}>
+              <Icon d={ICON.chevronLeft} className="h-[22px] w-[22px]" />
+            </span>
+          )}
+          <Link
+            href={`/novel/${encodeURIComponent(slug)}`}
+            aria-label="Daftar bab"
+            title="Daftar bab"
+            className={barBtn}
+          >
+            <Icon d={ICON.book} className="h-[22px] w-[22px]" />
+          </Link>
+          <button
+            type="button"
+            aria-label="Ukuran huruf"
+            title="Ukuran huruf"
+            onClick={() =>
+              setFontStep((step) => (step + 1) % FONT_SCALES.length)
+            }
+            className={barBtn}
+          >
+            <span aria-hidden="true" className="font-reader text-[17px] font-bold leading-none">
+              Aa
+            </span>
+          </button>
+        </div>
+        {next ? (
+          <Link
+            href={`/novel/${encodeURIComponent(slug)}/chapter/${next}`}
+            className="flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-full bg-ice-calm px-4 text-[15px] font-bold text-white shadow-lift transition hover:bg-ice-calmHover active:scale-[0.98] dark:bg-ice-calmDark dark:hover:bg-ice-calm"
+          >
+            Bab Berikutnya
+            <Icon d={ICON.chevronRight} className="h-5 w-5" />
+          </Link>
+        ) : (
+          <Link
+            href={`/novel/${encodeURIComponent(slug)}`}
+            className="flex min-h-[48px] flex-1 items-center justify-center rounded-full bg-ice-calm px-4 text-[15px] font-bold text-white shadow-lift transition hover:bg-ice-calmHover active:scale-[0.98] dark:bg-ice-calmDark dark:hover:bg-ice-calm"
+          >
+            Selesai
+          </Link>
+        )}
+      </nav>
+    </div>
+  );
+}
+
+/* ---------- publish/unpublish dari Studio Sastra ---------- */
+
+// Status publikasi dibaca dari GET /akspen-novels/mine (satu
+// fetch dibagi semua tombol di halaman Studio): kartu +
+// publication_status persis kontrak, termasuk taken_down yang
+// lengket (penulis tidak bisa publish sampai admin restore).
+interface MyNovelStatus {
+  status: AkspenPublicationStatus;
+  takedownReason: string | null;
+}
+
+let myNovelsCache: {
+  userId: string;
+  promise: Promise<Map<string, MyNovelStatus> | null>;
+} | null = null;
+
+function loadMyNovelStatuses(
+  userId: string,
+): Promise<Map<string, MyNovelStatus> | null> {
+  if (!myNovelsCache || myNovelsCache.userId !== userId) {
+    const promise = fetchMyAkspenNovels()
+      .then(
+        (rows) =>
+          new Map(
+            rows.map((novel) => [
+              novel.slug,
+              {
+                status: novel.publicationStatus ?? "unpublished",
+                takedownReason: novel.takedownReason,
+              },
+            ]),
+          ),
+      )
+      .catch(() => null);
+    myNovelsCache = { userId, promise };
+  }
+  return myNovelsCache.promise;
+}
+
+export function PublishNovelButton({
+  slug,
+  title,
+  chapterCount = 0,
+  showStatus = true,
+  onChanged,
+}: {
+  slug: string;
+  title: string;
+  /** Bab siap terbit; 0 = tombol publish nonaktif dengan alasan. */
+  chapterCount?: number;
+  showStatus?: boolean;
+  onChanged?: (published: boolean) => void;
+}) {
+  const confirm = useConfirm();
+  const { user } = useAuth();
+  const [status, setStatus] = useState<MyNovelStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadMyNovelStatuses(user?.id ?? "").then((statuses) => {
+      if (!cancelled) {
+        setStatus(
+          statuses?.get(slug) ?? {
+            status: "unpublished",
+            takedownReason: null,
+          },
+        );
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, user?.id]);
+
+  const published = status?.status === "published";
+  const takenDown = status?.status === "taken_down";
+
+  const toggle = async () => {
+    if (busy || status === null || takenDown) return;
+    const next = !published;
+    const ok = await confirm(
+      next
+        ? `“${title}” akan terbit gratis di katalog Novel Member. Semua member bisa membaca bab yang layak, memberi rating, dan berkomentar per bab. Kamu bisa menariknya lagi kapan saja.`
+        : `“${title}” akan ditarik dari katalog Novel Member. Member lain tidak bisa lagi membacanya; karya, bab, dan pilihan bab terbitmu tetap aman di Studio Sastra.`,
+      {
+        title: next ? "Terbitkan novel?" : "Tarik dari katalog?",
+        confirmLabel: next ? "Terbitkan" : "Tarik Novel",
+        destructive: !next,
+      },
+    );
+    if (!ok) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await setAkspenNovelPublished(slug, next);
+      const nextStatus: MyNovelStatus = {
+        status:
+          result.publicationStatus ??
+          (next ? "published" : "unpublished"),
+        takedownReason: result.novel?.takedownReason ?? null,
+      };
+      setStatus(nextStatus);
+      const statuses = await loadMyNovelStatuses(user?.id ?? "");
+      statuses?.set(slug, nextStatus);
+      onChanged?.(nextStatus.status === "published");
+    } catch (err) {
+      setError(
+        errorText(
+          err,
+          next
+            ? "Gagal menerbitkan. Coba lagi ya."
+            : "Gagal menarik novel. Coba lagi ya.",
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const noChapters = status?.status === "unpublished" && chapterCount <= 0;
+
+  return (
+    <span className="inline-flex flex-col items-start gap-1">
+      <span className="inline-flex flex-wrap items-center gap-2">
+        {showStatus && status !== null && (
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+              published
+                ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                : takenDown
+                  ? "bg-danger-soft text-danger dark:bg-danger/15 dark:text-danger-bright"
+                  : "bg-ink/[0.06] text-ink/60 dark:bg-white/10 dark:text-white/60"
+            }`}
+          >
+            <Icon
+              d={published ? ICON.globe : ICON.lock}
+              className="h-3.5 w-3.5"
+            />
+            {published
+              ? "Terbit"
+              : takenDown
+                ? "Diturunkan Admin"
+                : "Pribadi"}
+          </span>
+        )}
+        <button
+          type="button"
+          disabled={busy || status === null || noChapters || takenDown}
+          title={
+            takenDown
+              ? "Novel diturunkan admin; hubungi admin buat pemulihan"
+              : noChapters
+                ? "Tulis dan selesaikan minimal satu bab dulu"
+                : undefined
+          }
+          onClick={() => void toggle()}
+          className={
+            published
+              ? "aks-btn-secondary aks-btn-sm"
+              : "aks-btn-primary aks-btn-sm"
+          }
+        >
+          {busy
+            ? "Memproses…"
+            : status === null
+              ? "Memuat status…"
+              : takenDown
+                ? "Diturunkan Admin"
+                : published
+                  ? "Tarik dari Katalog"
+                  : "Terbitkan ke Member"}
+        </button>
+        {published && (
+          <Link
+            href={`/novel/${encodeURIComponent(slug)}`}
+            className="inline-flex min-h-[44px] items-center text-sm font-bold text-ice-deep hover:underline dark:text-ice-bright"
+          >
+            Lihat di Katalog
+          </Link>
+        )}
+      </span>
+      {takenDown && (
+        <span className="aks-meta max-w-md">
+          {status?.takedownReason
+            ? `Alasan admin: ${status.takedownReason}. `
+            : ""}
+          Kamu tetap bisa mengedit di Studio Sastra, tapi belum bisa
+          menerbitkan lagi sampai admin memulihkannya.
+        </span>
+      )}
+      {noChapters && (
+        <span className="aks-meta">
+          Selesaikan minimal satu bab (judul + isi) buat menerbitkan.
+        </span>
+      )}
+      {error && (
+        <span role="alert" className="text-[13px] font-semibold text-danger dark:text-danger-bright">
+          {error}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/* ---------- novel terbit di profil penulis ---------- */
+
+// GET /akspen-novels/authors/{id|username}: profil penulis +
+// statistik + novel terbitnya (maks 60), tanpa data pribadi.
+export function AuthorNovelsSection({
+  authorKey,
+  isSelf,
+}: {
+  /** Username atau UUID penulis, sesuai endpoint authors. */
+  authorKey: string;
+  isSelf: boolean;
+}) {
+  const [profile, setProfile] = useState<Awaited<
+    ReturnType<typeof fetchAkspenAuthorProfile>
+  > | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchAkspenAuthorProfile(authorKey)
+      .then((loaded) => {
+        if (!cancelled) setProfile(loaded);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authorKey]);
+
+  const novels = profile?.novels ?? null;
+  // Profil jangan rusak gara-gara katalog: gagal/kosong (bukan
+  // diri sendiri) = section tidak tampil.
+  if (failed) return null;
+  if (novels !== null && novels.length === 0 && !isSelf) return null;
+
+  const stats = profile?.stats;
+  const rating =
+    stats && stats.ratingAvg !== null && stats.ratingCount > 0
+      ? `${stats.ratingAvg.toLocaleString("id-ID", {
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        })} (${formatCompactCount(stats.ratingCount)})`
+      : "Belum dinilai";
+
+  return (
+    <section aria-label="Novel terbit" className="mt-10">
+      <h2 className="aks-section-title">Novel Terbit</h2>
+      <span aria-hidden="true" className="mt-2 block h-[2px] w-14 rounded-full bg-ice" />
+      <p className="mt-2.5 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">
+        Novel gratis yang diterbitkan buat sesama member AKSPEN RUSA.
+      </p>
+      {stats && novels !== null && novels.length > 0 && (
+        <dl className="mt-4 grid max-w-lg grid-cols-4 gap-2 border-y border-ink/10 py-3.5 text-center dark:border-white/10">
+          {[
+            { label: "Novel", value: formatCompactCount(stats.novelsCount) },
+            { label: "Dibaca", value: formatCompactCount(stats.readsCount) },
+            { label: "Suka", value: formatCompactCount(stats.likesCount) },
+            { label: "Rating", value: rating },
+          ].map((stat) => (
+            <div key={stat.label} className="min-w-0">
+              <dd className="truncate text-[17px] font-extrabold tabular-nums text-ink dark:text-white">
+                {stat.value}
+              </dd>
+              <dt className="mt-0.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink/55 dark:text-white/55">
+                {stat.label}
+              </dt>
+            </div>
+          ))}
+        </dl>
+      )}
+      {novels === null ? (
+        <div aria-busy="true" className="mt-5 grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">
+          <span className="sr-only" role="status">
+            Memuat novel…
+          </span>
+          {Array.from({ length: 4 }, (_, i) => (
+            <div key={i} aria-hidden="true">
+              <div className="aks-skeleton aspect-[2/3] w-full rounded-2xl" />
+              <div className="aks-skeleton mt-2.5 h-4 w-4/5" />
+            </div>
+          ))}
+        </div>
+      ) : novels.length === 0 ? (
+        <div className="aks-empty mt-5">
+          <p className="aks-empty-title">Belum ada novel yang terbit.</p>
+          <p className="aks-empty-sub">
+            Terbitkan karya dari Studio Sastra biar member lain bisa
+            membacanya gratis.
+          </p>
+          <Link href="/studio/writer" className="aks-btn-primary mt-4">
+            Buka Studio Sastra
+          </Link>
+        </div>
+      ) : (
+        <div className="aks-stagger mt-5 grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">
+          {novels.map((novel) => (
+            <AkspenNovelCard key={novel.id} novel={novel} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

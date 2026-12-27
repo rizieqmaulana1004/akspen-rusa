@@ -1,11 +1,10 @@
 "use client";
 
 // Public profile (/users/[id]), pivot belajar 2026-12-25:
-// identity, bio, joined date, dan portofolio belajar saja —
-// badge jalur materi + pencapaian. Novel/karya, daftar
-// bacaan, dan statistik novel/suka tidak dirender lagi walau
-// payload profil masih membawanya. Data:
-// GET /users/{id}/profile (public).
+// identity, bio, joined date, portofolio belajar (badge jalur
+// materi + pencapaian), dan Novel Terbit penulis (publish
+// gratis sesama member, 2026-12-28). Data:
+// GET /users/{id}/profile (public) + GET /akspen-novels/authors/{id}.
 import Link from "@/components/LocaleLink";
 import { PasswordInput } from "@/components/PasswordInput";
 import {
@@ -14,6 +13,7 @@ import { useRouter } from "next/navigation";
 import { ReportButton } from "@/components/ReportButton";
 import { ModalShell } from "@/components/ModalShell";
 import { AchievementsSection } from "@/components/AchievementsSection";
+import { AuthorNovelsSection } from "@/components/AkspenNovel";
 import { FramedAvatar, NameBadges } from "@/components/AchievementBadge";
 import { StateBlock } from "@/components/UiPrimitives";
 import { useAuth } from "@/lib/auth";
@@ -459,6 +459,11 @@ export function PublicProfileClient({ userId }: { userId: string }) {
           </Link>
         ) : null}
       </section>
+
+      <AuthorNovelsSection
+        authorKey={profile.username || profile.id}
+        isSelf={isSelf}
+      />
 
       <AchievementsSection isSelf={isSelf} summary={profile.achievements} />
       </div>

@@ -1,20 +1,24 @@
-import { NovelNotFound } from "@/components/NovelDetailClient";
+import Link from "@/components/LocaleLink";
 
-// Real 404 (status + branded UI) for an unknown novel slug,
-// instead of a 200 page that merely says "not found". The status
-// code is shown above the shared not-found block, matching the
-// root 404 page; NovelNotFound's own vertical margin is tightened
-// so code and headline read as one unit.
+// 404 bermerek buat slug novel yang tidak ada/ditarik.
 export default function NovelDetailNotFound() {
   return (
-    <div className="mx-auto max-w-lg pb-16 pt-16 [&>.aks-empty]:!my-0 [&>.aks-empty]:border-y-0 [&>.aks-empty]:pt-3">
+    <div className="mx-auto max-w-lg pb-16 pt-16">
       <p
         aria-hidden="true"
         className="font-reader text-[64px] font-bold leading-none tracking-tight text-ice-deep dark:text-ice-bright"
       >
         404
       </p>
-      <NovelNotFound />
+      <div className="aks-empty !my-0 border-y-0 pt-3 text-left">
+        <p className="aks-empty-title">Novel tidak ditemukan.</p>
+        <p className="aks-empty-sub">
+          Mungkin novelnya sudah ditarik penulisnya dari katalog.
+        </p>
+        <Link href="/novel" className="aks-btn-primary mt-4">
+          Lihat Katalog Novel
+        </Link>
+      </div>
     </div>
   );
 }

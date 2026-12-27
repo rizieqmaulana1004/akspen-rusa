@@ -237,11 +237,10 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			s.rateLimit("account-delete", 5, time.Hour, userKey)).
 			Delete("/me/account", s.deleteMyAccount)
 
-		// AKSPEN RUSA tidak punya katalog publik: Studio Nulis
-		// bersifat pribadi, jadi daftar/detail/daftar bab novel
-		// publik menjawab 410 (handler lama tetap di tree, tidak
-		// lagi ter-route). Karya member hanya terbaca pemiliknya
-		// lewat /author/novels/* dan dibagikan lewat export file.
+		// Katalog warisan Novelovia tetap 410: katalog AKSPEN
+		// yang hidup adalah /akspen-novels (000127, gratis sesama
+		// member). Karya yang tidak diterbitkan penulisnya tetap
+		// pribadi di /author/novels/* + export file.
 		// /tags tetap hidup: picker genre/tag di form studio.
 		r.Group(func(r chi.Router) {
 			r.Use(s.rateLimit("public", 600, time.Minute, ipKey))
@@ -317,6 +316,18 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// Klasifikasi detail materi.
 			r.With(s.optionalAuth, s.rateLimit("akspen-material-comments-read", 300, time.Minute, ipKey)).
 				Get("/akspen-materials/{slug}/comments", s.listAkspenMaterialComments)
+			// Novel gratis sesama member (000127, akspen_novels.go):
+			// katalog/detail/profil penulis boleh dilihat tamu,
+			// isi bab + interaksi wajib login (rute di bawah).
+			// Rute statis mine/bookmarks/authors didaftarkan di
+			// grup member; chi mendahulukan segmen statis atas
+			// {slug}.
+			r.With(s.optionalAuth, s.rateLimit("akspen-novels-read", 300, time.Minute, ipKey)).
+				Get("/akspen-novels", s.listAkspenNovels)
+			r.With(s.optionalAuth, s.rateLimit("akspen-novels-read", 300, time.Minute, ipKey)).
+				Get("/akspen-novels/authors/{id}", s.getAkspenNovelAuthor)
+			r.With(s.optionalAuth, s.rateLimit("akspen-novels-read", 300, time.Minute, ipKey)).
+				Get("/akspen-novels/{slug}", s.getAkspenNovel)
 			r.With(s.rateLimit("akspen-email-webhook", 300, time.Hour, ipKey)).
 				Post("/webhooks/akspen-email", s.akspenEmailWebhook)
 			// Marketplace/jobs/talenta dihapus di AKSPEN RUSA:
@@ -355,6 +366,42 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			Post("/akspen-materials/{slug}/comments", s.createAkspenMaterialComment)
 		r.With(s.requireAuth, s.rateLimit("akspen-material-comments-write", 60, time.Hour, userKey)).
 			Delete("/akspen-materials/{slug}/comments/{commentId}", s.deleteAkspenMaterialComment)
+
+		// Novel gratis sesama member (000127): baca bab, publish/
+		// unpublish karya Studio sendiri, like/bookmark/rating,
+		// komentar per bab. Semua gratis, tanpa koin.
+		r.With(s.requireAuth, s.rateLimit("akspen-novels-read", 300, time.Minute, userKey)).
+			Get("/akspen-novels/mine", s.listMyAkspenNovels)
+		r.With(s.requireAuth, s.rateLimit("akspen-novels-read", 300, time.Minute, userKey)).
+			Get("/akspen-novels/bookmarks", s.listMyAkspenBookmarks)
+		r.With(s.requireAuth, s.rateLimit("akspen-novel-chapter-read", 180, time.Minute, userIPKey)).
+			Get("/akspen-novels/{slug}/chapters/{number}", s.readAkspenChapter)
+		r.With(s.requireAuth, s.rateLimit("akspen-novel-publish", 120, time.Hour, userKey)).
+			Post("/akspen-novels/{slug}/publish", s.publishAkspenNovel)
+		r.With(s.requireAuth, s.rateLimit("akspen-novel-publish", 120, time.Hour, userKey)).
+			Post("/akspen-novels/{slug}/unpublish", s.unpublishAkspenNovel)
+		r.With(s.requireAuth, s.rateLimit("akspen-novel-publish", 120, time.Hour, userKey)).
+			Post("/akspen-novels/{slug}/chapters/{number}/publish", s.publishAkspenChapter)
+		r.With(s.requireAuth, s.rateLimit("akspen-novel-publish", 120, time.Hour, userKey)).
+			Post("/akspen-novels/{slug}/chapters/{number}/unpublish", s.unpublishAkspenChapter)
+		r.With(s.requireAuth, s.rateLimit("akspen-novel-interact", 120, time.Minute, userKey)).
+			Post("/akspen-novels/{slug}/like", s.likeAkspenNovel)
+		r.With(s.requireAuth, s.rateLimit("akspen-novel-interact", 120, time.Minute, userKey)).
+			Delete("/akspen-novels/{slug}/like", s.unlikeAkspenNovel)
+		r.With(s.requireAuth, s.rateLimit("akspen-novel-interact", 120, time.Minute, userKey)).
+			Post("/akspen-novels/{slug}/bookmark", s.bookmarkAkspenNovel)
+		r.With(s.requireAuth, s.rateLimit("akspen-novel-interact", 120, time.Minute, userKey)).
+			Delete("/akspen-novels/{slug}/bookmark", s.unbookmarkAkspenNovel)
+		r.With(s.requireAuth, s.rateLimit("akspen-novel-interact", 120, time.Minute, userKey)).
+			Put("/akspen-novels/{slug}/rating", s.putAkspenNovelRating)
+		r.With(s.requireAuth, s.rateLimit("akspen-novel-interact", 120, time.Minute, userKey)).
+			Delete("/akspen-novels/{slug}/rating", s.deleteAkspenNovelRating)
+		r.With(s.requireAuth, s.rateLimit("akspen-novel-comments-read", 300, time.Minute, userKey)).
+			Get("/akspen-novels/{slug}/chapters/{number}/comments", s.listAkspenChapterComments)
+		r.With(s.requireAuth, s.rateLimit("akspen-novel-comments-write", 60, time.Hour, userKey)).
+			Post("/akspen-novels/{slug}/chapters/{number}/comments", s.createAkspenChapterComment)
+		r.With(s.requireAuth, s.rateLimit("akspen-novel-comments-write", 60, time.Hour, userKey)).
+			Delete("/akspen-novels/{slug}/chapters/{number}/comments/{commentId}", s.deleteAkspenChapterComment)
 
 		// Tanya AI AKSPEN (000102, akspen_ai.go): chat member
 		// proxy Gemini + riwayatnya. Batas utama adalah kuota
@@ -994,6 +1041,13 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/admin/akspen-kamus-custom", s.adminListKamusCustom)
 			r.With(s.auditStaff("akspen_kamus_custom.upsert", "akspen_kamus_custom")).Post("/admin/akspen-kamus-custom", s.adminUpsertKamusCustom)
 			r.With(s.auditStaff("akspen_kamus_custom.delete", "akspen_kamus_custom")).Delete("/admin/akspen-kamus-custom/{id}", s.adminDeleteKamusCustom)
+			// Moderasi novel member (000127): daftar + takedown/
+			// restore, izin content_moderation dicek di handler.
+			r.Get("/admin/akspen-novels", s.adminListAkspenNovels)
+			r.With(s.auditStaff("akspen_novel.takedown", "akspen_novel")).
+				Post("/admin/akspen-novels/{slug}/takedown", s.adminTakedownAkspenNovel)
+			r.With(s.auditStaff("akspen_novel.restore", "akspen_novel")).
+				Post("/admin/akspen-novels/{slug}/restore", s.adminRestoreAkspenNovel)
 			r.Get("/admin/akspen-dashboard", s.adminAkspenDashboard)
 			r.Get("/admin/akspen-dashboard/members", s.adminAkspenDashboardMembers)
 			r.Get("/admin/akspen-bank", s.adminListAkspenBank)
@@ -1239,9 +1293,10 @@ func requestTimeoutForPath(method, path string) time.Duration {
 		return audioTransferWindow
 	}
 	if strings.HasSuffix(path, "/akspen-ai/chat") || strings.HasSuffix(path, "/akspen-ai/analyze") {
-		// Proxy Gemini: jawaban model bisa lewat 15 detik;
-		// klien Gemini sendiri dibatasi 45 detik.
-		return 60 * time.Second
+		// Proxy AI: provider utama bisa 20-40 detik (thread
+		// baru), anggaran total backend 85 detik; di bawah
+		// batas proxy ~100 detik.
+		return 95 * time.Second
 	}
 	if strings.HasSuffix(path, "/export") ||
 		strings.HasSuffix(path, "/posts/image") ||
@@ -1377,7 +1432,11 @@ var errorMessagesID = map[string]string{
 	"invalid_status":                   "Status tidak dikenal.",
 	"invalid_sort":                     "Urutan Event tidak dikenal.",
 	"invalid_format":                   "Format berkas tidak didukung. Gunakan PDF, DOC, TXT, MD, atau EPUB.",
-	"private_studio_publish_disabled":  "Studio Nulis bersifat pribadi: karya tidak dapat diterbitkan ke publik. Karya tetap tersimpan sebagai draf pribadi di akunmu; gunakan Export untuk membagikannya sebagai file.",
+	"private_studio_publish_disabled":  "Jalur terbit lama tidak tersedia. Terbitkan karya lewat menu Terbitkan di Studio supaya bisa dibaca sesama member.",
+	"invalid_rating":                   "Rating harus bintang 1 sampai 5.",
+	"chapter_not_publishable":          "Bab itu belum bisa diterbitkan. Pastikan judul dan isinya sudah terisi.",
+	"no_publishable_chapters":          "Belum ada bab yang bisa diterbitkan. Isi judul dan isi bab dulu.",
+	"fanfic_not_accepted":              "Karya turunan ini belum mendapat izin penulis aslinya, jadi belum bisa diterbitkan.",
 	"invalid_href":                     "Tautan tujuan tidak valid.",
 	"invalid_category":                 "Kategori tidak dikenal.",
 	"invalid_kind":                     "Jenis tidak dikenal.",

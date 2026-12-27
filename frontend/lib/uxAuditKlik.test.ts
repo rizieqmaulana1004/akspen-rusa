@@ -43,7 +43,7 @@ test("studio/event gates explain before login, no silent redirect", () => {
   // sebelum login, tanpa redirect diam-diam.
   const hub = read("components/StudioHubClient.tsx");
   assert.match(hub, /title="Masuk untuk membuka Studio Sastra"/);
-  assert.match(hub, /Tulisan Anda pribadi dan tidak diterbitkan/);
+  assert.match(hub, /Ruang menulis Anda\. Masuk atau daftar dulu/);
   assert.doesNotMatch(read("components/EventsClient.tsx"), /LoginPrompt redirect/);
   assert.doesNotMatch(read("components/StudioHubClient.tsx"), /LoginPrompt redirect/);
 });

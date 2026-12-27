@@ -1,9 +1,11 @@
 "use client";
 
-// Studio Sastra pribadi: satu halaman saja — Lanjutkan
-// Menulis + Kelola Karya (Rizieq, 2026-12-26). Nav memakai
-// bawaan home (pill global AppShell), tanpa pill/sidebar/tab
-// Studio khusus. Karya pribadi tanpa metrik publik.
+// Studio Sastra: satu halaman saja — Lanjutkan Menulis +
+// Kelola Karya (Rizieq, 2026-12-26). Nav memakai bawaan home
+// (pill global AppShell), tanpa pill/sidebar/tab Studio
+// khusus. Karya awalnya pribadi; penulis bisa menerbitkannya
+// gratis ke katalog Novel Member (2026-12-28) dan menariknya
+// lagi kapan saja.
 
 import {
   useCallback,
@@ -45,6 +47,7 @@ import { NovelCover } from "./NovelCover";
 import { StudioContinueCard } from "./StudioContinueCard";
 import { StudioKepenulisanButton } from "./KepenulisanTools";
 import { PendingLink } from "./PendingLink";
+import { PublishNovelButton } from "./AkspenNovel";
 
 const ICONS = {
   pen: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z",
@@ -368,6 +371,11 @@ function WorksTable({
                 >
                   {lang === "id" ? "Buka Detail" : "Open Details"}
                 </button>
+                <PublishNovelButton
+                  slug={novel.slug}
+                  title={novel.title}
+                  chapterCount={novel.publishedChapters + novel.draftChapters}
+                />
               </span>
             </span>
           </li>
@@ -570,18 +578,18 @@ function ManageNovelModal({
         </div>
       </div>
 
-      {/* Cover + deskripsi pribadi (Rizieq 2026-12-25): karya
-          tidak publish, cover/deskripsi cuma buat pemilik. */}
+      {/* Cover + deskripsi: tampil di katalog Novel Member
+          bila karya diterbitkan, selain itu cuma pemilik. */}
       <div className="mt-5 flex gap-4">
         <span className="w-[84px] shrink-0 overflow-hidden rounded-xl">
           <NovelCover title={current.title} coverUrl={current.coverUrl}
             coverTone="" bare compact className="aspect-[2/3] w-full" />
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="aks-h3">Cover Pribadi</h3>
-          <p className="aks-meta mt-1">Cuma kamu yang lihat. Karya tidak publish.</p>
+          <h3 className="aks-h3">Cover</h3>
+          <p className="aks-meta mt-1">Tampil di katalog bila karya diterbitkan ke member.</p>
           <input ref={fileRef} type="file" accept="image/*" className="hidden"
-            aria-label="Upload cover pribadi"
+            aria-label="Upload cover"
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = "";
@@ -614,7 +622,7 @@ function ManageNovelModal({
           <div className="mt-2">
             <textarea value={descDraft} onChange={(e) => setDescDraft(e.target.value)}
               rows={4} aria-label="Deskripsi karya" autoFocus
-              placeholder="Deskripsi karya pribadimu…"
+              placeholder="Sinopsis yang dibaca member di katalog…"
               className="aks-input w-full resize-y leading-7" />
             <p className={`aks-meta mt-1 tabular-nums ${descWords > SYNOPSIS_MAX_WORDS ? "font-semibold text-danger" : ""}`}>
               {`${descWords} / ${SYNOPSIS_MAX_WORDS} kata`}
@@ -735,6 +743,25 @@ function ManageNovelModal({
           {error}
         </p>
       )}
+      <div className="mt-5 border-t aks-divider pt-4">
+        <h3 className="aks-h3">Terbit ke Member</h3>
+        <p className="aks-meta mt-1">
+          Terbitkan gratis ke katalog Novel Member biar sesama
+          member bisa membaca, memberi rating, dan berkomentar.
+          Bisa ditarik lagi kapan saja; karya tetap aman di sini.
+        </p>
+        <div className="mt-2.5">
+          <PublishNovelButton
+            slug={current.slug}
+            title={current.title}
+            chapterCount={
+              chapters?.length ??
+              current.publishedChapters + current.draftChapters
+            }
+            onChanged={() => onChanged()}
+          />
+        </div>
+      </div>
       <div className="mt-5 border-t aks-divider pt-4">
         <h3 className="aks-h3">Export</h3>
         <div className="mt-2 flex flex-wrap gap-2">

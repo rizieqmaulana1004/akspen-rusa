@@ -113,6 +113,9 @@ export const AKSPEN_PANEL_PERMISSIONS: Record<string, string[]> = {
   tools: ["tools_manage", "dataset_manage"],
   "antrean-praktik": ["exams_manage"],
   "antrean-analisis": ["analysis_manage"],
+  // Moderasi Novel Member: izin content_moderation persis
+  // kontrak backend (takedown/restore + hapus komentar).
+  novel: ["content_moderation"],
   "jalur-badge": ["badges_manage"],
   beranda: ["hero_manage"],
   email: ["email_manage"],
@@ -150,6 +153,7 @@ export type AdminBidang = {
 export const AKSPEN_ADMIN_BIDANG: AdminBidang[] = [
   { id: "materi", label: "Materi", keterangan: "Studio Materi: tulis, edit, hapus materi dan tipe.", keys: ["can_write_materials"] },
   { id: "editor-cover", label: "Editor Cover", keterangan: "Unggah dan ganti cover materi saja.", keys: ["editor_cover_manage"] },
+  { id: "moderasi-novel", label: "Moderasi Novel", keterangan: "Turunkan/pulihkan Novel Member dan hapus komentar bab.", keys: ["content_moderation"] },
   { id: "keamanan", label: "Keamanan", keterangan: "Banned member, laporan, dan log audit.", keys: ["suspend_user", "reports_read", "reports_resolve", "audit_log_read", "flags_resolve"] },
   { id: "manajemen-member", label: "Manajemen Member", keterangan: "Lihat daftar, edit nama, dan hapus akun member.", keys: ["users_list", "users_manage"] },
   { id: "kamus", label: "Kamus", keterangan: "Istilah, kosakata, ungkapan, entri KBBI kustom.", keys: ["kamus_manage"] },
@@ -177,7 +181,7 @@ export const AKSPEN_ADMIN_PRESETS: AdminPreset[] = [
   { id: "penulis-materi", label: "Penulis Materi", bidang: ["materi", "editor-cover"] },
   { id: "kamus-tools", label: "Kamus & Tools", bidang: ["kamus", "tools", "dataset"] },
   { id: "penilai", label: "Penilai", bidang: ["ujian", "badge", "analisis"] },
-  { id: "moderator", label: "Moderator Member", bidang: ["manajemen-member", "keamanan", "dashboard"] },
+  { id: "moderator", label: "Moderator Member", bidang: ["manajemen-member", "keamanan", "moderasi-novel", "dashboard"] },
   { id: "pengumuman-beranda", label: "Pengumuman & Beranda", bidang: ["pengumuman", "beranda"] },
   { id: "semua-bidang", label: "Semua bidang", bidang: AKSPEN_ADMIN_BIDANG.filter((b) => b.keys.length > 0).map((b) => b.id) },
 ];

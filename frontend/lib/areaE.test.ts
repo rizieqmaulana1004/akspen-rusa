@@ -16,7 +16,9 @@ test("tidak ada link full-catalog-export di shell/footer", () => {
 test("middleware: warisan 410, www 308 ke apex", () => {
   const mw = src("middleware.ts");
   assert.match(mw, /goneRewrite/);
-  assert.match(mw, /jelajahi\|library\|novel\|acara\|komunitas\|marketplace\|coins\|chat\|contracts\|lists\|adaptasi/);
+  assert.match(mw, /jelajahi\|library\|acara\|komunitas\|marketplace\|coins\|chat\|contracts\|lists\|adaptasi/);
+  // /novel katalog Novel Member (2026-12-28), bukan 410.
+  assert.doesNotMatch(mw, /library\|novel\|acara/);
   assert.match(mw, /hostname\.startsWith\("www\."\)/);
   assert.doesNotMatch(mw, /deadNovelRoute/);
 });

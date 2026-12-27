@@ -2,11 +2,10 @@
 
 // App shell — AKSPEN RUSA navigation (pivot belajar
 //   2026-12-25): main menu is Beranda / Materi (/materi) /
-//   Tools Belajar (/tools) / Studio Sastra (/studio/writer,
-//   karya pribadi member, tidak bisa publish),
-//   inline in the desktop top
-//   pill and as the phone bottom pill. Katalog novel publik
-//   tidak ada: jelajahi/library/novel redirect ke Materi. Logo =
+//   Novel Member (/novel, publish gratis sesama member
+//   2026-12-28) / Tools Belajar (/tools) / Studio Sastra
+//   (/studio/writer), inline in the desktop top
+//   pill and as the phone bottom pill. Logo =
 //   home, always visible.
 //   (Shell mechanics inherited from the Novelovia clone.)
 //   Staff (admin/super_admin) use the same shell as members;
@@ -87,6 +86,9 @@ const ICONS = {
   ),
   materi: (
     <path d="M12 6c-2-1.5-4.5-2-8-2v14c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2V4c-3.5 0-6 .5-8 2Zm0 0v14" />
+  ),
+  novel: (
+    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 0 4 5.5v14ZM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
   ),
   admin: <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6zM9.5 12l2 2 3.5-4" />,
   studio: (
@@ -178,6 +180,13 @@ function useNavItems(): NavItem[] {
         pathname.startsWith("/studio/materi/"),
     },
     {
+      href: hrefFor("/novel"),
+      label: t.navNovelMember,
+      shortLabel: "Novel",
+      icon: ICONS.novel,
+      active: pathname === "/novel" || pathname.startsWith("/novel/"),
+    },
+    {
       href: hrefFor("/tools"),
       label: t.navToolsBelajar,
       // Compact phone label: "Tools Belajar" penuh plus empat
@@ -200,7 +209,7 @@ function useNavItems(): NavItem[] {
   ];
   // Misi (/misi) tidak ada di nav utama/bottom nav (Rizieq,
   // 2026-12-26): pintu Misi hanya di menu profil, bottom nav
-  // jadi 4 button (Beranda, Materi, Tools, Nulis).
+  // jadi 5 button (Beranda, Materi, Novel, Tools, Nulis).
   // Panel Admin (/admin) tidak ada di nav utama/bottom nav
   // (Rizieq, 2026-12-26): pintu Admin hanya di menu profil,
   // untuk role admin ke atas; /admin sendiri ter-guard
@@ -303,7 +312,7 @@ function InlineNav() {
    zone. Below lg only — desktop never sees it next to the header
    nav. Floating pill, SEMUA tab ikon + label bertumpuk
    (audit 2026-12-27: label cuma di tab aktif bikin pengguna
-   baru menebak ikon Tools/Nulis). Empat tab flex-1 sama lebar,
+   baru menebak ikon Tools/Nulis). Lima tab flex-1 sama lebar,
    target >=52px tinggi; label pendek (Tools/Nulis) muat
    sampai 320px. Tab aktif pill ice terisi, sisanya teks
    ink/70 supaya terbaca di atas kaca 70%.
@@ -465,6 +474,7 @@ function SlimFooter() {
           <span className="ml-auto flex items-center gap-4">
             {[
               { href: "/materi", label: t.navMateri },
+              { href: "/novel", label: t.navNovelMember },
               { href: "/tools", label: t.navToolsBelajar },
               { href: "/panduan", label: t.navGuide },
             ].map((link) => (
@@ -500,6 +510,7 @@ function SlimFooter() {
       label: lang === "id" ? "Hubungi kami" : "Contact us",
     },
     { href: "/materi", label: t.navMateri },
+    { href: "/novel", label: t.navNovelMember },
     { href: "/tools", label: t.navToolsBelajar },
     { href: "/studio/writer", label: t.navStudioNulis },
     // Semua dokumen legal masuk satu halaman /legal; footer
@@ -723,6 +734,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
     const titles: Record<string, string> = {
       "/materi": t.navMateri,
+      "/novel": t.navNovelMember,
       "/tools": t.navToolsBelajar,
       "/misi": "Misi",
       "/praktik": "Praktik",

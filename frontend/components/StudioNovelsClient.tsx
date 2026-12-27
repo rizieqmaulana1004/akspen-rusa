@@ -32,6 +32,7 @@ import {
   type NovelFormValue,
 } from "./StudioUi";
 import { PendingLink } from "./PendingLink";
+import { PublishNovelButton } from "./AkspenNovel";
 import { AdminSelect } from "@/components/AdminUi";
 
 const COVER_TONE = "bg-[#1D6FA5]";
@@ -189,9 +190,6 @@ export function StudioNovelsClient() {
                         {novel.title}
                       </h2>
                       <NovelStatusBadge status={novel.status} />
-                      <span className="aks-badge bg-ink/[0.06] text-ink/60 dark:bg-white/10 dark:text-white/60">
-                        Pribadi
-                      </span>
                     </div>
                     <p className="mt-0.5 aks-meta">
                       {`${novel.publishedChapters + novel.draftChapters} bab draf pribadi`}
@@ -211,6 +209,11 @@ export function StudioNovelsClient() {
                     >
                       {t.studioManage}
                     </PendingLink>
+                    <PublishNovelButton
+                      slug={novel.slug}
+                      title={novel.title}
+                      chapterCount={novel.publishedChapters + novel.draftChapters}
+                    />
                   </div>
                 </li>
               ))}
@@ -303,9 +306,9 @@ export function StudioNewNovelClient() {
       <form onSubmit={onSubmit} noValidate className="max-w-2xl">
         <h1 className="aks-page-title">Karya Baru</h1>
         <p className="aks-page-sub">
-          Karya pribadi, cuma kamu yang lihat dan tidak diterbitkan.
-          Isi judulnya, lalu langsung menulis. Cover dan detail lain
-          bisa menyusul di Kelola Karya.
+          Karya mulai sebagai pribadi, cuma kamu yang lihat. Isi
+          judulnya, lalu langsung menulis; nanti bisa diterbitkan
+          gratis ke sesama member dari Studio Sastra.
         </p>
         <div className="mt-6">
         <NovelFormFields

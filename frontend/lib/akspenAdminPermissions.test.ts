@@ -142,3 +142,20 @@ test("preset + centang bidang", () => {
   const ai = AKSPEN_ADMIN_BIDANG.find((b) => b.id === "ai")!;
   assert.deepEqual(ai.keys, []);
 });
+
+test("moderasi novel hanya izin content_moderation", () => {
+  assert.equal(
+    canAccessAdminPanel(["content_moderation"], "admin", "novel"),
+    true,
+  );
+  // Izin laporan lama tidak lagi membuka moderasi novel.
+  assert.equal(
+    canAccessAdminPanel(["reports_read", "reports_resolve"], "admin", "novel"),
+    false,
+  );
+  assert.equal(canAccessAdminPanel([], "admin", "novel"), false);
+  assert.equal(canAccessAdminPanel(null, "admin", "novel"), true);
+  assert.equal(canAccessAdminPanel([], "super_admin", "novel"), true);
+  const bidang = AKSPEN_ADMIN_BIDANG.find((b) => b.id === "moderasi-novel")!;
+  assert.deepEqual(bidang.keys, ["content_moderation"]);
+});

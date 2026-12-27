@@ -17,8 +17,11 @@ import {
 } from "./lib/studioHost";
 
 // Pivot belajar AKSPEN (2026-12-25): katalog novel publik
-// dihapus — route warisannya 410 Gone (audit 2026-12-27),
-// bukan redirect/soft-404.
+// Novelovia dihapus — route warisannya 410 Gone (audit
+// 2026-12-27), bukan redirect/soft-404. Pengecualian
+// 2026-12-28: /novel hidup lagi sebagai katalog Novel Member
+// (publish gratis sesama member dari Studio Sastra, tanpa
+// koin); jelajahi/library tetap 410.
 // Studio Sastra pribadi dibuka lagi (2026-12-25): /studio,
 // /studio/writer, /studio/novels, /studio/write adalah ruang
 // karya pribadi member (tidak bisa publish ke publik), bukan
@@ -233,12 +236,13 @@ export async function middleware(request: NextRequest) {
   const rest = prefixed?.rest ?? verdict?.rest ?? pathname;
 
   // Route warisan fitur yang dihapus total di AKSPEN RUSA
-  // (katalog novel, komunitas, acara, marketplace, koin,
+  // (jelajahi/library, komunitas, acara, marketplace, koin,
   // pesan, kontrak, daftar baca, adaptasi, studio role lama):
   // 410 Gone konsisten, bukan redirect/soft-404. Dicek sebelum
   // exempt/studio supaya ejaan prefix bahasa lama ikut 410.
+  // /novel TIDAK di sini: katalog Novel Member (2026-12-28).
   const deadLegacyRoute =
-    /^\/(jelajahi|library|novel|acara|komunitas|marketplace|coins|chat|contracts|lists|adaptasi)(\/|$)/.test(
+    /^\/(jelajahi|library|acara|komunitas|marketplace|coins|chat|contracts|lists|adaptasi)(\/|$)/.test(
       rest,
     ) ||
     /^\/studio\/(editor|translator|illustrator|voice)(\/|$)/.test(rest);

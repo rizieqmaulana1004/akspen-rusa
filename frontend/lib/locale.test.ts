@@ -268,7 +268,10 @@ test("middleware: prefix lama redirect 308 tanpa prefix, query utuh", () => {
   assert.ok(mw.includes("deadLegacyRoute"));
   assert.ok(mw.includes("goneRewrite(request)"));
   assert.ok(mw.includes("status: 410"));
-  assert.ok(mw.includes("jelajahi|library|novel|acara|komunitas|marketplace"));
+  assert.ok(mw.includes("jelajahi|library|acara|komunitas|marketplace"));
+  // /novel hidup lagi: katalog Novel Member (2026-12-28),
+  // bukan route warisan 410.
+  assert.ok(!mw.includes("library|novel|acara"));
   assert.ok(mw.includes("studio\\/(editor|translator|illustrator|voice)"));
   assert.ok(!mw.includes("/^\\/studio\\/(writer|novels|write)"));
 });
