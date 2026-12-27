@@ -1,0 +1,9 @@
+handle {
+	root * /var/www/akspen-maintenance
+	header Cache-Control "no-store"
+	header Retry-After "120"
+	rewrite * /maintenance.html
+	file_server {
+		status 503
+	}
+}

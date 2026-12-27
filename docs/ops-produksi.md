@@ -176,3 +176,22 @@ menulis nilainya.
 4. Restore hanya bila data rusak/hilang — ikuti §3.
 5. Sesudah pulih: catat penyebab, durasi, tindakan; perbaiki
    runbook ini bila ada langkah yang meleset.
+
+## 8. Halaman maintenance saat deploy
+
+Halaman statis `ops/maintenance/maintenance.html` (salinan sama di
+`frontend/public/maintenance.html`) dilayani Caddy langsung, jadi
+tetap tampil walau frontend/backend sedang restart. Toggle di VPS:
+
+```bash
+sudo ops/maintenance/maintenance.sh on     # semua path -> 503 + halaman maintenance
+# ... deploy ...
+sudo ops/maintenance/maintenance.sh off    # routing normal lagi
+sudo ops/maintenance/maintenance.sh status
+```
+
+Caddyfile live meng-`import /etc/caddy/akspen-routes.caddy`;
+script menukar isi file itu antara `routes.normal` dan
+`routes.maintenance`, lalu `caddy validate` + reload. Selalu
+backup dulu sebelum deploy, dan pastikan `off` sesudahnya
+(cek Beranda 200 dari luar).
