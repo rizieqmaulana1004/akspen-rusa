@@ -1002,6 +1002,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.With(s.auditStaff("akspen_bank.delete", "akspen_bank_item")).Delete("/admin/akspen-bank/{id}", s.adminDeleteAkspenBank)
 			r.Get("/admin/akspen-home", s.getAkspenHome)
 			r.With(s.auditStaff("akspen_home.update", "akspen_home_config")).Put("/admin/akspen-home", s.adminPutAkspenHome)
+			r.With(s.auditStaff("akspen_home.hero_image", "akspen_home_config")).Post("/admin/akspen-home/hero-image", s.uploadAkspenHeroImage)
 			r.Get("/admin/overview", s.adminOverview)
 			r.Get("/admin/reports", s.listAdminReports)
 			r.Post("/admin/reports/{id}/resolve", s.resolveReport)

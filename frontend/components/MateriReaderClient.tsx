@@ -21,6 +21,7 @@ import { useAkspenMaterial } from "@/components/useAkspenMaterial";
 import { akspenImageUrl } from "@/lib/akspen";
 import { MATERI_AUTHOR, materiDurationLabel, materiWordCount } from "@/lib/akspenMateri";
 import { formatCompactCount } from "@/lib/compactCount";
+import { recordMateriOpened } from "@/lib/pwaLocal";
 import { FormattedParagraph, renderInline } from "@/lib/formatChapter";
 
 const FONT_SCALES = [0.92, 1, 1.1, 1.22];
@@ -128,6 +129,9 @@ export function MateriReaderClient({ slug }: { slug: string }) {
       openedAtRef.current?.slug !== materi.slug
     ) {
       openedAtRef.current = { slug: materi.slug, at: Date.now() };
+      // Riwayat lokal perangkat ini (judul+slug saja) buat
+      // jalan pintas di halaman offline.
+      recordMateriOpened(materi.slug, materi.title);
     }
   }, [materi, blocks.length]);
 

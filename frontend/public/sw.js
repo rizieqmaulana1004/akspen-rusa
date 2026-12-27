@@ -9,14 +9,24 @@
 
 // Bump on shell changes: activate() deletes every older cache, so
 // a tab from a previous deploy cannot keep serving stale assets.
-const CACHE = "novelovia-shell-v2";
+const CACHE = "akspen-shell-v5";
 const SHELL = ["/offline", "/icon.svg", "/pwa-icon/192", "/pwa-icon/512"];
 
 self.addEventListener("install", (event) => {
+  // Per-item caching, NOT cache.addAll: addAll is all-or-nothing,
+  // so one flaky request (CDN hiccup, captive portal, slow phone
+  // network) failed the whole SW install, the worker went
+  // redundant, and Chrome Android reported the app as not
+  // installable ("aplikasi tidak dapat diinstal", 2026-12-27).
+  // A missing shell item only degrades that one asset; the
+  // fetch handler re-caches icons on demand and navigations
+  // fall back to an inline offline page if /offline is absent.
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(SHELL))
+      .then((cache) =>
+        Promise.allSettled(SHELL.map((url) => cache.add(url))),
+      )
       .then(() => self.skipWaiting()),
   );
 });
@@ -50,7 +60,21 @@ self.addEventListener("fetch", (event) => {
       fetch(request).catch(async () => {
         const cache = await caches.open(CACHE);
         const offline = await cache.match("/offline");
-        return offline || Response.error();
+        if (offline) return offline;
+        // /offline itself failed to cache during install: still
+        // answer the navigation with a real 200 page instead of
+        // a network error (also keeps Chrome's offline check
+        // for installability satisfied).
+        return new Response(
+          "<!doctype html><html lang=\"id\"><head><meta charset=\"utf-8\">" +
+            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
+            "<title>AKSPEN RUSA — Offline</title></head>" +
+            "<body style=\"font-family:system-ui,sans-serif;background:#0a2350;color:#fff;" +
+            "display:grid;place-items:center;min-height:100dvh;margin:0;text-align:center\">" +
+            "<main><h1>AKSPEN RUSA</h1><p>Kamu sedang offline. " +
+            "Sambungkan internet lalu coba lagi.</p></main></body></html>",
+          { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } },
+        );
       }),
     );
     return;

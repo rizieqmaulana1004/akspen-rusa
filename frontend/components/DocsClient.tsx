@@ -191,7 +191,7 @@ const CONTENT: GuideContent = {
       bullets: [
         "**Tidak diterbitkan.** Studio Sastra tidak menerbitkan karya: tulisan Anda hanya dapat dilihat oleh Anda sendiri, tidak tampil kepada anggota lain, dan tidak dijual di dalam platform.",
         "**Impor naskah lama.** Melalui Impor Naskah, unggahlah berkas .txt atau .md. Bab terdeteksi secara otomatis dari judul seperti \"Bab 1\" atau \"# Judul\"; periksalah pratinjaunya, buang bab yang tidak diperlukan, lalu impor sebagai draf pribadi.",
-        "**Ekspor kapan saja.** Eksporlah seluruh naskah Anda melalui Kelola Karya atau Ekspor Naskah ke PDF, DOC, TXT, MD, atau EPUB. Simpanlah salinan penting Anda sendiri.",
+        "**Ekspor kapan saja.** Eksporlah seluruh naskah Anda melalui Kelola Karya atau Ekspor Naskah ke PDF, DOCX, TXT, MD, atau EPUB. Simpanlah salinan penting Anda sendiri.",
         "**Tanpa batas dan jadwal.** Tidak ada batas kata minimum dan tidak ada jadwal terbit. Menulislah sebebasnya; tulisan Anda tersimpan secara otomatis di akun Anda.",
       ],
     },

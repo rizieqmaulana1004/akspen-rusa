@@ -124,6 +124,22 @@ export function TanyaAi() {
 
   useEffect(scrollToBottom, [messages, sending, state.kind]);
 
+  // Kunci scroll halaman selama chat terbuka: cuma area bubble
+  // yang boleh scroll, halaman kosong di bawah tidak ikut geser.
+  useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtml = html.style.overflow;
+    const prevBody = body.style.overflow;
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    window.scrollTo(0, 0);
+    return () => {
+      html.style.overflow = prevHtml;
+      body.style.overflow = prevBody;
+    };
+  }, []);
+
   // Keyboard HP membuka/menutup: jaga bubble terakhir tetap kelihatan.
   useEffect(() => {
     const vv = window.visualViewport;
@@ -186,7 +202,7 @@ export function TanyaAi() {
     <section
       id="tanya-ai"
       aria-labelledby="tanya-ai-title"
-      className="flex h-dvh flex-col bg-[#e8eef6] dark:bg-[#0d151d]"
+      className="fixed inset-0 z-40 flex h-dvh flex-col overflow-hidden overscroll-none bg-[#e8eef6] dark:bg-[#0d151d]"
     >
       {/* Header chat ala WhatsApp: kembali, logo, nama, status. */}
       <header className="shrink-0 border-b border-ink/10 bg-white/70 pt-[env(safe-area-inset-top)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70">

@@ -3085,9 +3085,9 @@ export async function restoreChapterVersion(
 
 // --- Manuscript export --------------------------------------------------------
 
-/** PDF/DOC/TXT/MD/EPUB dibuat server dari karya pribadi pemiliknya.
+/** PDF/DOCX/TXT/MD/EPUB dibuat server dari karya pribadi pemiliknya.
  * clear Indonesian message instead of a confusing server error. */
-export type NovelExportFormat = "pdf" | "doc" | "txt" | "md" | "epub";
+export type NovelExportFormat = "pdf" | "docx" | "txt" | "md" | "epub";
 
 /**
  * Absolute export URL. NOTE: the endpoint needs the session, so this
@@ -3156,10 +3156,10 @@ export async function downloadNovelExport(
   slug: string,
   format: NovelExportFormat = "txt",
 ): Promise<{ blob: Blob; filename: string }> {
-  if (!["pdf", "doc", "txt", "md", "epub"].includes(format)) {
+  if (!["pdf", "docx", "txt", "md", "epub"].includes(format)) {
     throw new ApiError(400, {
       error: "invalid_format",
-      message: "Format ekspor belum didukung. Gunakan PDF, DOC, TXT, MD, atau EPUB.",
+      message: "Format ekspor belum didukung. Gunakan PDF, DOCX, TXT, MD, atau EPUB.",
     });
   }
   const { blob, filename } = await authFetchBlob(

@@ -141,6 +141,30 @@ const nextConfig = {
         ],
       },
       {
+        // APK Android dari public/unduh/akspen-rusa.apk.
+        // Content-Type ditegaskan (mime bawaan Next sudah
+        // benar untuk .apk) supaya unduhan dikenali Android,
+        // bukan octet-stream generik. URL tetap antarversi,
+        // jadi jangan cache keras: selalu revalidasi (ETag
+        // statis Next membuat cek ulang murah, 304 bila sama)
+        // supaya versi baru tidak tertahan cache lama.
+        source: "/unduh/akspen-rusa.apk",
+        headers: [
+          {
+            key: "Content-Type",
+            value: "application/vnd.android.package-archive",
+          },
+          {
+            key: "Content-Disposition",
+            value: 'attachment; filename="akspen-rusa.apk"',
+          },
+          {
+            key: "Cache-Control",
+            value: "public, max-age=0, must-revalidate",
+          },
+        ],
+      },
+      {
         // Service worker harus selalu dicek ulang supaya
         // deploy baru tidak tertahan SW lama.
         source: "/sw.js",

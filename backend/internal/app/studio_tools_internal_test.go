@@ -50,28 +50,65 @@ func TestPlainChapterBodyExport(t *testing.T) {
 		`::status:: {"n":"Raka","lv":12,"t":"Ksatria Api","s":[{"k":"HP","v":80,"m":100},{"k":"STR","v":45}]}`
 	txt := plainChapterBody(body, names, false)
 	for _, want := range []string{
-		"Judul Bagian", "Nirmala bertemu Nirmala dan .",
+		"JUDUL BAGIAN", "Nirmala bertemu Nirmala dan .",
 		"Tebal dan miring serta tautan.",
-		"Kontrak\nPasal 1\nPasal 2", "Raka: Halo\ntanpa nama",
-		// Status sheet exports as readable lines, not raw JSON.
-		"Raka Lv. 12 Ksatria Api\nHP 80/100\nSTR 45",
+		// Kotak teks berbingkai, tidak melebur ke paragraf.
+		"┌", "│ Kontrak", "│ Pasal 1", "│ Pasal 2", "└",
+		"│ Raka: Halo", "│ tanpa nama",
+		"│ Raka  Lv. 12", "│ Ksatria Api",
+		"HP   ████████░░  80/100", "STR  45",
 	} {
 		if !strings.Contains(txt, want) {
 			t.Fatalf("txt missing %q:\n%s", want, txt)
 		}
 	}
-	for _, banned := range []string{"[[bible", "::chat::", "::dokumen::", "::status::", "**"} {
+	for _, banned := range []string{"[[bible", "::chat::", "::dokumen::", "::status::", "**",
+		"Ksatria Api HP", "Pasal 2 Raka"} {
 		if strings.Contains(txt, banned) {
 			t.Fatalf("txt still contains %q:\n%s", banned, txt)
 		}
 	}
 	md := plainChapterBody(body, names, true)
-	if !strings.Contains(md, "## Judul Bagian") ||
-		!strings.Contains(md, "**Tebal**") ||
-		!strings.Contains(md, "Raka Lv. 12 Ksatria Api\nHP 80/100\nSTR 45") ||
-		strings.Contains(md, "[[bible") ||
-		strings.Contains(md, "::status::") {
-		t.Fatalf("md rendering wrong:\n%s", md)
+	for _, want := range []string{
+		"### Judul Bagian", "**Tebal**",
+		"> **Kontrak**", "> Pasal 1",
+		"> **Raka:** Halo",
+		"> **Raka  Lv. 12**", "> Ksatria Api",
+		"> HP   ████████░░  80/100",
+	} {
+		if !strings.Contains(md, want) {
+			t.Fatalf("md missing %q:\n%s", want, md)
+		}
+	}
+	for _, banned := range []string{"[[bible", "::status::", "::chat::"} {
+		if strings.Contains(md, banned) {
+			t.Fatalf("md still contains %q:\n%s", banned, md)
+		}
+	}
+
+	// Blok terstruktur: kotak status utuh dengan bar + penampilan.
+	blocks := parseExportBlocks(body, names, false)
+	var status *exportBlock
+	for i := range blocks {
+		if blocks[i].Kind == "status" {
+			status = &blocks[i]
+		}
+	}
+	if status == nil || status.Name != "Raka" || status.Level != "Lv. 12" ||
+		status.Subtitle != "Ksatria Api" || len(status.Stats) != 2 ||
+		!status.Stats[0].HasBar || status.Stats[0].Percent != 80 ||
+		status.Stats[1].HasBar {
+		t.Fatalf("status block wrong: %+v", status)
+	}
+	// Judul bab placeholder runtuh jadi "Bab 1", draf bahasa Indonesia.
+	if got := exportChapterHeading("Bab", 1, "Tanpa Judul", false); got != "Bab 1 (Draf)" {
+		t.Fatalf("heading placeholder = %q", got)
+	}
+	if got := exportChapterHeading("", 2, "Judul bab…", true); got != "Bab 2" {
+		t.Fatalf("heading kosong = %q", got)
+	}
+	if got := exportChapterHeading("Bab", 3, "  Awal   Baru ", true); got != "Bab 3 — Awal Baru" {
+		t.Fatalf("heading judul = %q", got)
 	}
 }
 

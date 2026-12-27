@@ -1,0 +1,11 @@
+ALTER TABLE akspen_home_config DROP COLUMN IF EXISTS hero_button1_label;
+ALTER TABLE akspen_home_config DROP COLUMN IF EXISTS hero_button1_link;
+ALTER TABLE akspen_home_config DROP COLUMN IF EXISTS hero_button1_visible;
+ALTER TABLE akspen_home_config DROP COLUMN IF EXISTS hero_button2_label;
+ALTER TABLE akspen_home_config DROP COLUMN IF EXISTS hero_button2_link;
+ALTER TABLE akspen_home_config DROP COLUMN IF EXISTS hero_button2_visible;
+ALTER TABLE akspen_home_config DROP COLUMN IF EXISTS hero_button3_label;
+ALTER TABLE akspen_home_config DROP COLUMN IF EXISTS hero_button3_link;
+ALTER TABLE akspen_home_config DROP COLUMN IF EXISTS hero_button3_visible;
+ALTER TABLE akspen_home_config DROP COLUMN IF EXISTS hero_animation;
+ALTER TABLE akspen_home_config DROP COLUMN IF EXISTS hero_image_url;

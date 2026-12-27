@@ -16,7 +16,7 @@ UI/menu): novel publik/penerbitan karya, event, koin, saldo,
 pembayaran, payout, marketplace, kontrak, escrow, fanfic,
 komik, audiobook, role kreator lain, Pesan, pengikut/
 mengikuti. Studio Sastra hanya menulis pribadi + ekspor
-PDF/DOC/TXT/MD/EPUB.
+PDF/DOCX/TXT/MD/EPUB.
 
 Repo ini berawal dari clone Novelovia (Next.js + Go +
 PostgreSQL) yang diadaptasi; sebagian mesin lama masih ada
@@ -269,11 +269,15 @@ Batch backend Area A, migrasi `000119_akspen_backend_hardening`
    Caddyfile live tidak disimpan di repo, contohnya di
    `ops/Caddyfile.example`.
 
-## Email (Cloudflare Email Service)
+## Email (Resend, fallback Cloudflare)
 
-Pengiriman email verifikasi + lupa password memakai Cloudflare
-Email Sending API bila env-nya terisi; SMTP lama (`SMTP_*`) tetap
-fallback bila env Cloudflare kosong.
+Pengiriman email verifikasi + lupa password memakai Resend bila
+`RESEND_API_KEY` terisi (key send-only cukup; `RESEND_FROM`
+pengirim, kosong = `EMAIL_FROM`). Resend menolak (domain belum
+terverifikasi/kuota) → fallback Cloudflare Email Sending API,
+lalu SMTP lama (`SMTP_*`). Domain pengirim harus terverifikasi
+di Resend (DKIM/SPF/MX di DNS Cloudflare) sebelum bisa kirim ke
+member umum.
 
 Langkah di Cloudflare (domain `akspenrusa.my.id`):
 
@@ -344,3 +348,19 @@ AKSPEN_EMAIL_WEBHOOK_SECRET=<secret acak panjang, sama dengan worker>
   `go vet ./...` + `go test ./...` dari `backend/` (test integrasi
   butuh `TEST_DATABASE_URL`, tanpa itu mereka skip), frontend
   `npm run typecheck` + `npm run build` dari `frontend/`.
+
+## Aset biner (.b64)
+
+Snapshot push GitHub hanya menerima teks UTF-8, jadi aset biner
+baru disimpan sebagai base64 di samping nama aslinya:
+`frontend/public/hero-akspen.webp.b64`,
+`frontend/public/karakter-hero.webp.b64`,
+`frontend/public/karakter-unduh.webp.b64`, dan
+`frontend/public/unduh/akspen-rusa.apk.b64`.
+Sesudah clone/pull, pulihkan file aslinya:
+
+```bash
+for f in frontend/public/*.webp.b64 frontend/public/unduh/*.apk.b64; do
+  base64 -d "$f" > "${f%.b64}"
+done
+```

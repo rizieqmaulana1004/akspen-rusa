@@ -26,6 +26,8 @@ import { AdminList } from "@/components/AdminList";
 import {
   adminGetAkspenHome,
   adminPutAkspenHome,
+  adminUploadAkspenHeroImage,
+  akspenImageUrl,
   fetchAkspenMaterials,
   type AkspenHomeConfig,
 } from "@/lib/akspen";
@@ -563,10 +565,70 @@ export function AdminBeranda() {
   return (
     <Kotak
       judul="Hero & Section Beranda"
-      keterangan="Pengumuman dan section Beranda: isi, urutan, tampil/sembunyi."
+      keterangan="Background hero, pengumuman, dan section Beranda."
       error={error}
       notice={notice}
     >
+      <div className="mb-4 rounded-[20px] border border-ink/10 bg-white/45 p-4 backdrop-blur dark:border-white/10 dark:bg-black/20">
+        <span className="aks-label">Background Hero Beranda</span>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={config?.hero_image_url ? akspenImageUrl(config.hero_image_url) : "/hero-akspen.webp"} alt="Pratinjau background hero" className="mt-2 aspect-[16/7] w-full rounded-2xl object-cover object-[72%_center]" />
+        <p className="mt-2 text-[13px] leading-5 text-ink/55 dark:text-white/55">Gambar lebar, tokoh utama di kanan. Tulisan tampil di kiri. Kosong memakai gambar bawaan.</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <label className={`${btn} cursor-pointer bg-ice-calm text-white ring-ice-calm hover:bg-ice-calmHover`}>
+            {busy === "hero" ? "Mengunggah…" : "Upload Background"}
+            <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={busy === "hero" || !config}
+              onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (!file || !config) return;
+                void jalan("hero", async () => { const url = await adminUploadAkspenHeroImage(file); const saved = await adminPutAkspenHome({ ...config, hero_image_url: url }); setConfig(saved); setNotice("Background hero tersimpan."); }, "Background hero gagal diunggah."); }} />
+          </label>
+          {config?.hero_image_url ? <button type="button" disabled={busy === "hero"} className={btnNetral}
+            onClick={() => void jalan("hero", async () => { const saved = await adminPutAkspenHome({ ...config, hero_image_url: "" }); setConfig(saved); setNotice("Background hero kembali ke bawaan."); }, "Background hero gagal direset.")}>Pakai Bawaan</button> : null}
+        </div>
+        <span className="aks-label mt-4 block">Tulisan & Tombol Hero</span>
+        <div className="mt-2 grid gap-3">
+          <label className="block"><span className="aks-label">Judul hero</span>
+            <input className="aks-input" value={config?.hero_title ?? ""} placeholder="Belajar menulis, selangkah demi selangkah." disabled={!config}
+              onChange={(e) => config && setConfig({ ...config, hero_title: e.target.value })} /></label>
+          <label className="block"><span className="aks-label">Teks hero</span>
+            <textarea className="aks-input" rows={2} value={config?.hero_text ?? ""} placeholder="Materi, jalur badge, dan praktik buat belajar menulis." disabled={!config}
+              onChange={(e) => config && setConfig({ ...config, hero_text: e.target.value })} /></label>
+          {([1,2,3] as const).map((n) => {
+            const labelKey = `hero_button${n}_label` as const;
+            const linkKey = `hero_button${n}_link` as const;
+            const visibleKey = `hero_button${n}_visible` as const;
+            const defaults = [["Mulai dari Materi","/materi"],["Studio Sastra","/studio/writer"],["Tools Belajar","/tools"]][n-1];
+            return (
+              <div key={n} className="grid gap-2 rounded-2xl border border-ink/10 p-3 dark:border-white/10 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                <label className="block"><span className="aks-label">Tombol {n}</span>
+                  <input className="aks-input" value={config?.[labelKey] ?? ""} placeholder={defaults[0]} disabled={!config}
+                    onChange={(e) => config && setConfig({ ...config, [labelKey]: e.target.value })} /></label>
+                <label className="block"><span className="aks-label">Link tombol {n}</span>
+                  <input className="aks-input" value={config?.[linkKey] ?? ""} placeholder={defaults[1]} disabled={!config}
+                    onChange={(e) => config && setConfig({ ...config, [linkKey]: e.target.value })} /></label>
+                <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-semibold">
+                  <input type="checkbox" checked={config?.[visibleKey] !== false} disabled={!config}
+                    onChange={(e) => config && setConfig({ ...config, [visibleKey]: e.target.checked })} /> Tampil
+                </label>
+              </div>
+            );
+          })}
+          <button type="button" disabled={busy === "hero" || !config} className={`${btn} justify-self-start bg-ice-calm text-white ring-ice-calm hover:bg-ice-calmHover`}
+            onClick={() => { if (!config) return; void jalan("hero", async () => { const saved = await adminPutAkspenHome(config); setConfig(saved); setNotice("Tulisan dan tombol hero tersimpan."); }, "Hero gagal disimpan."); }}>
+            {busy === "hero" ? "Menyimpan…" : "Simpan Tulisan & Tombol"}
+          </button>
+        </div>
+        <span className="aks-label mt-4 block">Animasi Hero</span>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {[["sakura","Sakura"],["hujan","Hujan"],["salju","Salju"],["bintang","Bintang"],["kembang-api","Kembang Api"],["mati","Mati"]].map(([value,label]) => (
+            <button key={value} type="button" disabled={busy === "hero" || !config}
+              className={`${btn} ${(config?.hero_animation || "sakura") === value ? "bg-ice-calm text-white ring-ice-calm" : "bg-white/70 text-ink/70 ring-ink/10 dark:bg-white/[0.08] dark:text-white/70 dark:ring-white/15"}`}
+              onClick={() => { if (!config) return; void jalan("hero", async () => { const saved = await adminPutAkspenHome({ ...config, hero_animation: value }); setConfig(saved); setNotice(`Animasi hero: ${label}.`); }, "Animasi hero gagal disimpan."); }}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="rounded-[20px] border border-ink/10 bg-white/45 p-4 backdrop-blur dark:border-white/10 dark:bg-black/20">
         <label className="block">
           <span className="aks-label">Teks pengumuman</span>

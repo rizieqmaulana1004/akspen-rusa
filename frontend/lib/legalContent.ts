@@ -77,7 +77,7 @@ const termsId: LegalDocument = {
     {
       heading: "5. Studio Sastra dan karya Anda",
       paragraphs: [
-        "Studio Sastra adalah ruang menulis pribadi. Tulisan Anda di dalamnya hanya dapat dilihat oleh Anda sendiri: tidak diterbitkan, tidak ditampilkan kepada anggota lain, dan tidak dijual di dalam platform. Anda dapat mengekspornya kapan saja ke PDF, DOC, TXT, MD, atau EPUB.",
+        "Studio Sastra adalah ruang menulis pribadi. Tulisan Anda di dalamnya hanya dapat dilihat oleh Anda sendiri: tidak diterbitkan, tidak ditampilkan kepada anggota lain, dan tidak dijual di dalam platform. Anda dapat mengekspornya kapan saja ke PDF, DOCX, TXT, MD, atau EPUB.",
         "Hak cipta atas tulisan yang Anda buat tetap milik Anda sepenuhnya. AKSPEN RUSA hanya menyimpannya agar dapat Anda buka kembali, dan tidak mengklaim hak apa pun atas karya tersebut.",
         "Anda menjamin bahwa tulisan yang Anda simpan dan kirimkan sebagai jawaban praktik adalah karya Anda sendiri, atau Anda berhak menggunakannya. Plagiarisme dilarang.",
       ],

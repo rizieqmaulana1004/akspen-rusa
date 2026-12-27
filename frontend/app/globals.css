@@ -1618,6 +1618,38 @@
     opacity: 0.09;
     animation: aks-hero-pulse 3.2s ease-in-out infinite;
   }
+  .aks-hero-character {
+    animation: aks-hero-float 4.8s ease-in-out infinite;
+    will-change: transform;
+  }
+  @keyframes aks-hero-float {
+    0%, 100% { transform: translateY(0) rotate(-0.6deg); }
+    50% { transform: translateY(-7px) rotate(0.6deg); }
+  }
+  .aks-sakura-petal {
+    position: absolute;
+    top: -18px;
+    border-radius: 90% 0 90% 0;
+    background: rgba(255, 183, 213, 0.78);
+    box-shadow: inset -2px -2px 4px rgba(244, 114, 182, 0.28);
+    animation: aks-sakura-fall 8.5s linear infinite;
+    will-change: transform, opacity;
+  }
+  @keyframes aks-sakura-fall {
+    0% { transform: translate3d(0, -18px, 0) rotate(0deg); opacity: 0; }
+    10% { opacity: 0.9; }
+    55% { transform: translate3d(26px, 190px, 0) rotate(210deg); }
+    100% { transform: translate3d(-14px, 390px, 0) rotate(390deg); opacity: 0; }
+  }
+
+  .aks-hero-rain { position:absolute; top:-30px; width:2px; height:22px; border-radius:999px; background:rgba(125,211,252,.75); transform:rotate(12deg); animation:aks-hero-rain 1.15s linear infinite; }
+  @keyframes aks-hero-rain { to { transform:translate3d(-28px,430px,0) rotate(12deg); opacity:.15; } }
+  .aks-hero-snow { position:absolute; top:-12px; border-radius:999px; background:rgba(255,255,255,.92); box-shadow:0 0 8px rgba(186,230,253,.9); animation:aks-hero-snow 7s linear infinite; }
+  @keyframes aks-hero-snow { 0%{transform:translate3d(0,-12px,0);opacity:0} 12%{opacity:.95} 55%{transform:translate3d(22px,200px,0)} 100%{transform:translate3d(-16px,410px,0);opacity:0} }
+  .aks-hero-star { position:absolute; border-radius:999px; background:#fff; box-shadow:0 0 10px 2px rgba(186,230,253,.85); animation:aks-hero-star 2.6s ease-in-out infinite; }
+  @keyframes aks-hero-star { 0%,100%{opacity:.25;transform:scale(.7)} 50%{opacity:1;transform:scale(1.35)} }
+  .aks-hero-firework { position:absolute; width:7px; height:7px; border-radius:999px; background:#fde68a; box-shadow:0 -34px 0 -2px #f9a8d4,24px -24px 0 -2px #7dd3fc,34px 0 0 -2px #fde68a,24px 24px 0 -2px #86efac,0 34px 0 -2px #f9a8d4,-24px 24px 0 -2px #7dd3fc,-34px 0 0 -2px #fde68a,-24px -24px 0 -2px #c4b5fd; animation:aks-hero-firework 2.8s ease-out infinite; }
+  @keyframes aks-hero-firework { 0%{opacity:0;transform:scale(.25)} 18%{opacity:1} 55%{opacity:.9;transform:scale(1)} 100%{opacity:0;transform:scale(1.25) translateY(12px)} }
   @keyframes aks-hero-pulse {
     0%,
     100% {
@@ -2050,6 +2082,12 @@
     .aks-shake,
     .aks-pop,
     .aks-hero-emblem,
+    .aks-hero-character,
+    .aks-sakura-petal,
+    .aks-hero-rain,
+    .aks-hero-snow,
+    .aks-hero-star,
+    .aks-hero-firework,
     .aks-skeleton::after,
     .aks-sheet-in,
     .aks-slide-left-in,

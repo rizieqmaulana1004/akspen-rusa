@@ -653,6 +653,17 @@ type akspenHomeConfig struct {
 	HeroText              string              `json:"hero_text"`
 	HeroNovelSlug         string              `json:"hero_novel_slug"`
 	HeroMaterialSlug      string              `json:"hero_material_slug"`
+	HeroImageURL          string              `json:"hero_image_url"`
+	HeroAnimation         string              `json:"hero_animation"`
+	HeroButton1Label      string              `json:"hero_button1_label"`
+	HeroButton1Link       string              `json:"hero_button1_link"`
+	HeroButton1Visible    bool                `json:"hero_button1_visible"`
+	HeroButton2Label      string              `json:"hero_button2_label"`
+	HeroButton2Link       string              `json:"hero_button2_link"`
+	HeroButton2Visible    bool                `json:"hero_button2_visible"`
+	HeroButton3Label      string              `json:"hero_button3_label"`
+	HeroButton3Link       string              `json:"hero_button3_link"`
+	HeroButton3Visible    bool                `json:"hero_button3_visible"`
 	Announcement          string              `json:"announcement"`
 	AnnouncementVisible   bool                `json:"announcement_visible"`
 	EventTitle            string              `json:"event_title"`
@@ -665,7 +676,7 @@ type akspenHomeConfig struct {
 }
 
 const akspenHomeCols = `hero_title, hero_text, hero_novel_slug,
-	hero_material_slug, announcement, announcement_visible,
+	hero_material_slug, hero_image_url, hero_animation, hero_button1_label, hero_button1_link, hero_button1_visible, hero_button2_label, hero_button2_link, hero_button2_visible, hero_button3_label, hero_button3_link, hero_button3_visible, announcement, announcement_visible,
 	event_title, event_text, event_visible,
 	featured_material_slugs, featured_novel_slugs, sections, updated_at`
 
@@ -673,7 +684,7 @@ func scanAkspenHome(row pgx.Row) (akspenHomeConfig, error) {
 	var c akspenHomeConfig
 	var sections []byte
 	err := row.Scan(&c.HeroTitle, &c.HeroText, &c.HeroNovelSlug,
-		&c.HeroMaterialSlug, &c.Announcement, &c.AnnouncementVisible,
+		&c.HeroMaterialSlug, &c.HeroImageURL, &c.HeroAnimation, &c.HeroButton1Label, &c.HeroButton1Link, &c.HeroButton1Visible, &c.HeroButton2Label, &c.HeroButton2Link, &c.HeroButton2Visible, &c.HeroButton3Label, &c.HeroButton3Link, &c.HeroButton3Visible, &c.Announcement, &c.AnnouncementVisible,
 		&c.EventTitle, &c.EventText, &c.EventVisible,
 		&c.FeaturedMaterialSlugs, &c.FeaturedNovelSlugs, &sections,
 		&c.UpdatedAt)
@@ -709,7 +720,25 @@ func (s *server) getAkspenHome(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"config": c})
 }
 
+var akspenHeroImageRe = regexp.MustCompile(`^/uploads/banners/[a-f0-9]{32}\.(jpg|png|webp)$`)
+
 func validateAkspenHome(c *akspenHomeConfig) string {
+	if c.HeroImageURL != "" && !akspenHeroImageRe.MatchString(c.HeroImageURL) {
+		return "invalid_hero_image"
+	}
+	for _, b := range [][2]string{{c.HeroButton1Label, c.HeroButton1Link}, {c.HeroButton2Label, c.HeroButton2Link}, {c.HeroButton3Label, c.HeroButton3Link}} {
+		if utf8.RuneCountInString(b[0]) > 40 || len(b[1]) > 300 {
+			return "invalid_hero_button"
+		}
+		if b[1] != "" && !strings.HasPrefix(b[1], "https://") && !(strings.HasPrefix(b[1], "/") && !strings.HasPrefix(b[1], "//")) {
+			return "invalid_hero_button"
+		}
+	}
+	switch c.HeroAnimation {
+	case "", "sakura", "hujan", "salju", "bintang", "kembang-api", "mati":
+	default:
+		return "invalid_hero_animation"
+	}
 	if utf8.RuneCountInString(c.HeroTitle) > 160 ||
 		utf8.RuneCountInString(c.HeroText) > 600 ||
 		utf8.RuneCountInString(c.Announcement) > 600 ||
@@ -751,6 +780,17 @@ func (s *server) adminPutAkspenHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.HeroTitle = strings.TrimSpace(c.HeroTitle)
+	c.HeroImageURL = strings.TrimSpace(c.HeroImageURL)
+	c.HeroAnimation = strings.TrimSpace(c.HeroAnimation)
+	c.HeroButton1Label = strings.TrimSpace(c.HeroButton1Label)
+	c.HeroButton1Link = strings.TrimSpace(c.HeroButton1Link)
+	c.HeroButton2Label = strings.TrimSpace(c.HeroButton2Label)
+	c.HeroButton2Link = strings.TrimSpace(c.HeroButton2Link)
+	c.HeroButton3Label = strings.TrimSpace(c.HeroButton3Label)
+	c.HeroButton3Link = strings.TrimSpace(c.HeroButton3Link)
+	if c.HeroAnimation == "" {
+		c.HeroAnimation = "sakura"
+	}
 	c.HeroText = strings.TrimSpace(c.HeroText)
 	if code := validateAkspenHome(&c); code != "" {
 		writeError(w, http.StatusBadRequest, code)
@@ -760,14 +800,19 @@ func (s *server) adminPutAkspenHome(w http.ResponseWriter, r *http.Request) {
 	updated, err := scanAkspenHome(s.pool.QueryRow(r.Context(),
 		`INSERT INTO akspen_home_config
 		   (id,hero_title,hero_text,hero_novel_slug,hero_material_slug,
-		    announcement,announcement_visible,event_title,event_text,
+		    hero_image_url,hero_animation,hero_button1_label,hero_button1_link,hero_button1_visible,hero_button2_label,hero_button2_link,hero_button2_visible,hero_button3_label,hero_button3_link,hero_button3_visible,announcement,announcement_visible,event_title,event_text,
 		    event_visible,featured_material_slugs,featured_novel_slugs,
 		    sections,updated_by,updated_at)
-		 VALUES (1,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,now())
+		 VALUES (1,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,now())
 		 ON CONFLICT (id) DO UPDATE SET
 		   hero_title=EXCLUDED.hero_title, hero_text=EXCLUDED.hero_text,
 		   hero_novel_slug=EXCLUDED.hero_novel_slug,
 		   hero_material_slug=EXCLUDED.hero_material_slug,
+		   hero_image_url=EXCLUDED.hero_image_url,
+		   hero_animation=EXCLUDED.hero_animation,
+		   hero_button1_label=EXCLUDED.hero_button1_label, hero_button1_link=EXCLUDED.hero_button1_link, hero_button1_visible=EXCLUDED.hero_button1_visible,
+		   hero_button2_label=EXCLUDED.hero_button2_label, hero_button2_link=EXCLUDED.hero_button2_link, hero_button2_visible=EXCLUDED.hero_button2_visible,
+		   hero_button3_label=EXCLUDED.hero_button3_label, hero_button3_link=EXCLUDED.hero_button3_link, hero_button3_visible=EXCLUDED.hero_button3_visible,
 		   announcement=EXCLUDED.announcement,
 		   announcement_visible=EXCLUDED.announcement_visible,
 		   event_title=EXCLUDED.event_title, event_text=EXCLUDED.event_text,
@@ -778,7 +823,7 @@ func (s *server) adminPutAkspenHome(w http.ResponseWriter, r *http.Request) {
 		   updated_at=now()
 		 RETURNING `+akspenHomeCols,
 		c.HeroTitle, c.HeroText, c.HeroNovelSlug, c.HeroMaterialSlug,
-		c.Announcement, c.AnnouncementVisible, c.EventTitle, c.EventText,
+		c.HeroImageURL, c.HeroAnimation, c.HeroButton1Label, c.HeroButton1Link, c.HeroButton1Visible, c.HeroButton2Label, c.HeroButton2Link, c.HeroButton2Visible, c.HeroButton3Label, c.HeroButton3Link, c.HeroButton3Visible, c.Announcement, c.AnnouncementVisible, c.EventTitle, c.EventText,
 		c.EventVisible, c.FeaturedMaterialSlugs, c.FeaturedNovelSlugs,
 		sections, u.ID))
 	if err != nil {
@@ -786,4 +831,18 @@ func (s *server) adminPutAkspenHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"config": updated})
+}
+
+// uploadAkspenHeroImage: POST /admin/akspen-home/hero-image —
+// unggah background hero Beranda (izin bidang Beranda).
+func (s *server) uploadAkspenHeroImage(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionHeroManage) {
+		return
+	}
+	path, ok := s.saveImageUpload(w, r, "image", "banners")
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"image_url": path})
 }

@@ -2,6 +2,8 @@
 // fails without a connection. Deliberately static and content-free:
 // chapter text is never cached (paywall / anti-scraping), so offline
 // reading is not promised here.
+import { OfflineLocalList } from "@/components/OfflineLocalList";
+
 export default function OfflinePage() {
   return (
     <div className="pb-4 pt-16">
@@ -16,6 +18,7 @@ export default function OfflinePage() {
         <a href="/" className="aks-btn-primary mt-5">
           Coba Lagi
         </a>
+        <OfflineLocalList />
       </div>
     </div>
   );

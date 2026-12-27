@@ -22,6 +22,11 @@ const legacyConfig: AkspenHomeConfig = {
   hero_text: "Rumah komunitas kepenulisan dan bahasa.",
   hero_novel_slug: "novel-hero",
   hero_material_slug: "pov-ruangan",
+  hero_animation: "sakura",
+  hero_button1_label: "", hero_button1_link: "", hero_button1_visible: true,
+  hero_button2_label: "", hero_button2_link: "", hero_button2_visible: true,
+  hero_button3_label: "", hero_button3_link: "", hero_button3_visible: true,
+  hero_image_url: "/uploads/banners/0123456789abcdef0123456789abcdef.webp",
   announcement: "Pendaftaran member dibuka.",
   announcement_visible: true,
   event_title: "Tantangan Dialog 7 Hari",
@@ -39,8 +44,8 @@ const legacyConfig: AkspenHomeConfig = {
 
 test("config lama: welcome + materi + novel dibuang, sisanya utuh", () => {
   const config = normalizeAkspenHomeConfig(legacyConfig);
-  assert.equal(config.hero_title, "");
-  assert.equal(config.hero_text, "");
+  assert.equal(config.hero_title, "Selamat datang di AKSPEN RUSA");
+  assert.ok(config.hero_text.length > 0);
   assert.equal(config.hero_novel_slug, "");
   assert.equal(config.hero_material_slug, "");
   assert.deepEqual(config.featured_material_slugs, []);
@@ -113,8 +118,6 @@ test("admin Beranda tidak menawarkan field mati", () => {
     "Slug materi hero",
     "Slug novel hero",
     "Materi pilihan",
-    "hero_title",
-    "hero_text",
     "hero_novel_slug",
     "hero_material_slug",
     "featured_material_slugs",

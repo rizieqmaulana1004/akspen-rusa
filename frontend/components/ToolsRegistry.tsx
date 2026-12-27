@@ -5,15 +5,11 @@
 
 import Link from "@/components/LocaleLink";
 import { useEffect, useState, type ReactNode } from "react";
-import { API_URL, authFetch } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
+import { API_URL } from "@/lib/api";
 import {
-  clearGuestToolSaves, clearPendingFlashcards, fuzzyFilter,
-  loadGuestToolSaves, loadPendingFlashcards, loadToolFavorites,
-  loadToolHistory, recordToolVisit, saveToolFavorites,
-  toggleFavorite, toolSavesClaimPayload,
+  fuzzyFilter, loadToolFavorites, loadToolHistory, recordToolVisit,
+  saveToolFavorites, toggleFavorite,
 } from "@/lib/toolShell";
-import { createFlashcard } from "@/lib/flashcard";
 import { TOOL_CATEGORIES, TOOL_OPTIONS, type ToolCategory } from "@/lib/toolsList";
 import { ToolFilterBar } from "@/components/ToolFilter";
 import { EjaanSection, KbbiSection } from "@/components/KbbiTools";
@@ -182,37 +178,8 @@ function ToolCard({ tool, favorite, onToggleFavorite }: {
   );
 }
 
-// Hasil tamu terbawa login: klaim simpan hasil + pending
-// flashcard + sinkron favorit sekali sesudah login.
-function useGuestClaim() {
-  const { user } = useAuth();
-  useEffect(() => {
-    if (!user) return;
-    const saves = loadGuestToolSaves();
-    if (saves.length > 0) {
-      authFetch("/api/v1/akspen-tool-saves/claim", {
-        method: "POST",
-        body: JSON.stringify(toolSavesClaimPayload(saves)),
-      }).then(() => clearGuestToolSaves()).catch(() => {});
-    }
-    const pending = loadPendingFlashcards();
-    if (pending.length > 0) {
-      Promise.allSettled(pending.map((c) => createFlashcard({
-        language: c.language, word: c.word, meaning: c.meaning,
-        example: c.example,
-        source: (c.source as "kamus") || "kamus",
-      }))).then(() => clearPendingFlashcards());
-    }
-    for (const slug of loadToolFavorites()) {
-      authFetch(`/api/v1/akspen-tool-favorites/${slug}`,
-        { method: "PUT" }).catch(() => {});
-    }
-  }, [user]);
-}
-
 export function ToolsIndex() {
   const tools = useToolsConfig();
-  useGuestClaim();
   const [query, setQuery] = useState("");
   // "" = Semua Kategori (bawaan, tidak dihitung filter aktif).
   const [categoryFilter, setCategoryFilter] = useState<string>("");
@@ -353,7 +320,6 @@ export function ToolsIndex() {
 
 export function ToolPage({ slug }: { slug: string }) {
   const tools = useToolsConfig();
-  useGuestClaim();
   useEffect(() => { recordToolVisit(slug); }, [slug]);
   const tool = tools.find((t) => t.slug === slug);
   if (!tool) {

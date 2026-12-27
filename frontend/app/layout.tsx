@@ -6,8 +6,10 @@ import { ConfirmProvider } from "@/components/ConfirmDialog";
 import { DropdownDismiss } from "@/components/DropdownDismiss";
 import { ChunkRecovery } from "@/components/ChunkRecovery";
 import { PwaRegister } from "@/components/PwaRegister";
+import { PwaSplash } from "@/components/PwaSplash";
 import { MustChangePasswordGate } from "@/components/MustChangePasswordGate";
 import { LazyPengumumanPopup } from "@/components/LazyPengumumanPopup";
+import { FloatingUnduhButton } from "@/components/FloatingUnduhButton";
 import { ScraperDeterrent } from "@/components/ScraperDeterrent";
 import { SCRAPER_NOTICE_HTML } from "@/lib/scraperDeterrent";
 import { AuthProvider } from "@/lib/auth";
@@ -48,7 +50,14 @@ const reader = Newsreader({
 // canonical here: it would point every page at home; pages with
 // a canonical (novel, legal) declare their own bare one. No
 // hreflang alternates: there is no other language version.
-export async function generateMetadata(): Promise<Metadata> {
+// SINKRON, jangan async: fungsi ini tidak meng-await apa pun,
+// dan versi async membuat Next men-stream metadata (title,
+// description, link manifest, ikon) ke <body> alih-alih <head>.
+// Chrome mengabaikan <link rel="manifest"> di body, jadi PWA
+// tidak terdeteksi installable ("aplikasi tidak dapat
+// diinstal" di Chrome Android, 2026-12-27; terbukti via CDP
+// Page.getInstallabilityErrors = no-manifest).
+export function generateMetadata(): Metadata {
   const t = dictionaries.id;
   return {
     // Resolves relative canonical/OG URLs against the real origin
@@ -69,7 +78,10 @@ export async function generateMetadata(): Promise<Metadata> {
       "tools belajar",
       "KBBI",
     ],
-    manifest: "/manifest.webmanifest",
+    // manifest: TIDAK di sini — link-nya ditulis eksplisit di
+    // <head> manual di bawah supaya selalu di head walau
+    // metadata halaman anak di-stream async (manifest di body
+    // diabaikan Chrome, PWA jadi tidak installable).
     appleWebApp: { capable: true, title: "AKSPEN RUSA", statusBarStyle: "default" },
     // Ikon eksplisit semua ukuran: Google Search mengambil
     // favicon PNG kelipatan 48px (dulu cuma icon.svg +
@@ -149,6 +161,11 @@ const themeInitScript = `(function(){try{var ck=function(n){var m=document.cooki
 // lib/chunkRecovery) fetches a consistent HTML + chunk pair.
 const hydrationGuardScript = `(function(){try{window.addEventListener("error",function(e){var m=String((e&&e.message)||"");if(!/Minified React error #(418|423|425)\\b|Hydration failed|server rendered HTML didn't match|Text content does not match/i.test(m))return;try{var k="novelovia_chunk_reload_at";var last=Number(sessionStorage.getItem(k)||0);if(last&&Date.now()-last<30000)return;sessionStorage.setItem(k,String(Date.now()));}catch(_){}location.reload();},true);}catch(_){}})();`;
 
+// Splash sekali per sesi: tandai sebelum paint pertama kalau
+// sesi ini sudah pernah splash, supaya overlay-nya tidak
+// berkedip di muat ulang berikutnya (lihat PwaSplash).
+const splashGuardScript = `(function(){try{if(sessionStorage.getItem("akspen-splash-shown")==="1"){document.documentElement.classList.add("akspen-splash-done");}}catch(e){}})();`;
+
 // JSON-LD dasar buat Google: organisasi + situs, URL apex
 // kanonis (SITE_URL), tanpa data pribadi/member apa pun.
 const siteJsonLd = {
@@ -208,6 +225,7 @@ export default async function RootLayout({
       className={`${body.variable} ${reader.variable}`}
     >
       <head>
+        <link rel="manifest" href="/manifest.webmanifest" />
         <meta name="google" content="notranslate" />
         <script
           type="application/ld+json"
@@ -215,6 +233,7 @@ export default async function RootLayout({
             __html: JSON.stringify(siteJsonLd).replace(/</g, "\\u003c"),
           }}
         />
+        <script dangerouslySetInnerHTML={{ __html: splashGuardScript }} />
         <script dangerouslySetInnerHTML={{ __html: hydrationGuardScript }} />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         {/* Scroll-reveal starts hidden; keep content visible without JS. */}
@@ -236,11 +255,13 @@ export default async function RootLayout({
             <LibraryProvider>
                 <ConfirmProvider>
                   <DropdownDismiss />
+                  <PwaSplash />
                   <PwaRegister />
                   <ChunkRecovery />
                   <MustChangePasswordGate>
                     <LazyPengumumanPopup />
                     <AppShell>{children}</AppShell>
+                    <FloatingUnduhButton />
                   </MustChangePasswordGate>
                 </ConfirmProvider>
             </LibraryProvider>

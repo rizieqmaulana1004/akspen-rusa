@@ -267,6 +267,10 @@ export function queueGuestFlashcard(card: PendingFlashcard): void {
     queuePendingFlashcard(loadPendingFlashcards(), card)));
 }
 
+export function savePendingFlashcards(cards: PendingFlashcard[]): void {
+  writeKey(PENDING_FLASHCARDS_KEY, JSON.stringify(cards));
+}
+
 export function clearPendingFlashcards(): void {
   try {
     window.localStorage.removeItem(PENDING_FLASHCARDS_KEY);

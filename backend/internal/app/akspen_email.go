@@ -54,6 +54,9 @@ func validEmailAddress(v string) bool {
 
 func (s *server) adminEmailStatus(w http.ResponseWriter, r *http.Request) {
 	cf, sending := loadCloudflareMailerConfig()
+	if rs, ok := loadResendMailerConfig(); ok {
+		cf.from, sending = rs.from, true
+	}
 	_, routing := loadCloudflareRoutingConfig()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"from": cf.from, "sending_configured": sending,
@@ -81,15 +84,22 @@ func (s *server) adminSendEmail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
-	cf, ok := loadCloudflareMailerConfig()
-	if !ok {
+	// Pengiriman lewat rantai mailer yang sama dengan email
+	// verifikasi: Resend, lalu Cloudflare, lalu SMTP.
+	fromAddress := envelopeAddress(strings.TrimSpace(os.Getenv("EMAIL_FROM")))
+	if rs, ok := loadResendMailerConfig(); ok {
+		fromAddress = rs.from
+	} else if cf, ok := loadCloudflareMailerConfig(); ok {
+		fromAddress = cf.from
+	}
+	if fromAddress == "" {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
 			"error":   "email_not_configured",
-			"message": "Cloudflare Email Sending belum diisi di backend/.env (CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_EMAIL_API_TOKEN, EMAIL_FROM).",
+			"message": "Pengiriman email belum diisi di backend/.env (RESEND_API_KEY atau CLOUDFLARE_EMAIL_API_TOKEN, plus EMAIL_FROM).",
 		})
 		return
 	}
-	sendErr := sendMailCloudflare(r.Context(), cf, body.To, body.Subject, body.Body)
+	sendErr := sendMail(r.Context(), body.To, body.Subject, body.Body)
 	status, errText := "sent", ""
 	if sendErr != nil {
 		status, errText = "failed", sendErr.Error()
@@ -97,7 +107,7 @@ func (s *server) adminSendEmail(w http.ResponseWriter, r *http.Request) {
 	msg, err := scanAkspenEmail(s.pool.QueryRow(r.Context(),
 		`INSERT INTO akspen_emails(direction,from_address,to_address,subject,body,is_read,status,error,created_by)
 		 VALUES('out',$1,$2,$3,$4,true,$5,$6,$7) RETURNING `+akspenEmailCols,
-		cf.from, body.To, body.Subject, body.Body, status, errText, u.ID))
+		fromAddress, body.To, body.Subject, body.Body, status, errText, u.ID))
 	if err != nil {
 		s.serverError(w, err)
 		return

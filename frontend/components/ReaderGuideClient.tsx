@@ -68,7 +68,7 @@ const CONTENT: GuideContent = {
         "Setelah belajar, menulislah. Studio Sastra adalah ruang pribadi untuk menuangkan hasil belajar Anda.",
       bullets: [
         "**Satu halaman, dua keperluan.** Masuklah melalui tombol Nulis. Di dalamnya terdapat Lanjutkan Menulis dan Kelola Karya, tanpa perlu berpindah halaman.",
-        "**Tulisan Anda bersifat pribadi.** Karya Anda tidak diterbitkan dan tidak dapat dilihat anggota lain. Anda dapat mengekspornya kapan saja ke PDF, DOC, TXT, MD, atau EPUB.",
+        "**Tulisan Anda bersifat pribadi.** Karya Anda tidak diterbitkan dan tidak dapat dilihat anggota lain. Anda dapat mengekspornya kapan saja ke PDF, DOCX, TXT, MD, atau EPUB.",
         "**Panduan editor tersendiri.** Perintah simbol, dialog, Tokoh & Kata, Kerangka, dan alat bantu menulis lainnya tidak dibahas di sini; seluruhnya berada pada Panduan Editor yang terpisah.",
       ],
     },

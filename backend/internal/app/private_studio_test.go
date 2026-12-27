@@ -34,22 +34,67 @@ func TestChapterPublishIntent(t *testing.T) {
 }
 
 func TestManuscriptExportFormats(t *testing.T) {
+	// Persis keluhan screenshot: narasi, kotak status sand-gelap,
+	// lalu dialog — kotak tidak boleh melebur ke paragraf.
+	body := "Ini adalah contoh, “djjbbskkd.”\n" +
+		`::status:: {"c":"sand","m":"dark","n":"Nama Tokoh","lv":1,"t":"Kelas / Gelar","s":[{"k":"HP","v":100,"m":100},{"k":"MP","v":50,"m":50},{"k":"STR","v":10},{"k":"AGI","v":10},{"k":"INT","v":10}]}` + "\n" +
+		"“Aku gapapa kok,” jawab Elsa.\n\nParagraf pertama <bukan> & \"kutip\"."
 	chapters := []exportChapterData{
-		{Heading: "Bab 1 - Awal", Body: "Paragraf pertama <bukan> & \"kutip\".\n\nParagraf kedua — dengan tanda pisah."},
-		{Heading: "Bab 2 - Lanjut", Body: "Isi bab kedua."},
+		{Heading: exportChapterHeading("Bab", 1, "Tanpa Judul", false),
+			Blocks: parseExportBlocks(body, nil, false)},
+		{Heading: "Bab 2 — Lanjut", Body: "Isi bab kedua."},
 	}
-	pdf := buildManuscriptPDF("Judul <Karya>", "Penulis", chapters)
+	pdf := buildManuscriptPDF("Misi Ini", "Penulis", chapters)
 	if !bytes.HasPrefix(pdf, []byte("%PDF-")) || !bytes.Contains(pdf, []byte("%%EOF")) {
 		t.Fatal("pdf tidak valid secara struktur dasar")
 	}
-	if !bytes.Contains(pdf, []byte("Bab 1 - Awal")) {
-		t.Fatal("pdf tidak memuat heading bab")
+	for _, want := range []string{
+		`BAB 1 \(DRAF\)`, "Nama Tokoh", "Lv. 1", "Kelas / Gelar",
+		"HP", "100/100", "MP", "50/50", "STR", "Aku gapapa kok",
+		// Latar kartu sand-gelap #2e2417 + bar aksen #c8a165
+		// digambar vektor, bukan teks polos.
+		"0.180 0.141 0.090 rg", "0.784 0.631 0.396 rg",
+	} {
+		if !bytes.Contains(pdf, []byte(want)) {
+			t.Fatalf("pdf tidak memuat %q", want)
+		}
 	}
-	doc := string(buildManuscriptDOC("Judul <Karya>", "Penulis", chapters))
-	if !strings.Contains(doc, "Judul &lt;Karya&gt;") ||
-		!strings.Contains(doc, "Bab 2 - Lanjut") ||
-		strings.Contains(doc, "<bukan>") {
-		t.Fatal("doc tidak ter-escape / tidak lengkap")
+	if bytes.Contains(pdf, []byte("Tanpa Judul")) ||
+		bytes.Contains(pdf, []byte("Kelas / Gelar HP")) {
+		t.Fatal("pdf heading/kotak masih berantakan")
+	}
+	docx, err := buildManuscriptDOCX("Judul <Karya>", "Penulis", chapters)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dzr, err := zip.NewReader(bytes.NewReader(docx), int64(len(docx)))
+	if err != nil {
+		t.Fatal("docx bukan zip OpenXML:", err)
+	}
+	doc := ""
+	for _, f := range dzr.File {
+		if f.Name == "word/document.xml" {
+			rc, _ := f.Open()
+			raw, _ := io.ReadAll(rc)
+			_ = rc.Close()
+			doc = string(raw)
+		}
+	}
+	if doc == "" {
+		t.Fatal("docx kehilangan word/document.xml")
+	}
+	for _, want := range []string{
+		"Judul &lt;Karya&gt;", "BAB 1 (DRAF)", "BAB 2 — LANJUT",
+		`w:fill="2e2417"`, `w:fill="c8a165"`, "Nama Tokoh",
+		"Kelas / Gelar", "100/100",
+	} {
+		if !strings.Contains(doc, want) {
+			t.Fatalf("docx tidak memuat %q", want)
+		}
+	}
+	if strings.Contains(doc, "<bukan>") ||
+		strings.Contains(doc, "Kelas / Gelar HP") {
+		t.Fatal("docx tidak ter-escape / kotak melebur")
 	}
 	epub, err := buildManuscriptEPUB("Judul <Karya>", "Penulis", "novel-1", chapters)
 	if err != nil {
@@ -85,6 +130,17 @@ func TestManuscriptExportFormats(t *testing.T) {
 	}
 	if !strings.Contains(chapterBody, "&lt;bukan&gt;") {
 		t.Fatal("epub chapter tidak ter-escape")
+	}
+	for _, want := range []string{
+		"Bab 1 (Draf)", "aks-box-status", "background:#2e2417",
+		"Nama Tokoh", "Kelas / Gelar", "100/100",
+	} {
+		if !strings.Contains(chapterBody, want) {
+			t.Fatalf("epub chapter tidak memuat %q", want)
+		}
+	}
+	if strings.Contains(chapterBody, "Kelas / Gelar HP") {
+		t.Fatal("epub kotak status melebur ke paragraf")
 	}
 }
 

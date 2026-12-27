@@ -738,7 +738,7 @@ function ManageNovelModal({
       <div className="mt-5 border-t aks-divider pt-4">
         <h3 className="aks-h3">Export</h3>
         <div className="mt-2 flex flex-wrap gap-2">
-          {(["pdf", "doc", "txt", "md", "epub"] as NovelExportFormat[]).map((format) => (
+          {(["pdf", "docx", "txt", "md", "epub"] as NovelExportFormat[]).map((format) => (
             <button key={format} type="button" disabled={busy} onClick={() => void exportWork(format)} className="aks-btn-secondary min-h-[44px] uppercase">{format}</button>
           ))}
         </div>
@@ -808,7 +808,7 @@ function WorksActions({
 }
 
 
-/** Pilih karya, export PDF/DOC/TXT/MD/EPUB dari server. */
+/** Pilih karya, export PDF/DOCX/TXT/MD/EPUB dari server. */
 function ExportPickerModal({
   novels,
   onClose,
@@ -881,7 +881,7 @@ function ExportPickerModal({
                 {novel.title}
               </span>
               <span className="mt-2 flex flex-wrap gap-2">
-              {(["pdf", "doc", "txt", "md", "epub"] as NovelExportFormat[]).map((format) => (
+              {(["pdf", "docx", "txt", "md", "epub"] as NovelExportFormat[]).map((format) => (
                 <button
                   key={format}
                   type="button"

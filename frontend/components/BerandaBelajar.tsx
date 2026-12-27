@@ -9,8 +9,8 @@
 import Link from "@/components/LocaleLink";
 import { useEffect, useState, type ReactNode } from "react";
 import { MateriCard } from "@/components/MateriCard";
-import { WatermarkLogo } from "@/components/WatermarkLogo";
 import {
+  akspenImageUrl,
   fetchAkspenHome,
   fetchAkspenMaterials,
   type AkspenMaterial,
@@ -46,54 +46,80 @@ function Title({
 
 function HeroBelajar() {
   const { user } = useAuth();
+  const [heroImage, setHeroImage] = useState("/hero-akspen.webp");
+  const [heroAnimation, setHeroAnimation] = useState("sakura");
+  const [heroCfg, setHeroCfg] = useState<{title:string;text:string;buttons:{label:string;link:string;visible:boolean}[]}|null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetchAkspenHome()
+      .then((cfg) => {
+        if (cancelled) return;
+        if (cfg.hero_image_url) setHeroImage(akspenImageUrl(cfg.hero_image_url));
+        if (cfg.hero_animation) setHeroAnimation(cfg.hero_animation);
+        setHeroCfg({ title: cfg.hero_title || "", text: cfg.hero_text || "", buttons: [
+          { label: cfg.hero_button1_label || "Mulai dari Materi", link: cfg.hero_button1_link || "/materi", visible: cfg.hero_button1_visible !== false },
+          { label: cfg.hero_button2_label || "Studio Sastra", link: cfg.hero_button2_link || "/studio/writer", visible: cfg.hero_button2_visible !== false },
+          { label: cfg.hero_button3_label || "Tools Belajar", link: cfg.hero_button3_link || "/tools", visible: cfg.hero_button3_visible !== false },
+        ]});
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
 
   return (
     <section
       aria-labelledby="beranda-hero-title"
-      className="relative overflow-hidden rounded-[28px] bg-ice-calmHover px-5 py-7 text-white sm:px-10 sm:py-14"
+      className="relative overflow-hidden rounded-[28px] bg-[#071a33] px-5 py-6 text-white dark:bg-[#041426] sm:px-10 sm:py-10"
     >
-      {/* Logo watermark samar di tengah, berdenyut pelan. Hero
-          navy di kedua tema, jadi warnanya ice blue keputihan. */}
-      <WatermarkLogo
-        onNavy
-        className="aks-hero-emblem pointer-events-none will-change-transform absolute left-1/2 top-1/2 h-[230px] w-[212px] sm:h-[340px] sm:w-[313px]"
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={heroImage}
+        alt=""
+        aria-hidden="true"
+        fetchPriority="high"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[78%_center] sm:object-[72%_center]"
       />
-      <div className="relative">
-        <div className="min-w-0">
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ice-bright sm:text-[13px]">
-            AKSPEN RUSA<span className="hidden sm:inline"> · Komunitas Aksara Pena Seluruh Indonesia</span>
-          </p>
-          <h1
-            id="beranda-hero-title"
-            className="mt-3 break-words font-reader text-[28px] font-bold leading-[1.12] sm:text-[46px]"
-          >
-            {user
-              ? `Lanjut belajar, ${user.displayName.split(/\s+/)[0]}.`
-              : "Belajar menulis, selangkah demi selangkah."}
-          </h1>
-          <p className="mt-3 max-w-2xl text-[15px] leading-7 text-white/85 sm:text-base">
-            Materi, jalur badge, dan praktik buat belajar menulis.
-          </p>
+      <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#041426]/92 via-[#071a33]/72 to-transparent dark:from-[#020814]/94 dark:via-[#041426]/78" />
+      {heroAnimation !== "mati" ? (
+      <span aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        {[
+          [6, 0, 11], [16, 2.4, 8], [28, 1.2, 12], [42, 3.6, 9],
+          [57, 0.8, 11], [69, 2.9, 8], [81, 1.7, 12], [92, 4.2, 9],
+          [11, 1.5, 7], [35, 4.8, 8], [64, 1.1, 7], [87, 3.3, 8],
+        ].map(([left, delay, size], i) => {
+          if (heroAnimation === "hujan") return <span key={i} className="aks-hero-rain" style={{ left: `${left}%`, animationDelay: `${delay * 0.22}s` }} />;
+          if (heroAnimation === "salju") return <span key={i} className="aks-hero-snow" style={{ left: `${left}%`, animationDelay: `${delay}s`, width: size * 0.55, height: size * 0.55 }} />;
+          if (heroAnimation === "bintang") return <span key={i} className="aks-hero-star" style={{ left: `${left}%`, top: `${8 + (i * 13) % 62}%`, animationDelay: `${delay * 0.5}s`, width: 3 + size * 0.25, height: 3 + size * 0.25 }} />;
+          if (heroAnimation === "kembang-api") return i % 3 === 0 ? <span key={i} className="aks-hero-firework" style={{ left: `${left}%`, top: `${18 + (i * 17) % 45}%`, animationDelay: `${delay * 0.7}s` }} /> : null;
+          return <span key={i} className="aks-sakura-petal" style={{ left: `${left}%`, animationDelay: `${delay}s`, width: size, height: size * 0.72 }} />;
+        })}
+      </span>) : null}
+      <div className="relative max-w-[62%] sm:max-w-[58%]">
+        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-sky-300 sm:text-[13px]">
+          AKSPEN RUSA<span className="hidden sm:inline"> · Komunitas Aksara Pena Seluruh Indonesia</span>
+        </p>
+        <h1
+          id="beranda-hero-title"
+          className="mt-3 break-words font-reader text-[27px] font-bold leading-[1.12] drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)] sm:text-[46px]"
+        >
+          {heroCfg?.title || (user
+            ? `Lanjut belajar, ${user.displayName.split(/\s+/)[0]}.`
+            : "Belajar menulis, selangkah demi selangkah.")}
+        </h1>
+        <p className="mt-3 max-w-2xl text-[14px] leading-6 text-white/90 sm:text-base sm:leading-7">
+          {heroCfg?.text || "Materi, jalur badge, dan praktik buat belajar menulis."}
+        </p>
+        <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 sm:mt-6">
+          {(heroCfg?.buttons ?? [
+            { label: "Mulai dari Materi", link: "/materi", visible: true },
+            { label: "Studio Sastra", link: "/studio/writer", visible: true },
+            { label: "Tools Belajar", link: "/tools", visible: true },
+          ]).map((b, i) => b.visible ? (
+            <Link key={i} href={b.link} className={i === 0 ? "aks-btn-primary !bg-sky-400 px-4 !text-[#062033] hover:!bg-sky-300 sm:px-5" : i === 1 ? "inline-flex min-h-[44px] items-center rounded-full border border-white/50 bg-[#041426]/35 px-4 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/10" : "hidden min-h-[44px] items-center text-sm font-semibold text-white/90 underline-offset-4 transition hover:text-white hover:underline sm:inline-flex"}>
+              {b.label}
+            </Link>
+          ) : null)}
         </div>
-      </div>
-      {/* Satu CTA utama; jalan lain cukup tautan teks supaya
-          hero tidak berebut perhatian. */}
-      <div className="relative mt-6 flex flex-wrap items-center gap-x-5 gap-y-2">
-        <Link href="/materi" className="aks-btn-primary !bg-white px-5 !text-ice-deep hover:!bg-ice-soft">
-          Mulai dari Materi
-        </Link>
-        <Link
-          href="/studio/writer"
-          className="inline-flex min-h-[44px] items-center text-sm font-semibold text-white/90 underline-offset-4 transition hover:text-white hover:underline"
-        >
-          Studio Sastra
-        </Link>
-        <Link
-          href="/tools"
-          className="inline-flex min-h-[44px] items-center text-sm font-semibold text-white/90 underline-offset-4 transition hover:text-white hover:underline"
-        >
-          Tools Belajar
-        </Link>
       </div>
     </section>
   );

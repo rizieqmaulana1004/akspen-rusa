@@ -24,6 +24,7 @@ const STATIC_PATHS: { path: string; priority: number }[] = [
   { path: "/", priority: 1 },
   { path: "/materi", priority: 0.9 },
   { path: "/tools", priority: 0.8 },
+  { path: "/unduh", priority: 0.7 },
   ...TOOL_OPTIONS.map((t) => ({ path: `/tools/${t.slug}`, priority: 0.6 })),
   { path: "/panduan", priority: 0.5 },
   { path: "/panduan/studio", priority: 0.5 },

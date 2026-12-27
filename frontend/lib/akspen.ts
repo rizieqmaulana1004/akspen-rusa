@@ -92,6 +92,12 @@ export interface AkspenHomeConfig {
   hero_text: string;
   hero_novel_slug: string;
   hero_material_slug: string;
+  /** Background hero upload admin; kosong = bawaan. */
+  hero_image_url: string;
+  hero_animation: string;
+  hero_button1_label: string; hero_button1_link: string; hero_button1_visible: boolean;
+  hero_button2_label: string; hero_button2_link: string; hero_button2_visible: boolean;
+  hero_button3_label: string; hero_button3_link: string; hero_button3_visible: boolean;
   announcement: string;
   announcement_visible: boolean;
   event_title: string;
@@ -109,6 +115,11 @@ export const DEFAULT_AKSPEN_HOME: AkspenHomeConfig = {
   hero_text: "",
   hero_novel_slug: "",
   hero_material_slug: "",
+  hero_image_url: "",
+  hero_animation: "sakura",
+  hero_button1_label: "", hero_button1_link: "", hero_button1_visible: true,
+  hero_button2_label: "", hero_button2_link: "", hero_button2_visible: true,
+  hero_button3_label: "", hero_button3_link: "", hero_button3_visible: true,
   announcement: "",
   announcement_visible: false,
   event_title: "",
@@ -385,6 +396,16 @@ export async function adminPutAkspenHome(
     { method: "PUT", body: JSON.stringify(body) },
   );
   return normalizeAkspenHomeConfig({ ...DEFAULT_AKSPEN_HOME, ...data.config });
+}
+
+export async function adminUploadAkspenHeroImage(file: File): Promise<string> {
+  const form = new FormData();
+  form.append("image", file);
+  const data = await authFetch<{ image_url: string }>(
+    "/api/v1/admin/akspen-home/hero-image",
+    { method: "POST", body: form },
+  );
+  return data.image_url;
 }
 
 export function akspenImageUrl(url: string): string {

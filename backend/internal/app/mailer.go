@@ -193,7 +193,89 @@ func sendMailCloudflare(ctx context.Context, cfg cloudflareMailerConfig, to, sub
 	return nil
 }
 
+// Resend (REST) is the preferred mailer when RESEND_API_KEY is
+// filled; Cloudflare Email Sending and SMTP stay fallbacks, tried
+// in order when Resend rejects (e.g. sender domain not verified
+// yet), so flipping providers needs no code change.
+//
+//	RESEND_API_KEY  API key, send-only permission is enough
+//	RESEND_FROM     sender override; empty = EMAIL_FROM
+//	EMAIL_FROM      sender, e.g. no-reply@akspenrusa.my.id
+//	EMAIL_FROM_NAME display name, e.g. AKSPEN RUSA
+type resendMailerConfig struct {
+	apiKey   string
+	from     string
+	fromName string
+	baseURL  string // test override; empty = api.resend.com
+}
+
+func loadResendMailerConfig() (resendMailerConfig, bool) {
+	from := strings.TrimSpace(os.Getenv("RESEND_FROM"))
+	if from == "" {
+		from = strings.TrimSpace(os.Getenv("EMAIL_FROM"))
+	}
+	cfg := resendMailerConfig{
+		apiKey:   strings.TrimSpace(os.Getenv("RESEND_API_KEY")),
+		from:     envelopeAddress(from),
+		fromName: mailHeaderValue(os.Getenv("EMAIL_FROM_NAME")),
+	}
+	return cfg, cfg.apiKey != "" && cfg.from != ""
+}
+
+func sendMailResend(ctx context.Context, cfg resendMailerConfig, to, subject, body string) error {
+	base := cfg.baseURL
+	if base == "" {
+		base = "https://api.resend.com"
+	}
+	from := cfg.from
+	if cfg.fromName != "" {
+		from = cfg.fromName + " <" + cfg.from + ">"
+	}
+	payload := map[string]any{
+		"from":    from,
+		"to":      []string{mailHeaderValue(to)},
+		"subject": mailHeaderValue(subject),
+		"text":    body,
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/emails", bytes.NewReader(raw))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+cfg.apiKey)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
+	if err != nil {
+		return fmt.Errorf("resend email: %w", err)
+	}
+	defer resp.Body.Close()
+	respRaw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		var out struct {
+			Name    string `json:"name"`
+			Message string `json:"message"`
+		}
+		_ = json.Unmarshal(respRaw, &out)
+		return fmt.Errorf("resend email: status %d %s %s", resp.StatusCode, out.Name, out.Message)
+	}
+	return nil
+}
+
 func sendMail(ctx context.Context, to, subject, body string) error {
+	if rsCfg, ok := loadResendMailerConfig(); ok {
+		if err := sendMailResend(ctx, rsCfg, to, subject, body); err == nil {
+			return nil
+		} else {
+			// Fall through to Cloudflare/SMTP: a Resend-side
+			// rejection (unverified domain, quota) must not
+			// silently drop verification/reset mail while a
+			// fallback provider is configured.
+			log.Printf("akspen-rusa: resend email %q failed, trying fallback: %v", subject, err)
+		}
+	}
 	if cfCfg, ok := loadCloudflareMailerConfig(); ok {
 		return sendMailCloudflare(ctx, cfCfg, to, subject, body)
 	}

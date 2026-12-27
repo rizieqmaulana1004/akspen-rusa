@@ -59,8 +59,6 @@ export function normalizeAkspenHomeConfig(
 ): AkspenHomeConfig {
   return {
     ...config,
-    hero_title: "",
-    hero_text: "",
     hero_novel_slug: "",
     hero_material_slug: "",
     featured_material_slugs: [],

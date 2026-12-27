@@ -9331,7 +9331,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             >
               <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); void flushAndNavigate("/studio/writer?tab=works", lang === "id" ? "Ekspor Karya" : "Export Work"); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
                 <span aria-hidden="true" className="w-6 shrink-0 text-center text-base">{"↓"}</span>
-                <span className="min-w-0 flex-1">{lang === "id" ? "Ekspor karya (PDF/DOC/TXT/MD/EPUB)" : "Export work (PDF/DOC/TXT/MD/EPUB)"}</span>
+                <span className="min-w-0 flex-1">{lang === "id" ? "Ekspor karya (PDF/DOCX/TXT/MD/EPUB)" : "Export work (PDF/DOCX/TXT/MD/EPUB)"}</span>
               </button>
               {pageKind !== "blank" && !isStructureDoc && (
               <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); const sel = window.getSelection(); const selectedText = sel && editorRef.current && sel.anchorNode && editorRef.current.contains(sel.anchorNode) ? sel.toString().trim() : ""; const wholeText = serializeBody().split("\n").map((line) => stripMarkup(line).trim()).filter(Boolean).join("\n\n"); setAnalysisDoor({ wholeText, selectedText }); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">

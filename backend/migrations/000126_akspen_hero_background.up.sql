@@ -1,0 +1,12 @@
+ALTER TABLE akspen_home_config ADD COLUMN IF NOT EXISTS hero_image_url text NOT NULL DEFAULT '';
+ALTER TABLE akspen_home_config ADD COLUMN IF NOT EXISTS hero_animation text NOT NULL DEFAULT 'sakura';
+ALTER TABLE akspen_home_config ADD COLUMN IF NOT EXISTS hero_button1_label text NOT NULL DEFAULT '';
+ALTER TABLE akspen_home_config ADD COLUMN IF NOT EXISTS hero_button1_link text NOT NULL DEFAULT '';
+ALTER TABLE akspen_home_config ADD COLUMN IF NOT EXISTS hero_button1_visible boolean NOT NULL DEFAULT true;
+ALTER TABLE akspen_home_config ADD COLUMN IF NOT EXISTS hero_button2_label text NOT NULL DEFAULT '';
+ALTER TABLE akspen_home_config ADD COLUMN IF NOT EXISTS hero_button2_link text NOT NULL DEFAULT '';
+ALTER TABLE akspen_home_config ADD COLUMN IF NOT EXISTS hero_button2_visible boolean NOT NULL DEFAULT true;
+ALTER TABLE akspen_home_config ADD COLUMN IF NOT EXISTS hero_button3_label text NOT NULL DEFAULT '';
+ALTER TABLE akspen_home_config ADD COLUMN IF NOT EXISTS hero_button3_link text NOT NULL DEFAULT '';
+ALTER TABLE akspen_home_config ADD COLUMN IF NOT EXISTS hero_button3_visible boolean NOT NULL DEFAULT true;
+UPDATE akspen_home_config SET hero_title='', hero_text='' WHERE id=1;

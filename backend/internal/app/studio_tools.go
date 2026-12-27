@@ -366,105 +366,453 @@ func (s *server) restoreChapterVersion(w http.ResponseWriter, r *http.Request) {
 // bibleTokenAnyRe captures id + optional display name of a bible token.
 var bibleTokenAnyRe = regexp.MustCompile(`\[\[bible:([^\]|]+)(?:\|([^\]]+))?\]\]`)
 
-// renderTextBoxPlain turns a boxed template line into readable text:
-// optional title, then document lines, then chat bubbles as
-// "Sender: text"; a status sheet becomes its head line ("Raka
-// Lv. 12 Ksatria Api") plus one "HP 80/100" line per stat.
-// Unparseable payloads render as the raw line.
-func renderTextBoxPlain(line string) string {
+// --- Export block parsing ----------------------------------------------------
+//
+// Stored chapter bodies are line-based: prose paragraphs, markdown
+// headings/quotes/dividers, alignment markers, and one-line text
+// boxes (::status:: {…}). Export parses them into structured
+// blocks so every format keeps boxes as cards instead of melting
+// them into the surrounding paragraph.
+
+var (
+	mdHeadingRe  = regexp.MustCompile(`^#{1,6}\s+(.*)$`)
+	mdQuoteRe    = regexp.MustCompile(`^>\s?(.*)$`)
+	mdBoldRe     = regexp.MustCompile(`(\*\*|__)(.+?)(\*\*|__)`)
+	mdItalicRe   = regexp.MustCompile(`\*([^*]+)\*`)
+	mdCodeRe     = regexp.MustCompile("`([^`]+)`")
+	mdLinkRe     = regexp.MustCompile(`!?\[([^\]]*)\]\([^)]*\)`)
+	alignMarkRe  = regexp.MustCompile(`^::align-(left|center|right|justify)::[ \t]*`)
+	centerMarkRe = regexp.MustCompile(`^::center::[ \t]*`)
+)
+
+// cleanExportInline resolves bible tokens and (unless markdown is
+// kept for .md) strips the light inline markdown the editor emits.
+func cleanExportInline(text string, bibleNames map[string]string, markdown bool) string {
+	text = bibleTokenAnyRe.ReplaceAllStringFunc(text, func(tok string) string {
+		m := bibleTokenAnyRe.FindStringSubmatch(tok)
+		if m[2] != "" {
+			return m[2]
+		}
+		return bibleNames[m[1]]
+	})
+	if !markdown {
+		text = mdLinkRe.ReplaceAllString(text, "$1")
+		text = mdBoldRe.ReplaceAllString(text, "$2")
+		text = mdItalicRe.ReplaceAllString(text, "$1")
+		text = mdCodeRe.ReplaceAllString(text, "$1")
+	}
+	return strings.TrimSpace(text)
+}
+
+func payloadString(payload map[string]any, keys ...string) string {
+	for _, key := range keys {
+		if v, ok := payload[key].(string); ok {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}
+
+func payloadNumber(payload map[string]any, keys ...string) (float64, bool) {
+	for _, key := range keys {
+		if v, ok := payload[key].(float64); ok {
+			return v, true
+		}
+	}
+	return 0, false
+}
+
+func formatExportNumber(f float64) string {
+	return strconv.FormatFloat(f, 'f', -1, 64)
+}
+
+// parseExportBox parses one text-box line into a structured block.
+// ok=false when the payload is not a box the frontend would render.
+func parseExportBox(line string, bibleNames map[string]string, markdown bool) (exportBlock, bool) {
 	match := textBoxLineRe.FindStringSubmatch(strings.TrimSpace(line))
 	if match == nil {
-		return line
+		return exportBlock{}, false
 	}
 	var payload map[string]any
 	if err := json.Unmarshal([]byte(match[2]), &payload); err != nil {
-		return line
+		return exportBlock{}, false
 	}
-	if match[1] == "status" {
-		parts, ok := statusSheetParts(payload)
-		if !ok || len(parts) == 0 {
-			return line
+	kind := map[string]string{
+		"chat": "chat", "dokumen": "document", "document": "document",
+		"sistem": "system", "system": "system",
+		"catatan": "note", "note": "note", "status": "status",
+	}[match[1]]
+	block := exportBlock{Kind: kind}
+	// Penampilan pilihan penulis (allowlist, cermin textBoxStyle.ts).
+	if c := payloadString(payload, "c", "color"); exportPalettes[c].Accent != "" {
+		block.Color = c
+	}
+	if tc := payloadString(payload, "tc", "textColor"); exportPalettes[tc].Accent != "" {
+		block.TextColor = tc
+	}
+	switch v := payloadString(payload, "m", "model", "variant"); v {
+	case "plain", "lined", "card", "dark":
+		block.Variant = v
+	}
+	switch a := payloadString(payload, "a"); a {
+	case "l", "left":
+		block.Align = "left"
+	case "c", "center":
+		block.Align = "center"
+	case "r", "right":
+		block.Align = "right"
+	case "j", "justify":
+		block.Align = "justify"
+	}
+	clean := func(s string) string { return cleanExportInline(s, bibleNames, markdown) }
+
+	switch kind {
+	case "status":
+		rawStats, ok := payload["s"].([]any)
+		if !ok {
+			rawStats, ok = payload["stats"].([]any)
 		}
-		return strings.Join(parts, "\n")
-	}
-	var parts []string
-	if title, ok := payload["t"].(string); ok && strings.TrimSpace(title) != "" {
-		parts = append(parts, title)
-	}
-	if lines, ok := payload["l"].([]any); ok {
-		for _, l := range lines {
-			if text, ok := l.(string); ok {
-				parts = append(parts, text)
+		if !ok {
+			return exportBlock{}, false
+		}
+		if len(rawStats) > 30 {
+			rawStats = rawStats[:30]
+		}
+		for _, raw := range rawStats {
+			stat, ok := raw.(map[string]any)
+			if !ok {
+				continue
 			}
+			label := payloadString(stat, "k", "label")
+			value, ok := payloadNumber(stat, "v", "value")
+			if label == "" || !ok {
+				continue
+			}
+			row := exportStat{Label: clean(label), Display: formatExportNumber(value)}
+			if max, ok := payloadNumber(stat, "m", "max"); ok && max > 0 {
+				row.Display += "/" + formatExportNumber(max)
+				row.Percent = value / max * 100
+				row.HasBar = true
+			}
+			block.Stats = append(block.Stats, row)
 		}
-	}
-	if bubbles, ok := payload["b"].([]any); ok {
-		for _, raw := range bubbles {
+		block.Name = clean(payloadString(payload, "n", "name"))
+		block.Subtitle = clean(payloadString(payload, "t", "title"))
+		if level, ok := payloadNumber(payload, "lv", "level"); ok {
+			if level < 0 {
+				level = 0
+			}
+			if level > 999999 {
+				level = 999999
+			}
+			block.Level = "Lv. " + formatExportNumber(float64(int64(level)))
+		}
+		if block.Name == "" && len(block.Stats) == 0 {
+			return exportBlock{}, false
+		}
+		return block, true
+
+	case "chat":
+		rawBubbles, ok := payload["b"].([]any)
+		if !ok {
+			return exportBlock{}, false
+		}
+		for _, raw := range rawBubbles {
 			bubble, ok := raw.(map[string]any)
 			if !ok {
 				continue
 			}
-			text, _ := bubble["t"].(string)
-			if from, ok := bubble["f"].(string); ok &&
-				strings.TrimSpace(from) != "" {
-				parts = append(parts, from+": "+text)
-			} else if text != "" {
-				parts = append(parts, text)
+			from := clean(payloadString(bubble, "f"))
+			text := clean(payloadString(bubble, "t"))
+			if from == "" && text == "" {
+				continue
+			}
+			side := "left"
+			switch payloadString(bubble, "s") {
+			case "r", "right":
+				side = "right"
+			case "c", "center":
+				side = "center"
+			}
+			block.Bubbles = append(block.Bubbles,
+				exportBubble{From: from, Side: side, Text: text})
+		}
+		if len(block.Bubbles) == 0 {
+			return exportBlock{}, false
+		}
+		return block, true
+
+	default:
+		block.Title = clean(payloadString(payload, "t"))
+		if rawLines, ok := payload["l"].([]any); ok {
+			for _, raw := range rawLines {
+				if text, ok := raw.(string); ok && strings.TrimSpace(text) != "" {
+					block.Lines = append(block.Lines, clean(text))
+				}
 			}
 		}
+		if block.Title == "" && len(block.Lines) == 0 {
+			return exportBlock{}, false
+		}
+		return block, true
 	}
-	if len(parts) == 0 {
-		return line
-	}
-	return strings.Join(parts, "\n")
 }
 
-var (
-	mdHeadingRe = regexp.MustCompile(`^#{1,6}\s+`)
-	mdQuoteRe   = regexp.MustCompile(`^>\s?`)
-	mdBoldRe    = regexp.MustCompile(`(\*\*|__)(.+?)(\*\*|__)`)
-	mdItalicRe  = regexp.MustCompile(`\*([^*]+)\*`)
-	mdCodeRe    = regexp.MustCompile("`([^`]+)`")
-	mdLinkRe    = regexp.MustCompile(`!?\[([^\]]*)\]\([^)]*\)`)
-)
-
-// plainChapterBody renders a stored body for export: bible tokens
-// become their display name (bare tokens resolve through the novel's
-// bible entries, unknown ids vanish), text boxes become readable
-// lines, and for txt the light markdown the editor emits is stripped
-// (md keeps it).
-func plainChapterBody(body string, bibleNames map[string]string, markdown bool) string {
-	lines := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
-	for i, line := range lines {
-		if isTextBoxLine(line) {
-			lines[i] = renderTextBoxPlain(line)
+// parseExportBlocks parses a stored chapter body into structured
+// export blocks. Consecutive prose lines join into one paragraph;
+// boxes, headings, quotes, and dividers always stand alone.
+func parseExportBlocks(body string, bibleNames map[string]string, markdown bool) []exportBlock {
+	var blocks []exportBlock
+	var para []string
+	paraAlign := ""
+	flush := func() {
+		if len(para) > 0 {
+			text := cleanExportInline(strings.Join(para, " "), bibleNames, markdown)
+			if text != "" {
+				blocks = append(blocks, exportBlock{
+					Kind: "paragraph", Text: text, Align: paraAlign})
+			}
+			para = nil
+			paraAlign = ""
+		}
+	}
+	for _, rawLine := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" {
+			flush()
 			continue
 		}
-		line = bibleTokenAnyRe.ReplaceAllStringFunc(line, func(tok string) string {
-			m := bibleTokenAnyRe.FindStringSubmatch(tok)
-			if m[2] != "" {
-				return m[2]
+		if isTextBoxLine(line) {
+			flush()
+			if box, ok := parseExportBox(line, bibleNames, markdown); ok {
+				blocks = append(blocks, box)
+			} else if plain, ok := textBoxPlainText(line); ok && strings.TrimSpace(plain) != "" {
+				blocks = append(blocks, exportBlock{Kind: "paragraph",
+					Text: cleanExportInline(plain, bibleNames, markdown)})
 			}
-			return bibleNames[m[1]] // "" for unknown ids
-		})
-		if !markdown {
-			line = mdHeadingRe.ReplaceAllString(line, "")
-			line = mdQuoteRe.ReplaceAllString(line, "")
-			line = mdLinkRe.ReplaceAllString(line, "$1")
-			line = mdBoldRe.ReplaceAllString(line, "$2")
-			line = mdItalicRe.ReplaceAllString(line, "$1")
-			line = mdCodeRe.ReplaceAllString(line, "$1")
+			continue
 		}
-		lines[i] = line
+		align := ""
+		if m := alignMarkRe.FindStringSubmatch(line); m != nil {
+			align = m[1]
+			line = strings.TrimSpace(alignMarkRe.ReplaceAllString(line, ""))
+		} else if centerMarkRe.MatchString(line) {
+			align = "center"
+			line = strings.TrimSpace(centerMarkRe.ReplaceAllString(line, ""))
+		}
+		switch {
+		case line == "***" || line == "---" || line == "___" || line == "❦":
+			flush()
+			blocks = append(blocks, exportBlock{Kind: "divider"})
+		case mdHeadingRe.MatchString(line):
+			flush()
+			text := mdHeadingRe.FindStringSubmatch(line)[1]
+			blocks = append(blocks, exportBlock{Kind: "heading", Align: align,
+				Text: cleanExportInline(text, bibleNames, markdown)})
+		case mdQuoteRe.MatchString(line):
+			flush()
+			text := mdQuoteRe.FindStringSubmatch(line)[1]
+			blocks = append(blocks, exportBlock{Kind: "quote", Align: align,
+				Text: cleanExportInline(text, bibleNames, markdown)})
+		default:
+			if align != "" && len(para) > 0 {
+				flush()
+			}
+			if align != "" {
+				paraAlign = align
+			}
+			para = append(para, line)
+		}
 	}
-	return strings.TrimSpace(strings.Join(lines, "\n"))
+	flush()
+	return blocks
+}
+
+// renderExportBoxPlain renders a box for TXT (berbingkai) / MD
+// (blockquote) so it stays a visible card, never merged prose.
+func renderExportBoxPlain(b exportBlock, markdown bool) string {
+	var lines []string
+	switch b.Kind {
+	case "status":
+		head := b.Name
+		if head == "" {
+			head = boxLabel("status")
+		}
+		if b.Level != "" {
+			head += "  " + b.Level
+		}
+		if markdown {
+			head = "**" + head + "**"
+		}
+		lines = append(lines, head)
+		if b.Subtitle != "" {
+			lines = append(lines, b.Subtitle)
+		}
+		labelW := 0
+		for _, st := range b.Stats {
+			if w := utf8.RuneCountInString(st.Label); w > labelW {
+				labelW = w
+			}
+		}
+		for _, st := range b.Stats {
+			label := st.Label + strings.Repeat(" ", labelW-utf8.RuneCountInString(st.Label))
+			if st.HasBar {
+				filled := int(st.Percent/10 + 0.5)
+				if filled < 0 {
+					filled = 0
+				}
+				if filled > 10 {
+					filled = 10
+				}
+				bar := strings.Repeat("█", filled) + strings.Repeat("░", 10-filled)
+				lines = append(lines, fmt.Sprintf("%s  %s  %s", label, bar, st.Display))
+			} else {
+				lines = append(lines, fmt.Sprintf("%s  %s", label, st.Display))
+			}
+		}
+	case "chat":
+		for _, bubble := range b.Bubbles {
+			text := bubble.Text
+			if bubble.From != "" {
+				if markdown {
+					text = "**" + bubble.From + ":** " + text
+				} else {
+					text = bubble.From + ": " + text
+				}
+			}
+			if bubble.Side == "right" && !markdown {
+				text = "    " + text
+			}
+			lines = append(lines, text)
+		}
+	default:
+		title := strings.TrimSpace(b.Title)
+		if title == "" {
+			title = boxLabel(b.Kind)
+		}
+		if markdown {
+			title = "**" + title + "**"
+		}
+		lines = append(lines, title)
+		lines = append(lines, b.Lines...)
+	}
+
+	if markdown {
+		for i, line := range lines {
+			lines[i] = "> " + line
+		}
+		return strings.Join(lines, "\n")
+	}
+	// TXT: bingkai selebar isi terpanjang (maks 72), baris panjang
+	// dilipat di dalam bingkai.
+	const maxInner = 68
+	var wrapped []string
+	for _, line := range lines {
+		wrapped = append(wrapped, wrapPlainLine(line, maxInner)...)
+	}
+	width := 0
+	for _, line := range wrapped {
+		if w := utf8.RuneCountInString(line); w > width {
+			width = w
+		}
+	}
+	var s strings.Builder
+	s.WriteString("┌" + strings.Repeat("─", width+2) + "┐\n")
+	for _, line := range wrapped {
+		s.WriteString("│ " + line +
+			strings.Repeat(" ", width-utf8.RuneCountInString(line)) + " │\n")
+	}
+	s.WriteString("└" + strings.Repeat("─", width+2) + "┘")
+	return s.String()
+}
+
+// wrapPlainLine wraps text to maxRunes on word boundaries,
+// preserving leading indent of the first line.
+func wrapPlainLine(s string, maxRunes int) []string {
+	if utf8.RuneCountInString(s) <= maxRunes {
+		return []string{s}
+	}
+	indent := s[:len(s)-len(strings.TrimLeft(s, " "))]
+	words := strings.Fields(s)
+	if len(words) == 0 {
+		return []string{""}
+	}
+	var lines []string
+	cur := indent
+	for _, word := range words {
+		if strings.TrimSpace(cur) == "" {
+			cur += word
+		} else if utf8.RuneCountInString(cur)+1+utf8.RuneCountInString(word) <= maxRunes {
+			cur += " " + word
+		} else {
+			lines = append(lines, cur)
+			cur = word
+		}
+	}
+	lines = append(lines, cur)
+	return lines
+}
+
+// plainChapterBody renders a stored body for TXT/MD export:
+// blocks separated by blank lines, boxes as framed cards.
+func plainChapterBody(body string, bibleNames map[string]string, markdown bool) string {
+	blocks := parseExportBlocks(body, bibleNames, markdown)
+	parts := make([]string, 0, len(blocks))
+	for _, b := range blocks {
+		switch {
+		case b.isBox():
+			parts = append(parts, renderExportBoxPlain(b, markdown))
+		case b.Kind == "heading":
+			if markdown {
+				parts = append(parts, "### "+b.Text)
+			} else {
+				parts = append(parts, strings.ToUpper(b.Text))
+			}
+		case b.Kind == "quote":
+			if markdown {
+				parts = append(parts, "> "+b.Text)
+			} else {
+				parts = append(parts, "    "+b.Text)
+			}
+		case b.Kind == "divider":
+			parts = append(parts, "* * *")
+		default:
+			parts = append(parts, b.Text)
+		}
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+// exportChapterHeading builds a clean chapter heading: placeholder
+// titles ("Tanpa Judul", "Judul bab…") collapse to just "Bab 1",
+// drafts are marked in Indonesian.
+func exportChapterHeading(label string, number int, title string, published bool) string {
+	label = strings.TrimSpace(label)
+	if label == "" {
+		label = "Bab"
+	}
+	title = strings.Join(strings.Fields(title), " ")
+	switch strings.ToLower(strings.Trim(title, ".… ")) {
+	case "", "tanpa judul", "untitled", "judul bab", "judul":
+		title = ""
+	}
+	heading := fmt.Sprintf("%s %d", label, number)
+	if title != "" {
+		heading += " — " + title
+	}
+	if !published {
+		heading += " (Draf)"
+	}
+	return heading
 }
 
 // exportManuscript: GET /author/novels/{slug}/export?format=
-// pdf|doc|txt|md|epub (default txt). Studio Nulis pribadi:
+// pdf|docx|txt|md|epub (default txt; "doc" alias lama = docx).
+// Studio Sastra pribadi:
 // export file adalah cara membagikan karya, bukan publish.
 // All chapters in display order, drafts included and marked
-// "(draft)"; a legacy pending edit exports its newest text.
+// "(Draf)"; a legacy pending edit exports its newest text.
+// Kotak teks diekspor sebagai kartu bergaya di semua format.
 func (s *server) exportManuscript(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	slug := chi.URLParam(r, "slug")
@@ -479,8 +827,10 @@ func (s *server) exportManuscript(w http.ResponseWriter, r *http.Request) {
 		format = "txt"
 	case "md", "markdown":
 		format = "md"
-	case "pdf", "doc", "epub":
+	case "pdf", "epub":
 		// dibangun di manuscript_export.go (stdlib saja)
+	case "doc", "docx":
+		format = "docx"
 	default:
 		writeError(w, http.StatusBadRequest, "invalid_format")
 		return
@@ -544,16 +894,12 @@ func (s *server) exportManuscript(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if format == "pdf" || format == "doc" || format == "epub" {
+	if format == "pdf" || format == "docx" || format == "epub" {
 		data := make([]exportChapterData, 0, len(chapters))
 		for _, c := range chapters {
-			heading := fmt.Sprintf("%s %d - %s", c.label, c.number, c.title)
-			if !c.published {
-				heading += " (draft)"
-			}
 			data = append(data, exportChapterData{
-				Heading: heading,
-				Body:    plainChapterBody(c.body, bibleNames, false),
+				Heading: exportChapterHeading(c.label, c.number, c.title, c.published),
+				Blocks:  parseExportBlocks(c.body, bibleNames, false),
 			})
 		}
 		var payload []byte
@@ -562,9 +908,14 @@ func (s *server) exportManuscript(w http.ResponseWriter, r *http.Request) {
 		case "pdf":
 			payload = buildManuscriptPDF(title, authorName, data)
 			contentType = "application/pdf"
-		case "doc":
-			payload = buildManuscriptDOC(title, authorName, data)
-			contentType = "application/msword; charset=utf-8"
+		case "docx":
+			var err error
+			payload, err = buildManuscriptDOCX(title, authorName, data)
+			if err != nil {
+				s.serverError(w, err)
+				return
+			}
+			contentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 		case "epub":
 			var err error
 			payload, err = buildManuscriptEPUB(title, authorName, novelID, data)
@@ -584,24 +935,35 @@ func (s *server) exportManuscript(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if strings.TrimSpace(title) == "" {
+		title = "Tanpa Judul"
+	}
 	var b strings.Builder
 	if markdown {
-		fmt.Fprintf(&b, "# %s\n\noleh %s\n", title, authorName)
+		fmt.Fprintf(&b, "# %s\n", title)
+		if strings.TrimSpace(authorName) != "" {
+			fmt.Fprintf(&b, "\noleh %s\n", authorName)
+		}
 	} else {
-		fmt.Fprintf(&b, "%s\noleh %s\n", title, authorName)
+		fmt.Fprintf(&b, "%s\n%s\n", strings.ToUpper(title),
+			strings.Repeat("=", utf8.RuneCountInString(title)))
+		if strings.TrimSpace(authorName) != "" {
+			fmt.Fprintf(&b, "oleh %s\n", authorName)
+		}
 	}
 	for _, c := range chapters {
-		heading := fmt.Sprintf("%s %d - %s", c.label, c.number, c.title)
-		if !c.published {
-			heading += " (draft)"
-		}
+		heading := exportChapterHeading(c.label, c.number, c.title, c.published)
 		if markdown {
 			fmt.Fprintf(&b, "\n## %s\n\n", heading)
 		} else {
 			fmt.Fprintf(&b, "\n%s\n%s\n\n", heading,
-				strings.Repeat("=", utf8.RuneCountInString(heading)))
+				strings.Repeat("-", utf8.RuneCountInString(heading)))
 		}
-		b.WriteString(plainChapterBody(c.body, bibleNames, markdown))
+		body := plainChapterBody(c.body, bibleNames, markdown)
+		if body == "" {
+			body = "(bab kosong)"
+		}
+		b.WriteString(body)
 		b.WriteString("\n")
 	}
 
