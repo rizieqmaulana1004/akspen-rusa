@@ -897,9 +897,15 @@ function useNovelActions(
 function NovelActionBar({
   novel,
   onChange,
+  onDark = false,
+  hideBookmarkShare = false,
 }: {
   novel: AkspenNovel;
   onChange: (patch: Partial<AkspenNovel>) => void;
+  /** Di atas backdrop gelap header detail (layout Novelovia). */
+  onDark?: boolean;
+  /** Detail: Bookmark + Bagikan sudah di baris tombol Baca. */
+  hideBookmarkShare?: boolean;
 }) {
   const { user } = useAuth();
   const { busy, notice, toggleLike, toggleBookmark, rate } =
@@ -931,10 +937,12 @@ function NovelActionBar({
 
   const pill =
     "inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold tabular-nums transition active:scale-[0.97] disabled:opacity-60";
-  const pillOff =
-    "border-ink/12 bg-white/70 text-ink/75 backdrop-blur hover:border-ice-calm/50 hover:text-ice-deep dark:border-white/15 dark:bg-graphite/70 dark:text-white/75 dark:hover:text-ice-bright";
-  const pillOn =
-    "border-ice-calm bg-ice-soft text-ice-deep dark:border-ice/60 dark:bg-ice/15 dark:text-ice-bright";
+  const pillOff = onDark
+    ? "border-white/25 bg-white/10 text-white/85 backdrop-blur hover:border-ice hover:text-ice-bright"
+    : "border-ink/12 bg-white/70 text-ink/75 backdrop-blur hover:border-ice-calm/50 hover:text-ice-deep dark:border-white/15 dark:bg-graphite/70 dark:text-white/75 dark:hover:text-ice-bright";
+  const pillOn = onDark
+    ? "border-ice bg-ice/25 text-ice-bright"
+    : "border-ice-calm bg-ice-soft text-ice-deep dark:border-ice/60 dark:bg-ice/15 dark:text-ice-bright";
 
   return (
     <div>
@@ -950,6 +958,8 @@ function NovelActionBar({
           <Icon d={ICON.heart} className="h-[18px] w-[18px]" filled={novel.liked} />
           {`Suka · ${formatCompactCount(novel.likesCount)}`}
         </button>
+        {!hideBookmarkShare && (
+        <>
         <button
           type="button"
           aria-pressed={novel.bookmarked}
@@ -968,10 +978,12 @@ function NovelActionBar({
           <Icon d={ICON.share} className="h-[18px] w-[18px]" />
           {copied ? "Tautan Tersalin" : "Bagikan"}
         </button>
+        </>
+        )}
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="text-sm font-semibold text-ink/70 dark:text-white/70">
+        <span className={`text-sm font-semibold ${onDark ? "text-white/75" : "text-ink/70 dark:text-white/70"}`}>
           {isMine ? "Rating pembaca" : "Beri rating"}
         </span>
         <span
@@ -997,7 +1009,9 @@ function NovelActionBar({
                 className={`flex h-11 w-9 items-center justify-center transition active:scale-95 disabled:opacity-60 ${
                   active
                     ? "text-ice-deep dark:text-ice-bright"
-                    : "text-ink/30 hover:text-ice-deep dark:text-white/30 dark:hover:text-ice-bright"
+                    : onDark
+                      ? "text-white/40 hover:text-ice-bright"
+                      : "text-ink/30 hover:text-ice-deep dark:text-white/30 dark:hover:text-ice-bright"
                 }`}
               >
                 <Icon d={ICON.star} className="h-6 w-6" filled={active} />
@@ -1005,7 +1019,7 @@ function NovelActionBar({
             );
           })}
         </span>
-        <span className="aks-meta tabular-nums">
+        <span className={`tabular-nums ${onDark ? "text-[13px] text-white/65" : "aks-meta"}`}>
           {ratingText(novel)}
           {novel.myRating
             ? ` · ratingmu ${novel.myRating} (klik lagi buat menghapus)`
@@ -1308,24 +1322,33 @@ export function AkspenNovelComments({
 
 function DetailSkeleton() {
   return (
-    <div role="status" aria-label="Memuat novel" aria-busy="true" className="pb-4 pt-6 sm:pt-10">
+    <div role="status" aria-label="Memuat novel" aria-busy="true" className="pb-4 pt-6">
       <span className="sr-only">Memuat novel…</span>
-      <div aria-hidden="true" className="flex gap-5 sm:gap-8">
-        <div className="aks-skeleton aspect-[2/3] w-32 shrink-0 rounded-2xl sm:w-52" />
-        <div className="min-w-0 flex-1">
-          <div className="aks-skeleton h-4 w-32" />
-          <div className="aks-skeleton mt-3 h-9 w-4/5" />
-          <div className="aks-skeleton mt-3 h-4 w-48" />
-          <div className="aks-skeleton mt-6 h-11 w-56 rounded-full" />
-          <div className="aks-skeleton mt-4 h-4 w-full max-w-xl" />
-          <div className="aks-skeleton mt-2 h-4 w-3/4 max-w-xl" />
+      <div aria-hidden="true" className="rounded-2xl bg-graphite px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-9">
+        <div className="flex items-end gap-4 sm:gap-6 lg:items-start lg:gap-10">
+          <div className="aks-skeleton aspect-[3/4] w-[118px] shrink-0 min-[360px]:w-[126px] min-[400px]:w-[132px] sm:w-[160px] lg:w-[240px]" />
+          <div className="min-w-0 flex-1">
+            <div className="aks-skeleton h-4 w-32" />
+            <div className="aks-skeleton mt-3 h-9 w-4/5" />
+            <div className="aks-skeleton mt-3 h-4 w-48" />
+            <div className="aks-skeleton mt-4 h-7 w-24 rounded-full" />
+          </div>
+        </div>
+        <div className="mt-4 border-t border-white/15 pt-4">
+          <div className="aks-skeleton h-12 w-full" />
         </div>
       </div>
     </div>
   );
 }
 
+// Chip klasifikasi rata halaman (layout Novelovia): flex-auto
+// biar tiap baris penuh sampai tepi kanan, teks tengah wrap.
+const CLASSIFICATION_CHIP =
+  "inline-flex min-h-[44px] max-w-full flex-auto items-center justify-center break-words rounded-full px-4 py-2 text-center text-sm font-semibold leading-snug transition";
+
 export function AkspenNovelDetailClient({ slug }: { slug: string }) {
+  const router = useRouter();
   const { user } = useAuth();
   const [novel, setNovel] = useState<AkspenNovel | null>(null);
   const [chapters, setChapters] = useState<AkspenNovelChapterMeta[]>([]);
@@ -1335,6 +1358,22 @@ export function AkspenNovelDetailClient({ slug }: { slug: string }) {
   const [reloadKey, setReloadKey] = useState(0);
   const [chapterQuery, setChapterQuery] = useState("");
   const [descOpen, setDescOpen] = useState(false);
+  // Daftar bab ala Novelovia: 10/halaman HP, 20 desktop,
+  // pagination tengah di bawah.
+  const [chapterPage, setChapterPage] = useState(1);
+  const [isDesktop, setIsDesktop] = useState(false);
+  const [backdropFailed, setBackdropFailed] = useState<string | null>(null);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const apply = () => setIsDesktop(mq.matches);
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, []);
+  useEffect(() => {
+    setChapterPage(1);
+  }, [slug, chapterQuery]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1401,234 +1440,553 @@ export function AkspenNovelDetailClient({ slug }: { slug: string }) {
     novel.publicationStatus && novel.publicationStatus !== "published"
       ? novel.publicationStatus
       : null;
-  const visibleChapters = chapters.filter((chapter) =>
+  const filteredChapters = chapters.filter((chapter) =>
     formatChapterTitle(chapter.label, chapter.number, chapter.title)
       .toLowerCase()
       .includes(chapterQuery.trim().toLowerCase()),
   );
-  const stats: { icon: string; label: string; value: string }[] = [
-    { icon: ICON.eye, label: "Dibaca", value: formatCompactCount(novel.readsCount) },
-    { icon: ICON.heart, label: "Suka", value: formatCompactCount(novel.likesCount) },
-    { icon: ICON.book, label: "Bab", value: formatCompactCount(novel.chapterCount) },
-    { icon: ICON.comment, label: "Komentar", value: formatCompactCount(novel.commentsCount) },
-  ];
+  const chapterPageSize = isDesktop ? 20 : 10;
+  const chapterPages = Math.max(
+    1,
+    Math.ceil(filteredChapters.length / chapterPageSize),
+  );
+  const currentChapterPage = Math.min(chapterPage, chapterPages);
+  const visibleChapters = filteredChapters.slice(
+    (currentChapterPage - 1) * chapterPageSize,
+    currentChapterPage * chapterPageSize,
+  );
+  // Backdrop header = cover novel itu sendiri diblur +
+  // digelapkan (layout Novelovia); cover kosong/rusak jatuh ke
+  // latar solid aman, teks header putih selalu kebaca.
+  const backdropUrl =
+    novel.coverUrl && novel.coverUrl !== backdropFailed
+      ? novel.coverUrl
+      : null;
+  const ratingBadge =
+    novel.ratingCount > 0 && novel.ratingAvg > 0
+      ? novel.ratingAvg.toLocaleString("id-ID", {
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        })
+      : "0,0";
+
+  // Statistik + tombol baca, satu sumber dirender dua tempat:
+  // desktop di dalam header kanan cover (putih di atas
+  // backdrop), HP di bawah header rata halaman. Salinan
+  // tersembunyi display:none, cuma satu yang kelihatan.
+  const renderStats = () => (
+    <dl className="grid w-full grid-cols-4 gap-2 sm:gap-3">
+      <div className="min-w-0 text-center">
+        <dt className="text-[11px] font-bold uppercase tracking-[0.06em] text-white/60">Suka</dt>
+        <dd className="mt-0.5 flex h-[26px] items-center justify-center gap-1.5 text-[17px] font-bold tabular-nums">
+          <Icon d={ICON.heart} filled className="h-5 w-5 text-danger-bright" />
+          {formatCompactCount(novel.likesCount)}
+        </dd>
+      </div>
+      <div className="min-w-0 text-center">
+        <dt className="text-[11px] font-bold uppercase tracking-[0.06em] text-white/60">Dibaca</dt>
+        <dd className="mt-0.5 flex h-[26px] items-center justify-center gap-1.5 text-[17px] font-bold tabular-nums">
+          <Icon d={ICON.eye} className="h-5 w-5 text-ice" />
+          {formatCompactCount(novel.readsCount)}
+        </dd>
+      </div>
+      <div className="min-w-0 text-center">
+        <dt className="text-[11px] font-bold uppercase tracking-[0.06em] text-white/60">Bab</dt>
+        <dd className="mt-0.5 flex h-[26px] items-center justify-center gap-1.5 text-[17px] font-bold tabular-nums">
+          <Icon d={ICON.book} className="h-5 w-5 text-ice-bright" />
+          {formatCompactCount(novel.chapterCount)}
+        </dd>
+      </div>
+      <div className="min-w-0 text-center">
+        <dt className="text-[11px] font-bold uppercase tracking-[0.06em] text-white/60">Status</dt>
+        <dd className="mt-0.5 flex h-[26px] items-center justify-center break-words text-[14px] font-bold leading-none min-[400px]:text-[15px] sm:text-[17px]">
+          {novelStatusText(novel.status)}
+        </dd>
+      </div>
+    </dl>
+  );
+
+  const renderActions = (onDark: boolean) => (
+    <div className="min-w-0">
+      {previewStatus && (
+        <p
+          role="status"
+          className={`mt-4 inline-flex rounded-md px-3 py-1.5 text-[13px] font-medium leading-5 ${onDark ? "bg-white/10 text-ice-bright" : "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"}`}
+        >
+          {previewStatus === "taken_down"
+            ? `Novel ini diturunkan admin dari katalog${novel.takedownReason ? `: ${novel.takedownReason}` : "."} Penulis tetap bisa mengedit di Studio Sastra, tapi tidak bisa menerbitkan lagi sampai admin memulihkannya.`
+            : "Pratinjau: novel ini belum terbit ke katalog member. Terbitkan dari Studio Sastra buat membagikannya ke sesama member."}
+        </p>
+      )}
+      {!firstChapter || previewStatus ? (
+        <p className={`mt-6 border-t pt-5 font-reader text-[17px] italic ${onDark ? "border-white/15 text-white/75" : "border-ink/10 text-ink/65 dark:border-white/10 dark:text-white/65"}`}>
+          {previewStatus
+            ? "Bab terbaca member setelah novel terbit."
+            : "Penulis belum menerbitkan bab untuk novel ini."}
+        </p>
+      ) : (
+        <>
+          {/* Baca mengisi baris, Bookmark di sampingnya,
+              Bagikan ikon di tepi kanan (layout Novelovia). */}
+          <div className="mt-5 flex w-full items-stretch gap-2 sm:mt-6 sm:gap-2.5">
+            <Link
+              href={`/novel/${encodeURIComponent(slug)}/chapter/${firstChapter.number}`}
+              className="aks-btn-primary flex h-[52px] min-w-0 flex-[1.15] items-center justify-center whitespace-nowrap px-1.5 text-[12.5px] min-[360px]:px-2 min-[360px]:text-sm min-[480px]:flex-[2] min-[480px]:px-3 min-[480px]:text-[15px] sm:px-6 sm:text-[16px]"
+            >
+              {`Baca ${formatChapterTitle(firstChapter.label, firstChapter.number, "")}`}
+              <span aria-hidden="true" className="hidden min-[400px]:inline">{" →"}</span>
+            </Link>
+            <div className="min-w-0 flex-1 [&>div]:flex [&>div]:h-full [&_button]:h-[52px] [&_button]:w-full [&_button]:justify-center [&_button]:rounded-lg">
+              <DetailBookmarkShare novel={novel} onChange={patchNovel} onDark={onDark} part="bookmark" />
+            </div>
+            <DetailBookmarkShare novel={novel} onChange={patchNovel} onDark={onDark} part="share" />
+          </div>
+          <div className="mt-4">
+            <NovelActionBar
+              novel={novel}
+              onChange={patchNovel}
+              onDark={onDark}
+              hideBookmarkShare
+            />
+          </div>
+        </>
+      )}
+    </div>
+  );
 
   return (
-    <div className="pb-4 pt-6 sm:pt-10">
-      <div className="flex flex-col gap-5 sm:flex-row sm:gap-8">
-        <div className="w-36 shrink-0 overflow-hidden rounded-2xl border border-ink/10 shadow-lift dark:border-white/10 sm:w-52">
-          <NovelCover
-            title={novel.title}
-            author={novel.author.displayName}
-            genre={novelGenreLabel(novel.genre)}
-            coverUrl={novel.coverUrl}
-            coverTone=""
-            bare={Boolean(novel.coverUrl)}
-            className="aspect-[2/3] w-full"
-          />
+    <div className="pb-4 pt-6">
+      {/* Header ala Novelovia: latar cover diblur + digelapkan,
+          cover asli UTUH portrait di kiri, genre/judul/penulis/
+          rating di sampingnya, statistik bar bawah panel. */}
+      <section className="relative text-white">
+        <div
+          aria-hidden="true"
+          className={`absolute inset-0 overflow-hidden rounded-2xl ${
+            backdropUrl ? "bg-graphite" : "bg-ice-calmHover"
+          }`}
+        >
+          {backdropUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={backdropUrl}
+              alt=""
+              className="absolute inset-0 h-full w-full scale-125 object-cover blur-2xl"
+              onError={() => setBackdropFailed(backdropUrl)}
+            />
+          )}
+          <div className="absolute inset-0 bg-graphite/65" />
         </div>
-        <div className="min-w-0 flex-1">
-          <p className="aks-kicker">
-            {[
-              novelGenreLabel(novel.genre),
-              novelStatusText(novel.status),
-              novel.isAdult ? "18+" : "",
-              "Gratis",
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-          <h1 className="mt-1.5 break-words font-reader text-[30px] font-bold leading-[1.12] tracking-[-0.015em] text-ink dark:text-white sm:text-[40px]">
-            {novel.title}
-          </h1>
-          <p className="aks-meta mt-2">
-            {"oleh "}
-            <Link
-              href={profileHref(novel.author.username, novel.author.id)}
-              className="font-bold text-ice-deep hover:underline dark:text-ice-bright"
-            >
-              {novel.author.displayName}
-            </Link>
-            {novel.updatedAt
-              ? ` · diperbarui ${dateText(novel.updatedAt)}`
-              : ""}
-          </p>
-
-          <dl className="mt-5 grid max-w-lg grid-cols-4 gap-2 border-y border-ink/10 py-3.5 text-center dark:border-white/10">
-            {stats.map((stat) => (
-              <div key={stat.label} className="min-w-0">
-                <dd className="flex items-center justify-center gap-1 text-[17px] font-extrabold tabular-nums text-ink dark:text-white">
-                  <Icon d={stat.icon} className="h-4 w-4 text-ice-deep dark:text-ice-bright" />
-                  {stat.value}
-                </dd>
-                <dt className="mt-0.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink/55 dark:text-white/55">
-                  {stat.label}
-                </dt>
-              </div>
-            ))}
-          </dl>
-
-          <div className="mt-5 flex flex-wrap items-center gap-2">
-            {firstChapter && !previewStatus ? (
-              <Link
-                href={`/novel/${encodeURIComponent(slug)}/chapter/${firstChapter.number}`}
-                className="aks-btn-primary min-h-[48px] rounded-full px-6"
-              >
-                <Icon d={ICON.book} className="h-[18px] w-[18px]" />
-                {`Baca ${formatChapterTitle(firstChapter.label, firstChapter.number, "")}`}
-              </Link>
-            ) : (
-              <p className="aks-meta font-semibold">
-                {previewStatus
-                  ? "Bab terbaca member setelah novel terbit."
-                  : "Belum ada bab yang terbit."}
-              </p>
-            )}
-          </div>
-
-          {previewStatus ? (
-            <p
-              role="status"
-              className="mt-5 max-w-lg rounded-2xl border border-ice/30 bg-ice-soft/60 px-4 py-3 text-sm leading-6 text-ink/85 dark:border-ice/25 dark:bg-ice/10 dark:text-white/85"
-            >
-              {previewStatus === "taken_down"
-                ? `Novel ini diturunkan admin dari katalog${novel.takedownReason ? `: ${novel.takedownReason}` : "."} Penulis tetap bisa mengedit di Studio Sastra, tapi tidak bisa menerbitkan lagi sampai admin memulihkannya.`
-                : "Pratinjau: novel ini belum terbit ke katalog member. Terbitkan dari Studio Sastra buat membagikannya ke sesama member."}
-            </p>
-          ) : (
-            <div className="mt-5">
-              <NovelActionBar novel={novel} onChange={patchNovel} />
+        <div className="relative px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-9">
+          <div className="flex items-end gap-4 sm:gap-6 lg:items-start lg:gap-10">
+            <div className="relative w-[118px] shrink-0 min-[360px]:w-[126px] min-[400px]:w-[132px] sm:w-[160px] lg:w-[240px]">
+              <NovelCover
+                title={novel.title}
+                author={novel.author.displayName}
+                genre={novelGenreLabel(novel.genre)}
+                coverUrl={novel.coverUrl}
+                coverTone=""
+                bare={Boolean(novel.coverUrl)}
+                fit="contain"
+                className="aspect-[3/4] w-full"
+              />
+              {novel.isAdult && (
+                <span className="absolute left-2 top-2 rounded-full bg-danger px-2 py-0.5 text-[11px] font-bold text-white">
+                  18+
+                </span>
+              )}
             </div>
-          )}
+            <div className="min-w-0 flex-1 pb-0.5">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ice-bright sm:text-xs">
+                {novelGenreLabel(novel.genre) || "Novel Member"}
+              </p>
+              <h1 className="mt-1.5 break-words font-reader text-[24px] font-bold leading-[1.15] tracking-[-0.01em] text-balance min-[400px]:text-[28px] sm:text-[40px] lg:text-[48px]">
+                {novel.title}
+              </h1>
+              <p className="mt-2 min-w-0 break-words text-[14px] text-white/80 sm:text-[15px]">
+                {"oleh "}
+                <Link
+                  href={profileHref(novel.author.username, novel.author.id)}
+                  className="font-semibold text-white underline-offset-4 hover:text-ice-bright hover:underline"
+                >
+                  {novel.author.displayName}
+                </Link>
+                {novel.updatedAt
+                  ? ` · diperbarui ${dateText(novel.updatedAt)}`
+                  : ""}
+              </p>
+              <span
+                className="mt-3 inline-flex items-center gap-1 rounded-full bg-ice-calm px-2.5 py-1 text-[13px] font-bold leading-none tabular-nums text-white"
+                title="Rating pembaca"
+                aria-label={`Rating pembaca ${ratingBadge}`}
+              >
+                <Icon d={ICON.star} filled className="h-3.5 w-3.5 text-warning-bright" />
+                {ratingBadge}
+              </span>
+              <div className="mt-8 hidden lg:block">{renderActions(true)}</div>
+            </div>
+          </div>
+          <div className="mt-4 border-t border-white/15 pt-4">
+            {renderStats()}
+          </div>
         </div>
-      </div>
-
-      {novel.synopsis && (
-        <section aria-label="Sinopsis" className="mt-10 max-w-3xl">
-          <h2 className="aks-section-title">Sinopsis</h2>
-          <span aria-hidden="true" className="mt-2 block h-[2px] w-14 rounded-full bg-ice" />
-          <p
-            className={`mt-3 whitespace-pre-line break-words text-[15px] leading-7 text-ink/85 dark:text-white/85 ${
-              descOpen ? "" : "line-clamp-5"
-            }`}
-          >
-            {novel.synopsis}
-          </p>
-          {novel.synopsis.length > 420 && (
-            <button
-              type="button"
-              onClick={() => setDescOpen((v) => !v)}
-              aria-expanded={descOpen}
-              className="inline-flex min-h-[44px] items-center text-sm font-bold text-ice-deep dark:text-ice-bright"
-            >
-              {descOpen ? "Tutup Sinopsis" : "Baca Sinopsis Lengkap"}
-            </button>
-          )}
-          {novel.tagItems.length > 0 && (
-            <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Tag">
-              {novel.tagItems.map((tag) => (
-                <li key={tag.slug}>
-                  <Link
-                    href={`/novel?tag=${encodeURIComponent(tag.slug)}`}
-                    className="aks-pill"
-                  >
-                    {tag.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-
-      <section aria-label="Daftar bab" className="mt-10 max-w-3xl">
-        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <h2 className="aks-section-title">Daftar Bab</h2>
-          <span className="aks-meta tabular-nums">
-            {`${formatCompactCount(chapters.length)} bab · ${novelStatusText(novel.status)}`}
-          </span>
-        </div>
-        <span aria-hidden="true" className="mt-2 block h-[2px] w-14 rounded-full bg-ice" />
-        {chapters.length > 8 && (
-          <input
-            type="search"
-            value={chapterQuery}
-            onChange={(e) => setChapterQuery(e.target.value)}
-            placeholder="Cari bab…"
-            aria-label="Cari bab"
-            className="aks-input mt-4 max-w-sm rounded-full"
-          />
-        )}
-        {chapters.length === 0 ? (
-          <p className="aks-meta mt-4">
-            Penulisnya belum menerbitkan bab. Pantau terus ya.
-          </p>
-        ) : visibleChapters.length === 0 ? (
-          <p className="aks-meta mt-4">Tidak ada bab yang cocok.</p>
-        ) : (
-          <ul className="mt-4 max-h-[560px] divide-y divide-ink/[0.07] overflow-y-auto overscroll-contain rounded-2xl border border-ink/10 bg-white/60 px-2 backdrop-blur dark:divide-white/[0.07] dark:border-white/10 dark:bg-graphite/60">
-            {visibleChapters.map((chapter) => {
-              const row = (
-                <>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold text-ink dark:text-white">
-                      {formatChapterTitle(
-                        chapter.label,
-                        chapter.number,
-                        chapter.title,
-                      )}
-                    </span>
-                    <span className="aks-meta block truncate tabular-nums">
-                      {[
-                        chapter.wordCount
-                          ? `${formatCompactCount(chapter.wordCount)} kata`
-                          : "",
-                        chapter.commentsCount
-                          ? `${formatCompactCount(chapter.commentsCount)} komentar`
-                          : "",
-                        dateText(chapter.publishedAt ?? chapter.updatedAt),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  </span>
-                  {chapter.published ? (
-                    <span className="shrink-0 text-ink/35 dark:text-white/35">
-                      <Icon d={ICON.chevronRight} className="h-5 w-5" />
-                    </span>
-                  ) : (
-                    <span className="aks-badge shrink-0 bg-ink/[0.06] text-ink/60 dark:bg-white/10 dark:text-white/60">
-                      Belum Terbit
-                    </span>
-                  )}
-                </>
-              );
-              const rowClass =
-                "flex min-h-[52px] min-w-0 items-center gap-3 rounded-xl px-2.5 py-2";
-              return (
-                <li key={chapter.id}>
-                  {chapter.published && !previewStatus ? (
-                    <Link
-                      href={`/novel/${encodeURIComponent(slug)}/chapter/${chapter.number}`}
-                      className={`${rowClass} transition hover:bg-ice-soft/60 dark:hover:bg-white/[0.05]`}
-                    >
-                      {row}
-                    </Link>
-                  ) : (
-                    <span className={rowClass}>{row}</span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
       </section>
 
-      <p className="aks-meta mt-10 max-w-3xl">
+      {/* HP: tombol di bawah header rata halaman. */}
+      <section className="border-b border-ink/15 pb-8 text-ink dark:border-white/15 dark:text-white lg:hidden">
+        {renderActions(false)}
+      </section>
+
+      {/* Body dua kolom desktop: sinopsis + klasifikasi kiri,
+          daftar bab kanan. HP satu kolom urutan sama. */}
+      <div className="lg:grid lg:grid-cols-2 lg:gap-x-14">
+        <div className="min-w-0">
+          {novel.synopsis.trim() !== "" && (
+            <section aria-label="Sinopsis" className="mt-10 max-w-3xl">
+              <h2 className="aks-section-title">Sinopsis</h2>
+              <div className="mt-3">
+                <p
+                  className={`whitespace-pre-line break-words font-reader text-[18px] leading-[1.8] text-ink/90 dark:text-white/90 ${
+                    descOpen ? "" : "line-clamp-5"
+                  }`}
+                >
+                  {novel.synopsis}
+                </p>
+                {novel.synopsis.length > 420 && (
+                  <button
+                    type="button"
+                    onClick={() => setDescOpen((v) => !v)}
+                    aria-expanded={descOpen}
+                    className="inline-flex min-h-[44px] items-center text-sm font-bold text-ice-deep dark:text-ice-bright"
+                  >
+                    {descOpen ? "Tutup Sinopsis" : "Baca Sinopsis Lengkap"}
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
+
+          <section aria-label="Klasifikasi" className="mt-12 min-w-0 lg:mt-10">
+            <h2 className="aks-section-title">Klasifikasi</h2>
+            <div className="mt-4 flex w-full flex-wrap gap-2">
+              {novel.genre && (
+                <Link
+                  href={`/novel?genre=${encodeURIComponent(novel.genre)}`}
+                  className={`${CLASSIFICATION_CHIP} bg-ice text-white hover:bg-ice-deep`}
+                >
+                  {novelGenreLabel(novel.genre)}
+                </Link>
+              )}
+              <span className={`${CLASSIFICATION_CHIP} bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright`}>
+                {novelStatusText(novel.status)}
+              </span>
+              <span className={`${CLASSIFICATION_CHIP} bg-ink/[0.06] text-ink/80 dark:bg-white/[0.08] dark:text-white/80`}>
+                Gratis
+              </span>
+              {novel.isAdult && (
+                <span className={`${CLASSIFICATION_CHIP} bg-danger font-bold text-white`}>
+                  18+
+                </span>
+              )}
+              {novel.tagItems.map((tag) => (
+                <Link
+                  key={tag.slug}
+                  href={`/novel?tag=${encodeURIComponent(tag.slug)}`}
+                  className={`${CLASSIFICATION_CHIP} bg-ink/[0.06] text-ink/80 hover:bg-ice-soft hover:text-ice-deep dark:bg-white/[0.08] dark:text-white/80 dark:hover:bg-ice/15 dark:hover:text-ice-bright`}
+                >
+                  {tag.label}
+                </Link>
+              ))}
+            </div>
+          </section>
+        </div>
+
+        <section aria-label="Daftar bab" className="mt-12 min-w-0 lg:mt-10">
+          <div className="flex items-end gap-4">
+            <h2 className="aks-section-title">Daftar Bab</h2>
+            <span
+              aria-hidden="true"
+              className="mb-2 hidden h-px flex-1 bg-ink/10 dark:bg-white/10 sm:block"
+            />
+            <span className="aks-meta mb-1 tabular-nums">
+              {`${formatCompactCount(chapters.length)} bab`}
+              {novel.commentsCount > 0
+                ? ` · ${formatCompactCount(novel.commentsCount)} komentar`
+                : ""}
+            </span>
+          </div>
+          {chapters.length > 8 && (
+            <input
+              type="search"
+              value={chapterQuery}
+              onChange={(e) => setChapterQuery(e.target.value)}
+              placeholder="Cari bab…"
+              aria-label="Cari bab"
+              className="aks-input mt-4 max-w-sm rounded-full"
+            />
+          )}
+          {chapters.length === 0 ? (
+            <div className="aks-empty mt-6">
+              <p className="aks-empty-title">
+                Penulisnya belum menerbitkan bab.
+              </p>
+            </div>
+          ) : filteredChapters.length === 0 ? (
+            <p className="aks-meta mt-4">Tidak ada bab yang cocok.</p>
+          ) : (
+            <>
+              <div className="mt-4">
+                {[
+                  visibleChapters.slice(0, 10),
+                  visibleChapters.slice(10, 20),
+                ].map((half, halfIndex) =>
+                  half.length === 0 ? null : (
+                    <table
+                      key={halfIndex}
+                      className={`w-full table-fixed border-t border-ink/10 dark:border-white/10 ${halfIndex === 1 ? "hidden lg:table" : ""}`}
+                    >
+                      <colgroup>
+                        <col />
+                        <col className="w-[84px] min-[480px]:w-[132px]" />
+                        <col className="w-7" />
+                      </colgroup>
+                      <tbody>
+                        {half.map((chapter) => (
+                          <tr
+                            key={chapter.id}
+                            onClick={(e) => {
+                              if (
+                                !chapter.published ||
+                                previewStatus ||
+                                (e.target as HTMLElement).closest("a")
+                              ) {
+                                return;
+                              }
+                              router.push(
+                                `/novel/${encodeURIComponent(slug)}/chapter/${chapter.number}`,
+                              );
+                            }}
+                            className={`group border-b border-ink/[0.07] transition-colors dark:border-white/[0.07] ${
+                              chapter.published && !previewStatus
+                                ? "cursor-pointer hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
+                                : ""
+                            }`}
+                          >
+                            <td className="px-2 py-3">
+                              {chapter.published && !previewStatus ? (
+                                <Link
+                                  href={`/novel/${encodeURIComponent(slug)}/chapter/${chapter.number}`}
+                                  className="block truncate text-[15px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright"
+                                >
+                                  {formatChapterTitle(
+                                    chapter.label,
+                                    chapter.number,
+                                    chapter.title,
+                                  )}
+                                </Link>
+                              ) : (
+                                <span className="block truncate text-[15px] font-semibold leading-snug text-ink dark:text-white">
+                                  {formatChapterTitle(
+                                    chapter.label,
+                                    chapter.number,
+                                    chapter.title,
+                                  )}
+                                </span>
+                              )}
+                              <span className="aks-meta mt-0.5 block truncate tabular-nums">
+                                {[
+                                  chapter.wordCount
+                                    ? `${formatCompactCount(chapter.wordCount)} kata`
+                                    : "",
+                                  chapter.commentsCount
+                                    ? `${formatCompactCount(chapter.commentsCount)} komentar`
+                                    : "",
+                                  dateText(
+                                    chapter.publishedAt ?? chapter.updatedAt,
+                                  ),
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </span>
+                            </td>
+                            <td className="px-1 py-3 text-right">
+                              {chapter.published ? (
+                                <span className="aks-badge bg-ink/[0.05] text-ink/55 dark:bg-white/[0.07] dark:text-white/55">
+                                  Gratis
+                                </span>
+                              ) : (
+                                <span className="aks-badge bg-ink/[0.05] text-ink/55 dark:bg-white/[0.07] dark:text-white/55">
+                                  Belum Terbit
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 pr-2 text-right">
+                              <span
+                                aria-hidden="true"
+                                className="inline-block font-semibold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright"
+                              >
+                                {"→"}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ),
+                )}
+              </div>
+              {chapterPages > 1 && (
+                <nav
+                  aria-label="Daftar bab"
+                  className="mt-4 flex flex-wrap items-center justify-center gap-1"
+                >
+                  {(
+                    [
+                      { label: "«", aria: "Halaman pertama", page: 1, disabled: currentChapterPage <= 1, edge: true },
+                      { label: "‹", aria: "Halaman sebelumnya", page: currentChapterPage - 1, disabled: currentChapterPage <= 1, edge: false },
+                    ] as const
+                  ).map((btn) => (
+                    <button
+                      key={btn.label}
+                      type="button"
+                      aria-label={btn.aria}
+                      disabled={btn.disabled}
+                      onClick={() => setChapterPage(btn.page)}
+                      className={`${btn.edge ? "hidden min-[480px]:flex" : "flex"} min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-2 text-sm font-semibold tabular-nums text-ink/70 transition hover:bg-ink/[0.04] disabled:opacity-35 dark:text-white/70 dark:hover:bg-white/[0.06]`}
+                    >
+                      {btn.label}
+                    </button>
+                  ))}
+                  {paginationWindow(currentChapterPage, chapterPages).map(
+                    (n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        aria-current={
+                          n === currentChapterPage ? "page" : undefined
+                        }
+                        onClick={() => setChapterPage(n)}
+                        className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-2 text-sm font-semibold tabular-nums transition ${
+                          n === currentChapterPage
+                            ? "bg-ice-calm text-white"
+                            : "text-ink/70 hover:bg-ink/[0.04] dark:text-white/70 dark:hover:bg-white/[0.06]"
+                        }`}
+                      >
+                        {n}
+                      </button>
+                    ),
+                  )}
+                  {(
+                    [
+                      { label: "›", aria: "Halaman berikutnya", page: currentChapterPage + 1, disabled: currentChapterPage >= chapterPages, edge: false },
+                      { label: "»", aria: "Halaman terakhir", page: chapterPages, disabled: currentChapterPage >= chapterPages, edge: true },
+                    ] as const
+                  ).map((btn) => (
+                    <button
+                      key={btn.label}
+                      type="button"
+                      aria-label={btn.aria}
+                      disabled={btn.disabled}
+                      onClick={() => setChapterPage(btn.page)}
+                      className={`${btn.edge ? "hidden min-[480px]:flex" : "flex"} min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-2 text-sm font-semibold tabular-nums text-ink/70 transition hover:bg-ink/[0.04] disabled:opacity-35 dark:text-white/70 dark:hover:bg-white/[0.06]`}
+                    >
+                      {btn.label}
+                    </button>
+                  ))}
+                </nav>
+              )}
+            </>
+          )}
+        </section>
+      </div>
+
+      <p className="aks-meta mt-10">
         Komentar ada di akhir tiap bab. Buka babnya, baca, lalu
         semangati penulisnya di sana.
       </p>
     </div>
+  );
+}
+
+/** Jendela nomor halaman pagination (maks 7, elipsis tidak
+ *  dipakai: geser jendela mengikuti halaman aktif). */
+function paginationWindow(current: number, pages: number): number[] {
+  const size = Math.min(7, pages);
+  let start = Math.max(1, current - 3);
+  start = Math.min(start, pages - size + 1);
+  return Array.from({ length: size }, (_, i) => start + i);
+}
+
+/** Bookmark (tombol lebar samping Baca) + Bagikan (ikon tepi
+ *  kanan) baris tombol detail, layout Novelovia. */
+function DetailBookmarkShare({
+  novel,
+  onChange,
+  onDark,
+  part,
+}: {
+  novel: AkspenNovel;
+  onChange: (patch: Partial<AkspenNovel>) => void;
+  onDark: boolean;
+  part: "bookmark" | "share";
+}) {
+  const { busy, toggleBookmark } = useNovelActions(novel, onChange);
+  const [copied, setCopied] = useState(false);
+  if (part === "bookmark") {
+    return (
+      <div>
+        <button
+          type="button"
+          aria-pressed={novel.bookmarked}
+          disabled={busy !== null}
+          onClick={() => void toggleBookmark()}
+          className={`inline-flex items-center gap-1.5 whitespace-nowrap border px-1.5 text-[12.5px] font-semibold transition min-[360px]:px-2 min-[360px]:text-sm min-[480px]:text-[15px] sm:px-6 ${
+            novel.bookmarked
+              ? "border-ice-calm bg-ice-soft text-ice-deep dark:border-ice/60 dark:bg-ice/15 dark:text-ice-bright"
+              : onDark
+                ? "border-white/25 text-white/85 hover:border-ice hover:text-ice-bright"
+                : "border-ink/15 text-ink/75 hover:border-ice-calm/50 hover:text-ice-deep dark:border-white/20 dark:text-white/75 dark:hover:text-ice-bright"
+          }`}
+        >
+          <Icon d={ICON.bookmark} filled={novel.bookmarked} className="h-[18px] w-[18px] min-[400px]:h-5 min-[400px]:w-5" />
+          {novel.bookmarked ? "Tersimpan" : "Bookmark"}
+        </button>
+      </div>
+    );
+  }
+  const share = async () => {
+    const url = `${window.location.origin}/novel/${encodeURIComponent(novel.slug)}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: novel.title, url });
+        return;
+      }
+      throw new Error("no-share");
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") return;
+      try {
+        await navigator.clipboard.writeText(url);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 2000);
+      } catch {
+        /* clipboard ditolak browser: diam saja */
+      }
+    }
+  };
+  return (
+    <button
+      type="button"
+      onClick={() => void share()}
+      aria-label={copied ? "Tautan tersalin" : "Bagikan"}
+      title={copied ? "Tautan Tersalin" : "Bagikan"}
+      className={`inline-flex h-[52px] w-12 shrink-0 items-center justify-center rounded-lg border transition min-[360px]:w-[52px] ${
+        onDark
+          ? "border-white/25 text-white/80 hover:border-ice hover:text-ice-bright"
+          : "border-ink/15 text-ink/70 hover:border-ice hover:text-ice-deep dark:border-white/15 dark:text-white/70 dark:hover:text-ice-bright"
+      }`}
+    >
+      <Icon d={copied ? ICON.bookmark : ICON.share} className="h-5 w-5" />
+    </button>
   );
 }
 
