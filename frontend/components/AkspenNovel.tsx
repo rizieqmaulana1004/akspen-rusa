@@ -22,6 +22,8 @@ import {
 import { useConfirm } from "@/components/ConfirmDialog";
 import { ModalShell } from "@/components/ModalShell";
 import { NovelCover } from "@/components/NovelCover";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { createPortal } from "react-dom";
 import { ApiError } from "@/lib/api";
 import {
   hasAnyAdminPermission,
@@ -100,6 +102,7 @@ const ICON = {
   chevronLeft: "m14.5 5.5-6.5 6.5 6.5 6.5",
   chevronRight: "m9.5 5.5 6.5 6.5-6.5 6.5",
   x: "M6 6l12 12M18 6L6 18",
+  list: "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01",
 };
 
 function ratingText(novel: AkspenNovel): string {
@@ -197,49 +200,79 @@ function LoadError({ onRetry, text }: { onRetry: () => void; text: string }) {
 /* ---------- kartu novel (katalog, profil penulis) ---------- */
 
 export function AkspenNovelCard({ novel }: { novel: AkspenNovel }) {
+  // Card persis Novelovia: framed card, cover 2:3 (18+ kiri atas,
+  // rating pill kanan atas selalu tampil, status pill kanan bawah),
+  // judul maks 2 baris zona tetap, penulis · genre, suka kiri /
+  // dibaca kanan. Jumlah bab tidak ditampilkan di card.
+  const rating =
+    novel.ratingCount > 0 && novel.ratingAvg > 0
+      ? novel.ratingAvg.toLocaleString("id-ID", {
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        })
+      : "0,0";
+  const statusLabel = novelStatusText(novel.status);
   return (
-    <article className="min-w-0">
+    <article className="aks-novel-card group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-ink/10 bg-white shadow-card transition duration-200 hover:-translate-y-0.5 hover:shadow-lift dark:border-white/10 dark:bg-graphite-surface">
       <Link
         href={`/novel/${encodeURIComponent(novel.slug)}`}
-        className="group block min-w-0"
-        aria-label={`${novel.title} oleh ${novel.author.displayName}`}
+        aria-label={`${novel.title}${novel.isAdult ? " (18+)" : ""}, ${statusLabel}, rating ${rating}, ${formatCompactCount(novel.readsCount)} dibaca, ${formatCompactCount(novel.likesCount)} suka — lihat detail`}
+        className="flex w-full flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ice"
       >
-        <span className="block overflow-hidden rounded-2xl border border-ink/10 bg-white shadow-card transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-lift dark:border-white/10 dark:bg-graphite-surface">
+        <span className="relative block overflow-hidden">
           <NovelCover
             title={novel.title}
             author={novel.author.displayName}
             genre={novelGenreLabel(novel.genre)}
             coverUrl={novel.coverUrl}
             coverTone=""
-            bare={Boolean(novel.coverUrl)}
+            bare
             card
-            className="aspect-[2/3] w-full"
+            reserveTopLeft={novel.isAdult}
+            reserveTopRight
+            className="aks-novel-cover aspect-[2/3] w-full"
           />
-        </span>
-        <span className="mt-2.5 block px-0.5">
-          <span className="line-clamp-2 break-words font-reader text-[16px] font-bold leading-snug text-ink dark:text-white">
-            {novel.title}
-          </span>
-          <span className="aks-meta mt-0.5 block truncate">
-            {novel.author.displayName}
-            {novel.genre ? ` · ${novelGenreLabel(novel.genre)}` : ""}
-          </span>
-          <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] font-semibold tabular-nums text-ink/60 dark:text-white/60">
-            <span className="inline-flex items-center gap-1">
-              <Icon d={ICON.star} className="h-3.5 w-3.5 text-ice-deep dark:text-ice-bright" filled={novel.ratingCount > 0} />
-              {`${ratingText(novel)} `}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Icon d={ICON.heart} className="h-3.5 w-3.5" />
-              {`${formatCompactCount(novel.likesCount)} `}
-            </span>
-            <span>{`${formatCompactCount(novel.chapterCount)} bab `}</span>
-            <span>{novelStatusText(novel.status)}</span>
+          <span aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
             {novel.isAdult && (
-              <span className="rounded-full bg-danger-soft px-1.5 py-0.5 text-[10px] font-bold text-danger dark:bg-danger/15 dark:text-danger-bright">
+              <span className="absolute left-2 top-2 rounded-full bg-danger px-2 py-1 text-[11px] font-bold leading-none text-white">
                 18+
               </span>
             )}
+            <span className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-ice-calm px-2 py-1 text-[11px] font-bold leading-none tabular-nums text-white">
+              <Icon d={ICON.star} className="h-3 w-3 shrink-0 text-warning-bright" filled />
+              {rating}
+            </span>
+          </span>
+          <span
+            aria-hidden="true"
+            className={`absolute bottom-2 right-2 rounded-full px-2 py-1 text-[11px] font-bold leading-none text-white ${
+              novel.status === "ongoing"
+                ? "bg-ice-calm"
+                : "bg-black/60 backdrop-blur-sm"
+            }`}
+          >
+            {statusLabel}
+          </span>
+        </span>
+        <span className="flex flex-1 flex-col px-3 pb-3 pt-2.5">
+          <span className="line-clamp-2 min-h-[2.625rem] break-words text-[15px] font-semibold leading-snug text-ink dark:text-white">
+            {novel.title}
+          </span>
+          <span className="mt-0.5 block truncate text-[12px] leading-snug text-ink/55 dark:text-white/55">
+            {novel.author.displayName}
+            {novel.genre ? ` · ${novelGenreLabel(novel.genre)}` : ""}
+          </span>
+          <span className="mt-auto flex items-center justify-between gap-2 pt-1.5 text-[13px] tabular-nums text-ink/60 dark:text-white/60">
+            <span className="flex items-center gap-1.5">
+              <Icon d={ICON.heart} className="h-4 w-4 shrink-0 text-danger" filled />
+              {formatCompactCount(novel.likesCount)}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="text-ice-deep dark:text-ice">
+                <Icon d={ICON.eye} className="h-4 w-4 shrink-0" />
+              </span>
+              {formatCompactCount(novel.readsCount)}
+            </span>
           </span>
         </span>
       </Link>
@@ -2011,8 +2044,48 @@ export function AkspenNovelReaderClient({
   >("loading");
   const [reloadKey, setReloadKey] = useState(0);
   const [fontStep, setFontStep] = useState(1);
+  const [lineHeight, setLineHeight] = useState(1.8);
+  const [textWidth, setTextWidth] = useState<"sempit" | "sedang" | "lebar">("sedang");
+  const [comfortOpen, setComfortOpen] = useState(false);
+  const [chapterSheetOpen, setChapterSheetOpen] = useState(false);
+  const [chapterQuery, setChapterQuery] = useState("");
+  const [chapterList, setChapterList] = useState<AkspenNovelChapterMeta[]>([]);
   const [scrollPercent, setScrollPercent] = useState(0);
   const [barVisible, setBarVisible] = useState(true);
+
+  // Kenyamanan membaca persis Novelovia, tersimpan di perangkat.
+  useEffect(() => {
+    const savedFont = Number(localStorage.getItem("akspen-reader-font"));
+    const idx = FONT_SCALES.indexOf(savedFont as (typeof FONT_SCALES)[number]);
+    if (idx >= 0) setFontStep(idx);
+    const savedLine = Number(localStorage.getItem("akspen-reader-line"));
+    if ([1.65, 1.8, 2].includes(savedLine)) setLineHeight(savedLine);
+    const savedWidth = localStorage.getItem("akspen-reader-width");
+    if (savedWidth === "sempit" || savedWidth === "sedang" || savedWidth === "lebar")
+      setTextWidth(savedWidth);
+  }, []);
+  const changeFont = (dir: number) =>
+    setFontStep((step) => {
+      const next = Math.min(FONT_SCALES.length - 1, Math.max(0, step + dir));
+      localStorage.setItem("akspen-reader-font", String(FONT_SCALES[next]));
+      return next;
+    });
+  const changeLineHeight = (value: number) => {
+    setLineHeight(value);
+    localStorage.setItem("akspen-reader-line", String(value));
+  };
+  const changeTextWidth = (value: "sempit" | "sedang" | "lebar") => {
+    setTextWidth(value);
+    localStorage.setItem("akspen-reader-width", value);
+  };
+  // Daftar bab buat sheet Daftar Bab (meta saja, gratis semua).
+  useEffect(() => {
+    let cancelled = false;
+    fetchAkspenNovelDetail(slug)
+      .then((detail) => { if (!cancelled) setChapterList(detail.chapters); })
+      .catch(() => { if (!cancelled) setChapterList([]); });
+    return () => { cancelled = true; };
+  }, [slug]);
 
   useEffect(() => {
     let cancelled = false;
@@ -2131,46 +2204,22 @@ export function AkspenNovelReaderClient({
     "flex h-12 min-w-[44px] items-center justify-center rounded-full px-2 text-ink/70 transition hover:text-ice-deep disabled:opacity-35 dark:text-white/70 dark:hover:text-ice-bright";
 
   return (
-    <div className="mx-auto w-full max-w-2xl pb-[calc(9rem+env(safe-area-inset-bottom))] pt-8 sm:pt-12">
+    <div className={`mx-auto w-full min-w-0 px-1 pb-[calc(9rem+env(safe-area-inset-bottom))] pt-6 min-[375px]:px-2 sm:pt-12 ${textWidth === "sempit" ? "max-w-[38rem]" : textWidth === "lebar" ? "max-w-[48rem]" : "max-w-[42rem] lg:max-w-[44rem]"}`}>
       <article aria-label={chapterTitle}>
-        <p className="text-center text-[11px] font-bold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
-          {novel ? (
-            <Link
-              href={`/novel/${encodeURIComponent(slug)}`}
-              className="hover:underline"
-            >
-              {novel.title}
-            </Link>
-          ) : (
-            "Novel Member"
-          )}
-        </p>
-        <h1 className="mt-3 select-none break-words px-1 text-center font-reader text-[clamp(1.6rem,7vw,2.25rem)] font-bold leading-[1.2] tracking-[-0.01em] text-ink text-balance [-webkit-touch-callout:none] dark:text-white">
-          {chapterTitle}
-        </h1>
-        {novel && (
-          <p className="aks-meta mt-3 text-center">
-            {"oleh "}
-            <Link
-              href={profileHref(novel.author.username, novel.author.id)}
-              className="font-bold text-ice-deep hover:underline dark:text-ice-bright"
-            >
-              {novel.author.displayName}
-            </Link>
-            {chapter.wordCount
-              ? ` · ${formatCompactCount(chapter.wordCount)} kata`
-              : ""}
-          </p>
-        )}
+        <div className="mt-8">
+          <h1 className="block w-full min-w-0 select-none break-words px-1 text-center font-reader text-[clamp(1.5rem,6.5vw,2rem)] font-bold leading-[1.2] tracking-[-0.01em] text-ink text-balance [-webkit-touch-callout:none] dark:text-white">
+            {chapterTitle}
+          </h1>
+        </div>
 
         {/* Anti-copas: select-none + obfuscate di sini, blokir
             salin/klik kanan dari AntiCopas global. */}
         <div
-          className="mt-8 select-none break-words font-reader text-pretty text-ink/92 [-webkit-touch-callout:none] dark:text-white/92 sm:mt-10"
+          className="mt-8 select-none space-y-5 break-words font-reader text-pretty sm:space-y-6 text-ink/92 [-webkit-touch-callout:none] dark:text-white/92 sm:mt-10"
           style={{
             fontSize: `calc(clamp(1.05rem, 4.7vw, 1.22rem) * ${fontScale})`,
             fontWeight: 450,
-            lineHeight: 1.8,
+            lineHeight,
           }}
         >
           {paragraphs.length === 0 ? (
@@ -2179,7 +2228,7 @@ export function AkspenNovelReaderClient({
             </p>
           ) : (
             paragraphs.map((line, i) => (
-              <div key={i} className="mb-5 sm:mb-6">
+              <div key={i}>
                 <FormattedParagraph
                   text={line}
                   lang="id"
@@ -2192,9 +2241,9 @@ export function AkspenNovelReaderClient({
         </div>
 
         {chapter.authorNote && (
-          <aside className="mt-10 rounded-2xl border border-ice/30 bg-ice-soft/60 px-5 py-4 dark:border-ice/25 dark:bg-ice/10">
-            <p className="aks-kicker">Catatan Penulis</p>
-            <p className="mt-1.5 whitespace-pre-line break-words text-sm leading-6 text-ink/85 dark:text-white/85">
+          <aside className="mt-12 select-none border-t border-ink/10 pt-6 [-webkit-touch-callout:none] dark:border-white/10">
+            <p className="aks-stat-label">Catatan Penulis</p>
+            <p className="mt-2 whitespace-pre-wrap font-reader italic leading-[1.7] text-ink/85 dark:text-white/85" style={{ fontSize: `calc(clamp(1.05rem, 4.7vw, 1.22rem) * ${fontScale} * 0.95)` }}>
               {chapter.authorNote}
             </p>
           </aside>
@@ -2231,7 +2280,7 @@ export function AkspenNovelReaderClient({
         )}
       </article>
 
-      <AkspenNovelComments slug={slug} chapterNumber={number} />
+      <div id="komentar-bab" className="scroll-mt-24"><AkspenNovelComments slug={slug} chapterNumber={number} /></div>
 
       <div
         className="fixed inset-x-0 bottom-0 z-40 h-[3px] bg-ink/[0.08] dark:bg-white/10"
@@ -2259,41 +2308,28 @@ export function AkspenNovelReaderClient({
           barVisible ? "" : "pointer-events-none"
         }`}
       >
-        <div className="flex shrink-0 items-center gap-0.5 rounded-full border border-ink/10 bg-white/70 px-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70 sm:gap-1 sm:px-2.5">
-          {prev ? (
-            <Link
-              href={`/novel/${encodeURIComponent(slug)}/chapter/${prev}`}
-              aria-label="Bab sebelumnya"
-              title="Bab sebelumnya"
-              className={barBtn}
-            >
-              <Icon d={ICON.chevronLeft} className="h-[22px] w-[22px]" />
-            </Link>
-          ) : (
-            <span aria-hidden="true" className={`${barBtn} opacity-35`}>
-              <Icon d={ICON.chevronLeft} className="h-[22px] w-[22px]" />
-            </span>
-          )}
-          <Link
-            href={`/novel/${encodeURIComponent(slug)}`}
-            aria-label="Daftar bab"
-            title="Daftar bab"
-            className={barBtn}
-          >
-            <Icon d={ICON.book} className="h-[22px] w-[22px]" />
-          </Link>
-          <button
-            type="button"
-            aria-label="Ukuran huruf"
-            title="Ukuran huruf"
-            onClick={() =>
-              setFontStep((step) => (step + 1) % FONT_SCALES.length)
-            }
-            className={barBtn}
-          >
-            <span aria-hidden="true" className="font-reader text-[17px] font-bold leading-none">
-              Aa
-            </span>
+        <div className="flex shrink-0 items-center gap-1 rounded-full border border-ink/10 bg-white/90 px-2 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/90 sm:gap-2 sm:px-3">
+          <button type="button" aria-label="Daftar Bab" title="Daftar Bab" aria-haspopup="dialog" aria-expanded={chapterSheetOpen}
+            onClick={() => { setChapterQuery(""); setChapterSheetOpen(true); }}
+            className="flex h-12 w-10 items-center justify-center rounded-full text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright">
+            <Icon d={ICON.list} className="h-[22px] w-[22px]" />
+          </button>
+          <button type="button" aria-label="Pengaturan Baca" title="Pengaturan Baca" aria-haspopup="dialog" aria-expanded={comfortOpen}
+            onClick={() => setComfortOpen(true)}
+            className="flex h-12 w-10 items-center justify-center rounded-full text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright">
+            <span aria-hidden="true" className="font-reader text-[17px] font-bold leading-none">Aa</span>
+          </button>
+          <button type="button" aria-label="Suka" title="Suka" aria-pressed={novel?.liked ?? false} disabled={!novel}
+            onClick={() => { if (!novel) return; const nextLiked = !novel.liked;
+              setNovel({ ...novel, liked: nextLiked, likesCount: Math.max(0, novel.likesCount + (nextLiked ? 1 : -1)) });
+              setAkspenNovelLike(novel.slug, nextLiked).then((r) => setNovel((c) => c ? { ...c, liked: r.active, ...(r.count !== null ? { likesCount: r.count } : {}) } : c)).catch(() => setNovel(novel)); }}
+            className={`flex h-12 w-10 items-center justify-center rounded-full transition ${novel?.liked ? "text-danger" : "text-ink/70 hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"}`}>
+            <Icon d={ICON.heart} className="h-[22px] w-[22px]" filled={novel?.liked} />
+          </button>
+          <button type="button" aria-label="Komen" title="Komen"
+            onClick={() => document.getElementById("komentar-bab")?.scrollIntoView({ block: "start", behavior: "smooth" })}
+            className="flex h-12 w-10 items-center justify-center rounded-full text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright">
+            <Icon d={ICON.comment} className="h-[22px] w-[22px]" />
           </button>
         </div>
         {next ? (
@@ -2301,8 +2337,7 @@ export function AkspenNovelReaderClient({
             href={`/novel/${encodeURIComponent(slug)}/chapter/${next}`}
             className="flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-full bg-ice-calm px-4 text-[15px] font-bold text-white shadow-lift transition hover:bg-ice-calmHover active:scale-[0.98] dark:bg-ice-calmDark dark:hover:bg-ice-calm"
           >
-            Bab Berikutnya
-            <Icon d={ICON.chevronRight} className="h-5 w-5" />
+            Bab Berikutnya ›
           </Link>
         ) : (
           <Link
@@ -2313,6 +2348,71 @@ export function AkspenNovelReaderClient({
           </Link>
         )}
       </nav>
+
+      {chapterSheetOpen && createPortal(
+        <>
+          <div aria-hidden="true" className="aks-fade-in fixed inset-0 z-[70] bg-ink/45 dark:bg-black/65" onClick={() => setChapterSheetOpen(false)} />
+          <div role="dialog" aria-modal="true" aria-label="Daftar Bab" className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-lg border-t border-ink/10 bg-white p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite-surface sm:mx-auto sm:w-full sm:max-w-md sm:rounded-lg sm:border">
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="aks-h2">Daftar Bab</h2>
+              <button type="button" aria-label="Tutup daftar bab" autoFocus onClick={() => setChapterSheetOpen(false)} className="aks-icon-btn shrink-0 text-lg">×</button>
+            </div>
+            {chapterList.length === 0 && <p className="aks-empty-sub py-3">Belum ada bab terbit.</p>}
+            {chapterList.length > 20 && (
+              <input value={chapterQuery} onChange={(e) => setChapterQuery(e.target.value)} placeholder="Cari nomor atau judul bab…" aria-label="Cari nomor atau judul bab" className="aks-input mt-3" />
+            )}
+            <nav aria-label="Daftar Bab" className="mt-2">
+              {chapterList.filter((c) => { const q = chapterQuery.trim().toLowerCase(); return !q || String(c.number).includes(q) || formatChapterTitle(c.label, c.number, c.title).toLowerCase().includes(q); }).map((c) => (
+                <Link key={c.number} href={`/novel/${encodeURIComponent(slug)}/chapter/${c.number}`} aria-current={c.number === number ? "page" : undefined} onClick={() => setChapterSheetOpen(false)}
+                  className={`flex min-h-[44px] items-center justify-between gap-3 rounded-md px-3 py-2 text-sm transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04] ${c.number === number ? "font-semibold text-ice-deep dark:text-ice-bright" : "font-medium text-ink/80 dark:text-white/80"}`}>
+                  <span className="min-w-0 truncate">{formatChapterTitle(c.label, c.number, c.title)}</span>
+                  <span className="aks-badge shrink-0 bg-ink/[0.05] text-ink/55 dark:bg-white/[0.07] dark:text-white/55">Gratis</span>
+                </Link>
+              ))}
+            </nav>
+          </div>
+        </>, document.body)}
+
+      {comfortOpen && createPortal(
+        <>
+          <div aria-hidden="true" className="aks-fade-in fixed inset-0 z-[70] bg-ink/45 dark:bg-black/65" onClick={() => setComfortOpen(false)} />
+          <div role="dialog" aria-modal="true" aria-label="Kenyamanan membaca" className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-lg border-t border-ink/10 bg-white p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite-surface sm:mx-auto sm:w-full sm:max-w-md sm:rounded-lg sm:border">
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="aks-h2">Kenyamanan membaca</h2>
+              <button type="button" aria-label="Tutup kenyamanan membaca" autoFocus onClick={() => setComfortOpen(false)} className="aks-icon-btn shrink-0 text-lg">×</button>
+            </div>
+            <div className="mt-5 space-y-5">
+              <div className="flex items-center justify-between gap-4">
+                <p className="text-sm font-semibold text-ink dark:text-white">Ukuran huruf</p>
+                <span className="inline-flex shrink-0 items-center overflow-hidden rounded-md bg-ink/[0.05] dark:bg-white/[0.07]" role="group" aria-label="Ukuran huruf">
+                  <button type="button" aria-label="Perkecil huruf" onClick={() => changeFont(-1)} className="flex min-h-[44px] min-w-[44px] items-center justify-center text-sm font-semibold text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright">A−</button>
+                  <span className="min-w-[3rem] text-center text-sm font-semibold tabular-nums text-ink/70 dark:text-white/70">{`${Math.round(fontScale * 100)}%`}</span>
+                  <button type="button" aria-label="Perbesar huruf" onClick={() => changeFont(1)} className="flex min-h-[44px] min-w-[44px] items-center justify-center text-base font-semibold text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright">A+</button>
+                </span>
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-ink dark:text-white">Jarak baris</p>
+                <div className="mt-2 flex gap-2" role="group" aria-label="Jarak baris">
+                  {[{ value: 1.65, label: "Rapat" }, { value: 1.8, label: "Normal" }, { value: 2, label: "Longgar" }].map((option) => (
+                    <button key={option.value} type="button" aria-pressed={lineHeight === option.value} onClick={() => changeLineHeight(option.value)} className={`aks-pill flex-1 ${lineHeight === option.value ? "aks-pill-active" : ""}`}>{option.label}</button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-ink dark:text-white">Lebar teks</p>
+                <div className="mt-2 flex gap-2" role="group" aria-label="Lebar teks">
+                  {([{ value: "sempit", label: "Sempit" }, { value: "sedang", label: "Sedang" }, { value: "lebar", label: "Lebar" }] as const).map((option) => (
+                    <button key={option.value} type="button" aria-pressed={textWidth === option.value} onClick={() => changeTextWidth(option.value)} className={`aks-pill flex-1 ${textWidth === option.value ? "aks-pill-active" : ""}`}>{option.label}</button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <p className="text-sm font-semibold text-ink dark:text-white">Tema</p>
+                <ThemeToggle />
+              </div>
+            </div>
+          </div>
+        </>, document.body)}
     </div>
   );
 }
