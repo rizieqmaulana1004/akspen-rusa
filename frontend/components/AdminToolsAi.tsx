@@ -3,7 +3,8 @@
 // Panel admin rombak: Kelola Kamus (KBBI dataset + entri kustom
 // KBBI/tesaurus, kosakata sastra & istilah lewat AdminGlossary),
 // Atur Tools (tampil/sembunyi + urutan), Konfigurasi AI
-// (provider/model/key write-only/batas harian, Super User).
+// (daftar provider bebas urutan, key write-only, batas
+// harian, Super User).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useConfirm } from "@/components/ConfirmDialog";
@@ -716,115 +717,368 @@ function aiProviderName(provider: string, baseUrl: string): string {
   if (host.includes("zephrouter")) return "Zephrouter";
   if (host.includes("openrouter")) return "OpenRouter";
   if (host.includes("groq")) return "Groq";
-  return provider === "gemini" ? "Gemini" : "OpenAI / kompatibel";
+  if (host.includes("dunianaskah")) return "Muse2API";
+  return provider === "gemini" ? "Gemini" : "OpenAI kompatibel";
 }
 
+/** Satu provider AI di daftar bebas urutan. `id` dari server
+ *  (provider baru dibuatkan id unik di klien supaya beberapa
+ *  provider baru tidak bertabrakan);
+ *  `uid` hanya kunci lokal React. `api_key` hanya key baru yang
+ *  diketik admin: kosong = pertahankan key lama per id. */
+interface AiProviderDraft {
+  uid: string;
+  id: string;
+  name: string;
+  provider: string;
+  model: string;
+  base_url: string;
+  api_key: string;
+  key_configured: boolean;
+  enabled: boolean;
+}
+
+interface AiConfigResponse {
+  daily_limit?: number;
+  providers?: {
+    id?: string; name?: string; provider?: string; model?: string;
+    base_url?: string; key_configured?: boolean; enabled?: boolean;
+  }[];
+}
+
+const AI_PROVIDER_MAX = 12;
+
+function newAiProviderId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `provider-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/** Preset cepat di popup edit: hanya mengisi form, tidak
+ *  menyimpan. Key tetap ditempel admin sendiri. */
+const AI_PRESETS: { label: string; name: string; provider: string; model: string; base_url: string }[] = [
+  { label: "Gemini", name: "Gemini", provider: "gemini", model: "gemini-3.5-flash-lite", base_url: "" },
+  { label: "SumoPod", name: "SumoPod", provider: "openai", model: "glm-5.3-flash", base_url: "https://ai.sumopod.com/v1" },
+  { label: "Groq", name: "Groq", provider: "openai", model: "openai/gpt-oss-20b", base_url: "https://api.groq.com/openai/v1" },
+  { label: "Zephrouter", name: "Zephrouter", provider: "openai", model: "glm-4.7-flash", base_url: "https://api.zephrouter.com/v1" },
+  { label: "Muse2API", name: "Muse2API", provider: "openai", model: "muse-chat", base_url: "https://api.dunianaskah.my.id/v1" },
+];
+
 export function AdminAiConfig() {
-  const [form, setForm] = useState({
-    provider: "gemini", model: "", base_url: "",
-    daily_limit: 20, api_key: "",
-    fallback_provider: "", fallback_model: "",
-    fallback_base_url: "", fallback_api_key: "",
-    fallback2_provider: "", fallback2_model: "",
-    fallback2_base_url: "", fallback2_api_key: "",
-  });
-  const [keySet, setKeySet] = useState(false);
-  const [fallbackKeySet, setFallbackKeySet] = useState(false);
-  const [fallback2KeySet, setFallback2KeySet] = useState(false);
+  const confirm = useConfirm();
+  const [providers, setProviders] = useState<AiProviderDraft[]>([]);
+  const [dailyLimit, setDailyLimit] = useState("20");
   const [loaded, setLoaded] = useState(false);
   const [msg, setMsg] = useState("");
+  const [msgKind, setMsgKind] = useState<"success" | "error" | "info">("info");
   const [terlarang, setTerlarang] = useState(false);
   // Gagal muat selain 403 bukan "terlarang": form tetap tertutup
   // (jangan simpan default menimpa konfigurasi asli), ada retry.
   const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [aiOpen, setAiOpen] = useState<null | "utama" | "cadangan" | "cadangan2">(null);
+  const [savedSnapshot, setSavedSnapshot] = useState("");
+  const uidCounter = useRef(0);
+  const nextUid = useCallback(
+    () => `provider-${++uidCounter.current}-${Date.now()}`,
+    [],
+  );
+
+  // Popup edit/tambah: form terpisah, baru masuk daftar saat
+  // "Terapkan"/"Tambahkan"; tersimpan ke server hanya lewat
+  // tombol "Simpan konfigurasi AI".
+  const [editOpen, setEditOpen] = useState(false);
+  const [editIsNew, setEditIsNew] = useState(false);
+  const [editUid, setEditUid] = useState<string | null>(null);
+  const [editKeyConfigured, setEditKeyConfigured] = useState(false);
+  const [editForm, setEditForm] = useState({
+    name: "", provider: "openai", model: "", base_url: "", api_key: "",
+  });
+  const [editAwal, setEditAwal] = useState("");
+  const [editError, setEditError] = useState("");
+
+  const snapshot = useCallback(
+    (list: AiProviderDraft[], limit: string) =>
+      JSON.stringify({
+        daily_limit: limit.trim(),
+        providers: list.map((p) => ({
+          id: p.id, name: p.name.trim(), provider: p.provider,
+          model: p.model.trim(), base_url: p.base_url.trim(),
+          api_key: p.api_key.trim(), key_configured: p.key_configured,
+          enabled: p.enabled,
+        })),
+      }),
+    [],
+  );
+  const dirty = loaded && snapshot(providers, dailyLimit) !== savedSnapshot;
+
+  /** Terapkan respons GET/PUT apa adanya (key_configured
+   *  terbaru, field api_key dikosongkan). False bila respons
+   *  tidak membawa daftar providers. */
+  const applyConfig = useCallback((d: AiConfigResponse): boolean => {
+    if (!Array.isArray(d.providers)) return false;
+    const list: AiProviderDraft[] = d.providers.map((p) => ({
+      uid: nextUid(),
+      id: typeof p.id === "string" ? p.id : "",
+      name: p.name ?? "",
+      provider: p.provider === "gemini" ? "gemini" : "openai",
+      model: p.model ?? "",
+      base_url: p.base_url ?? "",
+      api_key: "",
+      key_configured: Boolean(p.key_configured),
+      enabled: p.enabled !== false,
+    }));
+    // Kontrak minimal 1 provider; daftar kosong dari server
+    // ditampilkan sebagai satu provider kosong siap diisi.
+    if (list.length === 0) {
+      list.push({
+        uid: nextUid(), id: newAiProviderId(), name: "", provider: "gemini",
+        model: "", base_url: "", api_key: "",
+        key_configured: false, enabled: true,
+      });
+    }
+    const limit = Number.isFinite(d.daily_limit)
+      ? String(Math.trunc(d.daily_limit as number))
+      : "20";
+    setProviders(list);
+    setDailyLimit(limit);
+    setSavedSnapshot(snapshot(list, limit));
+    setLoaded(true);
+    return true;
+  }, [nextUid, snapshot]);
+
   const loadConfig = useCallback(() => {
     setLoadError(false);
-    authFetch<{ provider: string; model: string; base_url: string;
-      daily_limit: number; key_configured: boolean;
-      fallback_provider?: string; fallback_model?: string;
-      fallback_base_url?: string; fallback_key_configured?: boolean;
-      fallback2_provider?: string; fallback2_model?: string;
-      fallback2_base_url?: string; fallback2_key_configured?: boolean }>(
-      "/api/v1/admin/akspen-ai-config",
-    ).then((d) => {
-      setForm({ provider: d.provider, model: d.model,
-        base_url: d.base_url ?? "", daily_limit: d.daily_limit, api_key: "",
-        fallback_provider: d.fallback_provider ?? "",
-        fallback_model: d.fallback_model ?? "",
-        fallback_base_url: d.fallback_base_url ?? "",
-        fallback_api_key: "",
-        fallback2_provider: d.fallback2_provider ?? "",
-        fallback2_model: d.fallback2_model ?? "",
-        fallback2_base_url: d.fallback2_base_url ?? "",
-        fallback2_api_key: "" });
-      setKeySet(d.key_configured);
-      setFallbackKeySet(Boolean(d.fallback_key_configured));
-      setFallback2KeySet(Boolean(d.fallback2_key_configured));
-      setLoaded(true);
-      setMsg("");
-    }).catch((err) => {
-      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-        setTerlarang(true);
-        setMsg("Konfigurasi AI hanya untuk Super User.");
-      } else {
-        setLoadError(true);
-        setMsg("Konfigurasi AI belum bisa dimuat. Form tidak dibuka supaya konfigurasi asli tidak tertimpa.");
-      }
-    });
-  }, []);
+    authFetch<AiConfigResponse>("/api/v1/admin/akspen-ai-config")
+      .then((d) => {
+        if (!applyConfig(d)) {
+          setLoadError(true);
+          setMsgKind("error");
+          setMsg("Konfigurasi AI belum bisa dimuat. Form tidak dibuka supaya konfigurasi asli tidak tertimpa.");
+          return;
+        }
+        setMsg("");
+      })
+      .catch((err) => {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          setTerlarang(true);
+          setMsgKind("error");
+          setMsg("Konfigurasi AI hanya untuk Super User.");
+        } else {
+          setLoadError(true);
+          setMsgKind("error");
+          setMsg("Konfigurasi AI belum bisa dimuat. Form tidak dibuka supaya konfigurasi asli tidak tertimpa.");
+        }
+      });
+  }, [applyConfig]);
   useEffect(() => { loadConfig(); }, [loadConfig]);
+
+  const displayName = (p: AiProviderDraft) =>
+    p.name.trim() || aiProviderName(p.provider, p.base_url);
+
+  // Label urutan coba: enabled pertama "Utama", enabled
+  // berikutnya "Cadangan 1", "Cadangan 2", dst; yang mati
+  // "Nonaktif" dan tidak ikut urutan coba.
+  const orderLabels: string[] = [];
+  let enabledSeen = 0;
+  for (const p of providers) {
+    if (!p.enabled) {
+      orderLabels.push("Nonaktif");
+    } else if (enabledSeen === 0) {
+      orderLabels.push("Utama");
+      enabledSeen += 1;
+    } else {
+      orderLabels.push(`Cadangan ${enabledSeen}`);
+      enabledSeen += 1;
+    }
+  }
+  const utamaIndex = providers.findIndex((p) => p.enabled);
+
+  const noteUnsaved = (text: string) => {
+    setMsgKind("info");
+    setMsg(`${text} Belum tersimpan, tekan Simpan konfigurasi AI.`);
+  };
+
+  const move = (i: number, dir: -1 | 1) => {
+    const t = i + dir;
+    if (t < 0 || t >= providers.length) return;
+    const next = [...providers];
+    [next[i], next[t]] = [next[t], next[i]];
+    setProviders(next);
+  };
+
+  const makeUtama = (i: number) => {
+    const next = [...providers];
+    const [picked] = next.splice(i, 1);
+    // Utama harus ikut urutan coba: sekalian diaktifkan.
+    next.unshift({ ...picked, enabled: true });
+    setProviders(next);
+    noteUnsaved(`${displayName(picked)} jadi provider utama.`);
+  };
+
+  const toggleEnabled = (i: number) => {
+    setProviders(providers.map((p, j) =>
+      j === i ? { ...p, enabled: !p.enabled } : p));
+  };
+
+  const removeProvider = async (i: number) => {
+    if (providers.length <= 1) return;
+    const p = providers[i];
+    const ok = await confirm(
+      `Hapus provider "${displayName(p)}" dari daftar? Key-nya ikut terhapus saat konfigurasi disimpan.`,
+      { title: "Hapus Provider?", destructive: true, confirmLabel: "Hapus" },
+    );
+    if (!ok) return;
+    setProviders(providers.filter((_, j) => j !== i));
+    noteUnsaved(`Provider ${displayName(p)} dihapus dari daftar.`);
+  };
+
+  const openAdd = () => {
+    if (providers.length >= AI_PROVIDER_MAX) return;
+    const awal = { name: "", provider: "openai", model: "", base_url: "", api_key: "" };
+    setEditForm(awal);
+    setEditAwal(JSON.stringify(awal));
+    setEditIsNew(true);
+    setEditUid(null);
+    setEditKeyConfigured(false);
+    setEditError("");
+    setEditOpen(true);
+  };
+
+  const openEdit = (p: AiProviderDraft) => {
+    const awal = {
+      name: p.name, provider: p.provider, model: p.model,
+      base_url: p.base_url, api_key: p.api_key,
+    };
+    setEditForm(awal);
+    setEditAwal(JSON.stringify(awal));
+    setEditIsNew(false);
+    setEditUid(p.uid);
+    setEditKeyConfigured(p.key_configured);
+    setEditError("");
+    setEditOpen(true);
+  };
+
+  const applyEdit = () => {
+    if (!editForm.model.trim()) {
+      setEditError("Model wajib diisi.");
+      return;
+    }
+    if (editForm.base_url.trim() && !/^https:\/\/\S+$/.test(editForm.base_url.trim())) {
+      setEditError("Base URL harus diawali https:// dan tanpa spasi, atau kosongkan.");
+      return;
+    }
+    const fields = {
+      name: editForm.name.trim(), provider: editForm.provider,
+      model: editForm.model.trim(), base_url: editForm.base_url.trim(),
+      api_key: editForm.api_key.trim(),
+    };
+    if (editIsNew) {
+      setProviders([...providers, {
+        uid: nextUid(), id: newAiProviderId(), ...fields,
+        key_configured: false, enabled: true,
+      }]);
+      noteUnsaved(`Provider ${fields.name || aiProviderName(fields.provider, fields.base_url)} ditambahkan di urutan terakhir.`);
+    } else {
+      setProviders(providers.map((p) =>
+        p.uid === editUid ? { ...p, ...fields } : p));
+      noteUnsaved("Perubahan provider diterapkan ke daftar.");
+    }
+    setEditOpen(false);
+  };
+
   const save = async () => {
     // Jangan pernah simpan sebelum konfigurasi asli termuat:
-    // form default akan mengosongkan provider cadangan/key.
+    // form default akan mengosongkan provider/key asli.
     if (busy || !loaded) return;
-    if (!Number.isFinite(form.daily_limit) || form.daily_limit < 0 || form.daily_limit > 1000) {
-      setMsg("Batas harian harus 0–1000 (0 = tanpa batas).");
+    const fail = (text: string) => { setMsgKind("error"); setMsg(text); };
+    const limit = Number(dailyLimit);
+    if (dailyLimit.trim() === "" || !Number.isInteger(limit) || limit < 0 || limit > 1000) {
+      fail("Batas harian harus bilangan 0–1000 (0 = tanpa batas).");
       return;
     }
-    if (!form.model.trim()) {
-      setMsg("Model utama wajib diisi.");
+    if (providers.length < 1 || providers.length > AI_PROVIDER_MAX) {
+      fail(`Provider harus 1–${AI_PROVIDER_MAX}.`);
       return;
     }
-    if ((form.fallback_provider && !form.fallback_model.trim()) ||
-        (form.fallback2_provider && !form.fallback2_model.trim())) {
-      setMsg("Model cadangan wajib diisi.");
-      return;
-    }
-    for (const url of [form.base_url, form.fallback_base_url, form.fallback2_base_url]) {
-      if (url.trim() && !/^https:\/\/\S+$/.test(url.trim())) {
-        setMsg("Base URL harus https:// yang valid, atau kosongkan.");
+    for (const p of providers) {
+      if (!p.model.trim()) {
+        fail(`Model provider "${displayName(p)}" wajib diisi.`);
+        return;
+      }
+      if (p.base_url.trim() && !/^https:\/\/\S+$/.test(p.base_url.trim())) {
+        fail(`Base URL provider "${displayName(p)}" harus diawali https:// dan tanpa spasi, atau kosongkan.`);
         return;
       }
     }
+    if (!providers.some((p) => p.enabled && p.model.trim())) {
+      fail("Minimal satu provider harus aktif dan modelnya terisi.");
+      return;
+    }
     setBusy(true);
+    setMsgKind("info");
+    setMsg("Menyimpan konfigurasi AI…");
     try {
-      const d = await authFetch<{ key_configured: boolean;
-        fallback_key_configured?: boolean;
-        fallback2_key_configured?: boolean }>(
+      const d = await authFetch<AiConfigResponse>(
         "/api/v1/admin/akspen-ai-config",
-        { method: "PUT", body: JSON.stringify({
-          ...form, clear_fallback: !form.fallback_provider,
-          clear_fallback2: !form.fallback2_provider }) },
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            daily_limit: limit,
+            // Urutan array = urutan coba. api_key kosong =
+            // pertahankan key lama per id.
+            providers: providers.map((p) => ({
+              id: p.id, name: p.name.trim(), provider: p.provider,
+              model: p.model.trim(), base_url: p.base_url.trim(),
+              api_key: p.api_key.trim(), enabled: p.enabled,
+            })),
+          }),
+        },
       );
-      setKeySet(d.key_configured);
-      setFallbackKeySet(Boolean(d.fallback_key_configured));
-      setFallback2KeySet(Boolean(d.fallback2_key_configured));
-      setForm({ ...form, api_key: "", fallback_api_key: "", fallback2_api_key: "" });
-      setMsg("Konfigurasi AI tersimpan. Key tidak ditampilkan lagi.");
-    } catch { setMsg("Gagal menyimpan konfigurasi AI."); } finally { setBusy(false); }
+      // Muat ulang dari respons PUT; bila respons tidak
+      // membawa daftar, ambil ulang lewat GET supaya status
+      // key terbaru yang tampil, bukan tebakan lokal.
+      if (!applyConfig(d)) {
+        const fresh = await authFetch<AiConfigResponse>(
+          "/api/v1/admin/akspen-ai-config");
+        if (!applyConfig(fresh)) {
+          setMsgKind("error");
+          setMsg("Konfigurasi tersimpan, tapi daftar provider belum bisa dimuat ulang. Tekan Muat Ulang sebelum mengubah lagi.");
+          setLoaded(false);
+          setLoadError(true);
+          return;
+        }
+      }
+      setMsgKind("success");
+      setMsg("Konfigurasi AI tersimpan. Provider dicoba sesuai urutan daftar, key tidak ditampilkan lagi.");
+    } catch (err) {
+      setMsgKind("error");
+      setMsg(
+        err instanceof ApiError && (err.status === 401 || err.status === 403)
+          ? "Konfigurasi AI hanya untuk Super User."
+          : err instanceof ApiError && err.message && !/^[a-z0-9_]+$/.test(err.message)
+            ? err.message
+            : "Gagal menyimpan konfigurasi AI. Coba lagi.",
+      );
+    } finally {
+      setBusy(false);
+    }
   };
-  const providerOptions = [
-    { value: "gemini", label: "Gemini" },
-    { value: "openai", label: "OpenAI / kompatibel" },
-  ];
+
   return (
     <section className={card}>
-      <Head sub="Provider utama + dua cadangan Tanya AI. Semua bisa diganti dari sini, tanpa edit kode. Kosongkan key untuk mempertahankan yang lama.">
+      <Head sub="Daftar provider Tanya AI bebas urutan, dicoba dari atas; yang gagal lanjut ke bawahnya. Kosongkan key untuk mempertahankan yang lama.">
         Konfigurasi API AI
       </Head>
-      {msg ? <p role={loadError ? "alert" : "status"} className="mt-3 text-sm font-semibold">{msg}</p> : null}
+      {msg ? (
+        <p role={msgKind === "error" ? "alert" : "status"}
+          className={`mt-3 rounded-2xl px-4 py-3 text-sm font-semibold leading-6 ${msgKind === "success"
+            ? "bg-success-soft text-success dark:bg-success/15 dark:text-success-bright"
+            : msgKind === "error"
+              ? "bg-danger-soft text-danger dark:bg-danger/15 dark:text-danger-bright"
+              : "bg-ice-soft/70 text-ink/75 dark:bg-white/[0.07] dark:text-white/80"}`}>
+          {msg}
+        </p>
+      ) : null}
       {terlarang ? null : !loaded ? (
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <p className="text-sm text-ink/60 dark:text-white/60">
@@ -835,130 +1089,171 @@ export function AdminAiConfig() {
           ) : null}
         </div>
       ) : (<>
-      {loaded ? (
-        <div className="mt-5 grid gap-3 sm:grid-cols-3">
-          <button type="button" onClick={() => setAiOpen("utama")} className="rounded-[18px] border border-ink/10 bg-white/50 px-4 py-3 text-left transition-transform active:scale-[0.99] dark:border-white/10 dark:bg-black/20">
-            <p className="text-xs font-bold uppercase tracking-wide text-ink/55 dark:text-white/55">Utama · Ketuk buat edit</p>
-            <p className="mt-1 font-bold">{aiProviderName(form.provider, form.base_url)} · {form.model || "-"}</p>
-            <p className="text-sm text-ink/65 dark:text-white/65">Key {keySet ? "sudah terisi" : "belum terisi"} · {form.daily_limit === 0 ? "tanpa batas harian" : `batas ${form.daily_limit}/member/hari`}</p>
-          </button>
-          <button type="button" onClick={() => setAiOpen("cadangan")} className="rounded-[18px] border border-ink/10 bg-white/50 px-4 py-3 text-left transition-transform active:scale-[0.99] dark:border-white/10 dark:bg-black/20">
-            <p className="text-xs font-bold uppercase tracking-wide text-ink/55 dark:text-white/55">Cadangan · Ketuk buat edit</p>
-            <p className="mt-1 font-bold">{form.fallback_provider
-              ? `${aiProviderName(form.fallback_provider, form.fallback_base_url)} · ${form.fallback_model || "-"}`
-              : "Tidak ada"}</p>
-            <p className="text-sm text-ink/65 dark:text-white/65">{form.fallback_provider
-              ? `Key ${fallbackKeySet ? "sudah terisi" : "belum terisi"} · dipakai otomatis bila utama gagal`
-              : "Ketuk buat menambahkan"}</p>
-          </button>
-          <button type="button" onClick={() => setAiOpen("cadangan2")} className="rounded-[18px] border border-ink/10 bg-white/50 px-4 py-3 text-left transition-transform active:scale-[0.99] dark:border-white/10 dark:bg-black/20">
-            <p className="text-xs font-bold uppercase tracking-wide text-ink/55 dark:text-white/55">Cadangan 2 · Ketuk buat edit</p>
-            <p className="mt-1 font-bold">{form.fallback2_provider
-              ? `${aiProviderName(form.fallback2_provider, form.fallback2_base_url)} · ${form.fallback2_model || "-"}`
-              : "Tidak ada"}</p>
-            <p className="text-sm text-ink/65 dark:text-white/65">{form.fallback2_provider
-              ? `Key ${fallback2KeySet ? "sudah terisi" : "belum terisi"} · dipakai bila utama + cadangan gagal`
-              : "Ketuk buat menambahkan"}</p>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
+            {providers.length} dari maks {AI_PROVIDER_MAX} provider
+          </p>
+          <button type="button" disabled={busy || providers.length >= AI_PROVIDER_MAX}
+            title={providers.length >= AI_PROVIDER_MAX ? `Sudah maks ${AI_PROVIDER_MAX} provider` : undefined}
+            className="aks-btn-secondary disabled:opacity-50" onClick={openAdd}>
+            Tambah Provider
           </button>
         </div>
-      ) : null}
-      <AdminSheet open={aiOpen === "utama"} title="Provider AI Utama" closeDisabled={busy} onClose={() => setAiOpen(null)}>
-        {aiOpen === "utama" ? (<>        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <span className="text-sm font-bold">Preset:</span>
-          <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => { setForm({ ...form, provider: "openai", base_url: "https://api.zephrouter.com/v1", model: "glm-4.7-flash" }); setMsg("Preset Zephrouter utama terisi. Tinggal tempel API key lalu simpan."); }}>Zephrouter sebagai utama</button>
+
+        <div className="mt-3 space-y-3">
+          {providers.map((p, i) => {
+            const nama = displayName(p);
+            const keyLabel = p.api_key.trim()
+              ? "Key baru belum tersimpan"
+              : p.key_configured ? "Key terisi" : "Key belum terisi";
+            return (
+              <article key={p.uid}
+                className="rounded-[20px] border border-ink/10 bg-white/50 p-4 dark:border-white/10 dark:bg-black/20">
+                <div className={`flex flex-wrap items-start gap-2 ${p.enabled ? "" : "opacity-60"}`}>
+                  <span className={`inline-flex min-h-[28px] shrink-0 items-center rounded-full px-2.5 text-[12px] font-extrabold ${i === utamaIndex
+                    ? "bg-ice text-white"
+                    : p.enabled
+                      ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                      : "bg-ink/10 text-ink/60 dark:bg-white/10 dark:text-white/60"}`}>
+                    {orderLabels[i]}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-[15px] font-bold text-ink dark:text-white">
+                      {nama} · {p.model.trim() || "model belum diisi"}
+                    </p>
+                    <p className="mt-0.5 break-all text-[13px] leading-5 text-ink/55 dark:text-white/55">
+                      {p.provider === "gemini" ? "Gemini" : "OpenAI kompatibel"}
+                      {p.base_url.trim() ? ` · ${p.base_url.trim()}` : ""}
+                    </p>
+                  </div>
+                  <span className={`inline-flex min-h-[28px] shrink-0 items-center rounded-full px-2.5 text-[12px] font-bold ${p.key_configured || p.api_key.trim()
+                    ? "bg-success-soft text-success dark:bg-success/15 dark:text-success-bright"
+                    : "bg-warning-soft text-warning dark:bg-warning/15 dark:text-warning-bright"}`}>
+                    {keyLabel}
+                  </span>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                  <button type="button" disabled={busy || i === 0}
+                    className="aks-btn-ghost aks-btn-sm min-w-[44px] disabled:opacity-40"
+                    aria-label={`Naikkan ${nama}`} title="Naikkan urutan"
+                    onClick={() => move(i, -1)}>{"\u2191"}</button>
+                  <button type="button" disabled={busy || i === providers.length - 1}
+                    className="aks-btn-ghost aks-btn-sm min-w-[44px] disabled:opacity-40"
+                    aria-label={`Turunkan ${nama}`} title="Turunkan urutan"
+                    onClick={() => move(i, 1)}>{"\u2193"}</button>
+                  {i !== utamaIndex ? (
+                    <button type="button" disabled={busy}
+                      className="aks-btn-secondary aks-btn-sm"
+                      onClick={() => makeUtama(i)}>Jadikan Utama</button>
+                  ) : null}
+                  <button type="button" disabled={busy} aria-pressed={p.enabled}
+                    aria-label={p.enabled ? `Nonaktifkan ${nama}` : `Aktifkan ${nama}`}
+                    title={p.enabled ? "Ketuk buat menonaktifkan" : "Ketuk buat mengaktifkan"}
+                    className={`aks-btn-sm inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 text-[13px] font-bold ${p.enabled
+                      ? "bg-success-soft text-success dark:bg-success/15 dark:text-success-bright"
+                      : "bg-ink/10 text-ink/60 dark:bg-white/10 dark:text-white/60"}`}
+                    onClick={() => toggleEnabled(i)}>
+                    <span aria-hidden="true" className={`h-2 w-2 rounded-full ${p.enabled ? "bg-success" : "bg-ink/40 dark:bg-white/40"}`} />
+                    {p.enabled ? "Aktif" : "Nonaktif"}
+                  </button>
+                  <span className="flex-1" />
+                  <button type="button" disabled={busy}
+                    className="aks-btn-ghost aks-btn-sm" onClick={() => openEdit(p)}>Edit</button>
+                  <button type="button" disabled={busy || providers.length <= 1}
+                    title={providers.length <= 1 ? "Minimal satu provider harus ada" : undefined}
+                    className="aks-btn-ghost aks-btn-sm text-danger disabled:opacity-40"
+                    onClick={() => void removeProvider(i)}>Hapus</button>
+                </div>
+              </article>
+            );
+          })}
         </div>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <div><span className="aks-label">Provider utama</span>
-          <AdminSelect ariaLabel="Provider utama" className="mt-1.5" value={form.provider}
-            onChange={(v) => setForm({ ...form, provider: v })}
-            options={providerOptions} /></div>
-        <label className="block"><span className="aks-label">Model utama</span>
-          <input className="aks-input" placeholder="gemini-3.5-flash-lite" value={form.model}
-            onChange={(e) => setForm({ ...form, model: e.target.value })} /></label>
-        <label className="block sm:col-span-2"><span className="aks-label">
-          API key utama {keySet ? "(sudah terisi)" : "(belum terisi)"}</span>
-          <input className="aks-input" type="password" autoComplete="off"
-            placeholder={keySet ? "Kosongkan bila tidak diganti" : "Tempel API key"}
-            value={form.api_key}
-            onChange={(e) => setForm({ ...form, api_key: e.target.value })} /></label>
-        <label className="block"><span className="aks-label">Base URL utama (opsional)</span>
-          <input className="aks-input" placeholder="https://api.openai.com/v1" value={form.base_url}
-            onChange={(e) => setForm({ ...form, base_url: e.target.value })} /></label>
-        <label className="block"><span className="aks-label">Batas harian per member (0 = tanpa batas)</span>
-          <input className="aks-input" type="number" min={0} max={1000} value={form.daily_limit}
-            onChange={(e) => setForm({ ...form, daily_limit: Number(e.target.value) })} /></label>
-      </div>
-      <div className="mt-4 flex flex-wrap gap-2">
-        <button type="button" disabled={busy || !loaded} onClick={() => void save()} className="aks-btn-primary shadow-lift disabled:opacity-60">
-          {busy ? "Menyimpan…" : "Simpan konfigurasi AI"}
-        </button>
-        <button type="button" className="aks-btn-ghost" onClick={() => setAiOpen(null)}>Tutup</button>
-      </div>
-</>) : null}
-      </AdminSheet>
-      <AdminSheet open={aiOpen === "cadangan"} title="Provider AI Cadangan" closeDisabled={busy} onClose={() => setAiOpen(null)}>
-        {aiOpen === "cadangan" ? (<>        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <span className="text-sm font-bold">Preset:</span>
-          <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => { setForm({ ...form, fallback_provider: "openai", fallback_base_url: "https://api.zephrouter.com/v1", fallback_model: "glm-4.7-flash" }); setMsg("Preset Zephrouter cadangan terisi. Tinggal tempel API key lalu simpan."); }}>Zephrouter sebagai cadangan</button>
+
+        <div className="mt-5 flex flex-wrap items-end gap-3">
+          <label className="block w-full max-w-[260px]">
+            <span className="aks-label">Batas harian per member (0 = tanpa batas)</span>
+            <input className="aks-input mt-1.5 w-full" type="number" min={0} max={1000}
+              inputMode="numeric" value={dailyLimit} disabled={busy}
+              onChange={(e) => setDailyLimit(e.target.value)} />
+          </label>
+          {dirty ? (
+            <p role="status" className="inline-flex min-h-[36px] items-center rounded-full bg-warning-soft px-3 text-[13px] font-bold text-warning dark:bg-warning/15 dark:text-warning-bright">
+              Ada perubahan belum tersimpan.
+            </p>
+          ) : null}
+          <span className="hidden flex-1 sm:block" />
+          <button type="button" disabled={busy || !loaded} onClick={() => void save()}
+            className="aks-btn-primary min-h-[48px] w-full shadow-lift disabled:opacity-60 sm:w-auto">
+            {busy ? "Menyimpan…" : "Simpan konfigurasi AI"}
+          </button>
         </div>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <div><span className="aks-label">Provider cadangan</span>
-          <AdminSelect ariaLabel="Provider cadangan" className="mt-1.5" value={form.fallback_provider}
-            onChange={(v) => setForm({ ...form, fallback_provider: v })}
-            options={[{ value: "", label: "Tidak ada" }, ...providerOptions]} /></div>
-        <label className="block"><span className="aks-label">Model cadangan</span>
-          <input className="aks-input" placeholder="glm-5.3-flash" value={form.fallback_model}
-            onChange={(e) => setForm({ ...form, fallback_model: e.target.value })} /></label>
-        <label className="block sm:col-span-2"><span className="aks-label">
-          API key cadangan {fallbackKeySet ? "(sudah terisi)" : "(belum terisi)"}</span>
-          <input className="aks-input" type="password" autoComplete="off"
-            placeholder={fallbackKeySet ? "Kosongkan bila tidak diganti" : "Tempel API key cadangan"}
-            value={form.fallback_api_key}
-            onChange={(e) => setForm({ ...form, fallback_api_key: e.target.value })} /></label>
-        <label className="block sm:col-span-2"><span className="aks-label">Base URL cadangan</span>
-          <input className="aks-input" placeholder="https://ai.sumopod.com/v1" value={form.fallback_base_url}
-            onChange={(e) => setForm({ ...form, fallback_base_url: e.target.value })} /></label>
-      </div>
-      <div className="mt-4 flex flex-wrap gap-2">
-        <button type="button" disabled={busy || !loaded} onClick={() => void save()} className="aks-btn-primary shadow-lift disabled:opacity-60">
-          {busy ? "Menyimpan…" : "Simpan konfigurasi AI"}
-        </button>
-        <button type="button" className="aks-btn-ghost" onClick={() => setAiOpen(null)}>Tutup</button>
-      </div>
-</>) : null}
-      </AdminSheet>
-      <AdminSheet open={aiOpen === "cadangan2"} title="Provider AI Cadangan 2" closeDisabled={busy} onClose={() => setAiOpen(null)}>
-        {aiOpen === "cadangan2" ? (<>        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <span className="text-sm font-bold">Preset:</span>
-          <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => { setForm({ ...form, fallback2_provider: "openai", fallback2_base_url: "https://api.groq.com/openai/v1", fallback2_model: "openai/gpt-oss-20b" }); setMsg("Preset Groq cadangan 2 terisi. Tinggal tempel API key Groq lalu simpan."); }}>Groq sebagai cadangan 2</button>
-        </div>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <div><span className="aks-label">Provider cadangan 2</span>
-          <AdminSelect ariaLabel="Provider cadangan 2" className="mt-1.5" value={form.fallback2_provider}
-            onChange={(v) => setForm({ ...form, fallback2_provider: v })}
-            options={[{ value: "", label: "Tidak ada" }, ...providerOptions]} /></div>
-        <label className="block"><span className="aks-label">Model cadangan 2</span>
-          <input className="aks-input" placeholder="openai/gpt-oss-20b" value={form.fallback2_model}
-            onChange={(e) => setForm({ ...form, fallback2_model: e.target.value })} /></label>
-        <label className="block sm:col-span-2"><span className="aks-label">
-          API key cadangan 2 {fallback2KeySet ? "(sudah terisi)" : "(belum terisi)"}</span>
-          <input className="aks-input" type="password" autoComplete="off"
-            placeholder={fallback2KeySet ? "Kosongkan bila tidak diganti" : "Tempel API key cadangan 2"}
-            value={form.fallback2_api_key}
-            onChange={(e) => setForm({ ...form, fallback2_api_key: e.target.value })} /></label>
-        <label className="block sm:col-span-2"><span className="aks-label">Base URL cadangan 2</span>
-          <input className="aks-input" placeholder="https://api.groq.com/openai/v1" value={form.fallback2_base_url}
-            onChange={(e) => setForm({ ...form, fallback2_base_url: e.target.value })} /></label>
-      </div>
-      <div className="mt-4 flex flex-wrap gap-2">
-        <button type="button" disabled={busy || !loaded} onClick={() => void save()} className="aks-btn-primary shadow-lift disabled:opacity-60">
-          {busy ? "Menyimpan…" : "Simpan konfigurasi AI"}
-        </button>
-        <button type="button" className="aks-btn-ghost" onClick={() => setAiOpen(null)}>Tutup</button>
-      </div>
-</>) : null}
-      </AdminSheet>
       </>)}
+
+      <AdminSheet open={editOpen}
+        title={editIsNew ? "Tambah Provider AI" : "Edit Provider AI"}
+        dirty={JSON.stringify(editForm) !== editAwal}
+        closeDisabled={busy}
+        onClose={() => setEditOpen(false)}>
+        {editOpen ? (<>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-bold">Preset cepat:</span>
+            {AI_PRESETS.map((preset) => (
+              <button key={preset.label} type="button" className="aks-btn-secondary aks-btn-sm"
+                onClick={() => {
+                  setEditForm((prev) => ({
+                    ...prev, name: preset.name, provider: preset.provider,
+                    model: preset.model, base_url: preset.base_url,
+                  }));
+                  setEditError("");
+                }}>
+                {preset.label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-[13px] leading-5 text-ink/55 dark:text-white/55">
+            Preset hanya mengisi form. Tempel API key-nya, lalu terapkan dan simpan konfigurasi.
+          </p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className="block"><span className="aks-label">Nama (opsional)</span>
+              <input className="aks-input mt-1.5 w-full" placeholder="cth. Muse2API / SumoPod"
+                value={editForm.name} autoComplete="off"
+                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} /></label>
+            <div><span className="aks-label">Jenis</span>
+              <AdminSelect ariaLabel="Jenis provider" className="mt-1.5" value={editForm.provider}
+                onChange={(v) => setEditForm({ ...editForm, provider: v })}
+                options={[
+                  { value: "gemini", label: "Gemini" },
+                  { value: "openai", label: "OpenAI kompatibel" },
+                ]} /></div>
+            <label className="block"><span className="aks-label">Model</span>
+              <input className="aks-input mt-1.5 w-full" placeholder="gemini-3.5-flash-lite"
+                value={editForm.model} autoComplete="off"
+                onChange={(e) => setEditForm({ ...editForm, model: e.target.value })} /></label>
+            <label className="block"><span className="aks-label">Base URL (opsional)</span>
+              <input className="aks-input mt-1.5 w-full" placeholder="https://api.openai.com/v1"
+                value={editForm.base_url} inputMode="url" autoComplete="off"
+                onChange={(e) => setEditForm({ ...editForm, base_url: e.target.value })} /></label>
+            <label className="block sm:col-span-2"><span className="aks-label">
+              API key {editKeyConfigured ? "(sudah terisi)" : "(belum terisi)"}</span>
+              <input className="aks-input mt-1.5 w-full" type="password" autoComplete="new-password"
+                placeholder={editKeyConfigured ? "Kosongkan bila tidak diganti" : "Tempel API key"}
+                value={editForm.api_key}
+                onChange={(e) => setEditForm({ ...editForm, api_key: e.target.value })} /></label>
+          </div>
+          {editError ? (
+            <p role="alert" className="mt-3 text-sm font-semibold text-danger dark:text-danger-bright">{editError}</p>
+          ) : null}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" onClick={applyEdit} className="aks-btn-primary shadow-lift">
+              {editIsNew ? "Tambahkan ke daftar" : "Terapkan perubahan"}
+            </button>
+            <button type="button" className="aks-btn-ghost" onClick={() => setEditOpen(false)}>Batal</button>
+          </div>
+          <p className="mt-3 text-[13px] leading-5 text-ink/55 dark:text-white/55">
+            Baru tersimpan ke server setelah tombol Simpan konfigurasi AI ditekan.
+          </p>
+        </>) : null}
+      </AdminSheet>
     </section>
   );
 }

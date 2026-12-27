@@ -55,7 +55,13 @@ type AiState =
   | { kind: "ready" };
 
 function isInactive(err: unknown): boolean {
-  return err instanceof ApiError && err.status === 503;
+  // Hanya 503 ai_not_configured yang berarti belum aktif;
+// 503 timeout dari deadline klien bukan.
+  return (
+    err instanceof ApiError &&
+    err.status === 503 &&
+    err.code === "ai_not_configured"
+  );
 }
 
 const SUGGESTIONS = [
@@ -96,7 +102,11 @@ export function TanyaAi() {
         if (cancelled) return;
         setMessages(history.messages);
         setRemaining(history.remaining);
-        setState({ kind: "ready" });
+        // "Belum aktif" hanya bila backend eksplisit bilang
+        // configured === false; selain itu chat dibuka.
+        setState(history.configured === false
+          ? { kind: "inactive" }
+          : { kind: "ready" });
       })
       .catch((err: unknown) => {
         if (cancelled) return;

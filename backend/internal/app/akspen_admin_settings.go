@@ -10,10 +10,13 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -45,12 +48,39 @@ func defaultAkspenTools() []akspenToolSetting {
 	return out
 }
 
+// akspenAIProvider satu entri daftar provider AI: urutan array
+// = urutan coba (enabled pertama = utama). ID stabil per entri
+// supaya key tersimpan bisa dipertahankan saat panel mengirim
+// api_key kosong. Enabled *bool: field tidak dikirim = true,
+// false eksplisit = dilewati rantai provider.
+type akspenAIProvider struct {
+	ID       string `json:"id"`
+	Name     string `json:"name,omitempty"`
+	Provider string `json:"provider"` // gemini | openai
+	Model    string `json:"model"`
+	BaseURL  string `json:"base_url,omitempty"`
+	APIKey   string `json:"api_key,omitempty"` // write-only
+	Enabled  *bool  `json:"enabled,omitempty"`
+}
+
+func aiProviderEnabled(p akspenAIProvider) bool {
+	return p.Enabled == nil || *p.Enabled
+}
+
+func aiBoolPtr(v bool) *bool { return &v }
+
+const akspenAIMaxProviders = 12
+
 type akspenAIConfig struct {
-	Provider   string `json:"provider"` // gemini | openai
-	Model      string `json:"model"`
-	APIKey     string `json:"api_key,omitempty"` // write-only
-	BaseURL    string `json:"base_url,omitempty"`
-	DailyLimit int    `json:"daily_limit"` // 0 = tanpa batas
+	// Providers daftar provider bebas urutan (maks 12). Bila
+	// ada, ini sumber kebenaran; field legacy di bawah adalah
+	// cermin 3 provider enabled pertama untuk rollback/kompat.
+	Providers  []akspenAIProvider `json:"providers,omitempty"`
+	Provider   string             `json:"provider"` // gemini | openai
+	Model      string             `json:"model"`
+	APIKey     string             `json:"api_key,omitempty"` // write-only
+	BaseURL    string             `json:"base_url,omitempty"`
+	DailyLimit int                `json:"daily_limit"` // 0 = tanpa batas
 	// DailyLimitSet membedakan daily_limit=0 (tanpa batas, diset admin)
 	// dari field yang belum pernah diset (pakai default env).
 	DailyLimitSet bool `json:"daily_limit_set,omitempty"`
@@ -97,6 +127,21 @@ func (s *server) putAkspenSetting(ctx context.Context, key string, v any) error 
 
 // Konfigurasi AI efektif: settings admin menimpa env.
 func (s *server) effectiveAIConfig(ctx context.Context) akspenAIConfig {
+	var saved akspenAIConfig
+	if s.pool != nil {
+		_ = s.akspenSetting(ctx, "ai", &saved)
+	}
+	return s.effectiveAIConfigFromSaved(saved)
+}
+
+// effectiveAIConfigFromSaved: saved.providers ada -> pakai itu
+// (key didekripsi AAD per id provider), field legacy diturunkan
+// dari 3 provider enabled pertama. Tanpa providers -> perilaku
+// lama persis (legacy saved menimpa env, key env tetap dipakai
+// bila key utama tersimpan kosong), lalu providers disintesis
+// dari slot legacy/env supaya panel dan rantai provider selalu
+// melihat daftar yang sama.
+func (s *server) effectiveAIConfigFromSaved(saved akspenAIConfig) akspenAIConfig {
 	cfg := akspenAIConfig{
 		Provider: "gemini", Model: strings.TrimSpace(s.cfg.GeminiModel),
 		APIKey:     strings.TrimSpace(s.cfg.GeminiAPIKey),
@@ -105,9 +150,26 @@ func (s *server) effectiveAIConfig(ctx context.Context) akspenAIConfig {
 	if cfg.Model == "" {
 		cfg.Model = "gemini-2.0-flash"
 	}
-	var saved akspenAIConfig
-	if s.pool != nil {
-		_ = s.akspenSetting(ctx, "ai", &saved)
+	if saved.DailyLimitSet {
+		cfg.DailyLimit = saved.DailyLimit
+	} else if saved.DailyLimit >= 1 {
+		cfg.DailyLimit = saved.DailyLimit
+	}
+	if len(saved.Providers) > 0 {
+		cfg.Providers = make([]akspenAIProvider, 0, len(saved.Providers))
+		for _, p := range saved.Providers {
+			p.Name = strings.TrimSpace(p.Name)
+			p.Provider = strings.TrimSpace(strings.ToLower(p.Provider))
+			p.Model = strings.TrimSpace(p.Model)
+			p.BaseURL = strings.TrimSpace(p.BaseURL)
+			// Terenkripsi (enc:v1:) didekripsi per id; plaintext
+			// lama diteruskan; ciphertext tak terbaca = kosong.
+			p.APIKey = s.decryptAIStoredKey("provider:"+p.ID, p.APIKey)
+			p.Enabled = aiBoolPtr(aiProviderEnabled(p))
+			cfg.Providers = append(cfg.Providers, p)
+		}
+		applyLegacyFromProviders(&cfg, cfg.Providers)
+		return cfg
 	}
 	if saved.Provider != "" {
 		cfg.Provider = saved.Provider
@@ -116,18 +178,10 @@ func (s *server) effectiveAIConfig(ctx context.Context) akspenAIConfig {
 		cfg.Model = saved.Model
 	}
 	if saved.APIKey != "" {
-		// Terenkripsi (enc:v1:) didekripsi; plaintext lama
-		// diteruskan; ciphertext tak terbaca = kosong (panel
-		// menampilkan key_configured=false, bukan key rusak).
 		cfg.APIKey = s.decryptAIStoredKey("primary", saved.APIKey)
 	}
 	if saved.BaseURL != "" {
 		cfg.BaseURL = saved.BaseURL
-	}
-	if saved.DailyLimitSet {
-		cfg.DailyLimit = saved.DailyLimit
-	} else if saved.DailyLimit >= 1 {
-		cfg.DailyLimit = saved.DailyLimit
 	}
 	cfg.FallbackProvider = saved.FallbackProvider
 	cfg.FallbackModel = saved.FallbackModel
@@ -137,7 +191,80 @@ func (s *server) effectiveAIConfig(ctx context.Context) akspenAIConfig {
 	cfg.Fallback2Model = saved.Fallback2Model
 	cfg.Fallback2APIKey = s.decryptAIStoredKey("fallback2", saved.Fallback2APIKey)
 	cfg.Fallback2BaseURL = saved.Fallback2BaseURL
+	cfg.Providers = synthesizeAIProvidersFromLegacy(cfg)
 	return cfg
+}
+
+// synthesizeAIProvidersFromLegacy mengubah slot legacy/env jadi
+// daftar providers ber-id stabil primary/fallback/fallback2.
+// Slot utama selalu ada (env Gemini bila belum ada simpanan);
+// cadangan hanya bila slotnya memang terisi.
+func synthesizeAIProvidersFromLegacy(cfg akspenAIConfig) []akspenAIProvider {
+	out := []akspenAIProvider{{
+		ID: "primary", Name: "Utama", Provider: cfg.Provider,
+		Model: cfg.Model, BaseURL: cfg.BaseURL, APIKey: cfg.APIKey,
+		Enabled: aiBoolPtr(true),
+	}}
+	if cfg.FallbackProvider != "" || cfg.FallbackModel != "" ||
+		cfg.FallbackAPIKey != "" || cfg.FallbackBaseURL != "" {
+		out = append(out, akspenAIProvider{
+			ID: "fallback", Name: "Cadangan",
+			Provider: cfg.FallbackProvider, Model: cfg.FallbackModel,
+			BaseURL: cfg.FallbackBaseURL, APIKey: cfg.FallbackAPIKey,
+			Enabled: aiBoolPtr(true),
+		})
+	}
+	if cfg.Fallback2Provider != "" || cfg.Fallback2Model != "" ||
+		cfg.Fallback2APIKey != "" || cfg.Fallback2BaseURL != "" {
+		out = append(out, akspenAIProvider{
+			ID: "fallback2", Name: "Cadangan 2",
+			Provider: cfg.Fallback2Provider, Model: cfg.Fallback2Model,
+			BaseURL: cfg.Fallback2BaseURL, APIKey: cfg.Fallback2APIKey,
+			Enabled: aiBoolPtr(true),
+		})
+	}
+	return out
+}
+
+// enabledAIProviders: provider enabled saja, urutan dipertahankan.
+func enabledAIProviders(providers []akspenAIProvider) []akspenAIProvider {
+	out := []akspenAIProvider{}
+	for _, p := range providers {
+		if aiProviderEnabled(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// applyLegacyFromProviders menurunkan field legacy cfg dari 3
+// provider enabled pertama (kosong bila tidak ada yang enabled).
+// Key disalin apa adanya: pemanggil yang menyimpan wajib
+// memastikan key cermin berbentuk plaintext sebelum enkripsi
+// slot legacy (ciphertext AAD provider tidak terbaca slot lama).
+func applyLegacyFromProviders(cfg *akspenAIConfig, providers []akspenAIProvider) {
+	cfg.Provider, cfg.Model, cfg.APIKey, cfg.BaseURL = "", "", "", ""
+	cfg.FallbackProvider, cfg.FallbackModel = "", ""
+	cfg.FallbackAPIKey, cfg.FallbackBaseURL = "", ""
+	cfg.Fallback2Provider, cfg.Fallback2Model = "", ""
+	cfg.Fallback2APIKey, cfg.Fallback2BaseURL = "", ""
+	enabled := enabledAIProviders(providers)
+	if len(enabled) > 3 {
+		enabled = enabled[:3]
+	}
+	for i, p := range enabled {
+		switch i {
+		case 0:
+			cfg.Provider, cfg.Model = p.Provider, p.Model
+			cfg.APIKey, cfg.BaseURL = p.APIKey, p.BaseURL
+		case 1:
+			cfg.FallbackProvider, cfg.FallbackModel = p.Provider, p.Model
+			cfg.FallbackAPIKey, cfg.FallbackBaseURL = p.APIKey, p.BaseURL
+		case 2:
+			cfg.Fallback2Provider, cfg.Fallback2Model = p.Provider, p.Model
+			cfg.Fallback2APIKey, cfg.Fallback2BaseURL = p.APIKey, p.BaseURL
+		}
+	}
 }
 
 // GET /akspen-tools-config — publik: urutan + tampil tools.
@@ -196,6 +323,43 @@ func (s *server) adminPutAkspenToolsConfig(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, map[string]any{"tools": body.Tools})
 }
 
+// aiConfigAdminResponse: bentuk GET /admin/akspen-ai-config.
+// providers urut sesuai simpanan (termasuk disabled, supaya bisa
+// diedit panel); field legacy diturunkan dari 3 provider enabled
+// pertama. Key tidak pernah ikut, hanya key_configured.
+func aiConfigAdminResponse(cfg akspenAIConfig) map[string]any {
+	providers := cfg.Providers
+	if len(providers) == 0 {
+		providers = synthesizeAIProvidersFromLegacy(cfg)
+	}
+	list := make([]map[string]any, 0, len(providers))
+	for _, p := range providers {
+		list = append(list, map[string]any{
+			"id": p.ID, "name": p.Name, "provider": p.Provider,
+			"model": p.Model, "base_url": p.BaseURL,
+			"key_configured": p.APIKey != "",
+			"enabled":        aiProviderEnabled(p),
+		})
+	}
+	var legacy akspenAIConfig
+	applyLegacyFromProviders(&legacy, providers)
+	return map[string]any{
+		"daily_limit": cfg.DailyLimit,
+		"providers":   list,
+		"provider":    legacy.Provider, "model": legacy.Model,
+		"base_url":                 legacy.BaseURL,
+		"key_configured":           legacy.APIKey != "",
+		"fallback_provider":        legacy.FallbackProvider,
+		"fallback_model":           legacy.FallbackModel,
+		"fallback_key_configured":  legacy.FallbackAPIKey != "",
+		"fallback_base_url":        legacy.FallbackBaseURL,
+		"fallback2_provider":       legacy.Fallback2Provider,
+		"fallback2_model":          legacy.Fallback2Model,
+		"fallback2_key_configured": legacy.Fallback2APIKey != "",
+		"fallback2_base_url":       legacy.Fallback2BaseURL,
+	}
+}
+
 // GET /admin/akspen-ai-config — Super User saja; key tidak tampil.
 func (s *server) adminGetAkspenAIConfig(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
@@ -203,25 +367,16 @@ func (s *server) adminGetAkspenAIConfig(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	cfg := s.effectiveAIConfig(r.Context())
-	writeJSON(w, http.StatusOK, map[string]any{
-		"provider": cfg.Provider, "model": cfg.Model,
-		"base_url": cfg.BaseURL, "daily_limit": cfg.DailyLimit,
-		"key_configured":           cfg.APIKey != "",
-		"fallback_provider":        cfg.FallbackProvider,
-		"fallback_model":           cfg.FallbackModel,
-		"fallback_key_configured":  cfg.FallbackAPIKey != "",
-		"fallback_base_url":        cfg.FallbackBaseURL,
-		"fallback2_provider":       cfg.Fallback2Provider,
-		"fallback2_model":          cfg.Fallback2Model,
-		"fallback2_key_configured": cfg.Fallback2APIKey != "",
-		"fallback2_base_url":       cfg.Fallback2BaseURL,
-	})
+	writeJSON(w, http.StatusOK,
+		aiConfigAdminResponse(s.effectiveAIConfig(r.Context())))
 }
 
 // validAIBaseURL ada di akspen_ai_security.go (https + host
 // publik saja, anti-SSRF).
 
+// PUT /admin/akspen-ai-config — Super User saja. Format baru
+// {daily_limit, providers:[...]} (urutan array = urutan coba)
+// dan format lama field legacy sama-sama diterima.
 func (s *server) adminPutAkspenAIConfig(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	if u.Classification != "super_admin" {
@@ -229,9 +384,217 @@ func (s *server) adminPutAkspenAIConfig(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var body akspenAIConfig
-	if !decodeStrict(w, r, &body, 16384, false) {
+	if !decodeStrict(w, r, &body, 32768, false) {
 		return
 	}
+	var saved akspenAIConfig
+	if err := s.akspenSetting(r.Context(), "ai", &saved); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	var cfg akspenAIConfig
+	var ok bool
+	if body.Providers != nil {
+		cfg, ok = s.buildAIConfigFromProviders(r.Context(), body, saved)
+	} else {
+		cfg, ok = buildAIConfigFromLegacy(r.Context(), body, saved)
+	}
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid_ai_config")
+		return
+	}
+	// Key ditulis terenkripsi at-rest; gagal enkripsi = gagal
+	// simpan (tidak pernah jatuh ke plaintext).
+	if err := s.encodeAIConfigKeysForStorage(&cfg); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := s.putAkspenSetting(r.Context(), "ai", cfg); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.adminGetAkspenAIConfig(w, r)
+}
+
+func validAIProviderID(id string) bool {
+	if id == "" || len(id) > 64 {
+		return false
+	}
+	for _, r := range id {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') &&
+			(r < '0' || r > '9') && r != '-' && r != '_' {
+			return false
+		}
+	}
+	return true
+}
+
+func newAIProviderID(used map[string]bool) (string, error) {
+	for {
+		var raw [8]byte
+		if _, err := rand.Read(raw[:]); err != nil {
+			return "", err
+		}
+		id := hex.EncodeToString(raw[:])
+		if !used[id] {
+			return id, nil
+		}
+	}
+}
+
+// aiKeyPreserveSource: key tersimpan yang bisa dipertahankan
+// panel dengan api_key kosong. aad adalah slot AAD ciphertext
+// tersimpan; aad kosong berarti stored masih plaintext (key env
+// atau plaintext lama).
+type aiKeyPreserveSource struct {
+	stored string
+	aad    string
+}
+
+// buildAIConfigFromProviders memvalidasi format providers,
+// mempertahankan key lama per id, memberi id stabil untuk
+// entri baru, dan mencerminkan 3 provider enabled pertama ke
+// field legacy (key cermin plaintext, dienkripsi slot legacy
+// saat encode). Hasil belum terenkripsi kecuali key yang
+// dipertahankan dari providers tersimpan (ciphertext AAD
+// provider:id diteruskan apa adanya).
+func (s *server) buildAIConfigFromProviders(ctx context.Context,
+	body, saved akspenAIConfig) (akspenAIConfig, bool) {
+	if body.DailyLimit < 0 || body.DailyLimit > 1000 ||
+		len(body.Providers) < 1 || len(body.Providers) > akspenAIMaxProviders {
+		return akspenAIConfig{}, false
+	}
+	// Sumber key lama per id. Providers tersimpan menang; tanpa
+	// itu slot legacy/env ber-id primary/fallback/fallback2
+	// (persis id sintesis GET) supaya migrasi format tidak
+	// menghilangkan key, termasuk key env yang belum tersimpan.
+	sources := map[string]aiKeyPreserveSource{}
+	if len(saved.Providers) > 0 {
+		for _, p := range saved.Providers {
+			if p.ID != "" {
+				sources[p.ID] = aiKeyPreserveSource{
+					stored: p.APIKey, aad: "provider:" + p.ID}
+			}
+		}
+	} else {
+		primary := aiKeyPreserveSource{stored: saved.APIKey, aad: "primary"}
+		if saved.APIKey == "" {
+			if envKey := strings.TrimSpace(s.cfg.GeminiAPIKey); envKey != "" {
+				primary = aiKeyPreserveSource{stored: envKey}
+			}
+		}
+		sources["primary"] = primary
+		if saved.FallbackProvider != "" || saved.FallbackModel != "" ||
+			saved.FallbackAPIKey != "" || saved.FallbackBaseURL != "" {
+			sources["fallback"] = aiKeyPreserveSource{
+				stored: saved.FallbackAPIKey, aad: "fallback"}
+		}
+		if saved.Fallback2Provider != "" || saved.Fallback2Model != "" ||
+			saved.Fallback2APIKey != "" || saved.Fallback2BaseURL != "" {
+			sources["fallback2"] = aiKeyPreserveSource{
+				stored: saved.Fallback2APIKey, aad: "fallback2"}
+		}
+	}
+
+	seen := map[string]bool{}
+	built := make([]akspenAIProvider, 0, len(body.Providers))
+	for _, in := range body.Providers {
+		p := akspenAIProvider{
+			ID:       strings.TrimSpace(in.ID),
+			Name:     strings.TrimSpace(in.Name),
+			Provider: strings.TrimSpace(strings.ToLower(in.Provider)),
+			Model:    strings.TrimSpace(in.Model),
+			BaseURL:  strings.TrimSpace(in.BaseURL),
+			APIKey:   strings.TrimSpace(in.APIKey),
+			Enabled:  aiBoolPtr(aiProviderEnabled(in)),
+		}
+		if (p.Provider != "gemini" && p.Provider != "openai") ||
+			p.Model == "" || len(p.Model) > 120 ||
+			utf8.RuneCountInString(p.Name) > 60 ||
+			len(p.APIKey) > 512 || len(p.BaseURL) > 300 ||
+			!validAIBaseURL(p.BaseURL) ||
+			strings.HasPrefix(p.APIKey, aiStoredKeyPrefix) ||
+			(p.ID != "" && !validAIProviderID(p.ID)) ||
+			(p.ID != "" && seen[p.ID]) {
+			return akspenAIConfig{}, false
+		}
+		// Hostname yang resolve ke alamat privat/metadata
+		// ditolak saat simpan bila DNS menjawab (dialer
+		// request tetap penjaga akhir anti-rebinding).
+		if aiBaseURLResolvesPrivate(ctx, p.BaseURL) {
+			return akspenAIConfig{}, false
+		}
+		if p.ID != "" {
+			seen[p.ID] = true
+		}
+		if p.APIKey == "" && p.ID != "" {
+			if src, ok := sources[p.ID]; ok {
+				switch {
+				case src.aad == "provider:"+p.ID:
+					// Ciphertext AAD sama: teruskan apa adanya,
+					// tetap terbaca walau kunci enkripsi sedang
+					// tidak tersedia saat simpan ini.
+					p.APIKey = src.stored
+				case strings.HasPrefix(src.stored, aiStoredKeyPrefix):
+					// Pindah AAD (legacy -> provider): dekripsi
+					// dulu, encode mengenkripsi ulang per id.
+					p.APIKey = s.decryptAIStoredKey(src.aad, src.stored)
+				default:
+					p.APIKey = src.stored
+				}
+			}
+		}
+		built = append(built, p)
+	}
+	// Id kosong/baru (tidak dikenal simpanan) diganti id acak
+	// stabil; id yang dikenal dipertahankan supaya key dan
+	// identitas entri tidak berubah antar-simpan.
+	used := map[string]bool{}
+	for _, p := range built {
+		if p.ID != "" {
+			if _, known := sources[p.ID]; known {
+				used[p.ID] = true
+			}
+		}
+	}
+	for i := range built {
+		if _, known := sources[built[i].ID]; built[i].ID == "" || !known {
+			id, err := newAIProviderID(used)
+			if err != nil {
+				return akspenAIConfig{}, false
+			}
+			built[i].ID = id
+			used[id] = true
+		}
+	}
+
+	cfg := akspenAIConfig{
+		Providers: built, DailyLimit: body.DailyLimit,
+		DailyLimitSet: true,
+	}
+	// Cermin legacy untuk rollback: key ciphertext AAD provider
+	// didekripsi jadi plaintext di cermin, lalu encode
+	// mengenkripsinya dengan AAD slot primary/fallback/fallback2.
+	mirror := make([]akspenAIProvider, len(built))
+	copy(mirror, built)
+	for i := range mirror {
+		if strings.HasPrefix(mirror[i].APIKey, aiStoredKeyPrefix) {
+			mirror[i].APIKey = s.decryptAIStoredKey(
+				"provider:"+mirror[i].ID, mirror[i].APIKey)
+		}
+	}
+	applyLegacyFromProviders(&cfg, mirror)
+	return cfg, true
+}
+
+// buildAIConfigFromLegacy: PUT format lama persis perilaku
+// sebelumnya (key kosong = pertahankan, cadangan kosong semua =
+// pertahankan, clear_* menghapus). Providers dikosongkan supaya
+// daftar tersimpan lama tidak menimpa simpanan legacy ini;
+// GET/rantai mensintesis providers dari slot legacy.
+func buildAIConfigFromLegacy(ctx context.Context,
+	body, saved akspenAIConfig) (akspenAIConfig, bool) {
+	body.Providers = nil
 	body.Provider = strings.TrimSpace(strings.ToLower(body.Provider))
 	body.Model = strings.TrimSpace(body.Model)
 	body.APIKey = strings.TrimSpace(body.APIKey)
@@ -241,8 +604,7 @@ func (s *server) adminPutAkspenAIConfig(w http.ResponseWriter, r *http.Request) 
 		body.DailyLimit < 0 || body.DailyLimit > 1000 ||
 		len(body.APIKey) > 512 || len(body.BaseURL) > 300 || !validAIBaseURL(body.BaseURL) ||
 		strings.HasPrefix(body.APIKey, aiStoredKeyPrefix) {
-		writeError(w, http.StatusBadRequest, "invalid_ai_config")
-		return
+		return akspenAIConfig{}, false
 	}
 	body.FallbackProvider = strings.TrimSpace(strings.ToLower(body.FallbackProvider))
 	body.FallbackModel = strings.TrimSpace(body.FallbackModel)
@@ -254,8 +616,7 @@ func (s *server) adminPutAkspenAIConfig(w http.ResponseWriter, r *http.Request) 
 		len(body.FallbackBaseURL) > 300 || !validAIBaseURL(body.FallbackBaseURL) ||
 		strings.HasPrefix(body.FallbackAPIKey, aiStoredKeyPrefix) ||
 		(body.FallbackProvider != "" && body.FallbackModel == "") {
-		writeError(w, http.StatusBadRequest, "invalid_ai_config")
-		return
+		return akspenAIConfig{}, false
 	}
 	body.Fallback2Provider = strings.TrimSpace(strings.ToLower(body.Fallback2Provider))
 	body.Fallback2Model = strings.TrimSpace(body.Fallback2Model)
@@ -267,27 +628,19 @@ func (s *server) adminPutAkspenAIConfig(w http.ResponseWriter, r *http.Request) 
 		len(body.Fallback2BaseURL) > 300 || !validAIBaseURL(body.Fallback2BaseURL) ||
 		strings.HasPrefix(body.Fallback2APIKey, aiStoredKeyPrefix) ||
 		(body.Fallback2Provider != "" && body.Fallback2Model == "") {
-		writeError(w, http.StatusBadRequest, "invalid_ai_config")
-		return
+		return akspenAIConfig{}, false
 	}
-	// Hostname yang resolve ke alamat privat/metadata ditolak
-	// saat simpan bila DNS menjawab (dialer request tetap
-	// penjaga akhir anti-rebinding, akspen_ai_security.go).
-	if aiBaseURLResolvesPrivate(r.Context(), body.BaseURL) ||
-		aiBaseURLResolvesPrivate(r.Context(), body.FallbackBaseURL) ||
-		aiBaseURLResolvesPrivate(r.Context(), body.Fallback2BaseURL) {
-		writeError(w, http.StatusBadRequest, "invalid_ai_config")
-		return
+	if aiBaseURLResolvesPrivate(ctx, body.BaseURL) ||
+		aiBaseURLResolvesPrivate(ctx, body.FallbackBaseURL) ||
+		aiBaseURLResolvesPrivate(ctx, body.Fallback2BaseURL) {
+		return akspenAIConfig{}, false
 	}
 	// Key kosong = pertahankan key tersimpan. Cadangan yang tidak
 	// dikirim panel (field kosong semua) juga dipertahankan.
 	// saved dibaca apa adanya (terenkripsi/plaintext lama);
-	// encode di bawah mengenkripsi yang masih plaintext.
-	var saved akspenAIConfig
-	if err := s.akspenSetting(r.Context(), "ai", &saved); err != nil {
-		s.serverError(w, err)
-		return
-	}
+	// encode di handler mengenkripsi yang masih plaintext.
+	// Bila simpanan sebelumnya format providers, key lama
+	// diambil dari cermin legacy-nya (slot yang sama).
 	if body.APIKey == "" {
 		body.APIKey = saved.APIKey
 	}
@@ -318,17 +671,7 @@ func (s *server) adminPutAkspenAIConfig(w http.ResponseWriter, r *http.Request) 
 	}
 	body.ClearFallback2 = false
 	body.DailyLimitSet = true
-	// Key ditulis terenkripsi at-rest; gagal enkripsi = gagal
-	// simpan (tidak pernah jatuh ke plaintext).
-	if err := s.encodeAIConfigKeysForStorage(&body); err != nil {
-		s.serverError(w, err)
-		return
-	}
-	if err := s.putAkspenSetting(r.Context(), "ai", body); err != nil {
-		s.serverError(w, err)
-		return
-	}
-	s.adminGetAkspenAIConfig(w, r)
+	return body, true
 }
 
 // ---- Kamus kustom (KBBI + tesaurus overlay) ----

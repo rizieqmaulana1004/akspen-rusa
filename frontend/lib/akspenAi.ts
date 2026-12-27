@@ -1,14 +1,22 @@
 // Tanya AI AKSPEN (Tools Belajar): kontrak backend
 //   POST /api/v1/akspen-ai/chat    { message } -> { reply, remaining }
 //   GET  /api/v1/akspen-ai/history -> riwayat chat member
-// 503 = fitur belum aktif (belum dikonfigurasi admin); UI
-// menampilkannya sebagai "belum aktif", bukan error generik.
+// History juga membawa `configured` bool: false = belum ada
+// provider AI aktif, UI menampilkan "belum aktif". 503
+// ai_not_configured dari chat berarti hal yang sama.
 // Bentuk riwayat dibaca defensif (array polos atau
 // { history | messages | items: [...] }, isi di
 // content/message/text) supaya beda nama field tidak
 // mengosongkan UI. authFetch membawa cookie sesi + CSRF.
 
 import { authFetch } from "./api";
+
+// Chat/analisis AI bisa lama (provider utama thread baru
+// 20-40 detik): deadline mutasi bawaan 10 detik membatalkan
+// request sehat di tengah jalan dan abort-nya terbaca UI
+// sebagai 503 "belum aktif". Anggaran backend total 85 detik,
+// jadi klien menunggu sampai 95 detik.
+export const AKSPEN_AI_TIMEOUT_MS = 95_000;
 
 export interface AkspenAiMessage {
   role: "user" | "assistant";
@@ -24,6 +32,10 @@ export interface AkspenAiChatResult {
 export interface AkspenAiHistory {
   messages: AkspenAiMessage[];
   remaining: number | null;
+  /** false hanya bila backend eksplisit bilang belum ada
+   *  provider aktif; field tidak ada = anggap aktif supaya
+   *  respons lama tidak memunculkan "belum aktif" palsu. */
+  configured: boolean;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -69,6 +81,7 @@ export function normalizeAkspenAiHistory(data: unknown): AkspenAiHistory {
       .map(toMessage)
       .filter((m): m is AkspenAiMessage => m !== null),
     remaining: toRemaining(asRecord(root?.usage)?.remaining ?? root?.remaining),
+    configured: root?.configured !== false,
   };
 }
 
@@ -80,10 +93,11 @@ export async function fetchAkspenAiHistory(): Promise<AkspenAiHistory> {
 export async function sendAkspenAiChat(
   message: string,
 ): Promise<AkspenAiChatResult> {
-  const data = await authFetch<unknown>("/api/v1/akspen-ai/chat", {
-    method: "POST",
-    body: JSON.stringify({ message }),
-  });
+  const data = await authFetch<unknown>(
+    "/api/v1/akspen-ai/chat",
+    { method: "POST", body: JSON.stringify({ message }) },
+    AKSPEN_AI_TIMEOUT_MS,
+  );
   const root = asRecord(data);
   const reply = [root?.reply, root?.message, root?.content, root?.text]
     .find((v): v is string => typeof v === "string" && v.trim().length > 0)
@@ -109,10 +123,11 @@ export async function runAkspenAiTool(
   text = "",
   tema = "",
 ): Promise<AkspenAiChatResult> {
-  const data = await authFetch<unknown>("/api/v1/akspen-ai/analyze", {
-    method: "POST",
-    body: JSON.stringify({ kind, text, tema }),
-  });
+  const data = await authFetch<unknown>(
+    "/api/v1/akspen-ai/analyze",
+    { method: "POST", body: JSON.stringify({ kind, text, tema }) },
+    AKSPEN_AI_TIMEOUT_MS,
+  );
   const root = asRecord(data);
   const reply = [root?.reply, root?.message, root?.content, root?.text]
     .find((v): v is string => typeof v === "string" && v.trim().length > 0)

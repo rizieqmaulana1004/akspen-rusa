@@ -496,10 +496,9 @@ func (s *server) geminiClient() geminiClient {
 		apiKey:  strings.TrimSpace(s.cfg.GeminiAPIKey),
 		model:   model,
 		baseURL: base,
-		// Di bawah timeout request /akspen-ai/chat (60 detik,
-		// requestTimeoutForPath) supaya kegagalan upstream
-		// sempat dibalas 502, bukan putus di tengah.
-		httpClient: &http.Client{Timeout: 45 * time.Second},
+		// Di atas anggaran total AI 85 detik: konteks attempt
+		// yang memotong, bukan klien ini.
+		httpClient: &http.Client{Timeout: 95 * time.Second},
 	}
 }
 
@@ -577,7 +576,7 @@ func (c geminiClient) generate(ctx context.Context, system string,
 
 	client := c.httpClient
 	if client == nil {
-		client = &http.Client{Timeout: 45 * time.Second}
+		client = &http.Client{Timeout: 95 * time.Second}
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -622,25 +621,40 @@ func (c geminiClient) generate(ctx context.Context, system string,
 }
 
 // akspenAITotalTimeout: anggaran TOTAL satu permintaan AI
-// (utama + semua cadangan), di bawah timeout request 60 detik
-// supaya kegagalan sempat dibalas 502 + kuota dikembalikan,
-// bukan putus di tengah. Sebelumnya tiap provider boleh 45
-// detik sendiri-sendiri: rantai 3 provider bisa 135 detik.
-const akspenAITotalTimeout = 50 * time.Second
+// (utama + semua cadangan), di bawah timeout request 95 detik
+// dan batas proxy ~100 detik supaya kegagalan sempat dibalas
+// 502 + kuota dikembalikan, bukan putus di tengah. Provider
+// utama bisa lambat (thread baru 20-40 detik), jadi totalnya
+// tidak lagi 50 detik yang dibagi rata bertiga.
+const akspenAITotalTimeout = 85 * time.Second
 
 // aiProviderChain menyusun slot provider yang LENGKAP
-// (provider+model+key non-kosong sesudah trim) urut utama ->
-// cadangan -> cadangan 2. Slot ber-key kosong dilewati, tidak
-// pernah ditembak dengan key kosong; utama kosong tapi
-// cadangan lengkap tetap melayani.
+// (provider+model+key non-kosong sesudah trim) sesuai urutan
+// coba. Daftar providers (bila ada) adalah sumbernya: yang
+// disabled dan yang tidak lengkap dilewati. Tanpa providers,
+// slot legacy utama -> cadangan -> cadangan 2. Slot ber-key
+// kosong tidak pernah ditembak; utama kosong tapi cadangan
+// lengkap tetap melayani.
 func aiProviderChain(cfg akspenAIConfig) []akspenAIConfig {
-	slots := []akspenAIConfig{
-		{Provider: cfg.Provider, Model: cfg.Model,
-			APIKey: cfg.APIKey, BaseURL: cfg.BaseURL},
-		{Provider: cfg.FallbackProvider, Model: cfg.FallbackModel,
-			APIKey: cfg.FallbackAPIKey, BaseURL: cfg.FallbackBaseURL},
-		{Provider: cfg.Fallback2Provider, Model: cfg.Fallback2Model,
-			APIKey: cfg.Fallback2APIKey, BaseURL: cfg.Fallback2BaseURL},
+	var slots []akspenAIConfig
+	if len(cfg.Providers) > 0 {
+		for _, p := range cfg.Providers {
+			if !aiProviderEnabled(p) {
+				continue
+			}
+			slots = append(slots, akspenAIConfig{
+				Provider: p.Provider, Model: p.Model,
+				APIKey: p.APIKey, BaseURL: p.BaseURL})
+		}
+	} else {
+		slots = []akspenAIConfig{
+			{Provider: cfg.Provider, Model: cfg.Model,
+				APIKey: cfg.APIKey, BaseURL: cfg.BaseURL},
+			{Provider: cfg.FallbackProvider, Model: cfg.FallbackModel,
+				APIKey: cfg.FallbackAPIKey, BaseURL: cfg.FallbackBaseURL},
+			{Provider: cfg.Fallback2Provider, Model: cfg.Fallback2Model,
+				APIKey: cfg.Fallback2APIKey, BaseURL: cfg.Fallback2BaseURL},
+		}
 	}
 	out := []akspenAIConfig{}
 	for _, slot := range slots {
@@ -662,9 +676,12 @@ func aiConfigured(cfg akspenAIConfig) bool {
 	return len(aiProviderChain(cfg)) > 0
 }
 
-// aiAttemptBudget membagi sisa anggaran total rata ke provider
-// yang belum dicoba, jadi provider pertama yang menggantung
-// tidak menghabiskan jatah cadangan.
+// aiAttemptBudget: provider yang sedang dicoba boleh memakai
+// sisa anggaran dikurangi cadangan 8 detik per provider
+// berikutnya, jadi provider utama yang lambat (thread baru
+// 20-40 detik, muse2api non-streaming bisa 40-75 detik) tidak
+// dipotong rata, tapi cadangan tetap punya jatah kalau utama
+// menggantung sampai habis.
 func aiAttemptBudget(remaining time.Duration, attemptsLeft int) time.Duration {
 	if attemptsLeft < 1 {
 		attemptsLeft = 1
@@ -672,7 +689,14 @@ func aiAttemptBudget(remaining time.Duration, attemptsLeft int) time.Duration {
 	if remaining <= 0 {
 		return 0
 	}
-	return remaining / time.Duration(attemptsLeft)
+	if attemptsLeft == 1 {
+		return remaining
+	}
+	budget := remaining - 8*time.Second*time.Duration(attemptsLeft-1)
+	if budget < remaining/time.Duration(attemptsLeft) {
+		budget = remaining / time.Duration(attemptsLeft)
+	}
+	return budget
 }
 
 // aiGenerate mencoba rantai provider dalam satu anggaran total.
@@ -733,7 +757,7 @@ func (s *server) aiGenerateOne(ctx context.Context, cfg akspenAIConfig,
 	if base == "" {
 		base = geminiDefaultBaseURL
 	}
-	httpClient := &http.Client{Timeout: 45 * time.Second}
+	httpClient := &http.Client{Timeout: 95 * time.Second}
 	if strings.TrimSpace(cfg.BaseURL) != "" {
 		// Base URL panel: dialer mem-pin IP publik hasil
 		// resolve + redirect hanya https publik.

@@ -44,8 +44,14 @@ func TestAIProviderChainSkipsEmptyKeys(t *testing.T) {
 }
 
 func TestAIAttemptBudgetSplitsTotal(t *testing.T) {
-	if got := aiAttemptBudget(50*time.Second, 3); got > 17*time.Second {
-		t.Fatalf("budget 3 provider = %v, provider pertama bisa menghabiskan total", got)
+	// Utama dapat jatah besar (thread baru 20-40 detik,
+	// muse2api non-streaming bisa 40-75 detik), tapi cadangan
+	// tetap disisakan 8 detik per provider berikutnya.
+	if got := aiAttemptBudget(85*time.Second, 3); got != 69*time.Second {
+		t.Fatalf("budget utama = %v, mau 69 detik", got)
+	}
+	if got := aiAttemptBudget(24*time.Second, 2); got != 16*time.Second {
+		t.Fatalf("budget cadangan = %v, mau 16 detik", got)
 	}
 	if got := aiAttemptBudget(10*time.Second, 1); got != 10*time.Second {
 		t.Fatalf("budget terakhir = %v", got)
@@ -53,8 +59,8 @@ func TestAIAttemptBudgetSplitsTotal(t *testing.T) {
 	if got := aiAttemptBudget(0, 2); got != 0 {
 		t.Fatalf("budget habis = %v", got)
 	}
-	if akspenAITotalTimeout >= 60*time.Second {
-		t.Fatal("anggaran total AI harus di bawah timeout request 60 detik")
+	if akspenAITotalTimeout >= 95*time.Second {
+		t.Fatal("anggaran total AI harus di bawah timeout request 95 detik")
 	}
 }
 

@@ -98,10 +98,18 @@ func (s *server) decryptAIStoredKey(slot, stored string) string {
 	return ""
 }
 
-// encodeAIConfigKeysForStorage mengenkripsi ketiga slot key
-// sebelum konfigurasi ditulis ke akspen_settings.
+// encodeAIConfigKeysForStorage mengenkripsi key tiap provider
+// (AAD unik per id provider) plus ketiga slot cermin legacy
+// sebelum konfigurasi ditulis ke akspen_settings. Nilai yang
+// sudah enc:v1: diteruskan apa adanya oleh encryptAIStoredKey.
 func (s *server) encodeAIConfigKeysForStorage(cfg *akspenAIConfig) error {
 	var err error
+	for i := range cfg.Providers {
+		p := &cfg.Providers[i]
+		if p.APIKey, err = s.encryptAIStoredKey("provider:"+p.ID, p.APIKey); err != nil {
+			return err
+		}
+	}
 	if cfg.APIKey, err = s.encryptAIStoredKey("primary", cfg.APIKey); err != nil {
 		return err
 	}
@@ -322,12 +330,17 @@ func aiGuardedHTTPClient() *http.Client { return aiGuardedClient }
 
 func newAIGuardedHTTPClient() *http.Client {
 	return &http.Client{
-		Timeout: 45 * time.Second,
+		// Di atas anggaran total AI 85 detik: konteks attempt
+		// yang memotong, bukan klien ini.
+		Timeout: 95 * time.Second,
 		Transport: &http.Transport{
-			DialContext:           aiDialContext,
-			ForceAttemptHTTP2:     true,
-			TLSHandshakeTimeout:   10 * time.Second,
-			ResponseHeaderTimeout: 40 * time.Second,
+			DialContext:         aiDialContext,
+			ForceAttemptHTTP2:   true,
+			TLSHandshakeTimeout: 10 * time.Second,
+			// 90 detik: provider non-streaming (mis. muse2api)
+			// baru mengirim header sesudah jawaban jadi, bisa
+			// 40-75 detik; 40 detik lama memotongnya di tengah.
+			ResponseHeaderTimeout: 90 * time.Second,
 			MaxIdleConns:          10,
 			IdleConnTimeout:       90 * time.Second,
 		},
