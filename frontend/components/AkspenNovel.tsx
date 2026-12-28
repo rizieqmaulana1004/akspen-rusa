@@ -103,6 +103,7 @@ const ICON = {
   chevronRight: "m9.5 5.5 6.5 6.5-6.5 6.5",
   x: "M6 6l12 12M18 6L6 18",
   list: "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01",
+  reply: "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 6 6v5",
 };
 
 function ratingText(novel: AkspenNovel): string {
@@ -141,6 +142,19 @@ function timeAgo(iso: string): string {
 function isLoginError(err: unknown): boolean {
   return err instanceof ApiError && err.status === 401;
 }
+
+/** Backend menolak like/rating karya sendiri: 403 own_novel.
+ *  UI mencegahnya duluan (tombol mati buat penulisnya); kalau
+ *  tetap kejadian (data basi), ditangani halus — teks lembut,
+ *  tanpa error merah dan tanpa throw ke console. */
+function isOwnNovelError(err: unknown): boolean {
+  return (
+    err instanceof ApiError && err.status === 403 && err.code === "own_novel"
+  );
+}
+
+const OWN_NOVEL_NOTICE =
+  "Ini karyamu sendiri, jadi tidak perlu disukai atau dirating sendiri.";
 
 /** Pesan error backend siap tampil (kontrak: message Indonesia). */
 function errorText(err: unknown, fallback: string): string {
@@ -703,7 +717,7 @@ export function AkspenNovelCatalog() {
 
   const filterPanel = (
     <div>
-      <div className="sticky -top-5 z-10 -mx-5 -mt-5 flex items-center justify-between gap-3 bg-white/80 px-5 pb-3 pt-5 backdrop-blur-xl dark:bg-graphite-surface/80 sm:-top-6 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6 [@media(max-height:600px)]:-top-4 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:-mt-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pt-4">
+      <div className="sticky -top-5 z-10 -mx-5 -mt-5 flex items-center justify-between gap-3 bg-white/70 px-5 pb-3 pt-5 backdrop-blur-xl dark:bg-graphite-surface/70 sm:-top-6 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6 [@media(max-height:600px)]:-top-4 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:-mt-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pt-4">
         <h2 className="aks-h2">Filter Novel</h2>
         <button
           type="button"
@@ -792,7 +806,7 @@ export function AkspenNovelCatalog() {
           ]}
         />
       </div>
-      <div className="sticky -bottom-5 -mx-5 mt-2 border-t border-ink/10 bg-white/80 px-5 pb-5 pt-4 backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/80 sm:-bottom-6 sm:-mx-6 sm:px-6 sm:pb-6 [@media(max-height:600px)]:-bottom-4 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pb-4">
+      <div className="sticky -bottom-5 -mx-5 mt-2 border-t border-ink/10 bg-white/70 px-5 pb-5 pt-4 backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/70 sm:-bottom-6 sm:-mx-6 sm:px-6 sm:pb-6 [@media(max-height:600px)]:-bottom-4 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pb-4">
         <p className="aks-meta" aria-live="polite">
           {draftSummary.length > 0
             ? `${draftSummary.length} filter aktif: ${draftSummary.join(", ")}`
@@ -1072,6 +1086,10 @@ function useNovelActions(
   const { user } = useAuth();
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+  // Notice lembut (karya sendiri): bukan error, tampil redup.
+  const [noticeSoft, setNoticeSoft] = useState(false);
+  const isMine =
+    novel.mine || (user !== null && user.id === novel.author.id);
 
   const needLogin = () => {
     router.push(
@@ -1082,9 +1100,16 @@ function useNovelActions(
   const toggleLike = async () => {
     if (!user) return needLogin();
     if (busy) return;
+    // Karya sendiri: cegah di UI, jangan sampai API menolak 403.
+    if (isMine) {
+      setNotice(OWN_NOVEL_NOTICE);
+      setNoticeSoft(true);
+      return;
+    }
     const next = !novel.liked;
     setBusy("like");
     setNotice("");
+    setNoticeSoft(false);
     onChange({
       liked: next,
       likesCount: Math.max(0, novel.likesCount + (next ? 1 : -1)),
@@ -1097,7 +1122,12 @@ function useNovelActions(
       });
     } catch (err) {
       onChange({ liked: novel.liked, likesCount: novel.likesCount });
-      setNotice(errorText(err, "Suka gagal disimpan. Coba lagi ya."));
+      if (isOwnNovelError(err)) {
+        setNotice(OWN_NOVEL_NOTICE);
+        setNoticeSoft(true);
+      } else {
+        setNotice(errorText(err, "Suka gagal disimpan. Coba lagi ya."));
+      }
     } finally {
       setBusy(null);
     }
@@ -1109,6 +1139,7 @@ function useNovelActions(
     const next = !novel.bookmarked;
     setBusy("bookmark");
     setNotice("");
+    setNoticeSoft(false);
     onChange({
       bookmarked: next,
       bookmarksCount: Math.max(0, novel.bookmarksCount + (next ? 1 : -1)),
@@ -1126,9 +1157,14 @@ function useNovelActions(
         bookmarked: novel.bookmarked,
         bookmarksCount: novel.bookmarksCount,
       });
-      setNotice(
-        errorText(err, "Bookmark gagal disimpan. Coba lagi ya."),
-      );
+      if (isOwnNovelError(err)) {
+        setNotice(OWN_NOVEL_NOTICE);
+        setNoticeSoft(true);
+      } else {
+        setNotice(
+          errorText(err, "Bookmark gagal disimpan. Coba lagi ya."),
+        );
+      }
     } finally {
       setBusy(null);
     }
@@ -1137,8 +1173,14 @@ function useNovelActions(
   const rate = async (rating: number) => {
     if (!user) return needLogin();
     if (busy) return;
+    if (isMine) {
+      setNotice(OWN_NOVEL_NOTICE);
+      setNoticeSoft(true);
+      return;
+    }
     setBusy("rating");
     setNotice("");
+    setNoticeSoft(false);
     // Klik bintang yang sama lagi = hapus rating (DELETE).
     const removing = novel.myRating === rating;
     try {
@@ -1153,13 +1195,18 @@ function useNovelActions(
           : {}),
       });
     } catch (err) {
-      setNotice(errorText(err, "Rating gagal disimpan. Coba lagi ya."));
+      if (isOwnNovelError(err)) {
+        setNotice(OWN_NOVEL_NOTICE);
+        setNoticeSoft(true);
+      } else {
+        setNotice(errorText(err, "Rating gagal disimpan. Coba lagi ya."));
+      }
     } finally {
       setBusy(null);
     }
   };
 
-  return { busy, notice, toggleLike, toggleBookmark, rate };
+  return { busy, notice, noticeSoft, isMine, toggleLike, toggleBookmark, rate };
 }
 
 /** Bar aksi akhir bab: Suka + Bookmark + Bagikan + rating.
@@ -1174,13 +1221,10 @@ function NovelActionBar({
   onChange: (patch: Partial<AkspenNovel>) => void;
   onDark?: boolean;
 }) {
-  const { user } = useAuth();
-  const { busy, notice, toggleLike, toggleBookmark, rate } =
+  const { busy, notice, noticeSoft, isMine, toggleLike, toggleBookmark, rate } =
     useNovelActions(novel, onChange);
   const [hoverStar, setHoverStar] = useState(0);
   const [copied, setCopied] = useState(false);
-  const isMine =
-    novel.mine || (user !== null && user.id === novel.author.id);
 
   const share = async () => {
     const url = `${window.location.origin}/novel/${encodeURIComponent(novel.slug)}`;
@@ -1264,6 +1308,7 @@ function NovelActionBar({
                 role="radio"
                 aria-checked={novel.myRating === star}
                 aria-label={`${star} bintang`}
+                title={isMine ? "Karyamu sendiri" : undefined}
                 disabled={busy !== null || isMine}
                 onMouseEnter={() => setHoverStar(star)}
                 onFocus={() => setHoverStar(star)}
@@ -1289,11 +1334,16 @@ function NovelActionBar({
             : ""}
         </span>
       </div>
-      {notice && (
-        <p role="alert" className="mt-2 text-sm font-semibold text-danger dark:text-danger-bright">
-          {notice}
-        </p>
-      )}
+      {notice &&
+        (noticeSoft ? (
+          <p role="status" className={`mt-2 text-sm font-medium ${onDark ? "text-white/65" : "text-ink/60 dark:text-white/60"}`}>
+            {notice}
+          </p>
+        ) : (
+          <p role="alert" className="mt-2 text-sm font-semibold text-danger dark:text-danger-bright">
+            {notice}
+          </p>
+        ))}
     </div>
   );
 }
@@ -1320,6 +1370,28 @@ export function AkspenNovelComments({
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  // Menu titik tiga per komentar (isi: Hapus). Satu terbuka
+  // sekali waktu; klik di luar menu / Escape menutupnya.
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    function onPointerDown(e: PointerEvent) {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest("[data-comment-menu-root]")) {
+        setOpenMenuId(null);
+      }
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && e.isTrusted) setOpenMenuId(null);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openMenuId]);
 
   const load = useCallback(async () => {
     if (!user) {
@@ -1410,50 +1482,85 @@ export function AkspenNovelComments({
           </span>
         )}
         <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md bg-ink/[0.05] px-4 py-3 dark:bg-white/[0.07]">
-          <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-            <Link
-              href={profileHref(comment.author.username, comment.author.id)}
-              className="min-w-0 break-words font-bold text-ink hover:text-ice-deep dark:text-white dark:hover:text-ice-bright"
-            >
-              {comment.author.displayName}
-            </Link>
-            {(comment.author.role === "admin" ||
-              comment.author.role === "super_admin") && (
-              <span className="rounded-full bg-ice-calm px-2 py-0.5 text-[11px] font-bold text-white">
-                Admin
+          <div className="flex items-start gap-2">
+            <p className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-sm">
+              <Link
+                href={profileHref(comment.author.username, comment.author.id)}
+                className="min-w-0 break-words font-bold text-ink hover:text-ice-deep dark:text-white dark:hover:text-ice-bright"
+              >
+                {comment.author.displayName}
+              </Link>
+              {(comment.author.role === "admin" ||
+                comment.author.role === "super_admin") && (
+                <span className="rounded-full bg-ice-calm px-2 py-0.5 text-[11px] font-bold text-white">
+                  Admin
+                </span>
+              )}
+              <span className="text-xs text-ink/50 dark:text-white/50">
+                {timeAgo(comment.createdAt)}
               </span>
+            </p>
+            {(comment.mine || canModerate) && (
+              <div data-comment-menu-root className="relative -mr-2 -mt-1 shrink-0">
+                <button
+                  type="button"
+                  aria-label="Aksi komentar"
+                  aria-haspopup="menu"
+                  aria-expanded={openMenuId === comment.id}
+                  onClick={() =>
+                    setOpenMenuId(openMenuId === comment.id ? null : comment.id)
+                  }
+                  className="flex h-11 w-11 items-center justify-center rounded-full text-ink/55 transition hover:bg-ink/[0.05] hover:text-ink dark:text-white/55 dark:hover:bg-white/[0.07] dark:hover:text-white"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5">
+                    <circle cx="12" cy="5" r="1.8" />
+                    <circle cx="12" cy="12" r="1.8" />
+                    <circle cx="12" cy="19" r="1.8" />
+                  </svg>
+                </button>
+                {openMenuId === comment.id && (
+                  <div
+                    role="menu"
+                    aria-label="Aksi komentar"
+                    className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+4px)] z-30 w-44 max-w-[calc(100vw-32px)] rounded-2xl border border-ink/10 bg-white/70 p-1.5 shadow-lift backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/70"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={busy}
+                      className="flex min-h-[44px] w-full items-center rounded-xl px-3 text-left text-sm font-semibold text-red-600 transition hover:bg-red-500/[0.08] disabled:opacity-50 dark:text-red-400"
+                      onClick={() => {
+                        setOpenMenuId(null);
+                        void remove(comment.id);
+                      }}
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
-            <span className="text-xs text-ink/50 dark:text-white/50">
-              {timeAgo(comment.createdAt)}
-            </span>
-          </p>
+          </div>
           <p className="mt-1 whitespace-pre-wrap break-words text-[15px] leading-relaxed">
             {comment.body}
           </p>
-          <div className="mt-1 flex gap-4 text-[13px] font-semibold">
-            {user && !isReply && (
+          {user && !isReply && (
+            <div className="mt-1 flex">
               <button
                 type="button"
-                className="inline-flex min-h-[44px] items-center text-ice-deep dark:text-ice-bright"
+                aria-label="Balas"
+                title="Balas"
+                aria-expanded={replyTo === comment.id}
+                className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-ice-deep transition hover:bg-ice-calm/[0.08] dark:text-ice-bright dark:hover:bg-ice/[0.12]"
                 onClick={() => {
                   setReplyTo(replyTo === comment.id ? null : comment.id);
                   setReplyDraft("");
                 }}
               >
-                Balas
+                <Icon d={ICON.reply} className="h-5 w-5" />
               </button>
-            )}
-            {(comment.mine || canModerate) && (
-              <button
-                type="button"
-                disabled={busy}
-                className="inline-flex min-h-[44px] items-center text-red-600 dark:text-red-400"
-                onClick={() => void remove(comment.id)}
-              >
-                Hapus
-              </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
       {replyTo === comment.id && user && (
@@ -2629,7 +2736,7 @@ export function AkspenNovelReaderClient({
           barVisible ? "" : "pointer-events-none"
         }`}
       >
-        <div className="flex shrink-0 items-center gap-1 rounded-full border border-ink/10 bg-white/90 px-2 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/90 sm:gap-2 sm:px-3">
+        <div className="flex shrink-0 items-center gap-1 rounded-full border border-ink/10 bg-white/70 px-2 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70 sm:gap-2 sm:px-3">
           <button type="button" aria-label="Daftar Bab" title="Daftar Bab" aria-haspopup="dialog" aria-expanded={chapterSheetOpen}
             onClick={() => { setChapterQuery(""); setChapterSheetOpen(true); }}
             className="flex h-12 w-10 items-center justify-center rounded-full text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright">
@@ -2640,11 +2747,11 @@ export function AkspenNovelReaderClient({
             className="flex h-12 w-10 items-center justify-center rounded-full text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright">
             <span aria-hidden="true" className="font-reader text-[17px] font-bold leading-none">Aa</span>
           </button>
-          <button type="button" aria-label="Suka" title="Suka" aria-pressed={novel?.liked ?? false} disabled={!novel}
-            onClick={() => { if (!novel) return; const nextLiked = !novel.liked;
+          <button type="button" aria-label="Suka" title={novel && (novel.mine || (user !== null && user.id === novel.author.id)) ? "Karyamu sendiri" : "Suka"} aria-pressed={novel?.liked ?? false} disabled={!novel || novel.mine || (user !== null && user.id === novel.author.id)}
+            onClick={() => { if (!novel || novel.mine || (user !== null && user.id === novel.author.id)) return; const nextLiked = !novel.liked;
               setNovel({ ...novel, liked: nextLiked, likesCount: Math.max(0, novel.likesCount + (nextLiked ? 1 : -1)) });
               setAkspenNovelLike(novel.slug, nextLiked).then((r) => setNovel((c) => c ? { ...c, liked: r.active, ...(r.count !== null ? { likesCount: r.count } : {}) } : c)).catch(() => setNovel(novel)); }}
-            className={`flex h-12 w-10 items-center justify-center rounded-full transition ${novel?.liked ? "text-danger" : "text-ink/70 hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"}`}>
+            className={`flex h-12 w-10 items-center justify-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-45 ${novel?.liked ? "text-danger" : "text-ink/70 hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"}`}>
             <Icon d={ICON.heart} className="h-[22px] w-[22px]" filled={novel?.liked} />
           </button>
           <button type="button" aria-label="Komen" title="Komen"
@@ -2673,7 +2780,7 @@ export function AkspenNovelReaderClient({
       {chapterSheetOpen && createPortal(
         <>
           <div aria-hidden="true" className="aks-fade-in fixed inset-0 z-[70] bg-ink/45 dark:bg-black/65" onClick={() => setChapterSheetOpen(false)} />
-          <div role="dialog" aria-modal="true" aria-label="Daftar Bab" className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-lg border-t border-ink/10 bg-white p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite-surface sm:mx-auto sm:w-full sm:max-w-md sm:rounded-lg sm:border">
+          <div role="dialog" aria-modal="true" aria-label="Daftar Bab" className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-lg border-t border-ink/10 bg-white/70 p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/70 sm:mx-auto sm:w-full sm:max-w-md sm:rounded-lg sm:border">
             <div className="flex items-start justify-between gap-3">
               <h2 className="aks-h2">Daftar Bab</h2>
               <button type="button" aria-label="Tutup daftar bab" autoFocus onClick={() => setChapterSheetOpen(false)} className="aks-icon-btn shrink-0 text-lg">×</button>
@@ -2697,7 +2804,7 @@ export function AkspenNovelReaderClient({
       {comfortOpen && createPortal(
         <>
           <div aria-hidden="true" className="aks-fade-in fixed inset-0 z-[70] bg-ink/45 dark:bg-black/65" onClick={() => setComfortOpen(false)} />
-          <div role="dialog" aria-modal="true" aria-label="Kenyamanan membaca" className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-lg border-t border-ink/10 bg-white p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite-surface sm:mx-auto sm:w-full sm:max-w-md sm:rounded-lg sm:border">
+          <div role="dialog" aria-modal="true" aria-label="Kenyamanan membaca" className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-lg border-t border-ink/10 bg-white/70 p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/70 sm:mx-auto sm:w-full sm:max-w-md sm:rounded-lg sm:border">
             <div className="flex items-start justify-between gap-3">
               <h2 className="aks-h2">Kenyamanan membaca</h2>
               <button type="button" aria-label="Tutup kenyamanan membaca" autoFocus onClick={() => setComfortOpen(false)} className="aks-icon-btn shrink-0 text-lg">×</button>

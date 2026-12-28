@@ -562,6 +562,11 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(s.rateLimit("author", 300, time.Minute, userKey))
 			r.Post("/author/novels", s.createNovel)
 			r.Patch("/author/novels/{slug}", s.patchNovel)
+			// Hapus karya sendiri (soft-delete, hanya pemilik,
+			// tercatat audit): batas lebih ketat dari mutasi
+			// author biasa.
+			r.With(s.rateLimit("author-novel-delete", 30, time.Hour, userKey)).
+				Delete("/author/novels/{slug}", s.deleteAuthorNovel)
 			r.Patch("/author/novels/{slug}/share-card", s.patchShareCard)
 			r.Post("/author/novels/{slug}/chapters", s.createChapter)
 			r.Get("/author/novels/{slug}/termbase", s.listTermbase)

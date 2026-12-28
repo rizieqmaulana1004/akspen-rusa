@@ -23,6 +23,13 @@ import (
 )
 
 // --- Like -------------------------------------------------------------
+//
+// Kontrak kode error untuk frontend: like/rating karya sendiri
+// ditolak 403 {"error":"own_novel"} (bukan 500/409), supaya UI
+// bisa menampilkan pesan halus ("tidak bisa menyukai karya
+// sendiri") tanpa menganggapnya kegagalan jaringan. Like/unlike
+// dan rating/hapus-rating idempoten: mengulang aksi yang sama
+// menjawab 200 dengan count yang sama, tidak pernah dobel.
 
 func (s *server) likeAkspenNovel(w http.ResponseWriter, r *http.Request) {
 	s.setAkspenNovelLike(w, r, true)
@@ -277,20 +284,30 @@ func (s *server) akspenChapterForComments(w http.ResponseWriter, r *http.Request
 }
 
 // GET /akspen-novels/{slug}/chapters/{number}/comments — pohon
-// komentar satu tingkat, induk terlama dulu (maks 500).
+// komentar satu tingkat, induk terlama dulu (maks 500 baris
+// dikembalikan; total adalah jumlah tampil sebenarnya, sama
+// dengan comments_count bab ini di detail). Komentar yang tampil
+// persis akspenVisibleComment: balasan dari induk yang
+// disembunyikan/dihapus penulisnya tidak ikut tampil/terhitung.
 func (s *server) listAkspenChapterComments(w http.ResponseWriter, r *http.Request) {
 	_, chapterID, _, ok := s.akspenChapterForComments(w, r)
 	if !ok {
 		return
 	}
 	viewer, _ := userFromContext(r.Context())
+	var total int64
+	if err := s.pool.QueryRow(r.Context(), `
+		SELECT COUNT(*) FROM comments cm
+		 WHERE cm.chapter_id = $1 AND `+akspenVisibleComment,
+		chapterID).Scan(&total); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	rows, err := s.pool.Query(r.Context(), `
 		SELECT `+akspenChapterCommentCols+`
 		  FROM comments cm
 		  JOIN users u ON u.id = cm.user_id
-		 WHERE cm.chapter_id = $1 AND cm.hidden_at IS NULL
-		   AND cm.paragraph_index IS NULL
-		   AND u.deleted_at IS NULL
+		 WHERE cm.chapter_id = $1 AND `+akspenVisibleComment+`
 		 ORDER BY cm.created_at ASC, cm.id ASC LIMIT 500`, chapterID)
 	if err != nil {
 		s.serverError(w, err)
@@ -326,7 +343,7 @@ func (s *server) listAkspenChapterComments(w http.ResponseWriter, r *http.Reques
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"comments": roots, "total": len(flat)})
+		"comments": roots, "total": total})
 }
 
 // POST /akspen-novels/{slug}/chapters/{number}/comments
@@ -402,7 +419,10 @@ func (s *server) createAkspenChapterComment(w http.ResponseWriter, r *http.Reque
 
 // DELETE /akspen-novels/{slug}/chapters/{number}/comments/{commentId}
 // — pemilik komentar atau staff content_moderation. Tetap boleh
-// walau novel/bab sudah ditarik (membersihkan/moderasi).
+// walau novel/bab sudah ditarik (membersihkan/moderasi). Hapus
+// induk ikut menghapus balasannya (FK ON DELETE CASCADE), dan
+// comments_count langsung turun sejumlah itu karena dihitung
+// dari baris komentar, bukan counter tersimpan.
 func (s *server) deleteAkspenChapterComment(w http.ResponseWriter, r *http.Request) {
 	viewer, _ := userFromContext(r.Context())
 	number, err := strconv.Atoi(chi.URLParam(r, "number"))

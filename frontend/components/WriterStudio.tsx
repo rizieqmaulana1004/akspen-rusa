@@ -19,6 +19,7 @@ import { formatChapterTitle } from "@/lib/formatChapter";
 import { formatCount, useI18n } from "@/lib/i18n";
 import {
   deleteChapter,
+  deleteNovel,
   fetchStudioChapters,
   patchNovel,
   removeNovelCover,
@@ -487,6 +488,31 @@ function ManageNovelModal({
     );
   }
 
+const deleteWork = async () => {
+    const ok = await confirm(
+      lang === "id"
+        ? `Karya “${current.title}” beserta semua babnya akan dihapus dan hilang dari katalog member. Tindakan ini tidak bisa dibatalkan dari Studio.`
+        : `“${current.title}” and all its chapters will be deleted and removed from the member catalog. This cannot be undone from Studio.`,
+      {
+        title: lang === "id" ? "Hapus karya ini?" : "Delete this work?",
+        destructive: true,
+        confirmLabel: lang === "id" ? "Hapus Karya" : "Delete Work",
+      },
+    );
+    if (!ok) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteNovel(current.slug);
+      onChanged();
+      onClose();
+    } catch {
+      setError(lang === "id" ? "Gagal menghapus karya. Coba lagi." : "Failed to delete the work. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   async function exportWork(format: NovelExportFormat) {
     await run(
       async () => {
@@ -769,6 +795,18 @@ function ManageNovelModal({
             <button key={format} type="button" disabled={busy} onClick={() => void exportWork(format)} className="aks-btn-secondary min-h-[44px] uppercase">{format}</button>
           ))}
         </div>
+      </div>
+      <div className="mt-5 border-t aks-divider pt-4">
+        <h3 className="aks-h3 text-danger dark:text-danger-bright">Hapus Karya</h3>
+        <p className="aks-meta mt-1">
+          Menghapus karya ini beserta semua babnya dari Studio dan
+          katalog member.
+        </p>
+        <button type="button" disabled={busy} onClick={() => void deleteWork()}
+          className="aks-btn-ghost aks-btn-sm mt-2.5 min-h-[44px] text-danger dark:text-danger-bright">
+          <Icon d={ICONS.trash} className="h-4 w-4" />
+          Hapus Karya Ini
+        </button>
       </div>
           </div>
       </div>

@@ -2767,7 +2767,8 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	var novelID, authorID string
 	var novelTakedownAt *time.Time
 	err = s.pool.QueryRow(r.Context(),
-		`SELECT id::text, author_id::text, takedown_at FROM novels WHERE slug=$1`,
+		`SELECT id::text, author_id::text, takedown_at FROM novels
+		  WHERE slug=$1 AND deleted_at IS NULL`,
 		chi.URLParam(r, "slug")).Scan(&novelID, &authorID, &novelTakedownAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "novel_not_found")
@@ -3251,8 +3252,18 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Karya pribadi: novel lama yang sempat publik kembali privat.
+	// Edit bab (termasuk autosave) adalah aktivitas terakhir
+	// karya: updated_at naik tanpa syarat.
 	if _, err := tx.Exec(r.Context(),
-		`UPDATE novels SET is_public = false WHERE id = $1 AND is_public`, novelID); err != nil {
+		`UPDATE novels SET is_public = false, updated_at = now()
+		  WHERE id = $1`, novelID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	// Mengosongkan bab terbit AKSPEN terakhir menyembunyikannya
+	// dari pembaca; novelnya ikut unpublished supaya tidak ada
+	// detail published tanpa bab terbaca.
+	if err := akspenUnpublishIfNoVisibleChaptersTx(r.Context(), tx, novelID); err != nil {
 		s.serverError(w, err)
 		return
 	}

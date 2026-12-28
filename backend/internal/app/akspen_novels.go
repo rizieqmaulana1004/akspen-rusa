@@ -22,6 +22,7 @@ package app
 // menyembunyikannya lagi secara otomatis.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"math"
@@ -108,6 +109,25 @@ const akspenVisibleChapter = `(cp.chapter_id IS NOT NULL
 	AND NOT c.is_quarantined
 	AND btrim(c.title) <> '' AND btrim(c.body) <> '')`
 
+// akspenVisibleComment adalah syarat komentar bab yang benar-benar
+// tampil di daftar komentar AKSPEN (alias cm = comments): tidak
+// disembunyikan moderasi, komentar tingkat bab (bukan komentar
+// paragraf warisan Novelovia), penulisnya tidak terhapus, dan
+// balasan hanya tampil bila induknya juga tampil. Semua
+// comments_count (kartu katalog/detail + per bab) memakai predikat
+// ini supaya angka selalu sama dengan jumlah komentar yang bisa
+// dilihat member di semua bab terbit.
+const akspenVisibleComment = `(cm.hidden_at IS NULL
+	AND cm.paragraph_index IS NULL
+	AND EXISTS (SELECT 1 FROM users cu
+	             WHERE cu.id = cm.user_id AND cu.deleted_at IS NULL)
+	AND (cm.parent_id IS NULL OR EXISTS (
+	      SELECT 1 FROM comments pc
+	        JOIN users pu ON pu.id = pc.user_id
+	       WHERE pc.id = cm.parent_id AND pc.parent_id IS NULL
+	         AND pc.hidden_at IS NULL AND pc.paragraph_index IS NULL
+	         AND pu.deleted_at IS NULL)))`
+
 // akspenPublishedNovel adalah syarat novel tampil ke member lain
 // (alias n = novels, u = users penulis, p =
 // akspen_novel_publications). Takedown warisan (novels.takedown_at)
@@ -150,7 +170,7 @@ SELECT n.id::text, n.slug, n.title, n.synopsis, n.cover_url,
        (SELECT COUNT(*) FROM comments cm
           JOIN chapters c ON c.id = cm.chapter_id
           JOIN akspen_chapter_publications cp ON cp.chapter_id = c.id
-         WHERE c.novel_id = n.id AND cm.hidden_at IS NULL
+         WHERE c.novel_id = n.id AND ` + akspenVisibleComment + `
            AND ` + akspenVisibleChapter + `) AS comments_count,
        p.published_at, COALESCE(p.status, ''),
        p.takedown_at, COALESCE(p.takedown_reason, ''),
@@ -530,7 +550,8 @@ func (s *server) akspenChapterMetas(r *http.Request, novelID string, preview boo
 		       c.word_count, `+akspenVisibleChapter+` AS published,
 		       cp.published_at,
 		       (SELECT COUNT(*) FROM comments cm
-		         WHERE cm.chapter_id = c.id AND cm.hidden_at IS NULL),
+		         WHERE cm.chapter_id = c.id
+		           AND `+akspenVisibleComment+`),
 		       c.updated_at
 		  FROM chapters c
 		  LEFT JOIN akspen_chapter_publications cp ON cp.chapter_id = c.id
@@ -617,9 +638,12 @@ func (s *server) readAkspenChapter(w http.ResponseWriter, r *http.Request) {
 		         WHERE c.novel_id = $1 AND c.number > $2
 		           AND `+akspenVisibleChapter+`)`,
 		row.ID, number).Scan(&prev, &next)
-	// Hitung baca: sekali per member per bab per hari, penulis
-	// sendiri tidak dihitung. Best-effort, tidak menggagalkan baca.
-	if viewer.ID != row.AuthorID && row.publishedVisible() {
+	// Hitung baca: sekali per member per bab per hari (refresh
+	// berulang tidak menambah), penulis sendiri dan staff tidak
+	// dihitung (sama seperti jalur baca warisan). Best-effort,
+	// tidak menggagalkan baca.
+	if viewer.ID != row.AuthorID && !isAdmin(viewer) &&
+		row.publishedVisible() {
 		s.recordAkspenChapterRead(r, viewer.ID, row.ID, chapter.ID)
 	}
 	card, err := s.akspenNovelCardByID(r, row.ID)
@@ -636,18 +660,64 @@ func (s *server) readAkspenChapter(w http.ResponseWriter, r *http.Request) {
 }
 
 // recordAkspenChapterRead menaikkan novels.reads_count sekali per
-// (member, bab, hari) memakai dedup yang sudah ada (000037).
+// (member, bab, hari) memakai dedup yang sudah ada (000037), dan
+// sekalian mengisi chapter_view_daily supaya seri pembaca Studio
+// (studio_analytics.go) tidak kosong sementara reads_count naik.
+// Hari dihitung Asia/Jakarta, bukan zona waktu server DB, supaya
+// batas dedupe sama dengan hari member.
 func (s *server) recordAkspenChapterRead(r *http.Request, userID, novelID, chapterID string) {
 	_, _ = s.pool.Exec(r.Context(), `
 		WITH ins AS (
 		  INSERT INTO chapter_view_dedup (user_id, chapter_id, day, kind)
-		  VALUES ($1, $2, CURRENT_DATE, 'served')
+		  VALUES ($1, $2, (now() AT TIME ZONE 'Asia/Jakarta')::date,
+		          'served')
 		  ON CONFLICT DO NOTHING
+		  RETURNING chapter_id
+		), daily AS (
+		  INSERT INTO chapter_view_daily
+		    (novel_id, chapter_id, day, served, paywall_hits)
+		  SELECT $3, chapter_id,
+		         (now() AT TIME ZONE 'Asia/Jakarta')::date, 1, 0
+		    FROM ins
+		  ON CONFLICT (chapter_id, day) DO UPDATE
+		     SET served = chapter_view_daily.served + 1
 		  RETURNING chapter_id
 		)
 		UPDATE novels SET reads_count = reads_count + 1
 		 WHERE id = $3 AND EXISTS (SELECT 1 FROM ins)`,
 		userID, chapterID, novelID)
+}
+
+// touchNovelTx menaikkan novels.updated_at (aktivitas terakhir
+// karya) di dalam transaksi pemanggil. Dipakai semua jalur bab
+// dibuat/diedit/dihapus/publish/unpublish supaya urutan Studio dan
+// katalog tidak basi. Baca/like/rating/komentar TIDAK menyentuh
+// updated_at: itu aktivitas pembaca, bukan karya.
+func touchNovelTx(ctx context.Context, tx pgx.Tx, novelID string) error {
+	_, err := tx.Exec(ctx,
+		`UPDATE novels SET updated_at = now() WHERE id = $1`, novelID)
+	return err
+}
+
+// akspenUnpublishIfNoVisibleChaptersTx menegakkan invarian
+// publikasi AKSPEN (published selalu punya minimal satu bab
+// terbaca) setelah bab dihapus/dikosongkan lewat Studio: bab
+// terbit terakhir hilang = novel ikut unpublished, sama seperti
+// unpublishAkspenChapter. Pilihan bab tersimpan, penulis tinggal
+// publish ulang. No-op untuk novel unpublished/taken_down.
+func akspenUnpublishIfNoVisibleChaptersTx(ctx context.Context, tx pgx.Tx, novelID string) error {
+	_, err := tx.Exec(ctx, `
+		UPDATE akspen_novel_publications
+		   SET status = 'unpublished', unpublished_at = now(),
+		       updated_at = now()
+		 WHERE novel_id = $1 AND status = 'published'
+		   AND NOT EXISTS (
+		     SELECT 1 FROM chapters c
+		       JOIN akspen_chapter_publications cp
+		         ON cp.chapter_id = c.id
+		      WHERE c.novel_id = $1 AND `+akspenVisibleChapter+`)`,
+		novelID)
+	return err
 }
 
 // --- Publish / unpublish (penulis) -----------------------------------
@@ -792,14 +862,17 @@ func (s *server) publishAkspenNovel(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "novel_taken_down")
 		return
 	}
+	added := int64(0)
 	for _, n := range targets {
-		if _, err := tx.Exec(r.Context(), `
+		tag, err := tx.Exec(r.Context(), `
 			INSERT INTO akspen_chapter_publications (chapter_id, novel_id)
 			VALUES ($1, $2) ON CONFLICT (chapter_id) DO NOTHING`,
-			publishable[n], row.ID); err != nil {
+			publishable[n], row.ID)
+		if err != nil {
 			s.serverError(w, err)
 			return
 		}
+		added += tag.RowsAffected()
 	}
 	if _, err := tx.Exec(r.Context(), `
 		UPDATE akspen_novel_publications
@@ -810,6 +883,15 @@ func (s *server) publishAkspenNovel(w http.ResponseWriter, r *http.Request) {
 		 WHERE novel_id = $1`, row.ID); err != nil {
 		s.serverError(w, err)
 		return
+	}
+	// Aktivitas terakhir naik hanya bila publish ini benar-benar
+	// mengubah keadaan (novel baru terbit / bab baru ditambah);
+	// publish ulang idempoten tidak menggeser urutan.
+	if status != "published" || added > 0 {
+		if err := touchNovelTx(r.Context(), tx, row.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		s.serverError(w, err)
@@ -830,15 +912,47 @@ func (s *server) unpublishAkspenNovel(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "novel_taken_down")
 		return
 	}
-	if _, err := s.pool.Exec(r.Context(), `
-		INSERT INTO akspen_novel_publications
-		  (novel_id, status, unpublished_at)
-		VALUES ($1, 'unpublished', now())
-		ON CONFLICT (novel_id) DO UPDATE
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	// Kunci baris publikasi supaya takedown admin yang bersamaan
+	// tidak tertimpa unpublish (dan sebaliknya).
+	if _, err := tx.Exec(r.Context(), `
+		INSERT INTO akspen_novel_publications (novel_id, status)
+		VALUES ($1, 'unpublished') ON CONFLICT (novel_id) DO NOTHING`,
+		row.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	var status string
+	if err := tx.QueryRow(r.Context(), `
+		SELECT status FROM akspen_novel_publications
+		 WHERE novel_id = $1 FOR UPDATE`, row.ID).Scan(&status); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if status == "taken_down" {
+		writeError(w, http.StatusForbidden, "novel_taken_down")
+		return
+	}
+	if _, err := tx.Exec(r.Context(), `
+		UPDATE akspen_novel_publications
 		   SET status = 'unpublished', unpublished_at = now(),
 		       updated_at = now()
-		 WHERE akspen_novel_publications.status <> 'taken_down'`,
-		row.ID); err != nil {
+		 WHERE novel_id = $1`, row.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if status == "published" {
+		if err := touchNovelTx(r.Context(), tx, row.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(r.Context()); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -901,10 +1015,11 @@ func (s *server) publishAkspenChapter(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "novel_taken_down")
 		return
 	}
-	if _, err := tx.Exec(r.Context(), `
+	tag, err := tx.Exec(r.Context(), `
 		INSERT INTO akspen_chapter_publications (chapter_id, novel_id)
 		VALUES ($1, $2) ON CONFLICT (chapter_id) DO NOTHING`,
-		chapterID, row.ID); err != nil {
+		chapterID, row.ID)
+	if err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -917,6 +1032,12 @@ func (s *server) publishAkspenChapter(w http.ResponseWriter, r *http.Request) {
 		 WHERE novel_id = $1`, row.ID); err != nil {
 		s.serverError(w, err)
 		return
+	}
+	if status != "published" || tag.RowsAffected() > 0 {
+		if err := touchNovelTx(r.Context(), tx, row.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		s.serverError(w, err)
@@ -990,6 +1111,12 @@ func (s *server) unpublishAkspenChapter(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
+	if tag.RowsAffected() > 0 {
+		if err := touchNovelTx(r.Context(), tx, row.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		s.serverError(w, err)
 		return
@@ -1036,6 +1163,90 @@ func (s *server) writeAkspenPublicationState(w http.ResponseWriter, r *http.Requ
 		"novel":                     card,
 		"publication_status":        card.PublicationStatus,
 		"published_chapter_numbers": numbers,
+	})
+}
+
+// --- Hapus karya sendiri --------------------------------------------
+
+// DELETE /author/novels/{slug} — penulis menghapus karyanya
+// sendiri (slug atau id, sama seperti endpoint publish AKSPEN).
+// Soft-delete: novels.deleted_at terisi, baris + bab + komentar/
+// like/rating/bookmark tetap tersimpan untuk audit/pemulihan
+// manual admin, tapi karya hilang dari katalog, detail, baca bab,
+// /mine, daftar Studio, bookmark, dan profil penulis (semua query
+// itu memfilter deleted_at). Hanya pemilik: staff pun 403 di sini
+// (moderasi staff jalurnya takedown). Karya published ikut
+// di-unpublish; taken_down tetap taken_down supaya pemulihan
+// manual tidak melewati moderasi. Idempoten untuk pemilik: hapus
+// ulang menjawab 200 already_deleted. Slug tidak dibebaskan
+// (tetap terpakai baris terhapus), jadi karya baru dengan slug
+// sama tetap 409 slug_taken. Tercatat di admin_audit_log dalam
+// transaksi yang sama: hapus yang tidak bisa diaudit tidak commit.
+func (s *server) deleteAuthorNovel(w http.ResponseWriter, r *http.Request) {
+	viewer, _ := userFromContext(r.Context())
+	row, found, err := s.loadAkspenNovel(r, chi.URLParam(r, "slug"))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if !found || row.DevSeed {
+		writeError(w, http.StatusNotFound, "novel_not_found")
+		return
+	}
+	if viewer.ID != row.AuthorID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if row.Deleted {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"deleted": true, "already_deleted": true, "slug": row.Slug,
+		})
+		return
+	}
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	tag, err := tx.Exec(r.Context(), `
+		UPDATE novels
+		   SET deleted_at = now(), is_public = false, updated_at = now()
+		 WHERE id = $1 AND deleted_at IS NULL`, row.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		// Balapan dengan hapus bersamaan dari tab lain: keadaan
+		// akhir sama, jawab idempoten.
+		writeJSON(w, http.StatusOK, map[string]any{
+			"deleted": true, "already_deleted": true, "slug": row.Slug,
+		})
+		return
+	}
+	if _, err := tx.Exec(r.Context(), `
+		UPDATE akspen_novel_publications
+		   SET status = 'unpublished', unpublished_at = now(),
+		       updated_at = now()
+		 WHERE novel_id = $1 AND status = 'published'`, row.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := auditAdminTx(r.Context(), tx, viewer.ID,
+		"author_novel.delete", "novel", row.ID, map[string]any{
+			"slug": row.Slug, "title": row.Title,
+			"publication_status_before": row.PubStatus,
+		}); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"deleted": true, "already_deleted": false, "slug": row.Slug,
 	})
 }
 

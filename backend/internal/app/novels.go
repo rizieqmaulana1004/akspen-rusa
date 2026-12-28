@@ -1224,7 +1224,8 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 	var novelID, authorID string
 	var takedownAt *time.Time
 	err := s.pool.QueryRow(r.Context(),
-		`SELECT id::text, author_id::text, takedown_at FROM novels WHERE slug = $1`, slug).
+		`SELECT id::text, author_id::text, takedown_at FROM novels
+		  WHERE slug = $1 AND deleted_at IS NULL`, slug).
 		Scan(&novelID, &authorID, &takedownAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "novel_not_found")
@@ -1333,8 +1334,12 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 	}
 	// Karya pribadi: novel lama yang sempat publik kembali
 	// privat begitu pemiliknya menulis lagi di Studio Nulis.
+	// Bab baru juga aktivitas terakhir karya: updated_at naik
+	// tanpa syarat (sebelumnya hanya jalur publish warisan yang
+	// menaikkannya, jadi urutan Studio basi).
 	if _, err := tx.Exec(r.Context(),
-		`UPDATE novels SET is_public = false WHERE id = $1 AND is_public`, novelID); err != nil {
+		`UPDATE novels SET is_public = false, updated_at = now()
+		  WHERE id = $1`, novelID); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -1383,7 +1388,8 @@ func (s *server) patchNovel(w http.ResponseWriter, r *http.Request) {
 	}
 	var novelID, authorID string
 	err := s.pool.QueryRow(r.Context(),
-		`SELECT id::text, author_id::text FROM novels WHERE slug = $1`, slug).
+		`SELECT id::text, author_id::text FROM novels
+		  WHERE slug = $1 AND deleted_at IS NULL`, slug).
 		Scan(&novelID, &authorID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "novel_not_found")
@@ -1529,6 +1535,8 @@ func (s *server) patchNovel(w http.ResponseWriter, r *http.Request) {
 
 // recordChapterView counts one served/paywall-hit per reader per
 // chapter per day (000037). Best-effort: never blocks reading.
+// Hari Asia/Jakarta, sama dengan recordAkspenChapterRead, supaya
+// kedua jalur berbagi dedup yang sama.
 func (s *server) recordChapterView(r *http.Request, userID, novelID, chapterID, kind string) {
 	if userID == "" {
 		return
@@ -1536,12 +1544,12 @@ func (s *server) recordChapterView(r *http.Request, userID, novelID, chapterID, 
 	_, _ = s.pool.Exec(r.Context(), `
 		WITH ins AS (
 		  INSERT INTO chapter_view_dedup (user_id, chapter_id, day, kind)
-		  VALUES ($1, $2, CURRENT_DATE, $4)
+		  VALUES ($1, $2, (now() AT TIME ZONE 'Asia/Jakarta')::date, $4)
 		  ON CONFLICT DO NOTHING
 		  RETURNING chapter_id
 		)
 		INSERT INTO chapter_view_daily (novel_id, chapter_id, day, served, paywall_hits)
-		SELECT $3, chapter_id, CURRENT_DATE,
+		SELECT $3, chapter_id, (now() AT TIME ZONE 'Asia/Jakarta')::date,
 		       CASE WHEN $4 = 'served' THEN 1 ELSE 0 END,
 		       CASE WHEN $4 = 'paywall_hit' THEN 1 ELSE 0 END
 		  FROM ins

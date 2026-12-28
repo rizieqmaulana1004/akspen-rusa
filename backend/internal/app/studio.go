@@ -131,12 +131,15 @@ func (s *server) myAuthorNovels(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.pool.Query(r.Context(),
 		`SELECT n.id::text,
 		        (SELECT COUNT(*) FROM chapters c
-		          WHERE c.novel_id = n.id AND NOT c.is_published),
+		          WHERE c.novel_id = n.id AND c.deleted_at IS NULL
+		            AND NOT c.is_published),
 		        (SELECT COUNT(*) FROM chapters c
-		          WHERE c.novel_id = n.id AND c.is_published
+		          WHERE c.novel_id = n.id AND c.deleted_at IS NULL
+		            AND c.is_published
 		            AND (c.scheduled_at IS NULL OR c.scheduled_at <= now())),
 		        (SELECT COUNT(*) FROM chapters c
-		          WHERE c.novel_id = n.id AND c.is_published
+		          WHERE c.novel_id = n.id AND c.deleted_at IS NULL
+		            AND c.is_published
 		            AND c.scheduled_at > now()),
 		        COALESCE((SELECT SUM(l.amount) FROM coin_ledger l
 		                   JOIN chapters c ON c.id::text = l.ref_id
@@ -144,7 +147,7 @@ func (s *server) myAuthorNovels(w http.ResponseWriter, r *http.Request) {
 		                    AND l.amount > 0 AND l.ref_type = 'chapter'
 		                    AND c.novel_id = n.id), 0)
 		   FROM novels n
-		  WHERE n.author_id = $1`, u.ID)
+		  WHERE n.author_id = $1 AND n.deleted_at IS NULL`, u.ID)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -165,7 +168,8 @@ func (s *server) myAuthorNovels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	novelRows, err := s.pool.Query(r.Context(),
-		novelSelect+` WHERE n.author_id = $2 ORDER BY n.updated_at DESC`,
+		novelSelect+` WHERE n.author_id = $2 AND n.deleted_at IS NULL
+		 ORDER BY n.updated_at DESC`,
 		viewerArg(r), u.ID)
 	if err != nil {
 		s.serverError(w, err)
@@ -201,7 +205,8 @@ func (s *server) myAuthorNovels(w http.ResponseWriter, r *http.Request) {
 func (s *server) studioNovel(w http.ResponseWriter, r *http.Request, u user, slug string) (novelID string, ownerOrAdmin bool, ok bool) {
 	var authorID string
 	err := s.pool.QueryRow(r.Context(),
-		`SELECT id::text, author_id::text FROM novels WHERE slug = $1`, slug).
+		`SELECT id::text, author_id::text FROM novels
+		  WHERE slug = $1 AND deleted_at IS NULL`, slug).
 		Scan(&novelID, &authorID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "novel_not_found")
@@ -459,6 +464,17 @@ func (s *server) deleteAuthorChapter(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := tx.Exec(r.Context(),
 		`DELETE FROM chapters WHERE id = $1`, chapterID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	// Hapus bab = aktivitas terakhir karya; bab terbit AKSPEN
+	// terakhir yang dihapus ikut meng-unpublish novelnya
+	// (invarian published selalu punya bab terbaca).
+	if err := touchNovelTx(r.Context(), tx, novelID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := akspenUnpublishIfNoVisibleChaptersTx(r.Context(), tx, novelID); err != nil {
 		s.serverError(w, err)
 		return
 	}

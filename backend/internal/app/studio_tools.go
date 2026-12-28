@@ -114,7 +114,7 @@ func (s *server) authorNovelOnly(w http.ResponseWriter, r *http.Request, u user,
 	err := s.pool.QueryRow(r.Context(),
 		`SELECT n.id::text, n.author_id::text, n.title, usr.display_name
 		   FROM novels n JOIN users usr ON usr.id = n.author_id
-		  WHERE n.slug = $1`, slug).
+		  WHERE n.slug = $1 AND n.deleted_at IS NULL`, slug).
 		Scan(&novelID, &authorID, &title, &authorName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "novel_not_found")
@@ -259,7 +259,7 @@ func (s *server) getChapterVersion(w http.ResponseWriter, r *http.Request) {
 // with the version's. Publish/lock/schedule state is untouched.
 func (s *server) restoreChapterVersion(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	_, chapterID, ok := s.authorChapterOnly(w, r, u)
+	novelID, chapterID, ok := s.authorChapterOnly(w, r, u)
 	if !ok {
 		return
 	}
@@ -349,6 +349,17 @@ func (s *server) restoreChapterVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := recordWritingWords(r.Context(), tx, u.ID,
 		countChapterWords(verBody)-countChapterWords(curBody)); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	// Restore versi = edit bab: aktivitas terakhir naik, dan
+	// versi kosong yang menimpa bab terbit terakhir ikut
+	// meng-unpublish novel AKSPEN-nya.
+	if err := touchNovelTx(r.Context(), tx, novelID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := akspenUnpublishIfNoVisibleChaptersTx(r.Context(), tx, novelID); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -1130,6 +1141,7 @@ func (s *server) findReplace(w http.ResponseWriter, r *http.Request) {
 	}
 	hits := []frHit{}
 	total := 0
+	written := 0
 	var currentReplaced *string
 	currentMatches := 0
 	for _, c := range chapters {
@@ -1188,6 +1200,20 @@ func (s *server) findReplace(w http.ResponseWriter, r *http.Request) {
 			`UPDATE chapters SET body = $2, word_count = $3, updated_at = now()
 			  WHERE id = $1`,
 			c.id, newBody, countChapterWords(newBody)); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		written++
+	}
+	if written > 0 {
+		// Sweep yang benar-benar menulis = edit bab: aktivitas
+		// terakhir naik (dry-run tidak), dan mengosongkan bab
+		// terbit terakhir ikut meng-unpublish novelnya.
+		if err := touchNovelTx(r.Context(), tx, novelID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if err := akspenUnpublishIfNoVisibleChaptersTx(r.Context(), tx, novelID); err != nil {
 			s.serverError(w, err)
 			return
 		}
@@ -1313,6 +1339,10 @@ func (s *server) reorderChapters(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
+	}
+	if err := touchNovelTx(r.Context(), tx, novelID); err != nil {
+		s.serverError(w, err)
+		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		s.serverError(w, err)
@@ -1567,8 +1597,10 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	// Bulk bab (termasuk jadikan draf) = aktivitas terakhir karya.
 	if _, err := tx.Exec(r.Context(),
-		`UPDATE novels SET is_public = false WHERE id = $1 AND is_public`, novelID); err != nil {
+		`UPDATE novels SET is_public = false, updated_at = now()
+		  WHERE id = $1`, novelID); err != nil {
 		s.serverError(w, err)
 		return
 	}

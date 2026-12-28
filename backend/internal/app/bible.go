@@ -66,7 +66,8 @@ func scanBibleEntry(row pgx.Row) (bibleEntry, error) {
 func (s *server) bibleNovel(w http.ResponseWriter, r *http.Request, u user, slug string) (novelID string, canWrite, ok bool) {
 	var authorID string
 	err := s.pool.QueryRow(r.Context(),
-		`SELECT id::text, author_id::text FROM novels WHERE slug = $1`, slug).
+		`SELECT id::text, author_id::text FROM novels
+		  WHERE slug = $1 AND deleted_at IS NULL`, slug).
 		Scan(&novelID, &authorID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "novel_not_found")

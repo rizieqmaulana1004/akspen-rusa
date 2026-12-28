@@ -608,6 +608,14 @@ export async function deleteChapter(slug: string, number: number): Promise<void>
   await authFetch<void>(chaptersPath(slug, number), { method: "DELETE" });
 }
 
+/** Hapus karya sendiri (soft-delete server): hilang dari Studio,
+ *  katalog, dan halaman baca member. */
+export async function deleteNovel(slug: string): Promise<void> {
+  await authFetch<void>(`/api/v1/author/novels/${encodeURIComponent(slug)}`, {
+    method: "DELETE",
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Tokoh & Kata (characters + frequent words/terms, 2026-12-13)
 //   GET/POST   /api/v1/author/novels/{slug}/bible        -> {entries} / 201 {entry}

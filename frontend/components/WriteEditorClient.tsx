@@ -3284,7 +3284,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       if (forUserId) {
         localStorage.setItem(
           `novelovia:lastWrite:${forUserId}`,
-          JSON.stringify({ slug, chapter: chapterParam }),
+          JSON.stringify({ slug, chapter: chapterParam, at: Date.now() }),
         );
       }
       localStorage.removeItem("novelovia:lastWrite");

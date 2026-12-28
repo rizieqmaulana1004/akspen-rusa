@@ -106,19 +106,47 @@ interface NovelChapters {
 function readLastWrite(userId: string | undefined): {
   slug: string | null;
   chapter: string | null;
+  at: number | null;
 } {
-  if (!userId) return { slug: null, chapter: null };
+  if (!userId) return { slug: null, chapter: null, at: null };
   try {
     const raw = localStorage.getItem(`novelovia:lastWrite:${userId}`);
-    if (!raw) return { slug: null, chapter: null };
-    const parsed = JSON.parse(raw) as { slug?: string; chapter?: string };
+    if (!raw) return { slug: null, chapter: null, at: null };
+    const parsed = JSON.parse(raw) as {
+      slug?: string;
+      chapter?: string;
+      at?: number;
+    };
     return {
       slug: parsed.slug ?? null,
       chapter: parsed.chapter ?? null,
+      at: typeof parsed.at === "number" ? parsed.at : null,
     };
   } catch {
-    return { slug: null, chapter: null };
+    return { slug: null, chapter: null, at: null };
   }
+}
+
+/** Aktivitas terakhir = yang paling baru antara marker editor
+ *  lokal (bertimestamp) dan updated_at server. Marker lama tanpa
+ *  timestamp tidak boleh mengalahkan karya yang baru diubah/
+ *  diterbitkan (kasus Anthophila-VI vs karya lama). */
+function pickContinueNovel(
+  novels: StudioNovel[],
+  last: ReturnType<typeof readLastWrite>,
+): StudioNovel | null {
+  if (novels.length === 0) return null;
+  const recent = [...novels].sort((a, b) =>
+    (b.updatedAt || "").localeCompare(a.updatedAt || ""),
+  )[0];
+  const marked = novels.find((n) => n.slug === last.slug);
+  if (!marked) return recent;
+  if (marked.slug === recent.slug) return marked;
+  const recentAt = Date.parse(recent.updatedAt || "");
+  if (last.at !== null && (!Number.isFinite(recentAt) || last.at >= recentAt)) {
+    return marked;
+  }
+  return recent;
 }
 
 export function StudioHubClient({
@@ -233,8 +261,7 @@ export function StudioHubClient({
       // 2026-12-24). One request for the target novel only —
       // last-written when it is still ours, else most recent.
       const last = readLastWrite(userId ?? undefined);
-      const target =
-        mine.find((novel) => novel.slug === last.slug) ?? recent[0] ?? null;
+      const target = pickContinueNovel(mine, last);
       let chapters: StudioChapterMeta[] = [];
       if (target) {
         try {
@@ -278,11 +305,7 @@ export function StudioHubClient({
   const continueTarget = useMemo(() => {
     if (!novels || novels.length === 0) return null;
     const last = readLastWrite(user?.id);
-    const novel =
-      novels.find((n) => n.slug === last.slug) ??
-      [...novels].sort((a, b) =>
-        (b.updatedAt || "").localeCompare(a.updatedAt || ""),
-      )[0];
+    const novel = pickContinueNovel(novels, last) ?? novels[0];
     const chapters =
       novelChapters.find((entry) => entry.novel.slug === novel.slug)
         ?.chapters ?? [];
