@@ -51,6 +51,8 @@ const TK_STYLE = `
 .tk-popup-in { animation: tk-popup-in .35s cubic-bezier(.22,1,.36,1) backwards }
 .tk-reveal { opacity: 0; transform: translateY(26px); transition: opacity .7s cubic-bezier(.22,1,.36,1), transform .7s cubic-bezier(.22,1,.36,1) }
 .tk-reveal[data-shown="true"] { opacity: 1; transform: none }
+.tk-card { border-radius: 28px; border: 1px solid rgba(10,31,77,.09); background: #fff; box-shadow: 0 24px 56px -32px rgba(10,31,77,.35) }
+.dark .tk-card { border-color: rgba(255,255,255,.1); background: #141a2e; box-shadow: 0 24px 56px -32px rgba(0,0,0,.7) }
 .tk-anim { position: fixed; inset: 0; z-index: 30; overflow: hidden; pointer-events: none }
 .tk-petal { position: absolute; top: -24px; border-radius: 90% 0 90% 0; background: rgba(255,183,213,.72); box-shadow: inset -2px -2px 4px rgba(244,114,182,.25); animation: tk-fall 11s linear infinite; will-change: transform, opacity }
 @keyframes tk-fall { 0% { transform: translate3d(0,-24px,0) rotate(0deg); opacity: 0 } 8% { opacity: .9 } 55% { transform: translate3d(34px,55vh,0) rotate(220deg) } 100% { transform: translate3d(-18px,112vh,0) rotate(400deg); opacity: 0 } }
@@ -63,7 +65,9 @@ const TK_STYLE = `
 @keyframes tk-firework { 0% { opacity: 0; transform: scale(.25) } 18% { opacity: 1 } 55% { opacity: .9; transform: scale(1) } 100% { opacity: 0; transform: scale(1.25) translateY(12px) } }
 @media (max-width: 639px) { .tk-anim > span:nth-child(n+11) { display: none } }
 @media (prefers-reduced-motion: reduce) {
-  .tk-anim { display: none }
+  .tk-card { border-radius: 28px; border: 1px solid rgba(10,31,77,.09); background: #fff; box-shadow: 0 24px 56px -32px rgba(10,31,77,.35) }
+.dark .tk-card { border-color: rgba(255,255,255,.1); background: #141a2e; box-shadow: 0 24px 56px -32px rgba(0,0,0,.7) }
+.tk-anim { display: none }
   .tk-hero-in, .tk-page-in, .tk-float, .tk-ring, .tk-star, .tk-popup-in { animation: none }
   .tk-reveal { opacity: 1; transform: none; transition: none }
 }
@@ -151,15 +155,18 @@ function BodyText({ body, className = "" }: { body: string; className?: string }
 
 function SectionHeading({ kicker, title }: { kicker: string; title: string }) {
   return (
-    <div>
-      <p className="aks-kicker">{kicker}</p>
-      <h2 className="mt-1.5 font-reader text-[28px] font-bold leading-tight text-ink dark:text-white sm:text-[34px]">
+    <div className="text-center">
+      <p className="text-[11px] font-bold uppercase tracking-[0.34em] text-sky-300">
+        {kicker}
+      </p>
+      <h2 className="mt-2.5 font-reader text-[30px] font-bold leading-tight text-white sm:text-[38px]">
         {title}
       </h2>
-      <span
-        aria-hidden="true"
-        className="mt-2.5 block h-[3px] w-14 rounded-full bg-ice"
-      />
+      <div aria-hidden="true" className="mx-auto mt-4 flex max-w-[180px] items-center gap-2.5">
+        <span className="h-px flex-1 bg-white/25" />
+        <span className="h-1.5 w-1.5 rotate-45 bg-ice" />
+        <span className="h-px flex-1 bg-white/25" />
+      </div>
     </div>
   );
 }
@@ -171,31 +178,36 @@ function TentangNav({ page }: { page: TentangPage }) {
   return (
     <nav
       aria-label="Halaman Tentang AKSPEN RUSA"
-      className="tk-page-in sticky top-3 z-40 mx-auto flex w-full max-w-3xl items-center gap-1.5 rounded-full bg-white/85 p-1.5 shadow-[0_18px_44px_-20px_rgba(10,31,77,0.5)] ring-1 ring-ink/10 backdrop-blur-xl dark:bg-[#101830]/90 dark:ring-white/15 sm:top-4 sm:gap-2 sm:p-2"
+      className="tk-page-in sticky top-3 z-40 mx-auto flex w-full max-w-4xl flex-col items-stretch gap-1.5 rounded-[32px] sm:flex-row sm:items-center sm:gap-3 sm:rounded-full bg-white/80 p-1.5 shadow-[0_20px_48px_-20px_rgba(10,31,77,0.45)] ring-1 ring-ink/[0.08] backdrop-blur-2xl dark:bg-[#0d1526]/85 dark:ring-white/10 sm:top-5 sm:gap-3 sm:p-2"
     >
       <Link
         href="/"
         aria-label="AKSPEN RUSA — balik ke Beranda"
-        className="flex min-h-[44px] shrink-0 items-center gap-2 rounded-full py-1 pl-1.5 pr-2.5 transition-colors hover:bg-ice/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice sm:pl-2 sm:pr-3"
+        className="flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-full py-0.5 pl-1.5 pr-1 sm:justify-start sm:py-1 transition-colors hover:bg-ice/[0.08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice sm:gap-2.5 sm:pl-2 sm:pr-2"
       >
-        <LogoMark className="h-8 w-8 sm:h-10 sm:w-10" />
-        <span className="hidden font-reader text-[15px] font-bold tracking-[0.08em] text-[#0a1f4d] dark:text-white min-[420px]:block sm:text-base">
-          AKSPEN RUSA
+        <LogoMark className="h-9 w-9 shrink-0 sm:h-11 sm:w-11" />
+        <span className="flex flex-col leading-none">
+          <span className="font-reader text-[13px] font-bold tracking-[0.14em] text-[#0a1f4d] dark:text-white sm:text-[15px]">
+            AKSPEN
+          </span>
+          <span className="mt-1 text-[9px] font-bold tracking-[0.42em] text-ice-deep dark:text-sky-300 sm:text-[10px]">
+            RUSA
+          </span>
         </span>
       </Link>
-      <span aria-hidden="true" className="h-6 w-px shrink-0 bg-ink/10 dark:bg-white/15" />
-      <ul className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-1">
+      <span aria-hidden="true" className="hidden h-7 w-px shrink-0 bg-ink/10 dark:bg-white/12 sm:block" />
+      <ul className="flex w-full min-w-0 flex-1 items-center gap-0.5 rounded-full bg-ink/[0.045] p-1 dark:bg-white/[0.06] sm:w-auto sm:gap-1">
         {TENTANG_NAV.map((item) => {
           const active = item.page === page;
           return (
-            <li key={item.page} className="shrink-0 sm:flex-1">
+            <li key={item.page} className="min-w-0 flex-1">
               <Link
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-full px-2 text-[11.5px] font-bold min-[420px]:px-3 min-[420px]:text-[12.5px] transition-all duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice sm:px-3 sm:text-sm ${
+                className={`flex min-h-[40px] items-center justify-center whitespace-nowrap rounded-full px-1 text-[12.5px] font-bold tracking-tight transition-all duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice min-[420px]:text-[13px] sm:min-h-[44px] sm:px-3 sm:text-sm sm:tracking-normal ${
                   active
-                    ? "bg-[#0a1f4d] text-white shadow-[0_10px_24px_-10px_rgba(10,31,77,0.8)] dark:bg-white dark:text-[#0a1f4d]"
-                    : "text-ink/65 hover:bg-ice/10 hover:text-ice-deep dark:text-white/65 dark:hover:bg-white/10 dark:hover:text-white"
+                    ? "bg-[#0a1f4d] text-white shadow-[0_10px_24px_-10px_rgba(10,31,77,0.85)] dark:bg-white dark:text-[#0a1f4d]"
+                    : "text-ink/60 hover:bg-white/70 hover:text-[#0a1f4d] dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-white"
                 }`}
               >
                 {item.label}
@@ -219,7 +231,7 @@ function PageHeader({
   intro: string;
 }) {
   return (
-    <header className="tk-hero-in relative mt-6 overflow-hidden rounded-[32px] bg-[#0a1f4d] px-6 py-11 text-center text-white shadow-[0_24px_60px_-24px_rgba(10,31,77,0.55)] sm:px-10 sm:py-12">
+    <header className="tk-hero-in relative mt-5 overflow-hidden rounded-[36px] sm:mt-7 bg-[#0a1f4d] px-6 py-11 text-center text-white shadow-[0_24px_60px_-24px_rgba(10,31,77,0.55)] sm:px-10 sm:py-12">
       <div
         aria-hidden="true"
         className="tk-ring pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full border border-white/10"
@@ -239,13 +251,13 @@ function PageHeader({
         ),
       )}
       <div className="relative">
-        <LogoMark className="tk-float mx-auto h-20 w-20 drop-shadow-[0_14px_28px_rgba(0,0,0,0.45)] sm:h-24 sm:w-24" />
+        <LogoMark className="tk-float mx-auto h-[72px] w-[72px] drop-shadow-[0_14px_28px_rgba(0,0,0,0.45)] sm:h-20 sm:w-20" />
         {kicker ? (
           <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.34em] text-sky-300/90">
             {kicker}
           </p>
         ) : null}
-        <h1 className="mt-5 font-reader text-[36px] font-bold leading-[1.08] tracking-[0.02em] sm:text-[48px]">
+        <h1 className="mt-4 font-reader text-[34px] font-bold leading-[1.08] tracking-[0.02em] sm:text-[48px]">
           {title}
         </h1>
         {intro ? (
@@ -523,16 +535,27 @@ export function TentangKami({ page }: { page: TentangPage }) {
   const ctaExternal = config.cta_button_link.startsWith("https://");
 
   return (
-    <div className="mx-auto w-full max-w-6xl pb-16 pt-4 sm:pt-6">
+    <div className="relative mx-auto w-full max-w-5xl px-4 pb-20 pt-4 sm:px-6 sm:pt-6">
       <style>{TK_STYLE}</style>
+      {/* Background full gambar (admin upload, kosong = hero
+          AKSPEN bawaan) + overlay navy; sakura di atasnya. */}
+      <div aria-hidden="true" className="fixed inset-0 z-0 overflow-hidden">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={config.background_image_url ? akspenImageUrl(config.background_image_url) : "/tentang-background.webp"}
+          alt=""
+          className="h-full w-full object-cover object-center"
+        />
+        <span className="absolute inset-0 bg-[#071633]/[0.78] dark:bg-[#050f26]/[0.86]" />
+      </div>
       <TentangAnimasi animation={config.animation} />
       <TentangNav page={page} />
 
       {page === "home" ? (
-        <div key="home" className="tk-page-in">
+        <div key="home" className="tk-page-in relative z-10">
           {/* Hero navy flat ala poster, pill kicker blur, emblem
               melayang + cincin bintang halus. */}
-          <header className="tk-hero-in relative mt-6 overflow-hidden rounded-[32px] bg-[#0a1f4d] text-white shadow-[0_24px_60px_-24px_rgba(10,31,77,0.55)]">
+          <header className="tk-hero-in relative mt-6 overflow-hidden rounded-[36px] bg-[#0a1f4d]/55 text-white ring-1 ring-white/15 backdrop-blur-md shadow-[0_24px_60px_-24px_rgba(10,31,77,0.55)]">
             <div
               aria-hidden="true"
               className="tk-ring pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full border border-white/10"
@@ -555,7 +578,7 @@ export function TentangKami({ page }: { page: TentangPage }) {
                 style={{ animationDelay: `${i * 0.45}s` }}
               />
             ))}
-            <div className="relative px-6 py-12 text-center sm:px-10 sm:py-16">
+            <div className="relative px-6 py-11 text-center sm:px-10 sm:py-14">
               {config.hero_image_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -564,14 +587,14 @@ export function TentangKami({ page }: { page: TentangPage }) {
                   className="tk-float mx-auto aspect-[4/3] w-full max-w-sm rounded-[24px] object-cover ring-1 ring-white/25"
                 />
               ) : (
-                <LogoMark className="tk-float mx-auto h-44 w-44 drop-shadow-[0_22px_44px_rgba(0,0,0,0.5)] sm:h-60 sm:w-60" />
+                <LogoMark className="tk-float mx-auto h-40 w-40 drop-shadow-[0_22px_44px_rgba(0,0,0,0.5)] sm:h-52 sm:w-52" />
               )}
               {config.hero_kicker ? (
                 <p className="mt-7 text-[11px] font-bold uppercase tracking-[0.34em] text-sky-300/90 sm:text-xs">
                   {config.hero_kicker}
                 </p>
               ) : null}
-              <h1 className="mt-3 font-reader text-[42px] font-bold leading-[1.05] tracking-[0.04em] sm:text-[64px]">
+              <h1 className="mt-3 font-reader text-[33px] min-[420px]:text-[42px] font-bold leading-[1.05] tracking-[0.04em] sm:text-[64px]">
                 {config.hero_title}
               </h1>
               <div aria-hidden="true" className="mx-auto mt-5 flex max-w-xs items-center gap-3">
@@ -603,12 +626,12 @@ export function TentangKami({ page }: { page: TentangPage }) {
           </header>
 
           {config.intro_title || config.intro_body ? (
-            <Reveal className="mt-12 sm:mt-16">
+            <Reveal className="mt-14 sm:mt-20">
               <section aria-label={config.intro_title || "Pengantar"}>
                 <SectionHeading kicker="AKSPEN RUSA" title={config.intro_title} />
                 <BodyText
                   body={config.intro_body}
-                  className="mt-4 max-w-3xl text-[15px] leading-7 text-ink/75 dark:text-white/75 sm:text-base sm:leading-8"
+                  className="mx-auto mt-5 max-w-2xl text-center text-[15px] leading-7 text-white/85 sm:text-base sm:leading-8"
                 />
               </section>
             </Reveal>
@@ -617,13 +640,13 @@ export function TentangKami({ page }: { page: TentangPage }) {
           {/* Makna logo ringkas: satu kartu daftar padat, bukan
               kartu-kartu besar landing lama. */}
           {config.logo_visible && logoItems.length > 0 ? (
-            <Reveal className="mt-12 sm:mt-16">
+            <Reveal className="mt-14 sm:mt-20">
               <section aria-label={config.logo_title || "Makna Logo"}>
                 <SectionHeading
                   kicker="AKSPEN RUSA"
                   title={config.logo_title || "Makna Logo"}
                 />
-                <div className="aks-card mt-6 grid gap-8 rounded-[28px] p-7 sm:p-10 lg:grid-cols-[auto_1fr] lg:gap-12">
+                <div className="tk-card mt-8 grid gap-8 rounded-[28px] p-7 sm:p-10 lg:grid-cols-[auto_1fr] lg:gap-12">
                   <div className="flex justify-center lg:items-center">
                     {config.logo_image_url ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -664,7 +687,7 @@ export function TentangKami({ page }: { page: TentangPage }) {
           ) : null}
 
           {sections.map((section, i) => (
-            <Reveal key={section.id || `${section.title}-${i}`} className="mt-12 sm:mt-16">
+            <Reveal key={section.id || `${section.title}-${i}`} className="mt-14 sm:mt-20">
               <section
                 id={section.id || undefined}
                 aria-label={section.title}
@@ -698,7 +721,7 @@ export function TentangKami({ page }: { page: TentangPage }) {
           ))}
 
           {config.cta_visible && (config.cta_title || config.cta_text) ? (
-            <Reveal className="mt-12 sm:mt-16">
+            <Reveal className="mt-14 sm:mt-20">
               <section
                 aria-label={config.cta_title || "Ikuti AKSPEN RUSA"}
                 className="relative overflow-hidden rounded-[28px] bg-[#0a1f4d] px-6 py-10 text-center text-white shadow-[0_24px_60px_-24px_rgba(10,31,77,0.55)] sm:px-10"
@@ -742,7 +765,7 @@ export function TentangKami({ page }: { page: TentangPage }) {
       ) : null}
 
       {page === "visi-misi" ? (
-        <div key="visi-misi" className="tk-page-in">
+        <div key="visi-misi" className="tk-page-in relative z-10">
           <PageHeader
             kicker={config.hero_kicker || "Tentang Kami"}
             title={config.visi_misi_title || "Visi & Misi"}
@@ -771,7 +794,7 @@ export function TentangKami({ page }: { page: TentangPage }) {
                 <Reveal delay={120}>
                   <section
                     aria-label={config.misi_title || "Misi"}
-                    className="aks-card aks-card-pad h-full sm:p-8"
+                    className="tk-card h-full p-7 sm:p-9"
                   >
                     <p className="inline-flex rounded-full bg-ice/10 px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-ice-deep ring-1 ring-ice/20 dark:text-ice-bright">
                       {config.misi_title || "Misi"}
@@ -800,7 +823,7 @@ export function TentangKami({ page }: { page: TentangPage }) {
       ) : null}
 
       {page === "admin" ? (
-        <div key="admin" className="tk-page-in">
+        <div key="admin" className="tk-page-in relative z-10">
           <PageHeader
             kicker={config.hero_kicker || "Tentang Kami"}
             title={config.admin_title || "Para Admin"}
@@ -814,7 +837,7 @@ export function TentangKami({ page }: { page: TentangPage }) {
                     type="button"
                     onClick={() => setPopupAdmin(admin)}
                     aria-label={`Lihat perkenalan ${admin.name}`}
-                    className="aks-card group block h-full w-full overflow-hidden text-left transition-transform duration-300 hover:-translate-y-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice"
+                    className="tk-card group block h-full w-full overflow-hidden text-left transition-transform duration-300 hover:-translate-y-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice"
                   >
                     <AdminPhoto
                       admin={admin}
@@ -846,9 +869,9 @@ export function TentangKami({ page }: { page: TentangPage }) {
             <Reveal className="mt-8 sm:mt-10">
               <section
                 aria-label={config.admin_empty_title || "Para admin belum ditampilkan"}
-                className="aks-card px-6 py-12 text-center sm:py-16"
+                className="tk-card px-6 py-12 text-center sm:py-16"
               >
-                <LogoMark className="tk-float mx-auto h-20 w-20 opacity-90" />
+                <LogoMark className="tk-float mx-auto h-[72px] w-[72px] opacity-90" />
                 <h2 className="mt-5 font-display text-[22px] font-bold leading-tight sm:text-[26px]">
                   {config.admin_empty_title || "Para admin belum ditampilkan"}
                 </h2>
@@ -864,24 +887,24 @@ export function TentangKami({ page }: { page: TentangPage }) {
       ) : null}
 
       {page === "explore" ? (
-        <div key="explore" className="tk-page-in">
+        <div key="explore" className="tk-page-in relative z-10">
           <PageHeader
             kicker={config.hero_kicker || "Tentang Kami"}
             title={config.explore_title || "Explore"}
             intro={config.explore_intro}
           />
           {exploreLinks.length > 0 ? (
-            <div className="mx-auto mt-8 grid max-w-3xl gap-4 sm:mt-10 sm:grid-cols-2">
+            <div className="mx-auto mt-8 flex max-w-3xl flex-wrap justify-center gap-4 sm:mt-10">
               {exploreLinks.map((link, i) => {
                 const external = link.url.startsWith("https://");
                 return (
-                  <Reveal key={`${link.label}-${i}`} delay={(i % 2) * 100}>
+                  <Reveal key={`${link.label}-${i}`} delay={(i % 2) * 100} className="w-full max-w-md sm:w-[calc(50%-8px)]">
                     <a
                       href={link.url}
                       {...(external
                         ? { target: "_blank", rel: "noopener noreferrer" }
                         : {})}
-                      className="aks-card group flex h-full items-center gap-4 p-5 transition-transform duration-300 hover:-translate-y-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice sm:p-6"
+                      className="tk-card group flex h-full items-center gap-4 p-5 transition-transform duration-300 hover:-translate-y-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice sm:p-6"
                     >
                       <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#0a1f4d] text-white shadow-[0_12px_28px_-12px_rgba(10,31,77,0.8)] transition-transform duration-300 group-hover:scale-105 dark:bg-white dark:text-[#0a1f4d]">
                         <ExploreIcon icon={link.icon} />
@@ -917,7 +940,7 @@ export function TentangKami({ page }: { page: TentangPage }) {
             <Reveal className="mt-8 sm:mt-10">
               <section
                 aria-label="Tautan belum ditampilkan"
-                className="aks-card mx-auto max-w-3xl px-6 py-12 text-center"
+                className="tk-card mx-auto max-w-3xl px-6 py-12 text-center"
               >
                 <h2 className="font-display text-[22px] font-bold leading-tight">
                   Tautan belum ditampilkan

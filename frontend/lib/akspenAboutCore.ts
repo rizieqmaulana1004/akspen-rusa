@@ -81,6 +81,7 @@ export type AkspenAboutAnimation =
 
 export interface AkspenAboutConfig {
   animation: AkspenAboutAnimation;
+  background_image_url: string;
   hero_kicker: string;
   hero_title: string;
   hero_subtitle: string;
@@ -123,6 +124,7 @@ export interface AkspenAboutConfig {
 
 export const DEFAULT_AKSPEN_ABOUT: AkspenAboutConfig = {
   animation: "sakura",
+  background_image_url: "",
   hero_kicker: "Tentang Kami",
   hero_title: "AKSPEN RUSA",
   hero_subtitle: "Komunitas Aksara Pena Seluruh Indonesia",
@@ -221,6 +223,7 @@ export function normalizeAkspenAbout(
   const c = raw ?? {};
   return {
     animation: aboutAnimation(c.animation),
+    background_image_url: str(c.background_image_url, ""),
     hero_kicker: str(c.hero_kicker, d.hero_kicker),
     hero_title: str(c.hero_title, d.hero_title) || d.hero_title,
     hero_subtitle: str(c.hero_subtitle, d.hero_subtitle),

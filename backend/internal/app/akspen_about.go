@@ -85,6 +85,9 @@ type akspenAboutConfig struct {
 	// Animation: animasi latar full layar /tentang/*
 	// (sakura bawaan, pola hero Beranda).
 	Animation     string                `json:"animation"`
+	// BackgroundImageURL: gambar latar full layar /tentang/*;
+	// kosong = bawaan /hero-akspen.webp di frontend.
+	BackgroundImageURL string           `json:"background_image_url"`
 	HeroKicker    string                `json:"hero_kicker"`
 	HeroTitle     string                `json:"hero_title"`
 	HeroSubtitle  string                `json:"hero_subtitle"`
@@ -200,7 +203,7 @@ func defaultAkspenAbout() akspenAboutConfig {
 func normalizeAkspenAbout(c *akspenAboutConfig) {
 	trim := func(s *string) { *s = strings.TrimSpace(*s) }
 	for _, p := range []*string{
-		&c.Animation, &c.HeroKicker, &c.HeroTitle, &c.HeroSubtitle, &c.HeroImageURL,
+		&c.Animation, &c.BackgroundImageURL, &c.HeroKicker, &c.HeroTitle, &c.HeroSubtitle, &c.HeroImageURL,
 		&c.HeroImageAlt, &c.SloganLine1, &c.SloganLine2, &c.IntroTitle,
 		&c.IntroBody, &c.VisiTitle, &c.VisiBody, &c.MisiTitle,
 		&c.LogoTitle, &c.LogoImageURL, &c.LogoImageAlt, &c.CTATitle,
@@ -306,7 +309,7 @@ func validateAkspenAbout(c *akspenAboutConfig) string {
 		over(c.ExploreTitle, 80) || over(c.ExploreIntro, 600) {
 		return "invalid_body"
 	}
-	for _, img := range []string{c.HeroImageURL, c.LogoImageURL} {
+	for _, img := range []string{c.BackgroundImageURL, c.HeroImageURL, c.LogoImageURL} {
 		if img != "" && !validOwnImageURL(img, "banners") {
 			return "invalid_about_image"
 		}

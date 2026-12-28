@@ -313,7 +313,7 @@ export function AdminTentangKami() {
         </p>
       ) : null}
 
-      <Kotak judul="Animasi Halaman Tentang" keterangan="Animasi latar full layar di semua halaman /tentang (Home, Visi & Misi, Admin, Explore). Sakura adalah bawaan. Tampil setelah disimpan.">
+      <Kotak judul="Background & Animasi Halaman Tentang" keterangan="Animasi latar full layar di semua halaman /tentang (Home, Visi & Misi, Admin, Explore). Sakura adalah bawaan. Tampil setelah disimpan.">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Pilih animasi halaman Tentang">
           {AKSPEN_ABOUT_ANIMATIONS.map((value) => (
             <button
@@ -327,6 +327,15 @@ export function AdminTentangKami() {
             </button>
           ))}
         </div>
+        {gambarField({
+          label: "Gambar Background Halaman Tentang",
+          url: config.background_image_url,
+          alt: "",
+          onUrl: (v) => ubah({ background_image_url: v }),
+          onAlt: () => {},
+          id: "background-image",
+          bantuan: "Kosong memakai gambar bawaan AKSPEN. Upload otomatis jadi WebP, tampil full layar di semua halaman Tentang dengan lapisan navy. Ukuran disarankan 1920x1080, karakter di kanan. Hapus Gambar = kembali ke bawaan.",
+        })}
       </Kotak>
 
       <Kotak judul="Home · Kepala Halaman" keterangan="Bagian navy paling atas /tentang/home: label kecil, judul besar, subjudul, slogan, dan gambar/emblem.">
