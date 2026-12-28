@@ -163,7 +163,7 @@ export function AdminMateriList({ coverOnly = false }: { coverOnly?: boolean }) 
           if (el.scrollHeight - el.scrollTop - el.clientHeight < 240)
             setVisible((v) => Math.min(v + PAGE, filtered.length));
         }}>
-        <table className="w-full border-collapse text-left text-sm">
+        <table className="aks-table aks-admin-table w-full border-collapse text-left text-sm">
           <thead className="sticky top-0 bg-ice-soft/70 backdrop-blur-xl dark:bg-graphite-raised/70">
             <tr>
               <th scope="col" className="px-3.5 py-2.5 text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60">Nama Materi</th>
@@ -186,7 +186,7 @@ export function AdminMateriList({ coverOnly = false }: { coverOnly?: boolean }) 
                           <span className="mt-0.5 block text-[12px] font-bold text-ice-deep dark:text-ice-bright">{materiScheduledLabel(m)}</span>
                         ) : null}
                       </button></td>
-                <td className="whitespace-nowrap px-3.5 py-2 text-right">
+                <td data-label="Aksi" className="px-3.5 py-2 text-right sm:whitespace-nowrap">
                   <button type="button" className="aks-btn-ghost aks-btn-sm" onClick={() => openEdit(m)}>{coverOnly ? "Edit Cover" : "Edit"}</button>
                   <a href={`/studio/materi?materi=${encodeURIComponent(m.id)}`} className="aks-btn-ghost aks-btn-sm">Isi</a>
 {coverOnly ? null : (

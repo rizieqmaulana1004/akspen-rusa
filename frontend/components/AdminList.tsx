@@ -152,7 +152,7 @@ export function AdminList({
           if (el.scrollHeight - el.scrollTop - el.clientHeight < 240)
             setVisible((v) => Math.min(v + PAGE, filtered.length));
         }}>
-        <table className="w-full border-collapse text-left text-sm">
+        <table className="aks-table aks-admin-table w-full border-collapse text-left text-sm">
           <thead className="sticky top-0 z-10 bg-ice-soft/85 backdrop-blur-xl dark:bg-graphite-raised">
             <tr>
               <th scope="col" className="px-3.5 py-2.5 text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60">{labelHeader}</th>
@@ -181,7 +181,7 @@ export function AdminList({
                     ) : null}
                   </button>
                 </td>
-                <td className="whitespace-nowrap px-3.5 py-2 text-right">
+                <td data-label="Aksi" className="px-3.5 py-2 text-right sm:whitespace-nowrap">
                   <span className="inline-flex flex-wrap items-center justify-end gap-1">
                     {typeof i.actions === "function" ? i.actions(() => bukaDetail(i.id), tutupDetail) : i.actions}
                   </span>

@@ -506,7 +506,7 @@ function OperationsAdmin({ section }: { section: AdminOperationsSection }) {
                 key={`${dispute.refType}-${dispute.id}`}
                 className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink/[0.07] py-3 dark:border-white/[0.07]"
               >
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 basis-full sm:flex-1 sm:basis-auto">
                   <span className="block truncate text-sm font-semibold text-ink dark:text-white">
                     {`${dispute.label} `}
                   </span>
@@ -557,7 +557,7 @@ function OperationsAdmin({ section }: { section: AdminOperationsSection }) {
               key={dispute.id}
               className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink/[0.07] py-3 dark:border-white/[0.07]"
             >
-              <span className="min-w-0 flex-1">
+              <span className="min-w-0 basis-full sm:flex-1 sm:basis-auto">
                 <span className="block truncate text-sm font-semibold text-ink dark:text-white">
                   {`${dispute.label} `}
                 </span>
@@ -610,7 +610,7 @@ function OperationsAdmin({ section }: { section: AdminOperationsSection }) {
                 key={hold.contractId}
                 className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink/[0.07] py-3 dark:border-white/[0.07]"
               >
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 basis-full sm:flex-1 sm:basis-auto">
                   <span className="aks-id block break-all">
                     {`${hold.contractId} `}
                   </span>

@@ -192,3 +192,36 @@ test("anti-abuse flags: phone accordion + actions wrap in viewport", () => {
   assert.ok(!shell.includes("computeAdminBadges"), "duplicate badge fetch");
   assert.ok(!shell.includes("AdminIconRail"), "icon rail still present");
 });
+
+test("moderasi novel + tabel admin HP: judul tidak menyusut, aksi baris sendiri", () => {
+  const mod = read("components/AdminNovelModeration.tsx");
+  assert.ok(
+    mod.includes("grid grid-cols-[40px_minmax(0,1fr)]"),
+    "baris moderasi HP bukan grid cover+judul",
+  );
+  assert.ok(
+    mod.includes("col-span-2 flex shrink-0 flex-wrap items-center gap-1 pl-[52px]"),
+    "aksi moderasi tidak turun baris sendiri di HP",
+  );
+  for (const file of ["components/AdminList.tsx", "components/AdminMateriList.tsx"]) {
+    const src = read(file);
+    assert.ok(src.includes("aks-admin-table"), `${file} tabel tidak stacking HP`);
+    assert.ok(src.includes('data-label="Aksi"'), `${file} sel aksi tanpa label HP`);
+    assert.ok(!src.includes('className="whitespace-nowrap px-3.5'), `${file} aksi nowrap HP`);
+  }
+  const ops = read("components/AdminOperationsClient.tsx");
+  assert.ok(
+    ops.includes("min-w-0 basis-full sm:flex-1 sm:basis-auto"),
+    "baris operasi judul tidak full-row di HP",
+  );
+});
+
+test("label Studio dari lapisan AKSPEN, bukan draf pribadi", () => {
+  const writer = read("components/WriterStudio.tsx");
+  assert.ok(!writer.includes("bab draf pribadi"), "header Karya masih draf pribadi");
+  assert.ok(writer.includes("chapterBreakdownLabel"), "rincian bab terbit/draf tidak ada");
+  assert.ok(writer.includes("Terbit ke Member"), "badge publikasi tidak ada");
+  assert.ok(!writer.includes('"Draf pribadi"'), "badge bab modal masih draf pribadi hardcode");
+  const novels = read("components/StudioNovelsClient.tsx");
+  assert.ok(!novels.includes("bab draf pribadi"), "daftar karya masih draf pribadi");
+});

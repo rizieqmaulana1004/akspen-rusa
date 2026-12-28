@@ -61,12 +61,45 @@ const ICONS = {
   download: "M12 4v12m0 0 4-4m-4 4-4-4M4 20h16",
 };
 
-/** Total bab karya pribadi — satu format buat semua sel hitungan. */
-function chapterCountLabel(
-  novel: Pick<StudioNovel, "publishedChapters" | "draftChapters">,
+/** Rincian bab jujur dari lapisan AKSPEN: "15 bab terbit",
+ *  "15 bab terbit · 2 draf", "3 bab draf", "+ terjadwal".
+ *  Jangan labeli karya terbit sebagai draf pribadi. */
+function chapterBreakdownLabel(
+  counts: { published: number; draft: number; scheduled: number },
   lang: Parameters<typeof formatCount>[1],
 ): string {
-  return formatCount(novel.publishedChapters + novel.draftChapters, lang);
+  const id = lang === "id";
+  const parts: string[] = [];
+  if (counts.published > 0)
+    parts.push(`${formatCount(counts.published, lang)} ${id ? "bab terbit" : "published chapters"}`);
+  if (counts.scheduled > 0)
+    parts.push(`${formatCount(counts.scheduled, lang)} ${id ? "terjadwal" : "scheduled"}`);
+  if (counts.draft > 0)
+    parts.push(
+      parts.length === 0
+        ? `${formatCount(counts.draft, lang)} ${id ? "bab draf" : "draft chapters"}`
+        : `${formatCount(counts.draft, lang)} ${id ? "draf" : "draft"}`,
+    );
+  return parts.length > 0 ? parts.join(" · ") : id ? "Belum ada bab" : "No chapters yet";
+}
+
+function novelChapterLabel(
+  novel: Pick<StudioNovel, "publishedChapters" | "draftChapters" | "scheduledChapters">,
+  lang: Parameters<typeof formatCount>[1],
+): string {
+  return chapterBreakdownLabel(
+    { published: novel.publishedChapters, draft: novel.draftChapters, scheduled: novel.scheduledChapters },
+    lang,
+  );
+}
+
+/** Badge publikasi karya: Terbit ke Member / Pribadi / Diturunkan. */
+function publicationBadge(novel: Pick<StudioNovel, "publicationStatus">, lang: string) {
+  if (novel.publicationStatus === "published")
+    return { label: lang === "id" ? "Terbit ke Member" : "Published", className: "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright" };
+  if (novel.publicationStatus === "taken_down")
+    return { label: lang === "id" ? "Diturunkan Admin" : "Taken Down", className: "bg-danger-soft text-danger dark:bg-danger/15 dark:text-danger-bright" };
+  return { label: lang === "id" ? "Pribadi" : "Private", className: "bg-ink/[0.06] text-ink/60 dark:bg-white/10 dark:text-white/60" };
 }
 
 function Icon({ d, className = "h-5 w-5" }: { d: string; className?: string }) {
@@ -327,13 +360,14 @@ function WorksTable({
                   ⋯
                 </button>
               </span>
-              <span className="aks-meta block truncate">
-                {`${studioGenreLabel(t, novel.genre)} · ${statusLabel(novel)}`}
+              <span className="aks-meta flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="truncate">{`${studioGenreLabel(t, novel.genre)} · ${statusLabel(novel)}`}</span>
+                <span className={`aks-badge ${publicationBadge(novel, lang).className}`}>
+                  {publicationBadge(novel, lang).label}
+                </span>
               </span>
               <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] tabular-nums text-ink/70 dark:text-white/70">
-                <span>
-                  {`${chapterCountLabel(novel, lang)} ${t.wr2ColChapters.toLowerCase()} `}
-                </span>
+                <span>{novelChapterLabel(novel, lang)}</span>
                 <span>
                   {(() => {
                     const total =
@@ -727,12 +761,14 @@ const deleteWork = async () => {
                   {formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
                 </span>
                 <span className="sr-only">{" · "}</span>
-                <span className="aks-badge shrink-0">
+                <span className={`aks-badge shrink-0 ${chapter.isPublished ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright" : ""}`}>
                   {chapter.hasPendingEdit
-                    ? lang === "id"
-                      ? "Perubahan"
-                      : "Edited"
-                    : "Draf pribadi"}
+                    ? lang === "id" ? "Perubahan" : "Edited"
+                    : chapter.isPublished
+                      ? lang === "id" ? "Terbit" : "Published"
+                      : chapter.scheduledAt
+                        ? lang === "id" ? "Terjadwal" : "Scheduled"
+                        : lang === "id" ? "Draf" : "Draft"}
                 </span>
                 <PendingLink
                   href={`/studio/write/${current.slug}/${chapter.number}`}
@@ -1031,7 +1067,7 @@ export function WriterStudio({
                 title={latest?.title ?? (lang === "id" ? "Belum ada karya" : "No works yet")}
                 meta={
                   latest
-                    ? `${chapterCountLabel(latest, lang)} ${t.wr2ColChapters.toLowerCase()}${latest.draftChapters > 0 ? ` · ${formatCount(latest.draftChapters, lang)} ${t.wr2Draft.toLowerCase()}` : ""}`
+                    ? novelChapterLabel(latest, lang)
                     : lang === "id"
                       ? "Mulai karya pertamamu"
                       : "Start your first work"
@@ -1056,7 +1092,11 @@ export function WriterStudio({
             <div className="min-w-0">
               <h2 className="aks-h2">{t.wr2TabWorks}</h2>
               <p className="aks-meta mt-1 font-semibold tabular-nums">
-                {`${formatCount(novels.length, lang)} ${lang === "id" ? "karya" : "works"} · ${formatCount(novels.reduce((sum, n) => sum + n.publishedChapters + n.draftChapters, 0), lang)} ${lang === "id" ? "bab draf pribadi" : "private draft chapters"}`}
+                {`${formatCount(novels.length, lang)} ${lang === "id" ? "karya" : "works"} · ${chapterBreakdownLabel({
+                  published: novels.reduce((s, n) => s + n.publishedChapters, 0),
+                  draft: novels.reduce((s, n) => s + n.draftChapters, 0),
+                  scheduled: novels.reduce((s, n) => s + n.scheduledChapters, 0),
+                }, lang)}`}
               </p>
             </div>
           </div>

@@ -192,7 +192,15 @@ export function StudioNovelsClient() {
                       <NovelStatusBadge status={novel.status} />
                     </div>
                     <p className="mt-0.5 aks-meta">
-                      {`${novel.publishedChapters + novel.draftChapters} bab draf pribadi`}
+                      {[
+                        novel.publishedChapters > 0 ? `${novel.publishedChapters} bab terbit` : "",
+                        novel.scheduledChapters > 0 ? `${novel.scheduledChapters} terjadwal` : "",
+                        novel.draftChapters > 0
+                          ? novel.publishedChapters > 0 || novel.scheduledChapters > 0
+                            ? `${novel.draftChapters} draf`
+                            : `${novel.draftChapters} bab draf`
+                          : "",
+                      ].filter(Boolean).join(" · ") || "Belum ada bab"}
                       {` · ${t.studioUpdatedAt} ${formatDate(novel.updatedAt, lang)}`}
                     </p>
                   </div>

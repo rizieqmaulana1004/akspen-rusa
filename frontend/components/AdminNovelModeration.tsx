@@ -303,7 +303,7 @@ export function AdminNovelModeration() {
             return (
               <li
                 key={novel.id}
-                className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3"
+                className="grid grid-cols-[40px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 py-3 sm:flex sm:flex-wrap"
               >
                 <span className="w-10 shrink-0 overflow-hidden rounded-lg">
                   <NovelCover
@@ -363,7 +363,7 @@ export function AdminNovelModeration() {
                       </span>
                     )}
                 </span>
-                <span className="flex shrink-0 flex-wrap items-center gap-1 max-sm:ml-[52px]">
+                <span className="col-span-2 flex shrink-0 flex-wrap items-center gap-1 pl-[52px] sm:col-span-1 sm:pl-0">
                   <Link
                     href={`/novel/${encodeURIComponent(novel.slug)}`}
                     className="inline-flex min-h-[44px] items-center px-2 text-sm font-bold text-ice-deep hover:underline dark:text-ice-bright"

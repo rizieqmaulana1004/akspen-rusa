@@ -89,6 +89,9 @@ export interface StudioNovel {
   tags: NovelTag[];
   draftChapters: number;
   publishedChapters: number;
+  scheduledChapters: number;
+  /** Lapisan AKSPEN: published/unpublished/taken_down/"" . */
+  publicationStatus: string;
   /** Kartu Bagikan custom penulis (backend `share_card`). */
   shareCard: ShareCard;
   createdAt: string;
@@ -201,6 +204,8 @@ interface ApiStudioNovel {
   tags?: { slug: string; facet: string; label_id: string; label_en: string }[] | null;
   draft_chapters?: number | null;
   published_chapters?: number | null;
+  scheduled_chapters?: number | null;
+  publication_status?: string | null;
   share_card?: {
     headline?: string | null;
     quote?: string | null;
@@ -280,7 +285,9 @@ function toStudioNovel(api: ApiStudioNovel): StudioNovel {
       labelEn: t.label_en,
     })),
     draftChapters: api.draft_chapters ?? 0,
-    publishedChapters: api.published_chapters ?? api.total_chapters ?? 0,
+    publishedChapters: api.published_chapters ?? 0,
+    scheduledChapters: api.scheduled_chapters ?? 0,
+    publicationStatus: api.publication_status ?? "",
     shareCard: normalizeShareCard(api.share_card),
     createdAt: api.created_at ?? "",
     updatedAt: api.updated_at ?? "",

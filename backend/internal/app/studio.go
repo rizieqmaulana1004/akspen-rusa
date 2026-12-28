@@ -110,10 +110,14 @@ func (s *server) becomeAuthor(w http.ResponseWriter, r *http.Request) {
 
 type authorNovel struct {
 	novel
-	DraftChapters     int64 `json:"draft_chapters"`
-	PublishedChapters int64 `json:"published_chapters"`
-	ScheduledChapters int64 `json:"scheduled_chapters"`
-	EarningsCoins     int64 `json:"earnings_coins"`
+	DraftChapters     int64  `json:"draft_chapters"`
+	PublishedChapters int64  `json:"published_chapters"`
+	ScheduledChapters int64  `json:"scheduled_chapters"`
+	// PublicationStatus lapisan AKSPEN: published/unpublished/
+	// taken_down/"" (belum pernah diterbitkan). Studio memakai
+	// ini buat label Terbit/Pribadi, bukan is_public warisan.
+	PublicationStatus string `json:"publication_status"`
+	EarningsCoins     int64  `json:"earnings_coins"`
 }
 
 // myAuthorNovels lists the caller's OWN novels (staff included: an
@@ -126,26 +130,42 @@ func (s *server) myAuthorNovels(w http.ResponseWriter, r *http.Request) {
 	// 1+N: the illustrator/writer studios call this on every load
 	// to detect the caller's novels, and a slow/failing per-novel
 	// lookup used to blank the whole list. No novels = 200 [].
-	type stats struct{ draft, published, scheduled, earned int64 }
+	type stats struct {
+		draft, published, scheduled, earned int64
+		publicationStatus                   string
+	}
 	byID := map[string]stats{}
+	// Hitungan bab dari lapisan publikasi AKSPEN
+	// (akspen_chapter_publications), BUKAN chapters.is_published
+	// warisan Novelovia yang selalu false buat karya AKSPEN —
+	// itu yang bikin karya terbit tetap dilabeli draf pribadi.
+	// Terbit = bab terbaca member sekarang, terjadwal =
+	// published_at masa depan, draf = sisanya.
 	rows, err := s.pool.Query(r.Context(),
 		`SELECT n.id::text,
 		        (SELECT COUNT(*) FROM chapters c
+		          LEFT JOIN akspen_chapter_publications cp
+		            ON cp.chapter_id = c.id
 		          WHERE c.novel_id = n.id AND c.deleted_at IS NULL
-		            AND NOT c.is_published),
+		            AND NOT (cp.chapter_id IS NOT NULL
+		                     AND btrim(c.title) <> ''
+		                     AND btrim(c.body) <> '')),
 		        (SELECT COUNT(*) FROM chapters c
-		          WHERE c.novel_id = n.id AND c.deleted_at IS NULL
-		            AND c.is_published
-		            AND (c.scheduled_at IS NULL OR c.scheduled_at <= now())),
+		          JOIN akspen_chapter_publications cp
+		            ON cp.chapter_id = c.id
+		          WHERE c.novel_id = n.id AND `+akspenVisibleChapter+`),
 		        (SELECT COUNT(*) FROM chapters c
-		          WHERE c.novel_id = n.id AND c.deleted_at IS NULL
-		            AND c.is_published
-		            AND c.scheduled_at > now()),
+		          JOIN akspen_chapter_publications cp
+		            ON cp.chapter_id = c.id
+		          WHERE c.novel_id = n.id AND `+akspenScheduledChapter+`),
 		        COALESCE((SELECT SUM(l.amount) FROM coin_ledger l
 		                   JOIN chapters c ON c.id::text = l.ref_id
 		                  WHERE l.user_id = $1 AND l.kind = 'revenue_share'
 		                    AND l.amount > 0 AND l.ref_type = 'chapter'
-		                    AND c.novel_id = n.id), 0)
+		                    AND c.novel_id = n.id), 0),
+		        COALESCE((SELECT p.status
+		                    FROM akspen_novel_publications p
+		                   WHERE p.novel_id = n.id), '')
 		   FROM novels n
 		  WHERE n.author_id = $1 AND n.deleted_at IS NULL`, u.ID)
 	if err != nil {
@@ -155,7 +175,7 @@ func (s *server) myAuthorNovels(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var id string
 		var st stats
-		if err := rows.Scan(&id, &st.draft, &st.published, &st.scheduled, &st.earned); err != nil {
+		if err := rows.Scan(&id, &st.draft, &st.published, &st.scheduled, &st.earned, &st.publicationStatus); err != nil {
 			rows.Close()
 			s.serverError(w, err)
 			return
@@ -187,7 +207,8 @@ func (s *server) myAuthorNovels(w http.ResponseWriter, r *http.Request) {
 		novels = append(novels, authorNovel{
 			novel: n, DraftChapters: st.draft,
 			PublishedChapters: st.published, ScheduledChapters: st.scheduled,
-			EarningsCoins: st.earned,
+			PublicationStatus: st.publicationStatus,
+			EarningsCoins:     st.earned,
 		})
 	}
 	if err := novelRows.Err(); err != nil {
@@ -291,9 +312,12 @@ func (s *server) myAuthorChapters(w http.ResponseWriter, r *http.Request) {
 	// suggestion anchors always match what they read.
 	rows, err := s.pool.Query(r.Context(),
 		`SELECT `+chapterMetaColsQualified+`,
-		        p.title, p.body, p.author_note, p.updated_at
+		        p.title, p.body, p.author_note, p.updated_at,
+		        cp.published_at
 		   FROM chapters
 		   LEFT JOIN chapter_pending_edits p ON p.chapter_id = chapters.id
+		   LEFT JOIN akspen_chapter_publications cp
+		     ON cp.chapter_id = chapters.id
 		  WHERE chapters.novel_id = $1
 		  ORDER BY chapters.sort_order ASC, chapters.number ASC`, novelID)
 	if err != nil {
@@ -306,11 +330,28 @@ func (s *server) myAuthorChapters(w http.ResponseWriter, r *http.Request) {
 		var c chapterMeta
 		var pTitle, pBody, pNote *string
 		var pUpdatedAt *time.Time
+		var cpPublishedAt *time.Time
 		err := rows.Scan(&c.ID, &c.NovelID, &c.Number, &c.Title, &c.IsLocked,
 			&c.UnlockCostCoins, &c.IsPublished, &c.PublishedAt,
 			&c.WordCount, &c.AuthorNote, &c.WordTarget, &c.ScheduledAt,
 			&c.ChapterLabel, &c.SortOrder, &c.UpdatedAt,
-			&pTitle, &pBody, &pNote, &pUpdatedAt)
+			&pTitle, &pBody, &pNote, &pUpdatedAt, &cpPublishedAt)
+		if err == nil {
+			// Status bab dari lapisan AKSPEN, bukan flag warisan:
+			// cp masa lalu = terbit, cp masa depan = terjadwal,
+			// tanpa cp = draf.
+			c.IsPublished = false
+			c.PublishedAt = nil
+			c.ScheduledAt = nil
+			if cpPublishedAt != nil {
+				if cpPublishedAt.After(time.Now()) {
+					c.ScheduledAt = cpPublishedAt
+				} else {
+					c.IsPublished = true
+					c.PublishedAt = cpPublishedAt
+				}
+			}
+		}
 		if err != nil {
 			s.serverError(w, err)
 			return
