@@ -52,6 +52,10 @@ type akspenNovelAuthor struct {
 	Username    *string `json:"username"`
 	PenName     string  `json:"pen_name"`
 	AvatarURL   *string `json:"avatar_url"`
+	// Ikuti penulis (000131): jumlah pengikut + apakah viewer
+	// mengikuti penulis ini (tamu selalu false).
+	FollowerCount int64 `json:"follower_count"`
+	FollowingByMe bool  `json:"following_by_me"`
 }
 
 type akspenNovelCard struct {
@@ -208,7 +212,12 @@ SELECT n.id::text, n.slug, n.title, n.synopsis, n.cover_url,
        p.takedown_at, COALESCE(p.takedown_reason, ''),
        n.created_at, n.updated_at,
        ar.rubric, ar.strengths, ar.problems, ar.suggestions,
-       COALESCE(ru.display_name, ''), ar.published, ar.updated_at
+       COALESCE(ru.display_name, ''), ar.published, ar.updated_at,
+       (SELECT COUNT(*) FROM follows f
+         WHERE f.author_id = n.author_id) AS follower_count,
+       EXISTS (SELECT 1 FROM follows f
+                WHERE f.author_id = n.author_id
+                  AND f.follower_id = $1::uuid) AS following_by_me
   FROM novels n
   JOIN users u ON u.id = n.author_id
   LEFT JOIN akspen_novel_publications p ON p.novel_id = n.id
@@ -251,7 +260,8 @@ func scanAkspenNovelCard(row pgx.Row, extra ...any) (akspenNovelCard, error) {
 		&card.CreatedAt, &card.UpdatedAt,
 		&reviewRubricJSON, &reviewStrengths, &reviewProblems,
 		&reviewSuggestions, &reviewReviewerName, &reviewPublished,
-		&reviewUpdatedAt}
+		&reviewUpdatedAt, &card.Author.FollowerCount,
+		&card.Author.FollowingByMe}
 	err := row.Scan(append(dest, extra...)...)
 	if err != nil {
 		return card, err
@@ -996,6 +1006,14 @@ func (s *server) publishAkspenNovel(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	// Notifikasi bab baru ke pengikut (000131): semua bab target
+	// dicoba; klaim notified_at + dedupe per penerima membuat
+	// publish ulang/bab terjadwal masa depan tidak spam.
+	notifyIDs := make([]string, 0, len(targets))
+	for _, n := range targets {
+		notifyIDs = append(notifyIDs, publishable[n])
+	}
+	s.notifyAkspenChaptersPublished(r.Context(), notifyIDs)
 	s.writeAkspenPublicationState(w, r, row.ID)
 }
 
@@ -1150,6 +1168,9 @@ func (s *server) publishAkspenChapter(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	// Notifikasi bab baru ke pengikut (000131); idempoten lewat
+	// klaim notified_at + dedupe per penerima.
+	s.notifyAkspenChapterPublished(r.Context(), chapterID)
 	s.writeAkspenPublicationState(w, r, row.ID)
 }
 
@@ -1755,24 +1776,34 @@ func (s *server) listMyAkspenBookmarks(w http.ResponseWriter, r *http.Request) {
 func (s *server) getAkspenNovelAuthor(w http.ResponseWriter, r *http.Request) {
 	key := chi.URLParam(r, "id")
 	var author struct {
-		ID          string     `json:"id"`
-		DisplayName string     `json:"display_name"`
-		Username    *string    `json:"username"`
-		PenName     string     `json:"pen_name"`
-		Bio         string     `json:"bio"`
-		AvatarURL   *string    `json:"avatar_url"`
-		BannerURL   *string    `json:"banner_url"`
-		JoinedAt    time.Time  `json:"joined_at"`
-		SuspendedAt *time.Time `json:"-"`
+		ID          string    `json:"id"`
+		DisplayName string    `json:"display_name"`
+		Username    *string   `json:"username"`
+		PenName     string    `json:"pen_name"`
+		Bio         string    `json:"bio"`
+		AvatarURL   *string   `json:"avatar_url"`
+		BannerURL   *string   `json:"banner_url"`
+		JoinedAt    time.Time `json:"joined_at"`
+		// Ikuti penulis (000131).
+		FollowerCount int64      `json:"follower_count"`
+		FollowingByMe bool       `json:"following_by_me"`
+		SuspendedAt   *time.Time `json:"-"`
 	}
 	err := s.pool.QueryRow(r.Context(), `
 		SELECT id::text, display_name, username::text, pen_name, bio,
-		       avatar_url, banner_url, created_at, suspended_at
+		       avatar_url, banner_url, created_at,
+		       (SELECT COUNT(*) FROM follows f
+		         WHERE f.author_id = users.id),
+		       EXISTS (SELECT 1 FROM follows f
+		                WHERE f.author_id = users.id
+		                  AND f.follower_id = $2::uuid),
+		       suspended_at
 		  FROM users
 		 WHERE (id::text = $1 OR lower(username) = lower($1))
-		   AND deleted_at IS NULL`, key).Scan(
+		   AND deleted_at IS NULL`, key, akspenViewerArg(r)).Scan(
 		&author.ID, &author.DisplayName, &author.Username, &author.PenName,
 		&author.Bio, &author.AvatarURL, &author.BannerURL, &author.JoinedAt,
+		&author.FollowerCount, &author.FollowingByMe,
 		&author.SuspendedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "author_not_found")
@@ -1836,11 +1867,12 @@ func (s *server) getAkspenNovelAuthor(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"author": author,
 		"stats": map[string]any{
-			"novels_count": len(novels),
-			"reads_count":  totalReads,
-			"likes_count":  totalLikes,
-			"rating_avg":   ratingAvg,
-			"rating_count": totalRatings,
+			"novels_count":   len(novels),
+			"reads_count":    totalReads,
+			"likes_count":    totalLikes,
+			"rating_avg":     ratingAvg,
+			"rating_count":   totalRatings,
+			"follower_count": author.FollowerCount,
 		},
 		"novels": novels,
 	})

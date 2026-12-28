@@ -288,6 +288,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.With(s.optionalAuth).Get("/akspen-materials", s.listAkspenMaterials)
 			r.With(s.optionalAuth).Get("/akspen-materials/{slug}", s.getAkspenMaterial)
 			r.With(s.optionalAuth).Get("/akspen-home", s.getAkspenHome)
+			// Tentang Kami dinamis (000132, akspen_about.go):
+			// baca publik, edit admin izin hero_manage.
+			r.With(s.optionalAuth).Get("/akspen-about", s.getAkspenAbout)
 			r.With(s.optionalAuth).Get("/akspen-announcements", s.listPublicAkspenAnnouncements)
 			r.With(s.rateLimit("akspen-announcement-go", 30, time.Minute, ipKey)).
 				Get("/akspen-announcements/{id}/go", s.akspenAnnouncementGo)
@@ -339,6 +342,11 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 				Get("/akspen-novels", s.listAkspenNovels)
 			r.With(s.optionalAuth, s.rateLimit("akspen-novels-read", 300, time.Minute, ipKey)).
 				Get("/akspen-novels/authors/{id}", s.getAkspenNovelAuthor)
+			// Ikuti penulis (000131): status boleh tamu,
+			// follow/unfollow + daftar diikuti wajib login
+			// (rute member di bawah).
+			r.With(s.optionalAuth, s.rateLimit("akspen-novels-read", 300, time.Minute, ipKey)).
+				Get("/akspen-novels/authors/{id}/follow", s.getAkspenAuthorFollow)
 			r.With(s.optionalAuth, s.rateLimit("akspen-novels-read", 300, time.Minute, ipKey)).
 				Get("/akspen-novels/{slug}", s.getAkspenNovel)
 			r.With(s.rateLimit("akspen-email-webhook", 300, time.Hour, ipKey)).
@@ -429,6 +437,13 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			Post("/akspen-novels/{slug}/chapters/{number}/comments", s.createAkspenChapterComment)
 		r.With(s.requireAuth, s.rateLimit("akspen-novel-comments-write", 60, time.Hour, userKey)).
 			Delete("/akspen-novels/{slug}/chapters/{number}/comments/{commentId}", s.deleteAkspenChapterComment)
+		// Ikuti penulis (000131, akspen_follows.go).
+		r.With(s.requireAuth, s.rateLimit("akspen-novel-interact", 120, time.Minute, userKey)).
+			Post("/akspen-novels/authors/{id}/follow", s.followAkspenAuthor)
+		r.With(s.requireAuth, s.rateLimit("akspen-novel-interact", 120, time.Minute, userKey)).
+			Delete("/akspen-novels/authors/{id}/follow", s.unfollowAkspenAuthor)
+		r.With(s.requireAuth, s.rateLimit("akspen-novels-read", 300, time.Minute, userKey)).
+			Get("/me/following", s.listMyFollowing)
 
 		// Tanya AI AKSPEN (000102, akspen_ai.go): chat member
 		// proxy Gemini + riwayatnya. Batas utama adalah kuota
@@ -809,7 +824,16 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/author/novels/{slug}/bible", s.createBibleEntry)
 			r.Patch("/author/novels/{slug}/bible/{id}", s.patchBibleEntry)
 			r.Delete("/author/novels/{slug}/bible/{id}", s.deleteBibleEntry)
-			// Private document pages (outline/structure/notes):
+			// Tokoh per karya (000131): daftar banyak tokoh +
+			// autocomplete @, baris bible_entries character yang
+			// sama dengan Tokoh & Kata.
+			r.Get("/author/novels/{slug}/characters", s.listCharacters)
+			r.Post("/author/novels/{slug}/characters", s.createCharacter)
+			r.Get("/author/novels/{slug}/characters/{id}", s.getCharacter)
+			r.Patch("/author/novels/{slug}/characters/{id}", s.patchCharacter)
+			r.Delete("/author/novels/{slug}/characters/{id}", s.deleteCharacter)
+			// Private document pages (outline/structure/notes/
+			// worldbuilding):
 			// same authz as Tokoh & Kata, never public.
 			r.Get("/author/novels/{slug}/documents", s.listDocuments)
 			r.Post("/author/novels/{slug}/documents", s.createDocument)
@@ -1113,6 +1137,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/admin/akspen-home", s.getAkspenHome)
 			r.With(s.auditStaff("akspen_home.update", "akspen_home_config")).Put("/admin/akspen-home", s.adminPutAkspenHome)
 			r.With(s.auditStaff("akspen_home.hero_image", "akspen_home_config")).Post("/admin/akspen-home/hero-image", s.uploadAkspenHeroImage)
+			r.Get("/admin/akspen-about", s.getAkspenAbout)
+			r.With(s.auditStaff("akspen_about.update", "akspen_about_config")).Put("/admin/akspen-about", s.adminPutAkspenAbout)
+			r.With(s.auditStaff("akspen_about.image", "akspen_about_config")).Post("/admin/akspen-about/image", s.uploadAkspenAboutImage)
 			r.Get("/admin/overview", s.adminOverview)
 			r.Get("/admin/reports", s.listAdminReports)
 			r.Post("/admin/reports/{id}/resolve", s.resolveReport)
@@ -1611,6 +1638,8 @@ var errorMessagesID = map[string]string{
 	"invalid_share_theme":              "Tema kartu bagikan tidak valid. Pilih tema yang tersedia.",
 	"invalid_share_layout":             "Tata letak kartu bagikan tidak valid. Pilih tata letak yang tersedia.",
 	"invalid_image_url":                "Gambar harus berasal dari unggahan AKSPEN RUSA. Unggah kembali gambar tersebut.",
+	"invalid_about_image":              "Gambar Tentang Kami harus berasal dari unggahan AKSPEN RUSA. Unggah kembali gambar tersebut.",
+	"invalid_about_link":               "Link tombol Tentang Kami harus diawali https:// atau path internal (/...).",
 	"cover_too_large":                  "Gambar terlalu besar. Ukuran maksimal 5 MB.",
 	"invalid_cover_type":               "Format gambar tidak didukung. Gunakan JPG, PNG, atau WebP.",
 	"cover_not_delivered":              "Cover belum dikirim ilustrator.",

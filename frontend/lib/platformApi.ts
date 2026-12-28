@@ -161,6 +161,9 @@ export interface PublicProfile {
   socialLinks: Record<string, string>;
   stats: ProfileStats;
   isFollowing: boolean;
+  /** Pengikut penulis (follower_count); null bila backend
+   *  tidak mengirimnya (stats.followers jadi cadangan). */
+  followerCount: number | null;
   role: string;
   roles: string[];
   capabilities: { capability: string; bio: string }[];
@@ -180,8 +183,10 @@ interface ApiPublicProfile {
   avatar_url?: string | null;
   banner_url?: string | null;
   social_links?: Record<string, string>;
-  stats?: ProfileStats;
+  stats?: ProfileStats & { follower_count?: number | null };
   is_following?: boolean;
+  following_by_me?: boolean;
+  follower_count?: number | null;
   role: string;
   roles?: string[];
   capabilities?: { capability: string; bio: string }[];
@@ -245,7 +250,15 @@ export async function fetchPublicProfile(id: string): Promise<PublicProfile> {
     bannerUrl: p.banner_url && /novelovia/i.test(p.banner_url) ? null : resolveCoverUrl(p.banner_url),
     socialLinks: p.social_links ?? {},
     stats: toProfileStats(p.stats),
-    isFollowing: Boolean(p.is_following),
+    isFollowing: Boolean(p.following_by_me ?? p.is_following),
+    followerCount:
+      typeof p.follower_count === "number"
+        ? p.follower_count
+        : typeof p.stats?.follower_count === "number"
+          ? p.stats.follower_count
+          : typeof p.stats?.followers === "number"
+            ? p.stats.followers
+            : null,
     role: p.role,
     roles: p.roles ?? [p.role],
     capabilities: p.capabilities ?? [],

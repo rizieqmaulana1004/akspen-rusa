@@ -48,6 +48,10 @@ import {
 } from "@/lib/akspen";
 import { fetchAkspenNovelBookmarksPage } from "@/lib/akspenNovel";
 import {
+  fetchMyFollowing,
+  type FollowedAuthor,
+} from "@/lib/akspenFollow";
+import {
   materialBookmarkItem,
   mergeAkspenBookmarks,
   novelBookmarkItem,
@@ -149,6 +153,13 @@ const ICONS = {
     <>
       <path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9" />
       <path d="M10 20a2.2 2.2 0 0 0 4 0" />
+    </>
+  ),
+  about: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5" />
+      <path d="M12 8h.01" />
     </>
   ),
 } as const;
@@ -461,6 +472,133 @@ function ProfileBookmarks({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
+/* ---------- penulis diikuti di card profil ---------- */
+/* Rizieq, 2026-12-29: daftar penulis yang diikuti tinggal di
+   card dropdown profil, pola sama dengan Bookmark di atasnya
+   (label-only, scroll-in-box, hanya ter-mount saat card
+   dibuka jadi fetch hanya saat itu). Baris membuka profil
+   penulisnya. */
+
+function ProfileFollowing({ onNavigate }: { onNavigate: () => void }) {
+  const [authors, setAuthors] = useState<FollowedAuthor[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setAuthors(null);
+    setFailed(false);
+    fetchMyFollowing()
+      .then((rows) => {
+        if (!cancelled) setAuthors(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
+
+  return (
+    <div
+      role="group"
+      aria-label="Penulis Diikuti"
+      className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10"
+    >
+      <div className="flex min-h-[32px] items-center gap-2 px-2.5">
+        <NavIcon path={ICONS.community} className="h-[18px] w-[18px] text-ink/65 dark:text-white/65" />
+        <span className="text-sm font-bold text-ink dark:text-white">
+          Penulis Diikuti
+        </span>
+        {authors !== null && authors.length > 0 && (
+          <span className="rounded-full bg-ice-soft px-2 py-0.5 text-[11px] font-bold tabular-nums text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+            {authors.length}
+          </span>
+        )}
+      </div>
+      {failed ? (
+        <div className="px-2.5 pb-2">
+          <p role="alert" className="text-[13px] leading-5 text-ink/70 dark:text-white/70">
+            Penulis diikuti belum bisa dimuat.
+          </p>
+          <button
+            type="button"
+            data-menu-item
+            role="menuitem"
+            onClick={() => setReloadKey((k) => k + 1)}
+            className="mt-1 inline-flex min-h-[44px] items-center text-sm font-bold text-ice-deep dark:text-ice-bright"
+          >
+            Coba Lagi
+          </button>
+        </div>
+      ) : authors === null ? (
+        <div aria-busy="true" className="space-y-1 px-2.5 pb-2">
+          <span className="sr-only" role="status">
+            Memuat penulis diikuti…
+          </span>
+          {Array.from({ length: 2 }, (_, i) => (
+            <div key={i} aria-hidden="true" className="flex items-center gap-2.5 py-1.5">
+              <span className="aks-skeleton h-9 w-9 shrink-0 rounded-full" />
+              <span className="min-w-0 flex-1">
+                <span className="aks-skeleton block h-3.5 w-3/5" />
+                <span className="aks-skeleton mt-1.5 block h-3 w-2/5" />
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : authors.length === 0 ? (
+        <p className="px-2.5 pb-2.5 text-[13px] leading-5 text-ink/65 dark:text-white/65">
+          Belum mengikuti penulis. Ketuk ikon orang+ di samping
+          nama penulis buat dapat kabar bab barunya.
+        </p>
+      ) : (
+        <div className="max-h-[216px] overflow-y-auto overscroll-contain">
+          {authors.map((author) => (
+            <Link
+              key={author.id}
+              data-menu-item
+              role="menuitem"
+              href={profileHref(author.username, author.id)}
+              onClick={onNavigate}
+              aria-label={`Profil penulis ${author.penName || author.displayName}`}
+              className="flex min-h-[52px] w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 transition-colors duration-150 hover:bg-ink/[0.04] dark:hover:bg-white/[0.06]"
+            >
+              <ShellAvatar
+                displayName={author.penName || author.displayName}
+                avatarUrl={author.avatarUrl}
+                className="h-9 w-9 bg-ice-soft text-[13px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold leading-snug text-ink/90 dark:text-white/90">
+                  {author.penName || author.displayName}
+                </span>
+                <span className="block truncate text-[12px] leading-snug text-ink/70 dark:text-white/70">
+                  {[
+                    author.username ? `@${author.username}` : "",
+                    author.novelsCount !== null
+                      ? `${author.novelsCount} novel`
+                      : "",
+                    author.latestChapterPublishedAt
+                      ? `bab terbaru ${new Date(author.latestChapterPublishedAt).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}`
+                      : author.latestNovelTitle
+                        ? author.latestChapterNumber
+                          ? `${author.latestNovelTitle} · Bab ${author.latestChapterNumber}`
+                          : author.latestNovelTitle
+                        : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "Penulis"}
+                </span>
+              </span>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ---------- desktop inline nav ---------- */
 /* The main destinations, visible without opening anything.
    Phones/tablets below lg use the bottom nav with the same
@@ -655,6 +793,10 @@ function SlimFooter() {
               { href: "/novel", label: t.navNovelMember },
               { href: "/tools", label: t.navToolsBelajar },
               { href: "/panduan", label: t.navGuide },
+              {
+                href: "/tentang/home",
+                label: lang === "id" ? "Tentang Kami" : "About Us",
+              },
             ].map((link) => (
               <Link
                 key={link.href}
@@ -675,8 +817,8 @@ function SlimFooter() {
   // copyright. Kolom sitemap lama dibuang (ribet/rame).
   const footerLinks: { href: string; label: string; external?: boolean }[] = [
     {
-      href: "/panduan#tentang",
-      label: lang === "id" ? "Tentang" : "About",
+      href: "/tentang/home",
+      label: lang === "id" ? "Tentang Kami" : "About Us",
     },
     { href: "/panduan", label: lang === "id" ? "Panduan Belajar" : "Learning Guide" },
     {
@@ -1308,6 +1450,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
                     <ProfileBookmarks onNavigate={() => setOpenMenu(null)} />
 
+                    <ProfileFollowing onNavigate={() => setOpenMenu(null)} />
+
                     {/* Account entries. AKSPEN RUSA has no
                         monetization doors here. */}
                     <div role="group" className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10">
@@ -1322,6 +1466,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <Link data-menu-item role="menuitem" href="/panduan" onClick={() => setOpenMenu(null)} className={menuItemClass}>
                         <NavIcon path={ICONS.guide} />
                         {t.menuHelpGuide}
+                      </Link>
+                      {/* Tentang Kami hanya di footer + menu
+                          profil (Rizieq, 2026-12-29): jangan
+                          masuk nav atas/bottom nav. */}
+                      <Link data-menu-item role="menuitem" href="/tentang/home" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                        <NavIcon path={ICONS.about} />
+                        {lang === "id" ? "Tentang Kami" : "About Us"}
                       </Link>
                     </div>
 

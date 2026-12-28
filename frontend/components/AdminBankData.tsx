@@ -27,6 +27,7 @@ import { AdminAiConfig, AdminKamus, AdminToolsConfig } from "@/components/AdminT
 import { AdminR2Config } from "@/components/AdminR2Config";
 import { AdminMateriList } from "@/components/AdminMateriList";
 import { AdminBeranda } from "@/components/AdminNovelsSections";
+import { AdminTentangKami } from "@/components/AdminTentangKami";
 import { LogoMark, LogoWordmark } from "@/components/Logo";
 import { authFetch, fetchMe } from "@/lib/api";
 import { imageStorageErrorMessage } from "@/lib/chapterImage";
@@ -713,6 +714,7 @@ type PanelId =
   | "tools"
   | "ai"
   | "beranda"
+  | "tentang-kami"
   | "email"
   | "member"
   | "pengajuan"
@@ -730,6 +732,7 @@ const NAV: { id: PanelId; label: string; icon: string }[] = [
   { id: "tools", label: "Atur Tools", icon: "M14.7 6.3a4 4 0 0 0-5.4 5L3 17.6V21h3.4l6.3-6.3a4 4 0 0 0 5-5.4l-2.8 2.8-2.1-.7-.7-2.1z" },
   { id: "ai", label: "Konfigurasi AI", icon: "M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" },
   { id: "beranda", label: "Beranda", icon: "M4 11l8-7 8 7M6 9v11h12V9" },
+  { id: "tentang-kami", label: "Tentang Kami", icon: "M12 21s-7-4.6-9.3-9A5.4 5.4 0 0 1 12 6.2 5.4 5.4 0 0 1 21.3 12C19 16.4 12 21 12 21z" },
   { id: "email", label: "Email", icon: "M4 6h16v12H4zM4 7l8 6 8-6" },
   { id: "member", label: "Member", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20c1.5-3.5 4-5 7-5s5.5 1.5 7 5" },
   { id: "pengajuan", label: "Pengajuan", icon: "M5 5h14v11H9l-4 4z" },
@@ -1130,6 +1133,7 @@ export function AdminBankData() {
               </div>
             ) : null}
             {izinSiap && panel === "beranda" ? <AdminBeranda /> : null}
+            {izinSiap && panel === "tentang-kami" ? <AdminTentangKami /> : null}
             {izinSiap && panel === "email" ? <AdminEmail /> : null}
 
             {izinSiap && seksiAktif ? (

@@ -729,16 +729,112 @@ export async function deleteBibleEntry(slug: string, id: string): Promise<void> 
 }
 
 // ---------------------------------------------------------------------------
-// Private document pages (outline / structure / notes, 2026-12-13)
+// Halaman Tokoh per karya (Rizieq, 2026-12-29; API final)
+//   GET/POST        /api/v1/author/novels/{slug}/characters?q=
+//   GET/PATCH/DELETE /api/v1/author/novels/{slug}/characters/{id}
+// Entri tokoh yang sama dengan Tokoh & Kata kind "character"
+// (token mention [[bible:id|nama]] tetap), hanya jalurnya
+// khusus tokoh. Amplop respons diterima toleran
+// ({characters}/{entries}/array, {character}/{entry}/objek).
+// ---------------------------------------------------------------------------
+
+function charactersPath(slug: string, id?: string): string {
+  const base = `/api/v1/author/novels/${encodeURIComponent(slug)}/characters`;
+  return id === undefined ? base : `${base}/${encodeURIComponent(id)}`;
+}
+
+function toCharacterEntry(raw: unknown): BibleEntry {
+  const entry = toBibleEntry((raw ?? {}) as ApiBibleEntry);
+  return { ...entry, kind: "character" };
+}
+
+function characterListFrom(data: unknown): BibleEntry[] {
+  if (Array.isArray(data)) return data.map(toCharacterEntry);
+  const root = (data ?? {}) as Record<string, unknown>;
+  const rows = Array.isArray(root.characters)
+    ? root.characters
+    : Array.isArray(root.entries)
+      ? root.entries
+      : Array.isArray(root.items)
+        ? root.items
+        : [];
+  return rows.map(toCharacterEntry).filter((entry) => entry.id);
+}
+
+function characterFrom(data: unknown): BibleEntry {
+  const root = (data ?? {}) as Record<string, unknown>;
+  return toCharacterEntry(root.character ?? root.entry ?? root);
+}
+
+export async function fetchCharacters(
+  slug: string,
+  q = "",
+): Promise<BibleEntry[]> {
+  const query = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
+  const data = await authFetch<unknown>(`${charactersPath(slug)}${query}`);
+  return characterListFrom(data);
+}
+
+export async function createCharacter(
+  slug: string,
+  input: { name: string; summary: string; details: string },
+): Promise<BibleEntry> {
+  const data = await authFetch<unknown>(charactersPath(slug), {
+    method: "POST",
+    body: JSON.stringify({
+      kind: "character",
+      name: input.name.trim(),
+      summary: input.summary.trim(),
+      details: input.details.trim(),
+    }),
+  });
+  return characterFrom(data);
+}
+
+export async function patchCharacter(
+  slug: string,
+  id: string,
+  input: { name: string; summary: string; details: string },
+): Promise<BibleEntry> {
+  const data = await authFetch<unknown>(charactersPath(slug, id), {
+    method: "PATCH",
+    body: JSON.stringify({
+      name: input.name.trim(),
+      summary: input.summary.trim(),
+      details: input.details.trim(),
+    }),
+  });
+  return characterFrom(data);
+}
+
+export async function deleteCharacter(
+  slug: string,
+  id: string,
+): Promise<void> {
+  await authFetch<void>(charactersPath(slug, id), { method: "DELETE" });
+}
+
+// ---------------------------------------------------------------------------
+// Private document pages (outline / structure / notes /
+// worldbuilding, 2026-12-13 + 2026-12-29)
 //   GET/POST   /api/v1/author/novels/{slug}/documents      -> {documents}
 //   GET/PATCH/DELETE /api/v1/author/novels/{slug}/documents/{id}
 // Chapters remain the only publishable units; documents are private
 // author pages edited on the same surface, never shown to readers.
 // ---------------------------------------------------------------------------
 
-export type DocumentKind = "outline" | "structure" | "notes";
+export type DocumentKind =
+  | "outline"
+  | "structure"
+  | "notes"
+  | "worldbuilding";
 
-export const DOCUMENT_KINDS: DocumentKind[] = ["outline", "structure", "notes"];
+export const DOCUMENT_KINDS: DocumentKind[] = [
+  "outline",
+  "structure",
+  "worldbuilding",
+  "notes",
+];
 
 export interface NovelDocument {
   id: string;
@@ -813,7 +909,9 @@ export async function createDocument(
             ? "Struktur Konflik"
             : input.kind === "outline"
               ? "Outline"
-              : "Catatan"),
+              : input.kind === "worldbuilding"
+                ? "Worldbuilding"
+                : "Catatan"),
         body: input.body ?? "",
       }),
     },

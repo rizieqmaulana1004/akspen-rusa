@@ -3623,6 +3623,9 @@ export interface AppNotification {
     novel_title?: string;
     novel_slug?: string;
     chapter_number?: number;
+    // Bab baru penulis yang diikuti (author_new_chapter).
+    chapter_title?: string;
+    author_name?: string;
     // Staff-action notifications (abuse/plagiarism decisions).
     message?: string;
     reason?: string;

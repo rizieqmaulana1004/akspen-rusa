@@ -121,3 +121,35 @@ test("kind AKSPEN: komentar materi, praktik terkirim, praktik dinilai", () => {
     "/praktik",
   );
 });
+
+test("bab baru penulis diikuti mendarat di bab AKSPEN dari payload", () => {
+  assert.equal(
+    notificationHref({
+      kind: "akspen_chapter_new",
+      href: "/novel/hujan/chapter/5",
+      payload: { actor_name: "Sari", novel_title: "Hujan", chapter_number: 5, chapter_title: "Pulang" },
+    }),
+    "/novel/hujan/chapter/5",
+  );
+  assert.equal(
+    notificationHref({
+      kind: "author_new_chapter",
+      href: "",
+      payload: { novel_slug: "hujan" },
+    }),
+    "/novel/hujan",
+  );
+  // Href di luar pola bab novel persis tidak di-whitelist.
+  for (const href of [
+    "/novel/hujan",
+    "/novel/hujan/chapter/5?x=1",
+    "/novel/hujan/chapter/abc",
+    "https://contoh.invalid/novel/hujan/chapter/5",
+  ]) {
+    assert.equal(
+      notificationHref({ kind: "akspen_chapter_new", href, payload: {} }),
+      "/",
+      href,
+    );
+  }
+});

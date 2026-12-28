@@ -119,12 +119,16 @@ import {
 } from "@/lib/resumePosition";
 import { starterGraph } from "@/lib/conflictGraph";
 import {
+  WORLDBUILDING_TABS,
   parseStructuredDoc,
   serializeStructuredDoc,
   structuredWordCount,
   templateForKind,
   type StructuredDoc,
+  type WorldbuildingTab,
 } from "@/lib/documentFormats";
+import { WorldbuildingEditor } from "@/components/WorldbuildingEditor";
+import { CharacterPage } from "@/components/CharacterPage";
 import { autoPairDecision } from "@/lib/autoPair";
 import { createEditorHistory } from "@/lib/editorHistory";
 import { isMenuNavKey, nextMenuIndex } from "@/lib/menuNav";
@@ -245,11 +249,14 @@ import {
   DOCUMENT_KINDS,
   createBibleEntry,
   createChapter,
+  createCharacter,
   createDocument,
   deleteBibleEntry,
   deleteChapter,
+  deleteCharacter,
   deleteDocument,
   fetchBible,
+  fetchCharacters,
   fetchDocument,
   fetchDocuments,
   fetchGuestNovelDetail,
@@ -258,6 +265,7 @@ import {
   fetchStudioChapters,
   patchBibleEntry,
   patchChapter,
+  patchCharacter,
   discardPendingEdit,
   patchDocument,
   type BibleEntry,
@@ -317,13 +325,14 @@ interface WriteEditorClientProps {
   slug: string;
   /**
    * Chapter number as string, "new" (blank page + type-picker popup),
-   * or "doc-<uuid>" (private outline/structure/notes document).
+   * "doc-<uuid>" (private outline/structure/worldbuilding/notes
+   * document), or "tokoh" (halaman daftar Tokoh per karya).
    */
   chapterParam: string;
 }
 
 /** What the open page is. "blank" = new page awaiting the picker. */
-type PageKind = "blank" | "chapter" | "document";
+type PageKind = "blank" | "chapter" | "document" | "characters";
 
 interface ChapterSettings {
   isLocked: boolean;
@@ -394,6 +403,8 @@ function documentKindLabel(t: Dict, kind: DocumentKind): string {
       return t.wrDocOutline;
     case "structure":
       return t.wrDocStructure;
+    case "worldbuilding":
+      return t.wrDocWorldbuilding;
     case "notes":
       return t.wrDocNotes;
   }
@@ -691,6 +702,26 @@ function structuredPreviewText(doc: StructuredDoc, t: Dict): string {
       lines.push(
         `${titleOf.get(e.from) ?? "?"} — ${e.label} → ${titleOf.get(e.to) ?? "?"}`,
       );
+    }
+    return lines.join("\n");
+  }
+  if (doc.format === "worldbuilding-v1") {
+    const tabLabel: Record<WorldbuildingTab, string> = {
+      characters: "Tokoh",
+      places: "Tempat",
+      timeline: "Timeline",
+      glossary: "Glosarium",
+      maps: "Peta",
+    };
+    for (const tab of WORLDBUILDING_TABS) {
+      for (const item of doc[tab]) {
+        push(
+          `${tabLabel[tab]}: ${item.name.trim() || "-"}`,
+          [item.when, item.note, item.link]
+            .filter((v) => v.trim())
+            .join("\n"),
+        );
+      }
     }
     return lines.join("\n");
   }
@@ -2603,9 +2634,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const [pageKind, setPageKind] = useState<PageKind>(
     chapterParam === "new"
       ? "blank"
-      : chapterParam.startsWith("doc-")
-        ? "document"
-        : "chapter",
+      : chapterParam === "tokoh"
+        ? "characters"
+        : chapterParam.startsWith("doc-")
+          ? "document"
+          : "chapter",
   );
   const [documentId, setDocumentId] = useState<string | null>(null);
   const [documentKind, setDocumentKind] = useState<DocumentKind>("notes");
@@ -3029,9 +3062,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const cleanTitle = stripChapterTitlePrefix(title);
   const isPlaceholderTitle = PLACEHOLDER_TITLES.includes(cleanTitle);
   const headingPreview =
-    pageKind === "document"
-      ? title.trim() || documentKindLabel(t, documentKind)
-      : pageKind === "blank"
+    pageKind === "characters"
+      ? t.wrBibleKindCharacter
+      : pageKind === "document"
+        ? title.trim() || documentKindLabel(t, documentKind)
+        : pageKind === "blank"
         ? t.wrNewPageTitle
         : formatChapterTitle(
             label,
@@ -3357,12 +3392,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     setSaveError(null);
     setTitleError(false);
     const isNew = chapterParam === "new";
+    const isCharacters = chapterParam === "tokoh";
     const docId = chapterParam.startsWith("doc-")
       ? chapterParam.slice(4)
       : null;
     const num =
-      isNew || docId !== null ? null : Number.parseInt(chapterParam, 10);
-    if (!isNew && docId === null && (!num || num < 1)) {
+      isNew || isCharacters || docId !== null
+        ? null
+        : Number.parseInt(chapterParam, 10);
+    if (!isNew && !isCharacters && docId === null && (!num || num < 1)) {
       settleLoad(key, "error");
       return;
     }
@@ -3379,6 +3417,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       );
     const novelsResP = settled(fetchMyNovels());
     const bibleResP = settled(fetchBible(slug));
+    // Halaman Tokoh: daftar tokoh dari endpoint characters
+    // final, digabung dedupe id ke bibleEntries (sumber @).
+    const charactersResP = settled(fetchCharacters(slug));
     const documentsResP = settled(fetchDocuments(slug));
     const [chaptersRes, chapterRes, documentRes] = await Promise.all([
       settled(fetchStudioChapters(slug)),
@@ -3389,8 +3430,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         docId !== null ? fetchDocument(slug, docId) : Promise.resolve(null),
       ),
     ]);
-    void Promise.all([novelsResP, bibleResP, documentsResP]).then(
-      ([novelsRes, bibleRes, documentsRes]) => {
+    void Promise.all([
+      novelsResP,
+      bibleResP,
+      charactersResP,
+      documentsResP,
+    ]).then(
+      ([novelsRes, bibleRes, charactersRes, documentsRes]) => {
         if (
           generation !== loadGenerationRef.current ||
           userIdRef.current !== forUserId ||
@@ -3403,8 +3449,22 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           const novel = novelsRes.value.find((n) => n.slug === slug);
           setNovelTitle(novel ? novel.title : prettifySlug(slug));
         }
-        if (bibleRes.status === "fulfilled") {
-          setBibleEntries(bibleRes.value);
+        if (
+          bibleRes.status === "fulfilled" ||
+          charactersRes.status === "fulfilled"
+        ) {
+          // Tokoh dari endpoint characters menang per id;
+          // Kata/Istilah + tokoh lama dari bible tetap ikut.
+          const byId = new Map<string, BibleEntry>();
+          if (bibleRes.status === "fulfilled") {
+            for (const entry of bibleRes.value) byId.set(entry.id, entry);
+          }
+          if (charactersRes.status === "fulfilled") {
+            for (const entry of charactersRes.value) {
+              byId.set(entry.id, entry);
+            }
+          }
+          setBibleEntries([...byId.values()]);
           setBibleError(false);
         } else {
           setBibleEntries([]);
@@ -3489,9 +3549,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       ? pendingNewChapterRef.current
         ? "chapter"
         : "blank"
-      : docId !== null
-        ? "document"
-        : "chapter";
+      : isCharacters
+        ? "characters"
+        : docId !== null
+          ? "document"
+          : "chapter";
     pendingNewChapterRef.current = false;
     let loadedDocumentKind: DocumentKind = "notes";
     if (docId !== null) {
@@ -3509,7 +3571,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       const doc = documentRes.value;
       loadedTitle = doc.title;
       loadedDocumentKind = doc.kind;
-      if (doc.kind === "outline" || doc.kind === "structure") {
+      if (
+        doc.kind === "outline" ||
+        doc.kind === "structure" ||
+        doc.kind === "worldbuilding"
+      ) {
         const parsed = parseStructuredDoc(doc.kind, doc.body);
         setStructuredDoc(parsed);
         structuredDocRef.current = parsed;
@@ -3551,6 +3617,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       loadedNumber = chapter.number;
       loadedHasPendingEdit = chapter.hasPendingEdit;
     } else {
+      // Halaman Tokoh: daftar dari bibleEntries (dimuat
+      // sekunder di atas), tidak ada body/judul bab.
+      if (isCharacters) loadedTitle = "Tokoh";
       chapterIdRef.current = null;
       baseUpdatedAtRef.current = null;
       loadedNumber = chaptersFailed
@@ -3615,8 +3684,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       });
     };
     // Local backup differing from the server copy = unsaved work.
-    // (Chapters only; documents autosave straight to the server.)
-    if (loadedPageKind === "document") {
+    // (Chapters only; documents autosave straight to the server,
+    // halaman Tokoh CRUD langsung ke bible API.)
+    if (loadedPageKind === "document" || loadedPageKind === "characters") {
       settleLoad(key, "ready");
       scrollTopOnOpen();
       return;
@@ -4098,6 +4168,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         pageIdentityRef.current === saveIdentity;
       const snap = snapshotRef.current;
       if (snap.pageKind === "blank") return false;
+      // Halaman Tokoh: CRUD langsung ke bible API, tidak ada
+      // body halaman yang diautosave.
+      if (snap.pageKind === "characters") {
+        dirtyRef.current = false;
+        return true;
+      }
       if (snap.pageKind === "document") {
         // Private document: same autosave rhythm, never publishable.
         if (!snap.documentId) return false;
@@ -5428,6 +5504,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         setSidebarOpen(false);
         return;
       }
+      if (target === "tokoh" && pageKindRef.current === "characters") {
+        setSidebarOpen(false);
+        return;
+      }
       if (target === "new" && pageKindRef.current === "blank") {
         setSidebarOpen(false);
         setPickerOverlay(false);
@@ -5447,9 +5527,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       setNavPending(
         target === "new"
           ? t.wrNewPageTitle
-          : typeof target === "number"
-            ? `${label} ${target}`
-            : t.wrDocuments,
+          : target === "tokoh"
+            ? t.wrBibleKindCharacter
+            : typeof target === "number"
+              ? `${label} ${target}`
+              : t.wrDocuments,
       );
       const ok = await flushSave();
       if (!ok) {
@@ -5553,12 +5635,32 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         return;
       }
       if (choice === "character") {
-        // Blank-page origin returns after saving; overlay origin
-        // simply stays in the editor.
-        pickerBibleReturnRef.current = !pickerOverlay;
-        setPickerOpen(false);
-        setPickerOverlay(false);
-        openBibleForm({ kind: choice });
+        // Tokoh = halaman daftar tokoh per karya (Rizieq,
+        // 2026-12-29), bukan form satu tokoh lagi. Simpan
+        // halaman sekarang dulu, lalu buka halaman Tokoh;
+        // datanya entri Tokoh & Kata kind character yang sama.
+        if (chapterParam === "tokoh") {
+          setPickerOpen(false);
+          setPickerOverlay(false);
+          return;
+        }
+        setPickerBusy(true);
+        setPickerError(null);
+        try {
+          if (dirtyRef.current) {
+            const ok = await saveNow({ manual: true });
+            if (!ok) {
+              setPickerError(t.wrSaveError);
+              return;
+            }
+          }
+          setPickerOpen(false);
+          setPickerOverlay(false);
+          setNavPending(t.wrBibleKindCharacter);
+          router.push(localizedHref(`/studio/write/${slug}/tokoh`));
+        } finally {
+          setPickerBusy(false);
+        }
         return;
       }
       setPickerBusy(true);
@@ -5580,8 +5682,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         }
       }
       try {
-        // Outline goes through the guided wizard above; here only
-        // Struktur Konflik (starter graph) and Catatan (free text).
+        // Outline goes through the guided wizard above; here
+        // Struktur Konflik (starter graph), Worldbuilding
+        // (tab kosong), and Catatan (free text).
         const template =
           choice === "structure"
             ? {
@@ -5592,7 +5695,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   revelation: t.wrGraphStarterRevelation,
                 }),
               }
-            : null;
+            : choice === "worldbuilding"
+              ? templateForKind("worldbuilding")
+              : null;
         const doc = await createDocument(slug, {
           kind: choice,
           title: documentKindLabel(t, choice),
@@ -6564,8 +6669,19 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const mentionOptions = useMemo((): ({ type: "entry"; entry: BibleEntry } | { type: "create"; name: string; kind: BibleKind })[] => {
     if (!menu || menu.kind !== "mention") return [];
     const q = menu.query.toLowerCase();
+    // @ memanggil daftar tokoh halaman Tokoh duluan (Rizieq,
+    // 2026-12-29), Kata/Istilah Tokoh & Kata tetap ikut di
+    // bawahnya supaya data lama tidak rusak. Pilih = nama
+    // tokoh tersisip sebagai token di teks bab.
     const matches: ({ type: "entry"; entry: BibleEntry } | { type: "create"; name: string; kind: BibleKind })[] =
-      bibleEntries
+      [...bibleEntries]
+        .sort((a, b) =>
+          a.kind === b.kind
+            ? a.name.localeCompare(b.name, "id")
+            : a.kind === "character"
+              ? -1
+              : 1,
+        )
         .filter((entry) => !q || entry.name.toLowerCase().includes(q))
         .slice(0, 8)
         .map((entry) => ({ type: "entry" as const, entry }));
@@ -9727,10 +9843,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       );
     }
     if (!pinnedDoc) return null;
-    if (pinnedDoc.kind === "outline" || pinnedDoc.kind === "structure") {
+    if (
+      pinnedDoc.kind === "outline" ||
+      pinnedDoc.kind === "structure" ||
+      pinnedDoc.kind === "worldbuilding"
+    ) {
       const parsed = parseStructuredDoc(pinnedDoc.kind, pinnedDoc.body);
       return parsed.format === "outline-v1" ? (
         <PinnedOutline doc={parsed} t={t} cs={cs} currentChapter={chapterNumber} />
+      ) : parsed.format === "worldbuilding-v1" ? (
+        <WorldbuildingEditor doc={parsed} readOnly />
       ) : (
         <PinnedGraph doc={parsed} t={t} cs={cs} />
       );
@@ -9979,11 +10101,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               >
                 {pageKind === "document"
                   ? documentKindLabel(t, documentKind)
-                  : pageKind === "blank"
-                    ? t.wrNewPageTitle
-                    : activePubStatus
-                      ? akspenStatusLabel(activePubStatus, lang)
-                      : ""}
+                  : pageKind === "characters"
+                    ? t.wrBibleKindCharacter
+                    : pageKind === "blank"
+                      ? t.wrNewPageTitle
+                      : activePubStatus
+                        ? akspenStatusLabel(activePubStatus, lang)
+                        : ""}
               </span>
             )}
           </div>
@@ -10410,7 +10534,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           Exception: Struktur Konflik — a "0 kata" bar over a
           full-screen canvas is pure waste (Maulana 2026-12-16);
           its count stays in the ⋯ menu footer. */}
-      {!isStructureDoc && !focusMode && (
+      {!isStructureDoc && !focusMode && pageKind !== "characters" && (
       <div className="z-20 mx-3 mt-1.5 flex shrink-0 items-center gap-3 rounded-full bg-white/70 px-4 py-1.5 backdrop-blur dark:bg-graphite/70 text-xs font-semibold text-ink/65 dark:text-white/65 sm:px-4">
         <span role="status" className="min-w-0 truncate tabular-nums">
           {`${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words}${
@@ -10446,7 +10570,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         {/* Left icon rail (bottom bar on small screens). Struktur
             Konflik has no text formatting — full-screen canvas,
             only its floating graph toolbar over it. */}
-        {!focusMode && !isStructureDoc && (
+        {!focusMode && !isStructureDoc && pageKind !== "characters" && (
           <nav
             aria-label={selectedBox ? t.wrBoxToolbar : t.wrShortcuts}
             className="z-30 my-auto ml-2 flex max-h-[calc(100%-1rem)] min-h-0 w-11 shrink-0 flex-col items-center gap-0 overflow-y-auto overflow-x-hidden overscroll-contain rounded-full border border-ice-deep/10 bg-white/85 px-1 py-2 shadow-lift backdrop-blur [scrollbar-width:none] dark:border-white/10 dark:bg-graphite/85 max-sm:hidden [@media(max-height:640px)]:py-1 [&::-webkit-scrollbar]:hidden"
@@ -10519,7 +10643,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         {/* Mobile symbol bar: every command reachable by tap, riding
             on top of the on-screen keyboard via visualViewport
             (keyboardInset), safe-area aware. Desktop uses the rail. */}
-        {!focusMode && !isStructureDoc && (
+        {!focusMode && !isStructureDoc && pageKind !== "characters" && (
           <nav
             aria-label={selectedBox ? t.wrBoxToolbar : t.wrMobileBarLabel}
             inert={!(toolbarVisible || selectedBox)}
@@ -10949,6 +11073,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     {`${documentKindLabel(t, documentKind)} · ${t.wrDocPrivate}`}
                   </span>
                 )}
+                {pageKind === "characters" ? (
+                  <>
+                    <span className="inline-flex items-center rounded-full bg-ice-soft px-3 py-1 text-xs font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                      {`${t.wrBibleKindCharacter} · ${t.wrDocPrivate}`}
+                    </span>
+                    <h1 className="mt-2 font-display text-[22px] font-bold leading-tight tracking-tight text-navy dark:text-white sm:text-[26px]">
+                      {t.wrBibleKindCharacter}
+                    </h1>
+                  </>
+                ) : (
                 <input
                   ref={titleInputRef}
                   aria-label={t.wrDocTitlePlaceholder}
@@ -10972,6 +11106,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   }}
                   className="mt-2 w-full border-b-2 border-transparent bg-transparent px-0 font-display text-[22px] font-bold leading-tight tracking-tight text-navy outline-none transition placeholder:text-ink/30 focus:border-ice dark:text-white dark:placeholder:text-white/30 sm:text-[26px]"
                 />
+                )}
+                {pageKind !== "characters" && (
                 <p
                   role="status"
                   className="mt-2 hidden text-xs font-semibold text-ink/55 max-[560px]:block dark:text-white/55"
@@ -10980,6 +11116,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   {saveStatusText ? " · " : ""}
                   {`${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words}`}
                 </p>
+                )}
               </div>
             ) : (
             <div
@@ -11342,7 +11479,55 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               )}
             </div>
 
-            {structuredDoc && pageKind === "document" ? (
+            {pageKind === "characters" ? (
+              <div className="mt-8">
+                <CharacterPage
+                  entries={bibleEntries.filter(
+                    (entry) => entry.kind === "character",
+                  )}
+                  loadError={bibleError}
+                  onRetryLoad={() => {
+                    setBibleError(false);
+                    fetchCharacters(slug)
+                      .then((characters) =>
+                        setBibleEntries((prev) => {
+                          const byId = new Map(
+                            prev.map((entry) => [entry.id, entry]),
+                          );
+                          for (const entry of characters) {
+                            byId.set(entry.id, entry);
+                          }
+                          return [...byId.values()];
+                        }),
+                      )
+                      .catch(() => setBibleError(true));
+                  }}
+                  onSave={async (draft) => {
+                    const input = {
+                      name: draft.name,
+                      summary: draft.summary,
+                      details: draft.details,
+                    };
+                    const saved = draft.id
+                      ? await patchCharacter(slug, draft.id, input)
+                      : await createCharacter(slug, input);
+                    setBibleEntries((prev) =>
+                      draft.id
+                        ? prev.map((entry) =>
+                            entry.id === saved.id ? saved : entry,
+                          )
+                        : [...prev, saved],
+                    );
+                  }}
+                  onDelete={async (entry) => {
+                    await deleteCharacter(slug, entry.id);
+                    setBibleEntries((prev) =>
+                      prev.filter((e) => e.id !== entry.id),
+                    );
+                  }}
+                />
+              </div>
+            ) : structuredDoc && pageKind === "document" ? (
               <div
                 className={
                   structuredDoc.format === "structure-v1"
@@ -11625,6 +11810,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   { choice: "chapter" as const, icon: "§", label: t.wrPageChapter, desc: t.wrPageChapterDesc },
                   { choice: "outline" as const, icon: "≡", label: t.wrDocOutline, desc: t.wrDocOutlineDesc },
                   { choice: "structure" as const, icon: "⑂", label: t.wrDocStructure, desc: t.wrDocStructureDesc },
+                  { choice: "worldbuilding" as const, icon: "◎", label: t.wrDocWorldbuilding, desc: t.wrDocWorldbuildingDesc },
                   { choice: "notes" as const, icon: "✎", label: t.wrDocNotes, desc: t.wrDocNotesDesc },
                   { choice: "character" as const, icon: "☺", label: t.wrBibleKindCharacter, desc: t.wrDocCharacterDesc },
                 ]
@@ -11942,8 +12128,39 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 )}
               />
             )}
-            {documents.length > 0 && (
+            {(
               <div className="pt-5">
+                {/* Halaman Tokoh per karya: selalu ada, isinya
+                    daftar tokoh yang dipanggil @ di bab. */}
+                <div className="mb-4">
+                  <p className="px-2 pb-1 text-xs font-semibold leading-none text-ink/55 dark:text-white/55">
+                    {t.wrBibleKindCharacter}
+                  </p>
+                  <ul className="space-y-0.5">
+                    <li
+                      className={`flex items-center gap-1 rounded-2xl px-1 py-0.5 transition duration-200 ${
+                        pageKind === "characters"
+                          ? "bg-ice-soft/90 text-ice-deep shadow-sm dark:bg-ice/15 dark:text-ice-bright"
+                          : "text-ink/75 hover:bg-ink/[0.04] hover:text-ink dark:text-white/75 dark:hover:bg-white/[0.06] dark:hover:text-white"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        aria-current={
+                          pageKind === "characters" ? "true" : undefined
+                        }
+                        onClick={() => void goToPage("tokoh")}
+                        className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl px-2.5 py-2 text-left"
+                      >
+                        <span
+                          className={`min-w-0 flex-1 break-words text-sm leading-snug ${pageKind === "characters" ? "font-semibold" : "font-medium"}`}
+                        >
+                          {`${t.wrBibleKindCharacter}${bibleEntries.filter((e) => e.kind === "character").length > 0 ? ` (${bibleEntries.filter((e) => e.kind === "character").length})` : ""}`}
+                        </span>
+                      </button>
+                    </li>
+                  </ul>
+                </div>
                 {DOCUMENT_KINDS.map((kind) => {
                   const docs = documents.filter((d) => d.kind === kind);
                   if (docs.length === 0) return null;

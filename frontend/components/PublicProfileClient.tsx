@@ -16,6 +16,7 @@ import { ReportButton } from "@/components/ReportButton";
 import { ModalShell } from "@/components/ModalShell";
 import { AchievementsSection } from "@/components/AchievementsSection";
 import { AuthorNovelsSection } from "@/components/AkspenNovel";
+import { FollowAuthorButton } from "@/components/FollowAuthor";
 import { FramedAvatar, NameBadges } from "@/components/AchievementBadge";
 import { StateBlock } from "@/components/UiPrimitives";
 import { useAuth } from "@/lib/auth";
@@ -317,9 +318,11 @@ export function PublicProfileClient({ userId }: { userId: string }) {
         {/* Variant A (Rizieq, 2026-12-20), identical for own and
             other profiles: avatar overlaps the banner's bottom
             edge, then name / @username · role · joined / bio
-            stacked full-width, action row, stats. Only the
-            actions only for self (Ubah profil + Tools Belajar);
-            no Ikuti/follow button in AKSPEN RUSA. */}
+            stacked full-width, action row, stats. Self: Ubah
+            profil + Tools Belajar. Profil penulis lain: tombol
+            Ikuti/Mengikuti + jumlah pengikut (Rizieq,
+            2026-12-29; tombol follow hanya di sini, permukaan
+            lain cukup ikon orang+ di samping nama). */}
         <FramedAvatar summary={profile.achievements} className="-mt-[34px] ml-1 sm:-mt-10">
         {profile.avatarUrl && !avatarFailed ? (
           /* eslint-disable-next-line @next/next/no-img-element */
@@ -387,10 +390,19 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               {t.navToolsBelajar}
             </Link>
           </div>
-        ) : null}
+        ) : (
+          <div className="mt-3.5">
+            <FollowAuthorButton
+              authorId={profile.id}
+              authorName={profile.penName || profile.displayName}
+              initialFollowing={profile.isFollowing}
+              initialFollowerCount={profile.followerCount}
+            />
+          </div>
+        )}
         {/* Statistik belajar saja: lulus praktik, rating, badge
-            jalur materi, pencapaian. Tanpa pengikut/mengikuti,
-            novel/karya, dan suka (pivot belajar). */}
+            jalur materi, pencapaian. Jumlah pengikut tampil di
+            samping tombol Ikuti, bukan di grid ini. */}
         <dl className="mt-4 grid grid-cols-2 items-stretch gap-x-2 gap-y-3 border-y border-ink/10 py-3.5 text-center dark:border-white/10 min-[420px]:grid-cols-4 sm:gap-x-3">
           {[
             [profile.stats.practicePassed ?? 0, "Lulus Praktik"],

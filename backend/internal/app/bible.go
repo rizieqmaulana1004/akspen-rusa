@@ -15,6 +15,7 @@ package app
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -120,16 +121,50 @@ func validBibleFields(kind, name, summary, details string) bool {
 		utf8.RuneCountInString(details) <= 10000
 }
 
+// GET /author/novels/{slug}/bible — Tokoh & Kata satu karya.
+// Query opsional: ?kind=character|term, ?q=teks (cari nama/
+// ringkasan, untuk autocomplete @), ?limit=1..200 (default tanpa
+// batas, perilaku lama). Tanpa query = semua entri seperti dulu.
 func (s *server) listBibleEntries(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	kind := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("kind")))
+	if kind != "" {
+		kind = normalizeBibleKind(kind)
+		if !bibleKinds[kind] {
+			writeError(w, http.StatusBadRequest, "invalid_kind")
+			return
+		}
+	}
+	search := strings.TrimSpace(r.URL.Query().Get("q"))
+	if utf8.RuneCountInString(search) > 100 {
+		writeError(w, http.StatusBadRequest, "invalid_q")
+		return
+	}
+	limit := 0
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 1 {
+			writeError(w, http.StatusBadRequest, "invalid_limit")
+			return
+		}
+		limit = parsed
+		if limit > 200 {
+			limit = 200
+		}
+	}
 	novelID, _, ok := s.bibleNovel(w, r, u, chi.URLParam(r, "slug"))
 	if !ok {
 		return
 	}
+	likeSearch := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search)
 	rows, err := s.pool.Query(r.Context(),
 		`SELECT `+bibleEntryCols+` FROM bible_entries
 		  WHERE novel_id = $1
-		  ORDER BY kind, lower(name), created_at`, novelID)
+		    AND ($2 = '' OR kind = $2)
+		    AND ($3 = '' OR name ILIKE '%' || $3 || '%'
+		         OR summary ILIKE '%' || $3 || '%')
+		  ORDER BY kind, lower(name), created_at
+		  LIMIT NULLIF($4, 0)`, novelID, kind, likeSearch, limit)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -288,6 +323,263 @@ func (s *server) deleteBibleEntry(w http.ResponseWriter, r *http.Request) {
 	}
 	if tag.RowsAffected() == 0 {
 		writeError(w, http.StatusNotFound, "bible_entry_not_found")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// --- Tokoh per karya (000131) ----------------------------------------
+//
+// Daftar tokoh satu karya = bible_entries kind='character' yang
+// sama persis dengan Tokoh & Kata: tidak ada tabel baru, data
+// tokoh lama langsung tampil di sini dan sebaliknya, token
+// [[bible:<id>|<nama>]] di isi bab tetap menunjuk baris yang sama.
+// Endpoint khusus tokoh supaya Worldbuilding Studio + autocomplete
+// @ di editor bab tidak perlu menyaring kind sendiri. Authz dan
+// validasi sama dengan bible (owner/staff tulis, editor/translator
+// kontrak aktif baca saja, orang lain 403). Entri kind='term'
+// tidak pernah tampil/terubah lewat sini (404 character_not_found).
+
+// characterJSON adalah bibleEntry tokoh + token mention siap
+// sisip untuk autocomplete @.
+type characterJSON struct {
+	bibleEntry
+	Mention string `json:"mention"`
+}
+
+func toCharacterJSON(e bibleEntry) characterJSON {
+	// Nama token tidak boleh memecah format [[bible:id|nama]].
+	name := strings.NewReplacer("|", " ", "[", " ", "]", " ").Replace(e.Name)
+	return characterJSON{
+		bibleEntry: e,
+		Mention:    "[[bible:" + e.ID + "|" + strings.TrimSpace(name) + "]]",
+	}
+}
+
+// GET /author/novels/{slug}/characters — daftar tokoh karya,
+// urut nama. Query opsional ?q=teks (cari nama/ringkasan, buat
+// autocomplete @) dan ?limit=1..200 (default semua; autocomplete
+// biasanya limit=20).
+func (s *server) listCharacters(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	search := strings.TrimSpace(r.URL.Query().Get("q"))
+	if utf8.RuneCountInString(search) > 100 {
+		writeError(w, http.StatusBadRequest, "invalid_q")
+		return
+	}
+	limit := 0
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 1 {
+			writeError(w, http.StatusBadRequest, "invalid_limit")
+			return
+		}
+		limit = parsed
+		if limit > 200 {
+			limit = 200
+		}
+	}
+	novelID, _, ok := s.bibleNovel(w, r, u, chi.URLParam(r, "slug"))
+	if !ok {
+		return
+	}
+	likeSearch := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search)
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT `+bibleEntryCols+` FROM bible_entries
+		  WHERE novel_id = $1 AND kind = 'character'
+		    AND ($2 = '' OR name ILIKE '%' || $2 || '%'
+		         OR summary ILIKE '%' || $2 || '%')
+		  ORDER BY lower(name), created_at
+		  LIMIT NULLIF($3, 0)`, novelID, likeSearch, limit)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	characters := []characterJSON{}
+	for rows.Next() {
+		e, err := scanBibleEntry(rows)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		characters = append(characters, toCharacterJSON(e))
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"characters": characters})
+}
+
+// loadCharacter mengambil satu tokoh karya; entri term/karya lain
+// menjawab 404 character_not_found.
+func (s *server) loadCharacter(w http.ResponseWriter, r *http.Request, novelID, id string) (bibleEntry, bool) {
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "character_not_found")
+		return bibleEntry{}, false
+	}
+	entry, err := scanBibleEntry(s.pool.QueryRow(r.Context(),
+		`SELECT `+bibleEntryCols+` FROM bible_entries
+		  WHERE id = $1 AND novel_id = $2 AND kind = 'character'`,
+		id, novelID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "character_not_found")
+		return bibleEntry{}, false
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return bibleEntry{}, false
+	}
+	return entry, true
+}
+
+// GET /author/novels/{slug}/characters/{id}
+func (s *server) getCharacter(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	novelID, _, ok := s.bibleNovel(w, r, u, chi.URLParam(r, "slug"))
+	if !ok {
+		return
+	}
+	entry, ok := s.loadCharacter(w, r, novelID, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"character": toCharacterJSON(entry),
+	})
+}
+
+type createCharacterBody struct {
+	Name    string `json:"name"`
+	Summary string `json:"summary"`
+	Details string `json:"details"`
+}
+
+// POST /author/novels/{slug}/characters {name, summary?, details?}
+// Nama wajib 1..120, summary <=500, details <=10000 (sama bible).
+// Nama sama boleh (data lama pun boleh dobel; tidak ada unik baru).
+func (s *server) createCharacter(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body createCharacterBody
+	if !decodeStrict(w, r, &body, 65536, false) {
+		return
+	}
+	body.Name = strings.TrimSpace(body.Name)
+	body.Summary = strings.TrimSpace(body.Summary)
+	body.Details = strings.TrimSpace(body.Details)
+	if !validBibleFields("character", body.Name, body.Summary, body.Details) {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	novelID, ok := s.bibleWriteNovel(w, r, u, chi.URLParam(r, "slug"))
+	if !ok {
+		return
+	}
+	entry, err := scanBibleEntry(s.pool.QueryRow(r.Context(),
+		`INSERT INTO bible_entries
+		   (novel_id, kind, name, summary, details, created_by)
+		 VALUES ($1, 'character', $2, $3, $4, $5)
+		 RETURNING `+bibleEntryCols,
+		novelID, body.Name, body.Summary, body.Details, u.ID))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"character": toCharacterJSON(entry),
+	})
+}
+
+type patchCharacterBody struct {
+	Name    optional[string] `json:"name"`
+	Summary optional[string] `json:"summary"`
+	Details optional[string] `json:"details"`
+}
+
+// PATCH /author/novels/{slug}/characters/{id} — edit sebagian
+// field; kind tidak bisa diubah lewat sini (tokoh tetap tokoh).
+func (s *server) patchCharacter(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body patchCharacterBody
+	if !decodeStrict(w, r, &body, 65536, false) {
+		return
+	}
+	if !body.Name.Set && !body.Summary.Set && !body.Details.Set {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	for _, o := range []optional[string]{body.Name, body.Summary, body.Details} {
+		if o.Set && o.Value == nil {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+	}
+	novelID, ok := s.bibleWriteNovel(w, r, u, chi.URLParam(r, "slug"))
+	if !ok {
+		return
+	}
+	current, ok := s.loadCharacter(w, r, novelID, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	if body.Name.Set {
+		current.Name = strings.TrimSpace(*body.Name.Value)
+	}
+	if body.Summary.Set {
+		current.Summary = strings.TrimSpace(*body.Summary.Value)
+	}
+	if body.Details.Set {
+		current.Details = strings.TrimSpace(*body.Details.Value)
+	}
+	if !validBibleFields("character", current.Name, current.Summary, current.Details) {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	entry, err := scanBibleEntry(s.pool.QueryRow(r.Context(),
+		`UPDATE bible_entries
+		    SET name = $3, summary = $4, details = $5,
+		        updated_at = now()
+		  WHERE id = $1 AND novel_id = $2 AND kind = 'character'
+		  RETURNING `+bibleEntryCols,
+		current.ID, novelID, current.Name, current.Summary, current.Details))
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "character_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"character": toCharacterJSON(entry),
+	})
+}
+
+// DELETE /author/novels/{slug}/characters/{id} — hapus tokoh.
+// Token mention lama di isi bab jadi yatim (frontend menampilkannya
+// sebagai teks biasa, sama seperti hapus lewat Tokoh & Kata).
+func (s *server) deleteCharacter(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	novelID, ok := s.bibleWriteNovel(w, r, u, chi.URLParam(r, "slug"))
+	if !ok {
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "character_not_found")
+		return
+	}
+	tag, err := s.pool.Exec(r.Context(),
+		`DELETE FROM bible_entries
+		  WHERE id = $1 AND novel_id = $2 AND kind = 'character'`,
+		id, novelID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		writeError(w, http.StatusNotFound, "character_not_found")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

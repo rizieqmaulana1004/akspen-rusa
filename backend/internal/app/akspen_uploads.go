@@ -138,6 +138,8 @@ const uploadReferencedSQL = `(
               WHERE position(u.path in ac.pages::text) > 0)
   OR EXISTS (SELECT 1 FROM akspen_settings st
               WHERE position(u.path in st.value::text) > 0)
+  OR EXISTS (SELECT 1 FROM akspen_about_config ab
+              WHERE position(u.path in ab.content::text) > 0)
   OR EXISTS (SELECT 1 FROM content_moderation cm
               WHERE position(u.path in cm.snapshot::text) > 0)
 )`

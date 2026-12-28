@@ -2,8 +2,9 @@ package app
 
 // Private author document pages (Maulana, 2026-12-13): "+ Tambah"
 // opens a blank page, then a popup asks what it becomes — Bab
-// (chapter, the only publishable unit), Outline, Struktur Novel, or
-// Catatan. The latter three live here: edited on the same studio
+// (chapter, the only publishable unit), Outline, Struktur Novel,
+// Catatan, or Worldbuilding (000131). The latter four live here:
+// edited on the same studio
 // surface as chapters, autosaved the same way, listed in the sidebar
 // under Dokumen, and NEVER exposed to readers (no public route reads
 // this table).
@@ -25,6 +26,16 @@ import (
 
 var documentKinds = map[string]bool{
 	"outline": true, "structure": true, "notes": true,
+	"worldbuilding": true,
+}
+
+// worldbuildingSections adalah bagian terstruktur halaman
+// Worldbuilding (000131): Tokoh/Tempat/Timeline/Glosarium/Peta.
+// Tiap bagian array bebas (item objek bebas bentuknya, frontend
+// yang menentukan field-nya); backend hanya menjamin kelimanya
+// ada sebagai array dan format marker-nya worldbuilding-v1.
+var worldbuildingSections = []string{
+	"characters", "places", "timeline", "glossary", "maps",
 }
 
 // normalizeDocumentKind accepts the aliases older/alternate clients
@@ -48,6 +59,9 @@ func normalizeDocumentKind(raw string) string {
 		return "structure"
 	case "notes", "note", "catatan", "catatan-harian":
 		return "notes"
+	case "worldbuilding", "world-building", "pembangunan-dunia",
+		"dunia-cerita":
+		return "worldbuilding"
 	default:
 		return k
 	}
@@ -111,6 +125,9 @@ func validDocumentFields(kind, title, body string) bool {
 func normalizeDocumentBody(kind, body string) (string, bool) {
 	if kind == "notes" {
 		return sanitizeChapterBody(body), true
+	}
+	if kind == "worldbuilding" {
+		return normalizeWorldbuildingBody(body)
 	}
 	trimmed := strings.TrimSpace(strings.ReplaceAll(body, "\x00", ""))
 	if trimmed == "" {
@@ -193,16 +210,76 @@ func normalizeDocumentBody(kind, body string) (string, bool) {
 	return string(out), true
 }
 
+// normalizeWorldbuildingBody menormalkan isi halaman
+// Worldbuilding ke JSON terstruktur bebas:
+// {"format":"worldbuilding-v1","characters":[],"places":[],
+//
+//	"timeline":[],"glossary":[],"maps":[]}
+//
+// Aturan preservasi sama seperti outline/structure (P0-5, jangan
+// gagal hanya karena bentuk kiriman client): kosong -> starter
+// kosong; objek JSON -> marker distempel + bagian yang hilang
+// ditambah [] + kunci ekstra dipertahankan; array JSON ->
+// disimpan di "items"; teks bebas -> disimpan di "notes". Bagian
+// yang ada tapi bukan array ditolak (kontrak frontend jelas:
+// kelima bagian selalu array).
+func normalizeWorldbuildingBody(body string) (string, bool) {
+	trimmed := strings.TrimSpace(strings.ReplaceAll(body, "\x00", ""))
+	doc := map[string]any{"format": "worldbuilding-v1"}
+	for _, section := range worldbuildingSections {
+		doc[section] = []any{}
+	}
+	if trimmed == "" {
+		out, err := json.Marshal(doc)
+		return string(out), err == nil
+	}
+	var probe map[string]any
+	if err := json.Unmarshal([]byte(trimmed), &probe); err == nil {
+		for _, section := range worldbuildingSections {
+			if value, present := probe[section]; present {
+				if _, isArray := value.([]any); !isArray {
+					return "", false
+				}
+			} else {
+				probe[section] = []any{}
+			}
+		}
+		probe["format"] = "worldbuilding-v1"
+		out, err := json.Marshal(probe)
+		return string(out), err == nil
+	}
+	var items []any
+	if err := json.Unmarshal([]byte(trimmed), &items); err == nil {
+		doc["items"] = items
+		out, err := json.Marshal(doc)
+		return string(out), err == nil
+	}
+	doc["notes"] = trimmed
+	out, err := json.Marshal(doc)
+	return string(out), err == nil
+}
+
+// GET /author/novels/{slug}/documents — daftar halaman privat
+// (tanpa body). Query opsional ?kind=outline|structure|notes|
+// worldbuilding (alias label diterima) untuk tab per jenis.
 func (s *server) listDocuments(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	kind := ""
+	if raw := r.URL.Query().Get("kind"); raw != "" {
+		kind = normalizeDocumentKind(raw)
+		if !documentKinds[kind] {
+			writeError(w, http.StatusBadRequest, "invalid_kind")
+			return
+		}
+	}
 	novelID, _, ok := s.bibleNovel(w, r, u, chi.URLParam(r, "slug"))
 	if !ok {
 		return
 	}
 	rows, err := s.pool.Query(r.Context(),
 		`SELECT `+documentMetaCols+` FROM novel_documents
-		  WHERE novel_id = $1
-		  ORDER BY kind, updated_at DESC`, novelID)
+		  WHERE novel_id = $1 AND ($2 = '' OR kind = $2)
+		  ORDER BY kind, updated_at DESC`, novelID, kind)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -273,6 +350,8 @@ func (s *server) createDocument(w http.ResponseWriter, r *http.Request) {
 			body.Title = "Struktur Konflik"
 		case "notes":
 			body.Title = "Catatan"
+		case "worldbuilding":
+			body.Title = "Worldbuilding"
 		}
 	}
 	normalized, bodyOK := normalizeDocumentBody(body.Kind, string(body.Body))
@@ -357,12 +436,16 @@ func (s *server) patchDocument(w http.ResponseWriter, r *http.Request) {
 		}
 		current.Body = normalized
 	} else if body.Kind.Set {
-		// Kind changed without a new body: the stored body must fit
-		// the new kind's format.
-		if _, bodyOK := normalizeDocumentBody(current.Kind, current.Body); !bodyOK {
+		// Kind changed without a new body: the stored body is
+		// re-normalized into the new kind's format (e.g. notes ->
+		// worldbuilding keeps the text under "notes") instead of
+		// leaving a body that does not fit its kind.
+		normalized, bodyOK := normalizeDocumentBody(current.Kind, current.Body)
+		if !bodyOK {
 			writeError(w, http.StatusBadRequest, "invalid_body")
 			return
 		}
+		current.Body = normalized
 	}
 	if !validDocumentFields(current.Kind, current.Title, current.Body) {
 		writeError(w, http.StatusBadRequest, "invalid_body")

@@ -742,14 +742,14 @@ func (s *server) exportMyData(w http.ResponseWriter, r *http.Request) {
 		{"likes", `SELECT n.slug, n.title, nl.created_at AS liked_at
 		   FROM novel_likes nl JOIN novels n ON n.id = nl.novel_id
 		  WHERE nl.user_id = $1 ORDER BY nl.created_at LIMIT $2`},
-		{"following", `SELECT f.followed_id::text AS user_id,
+		{"following", `SELECT f.author_id::text AS user_id,
 		        ou.display_name, ou.username::text, f.created_at
-		   FROM user_follows f JOIN users ou ON ou.id = f.followed_id
+		   FROM follows f JOIN users ou ON ou.id = f.author_id
 		  WHERE f.follower_id = $1 ORDER BY f.created_at LIMIT $2`},
 		{"followers", `SELECT f.follower_id::text AS user_id,
 		        ou.display_name, ou.username::text, f.created_at
-		   FROM user_follows f JOIN users ou ON ou.id = f.follower_id
-		  WHERE f.followed_id = $1 ORDER BY f.created_at LIMIT $2`},
+		   FROM follows f JOIN users ou ON ou.id = f.follower_id
+		  WHERE f.author_id = $1 ORDER BY f.created_at LIMIT $2`},
 		{"comments", `SELECT n.slug, n.title, c.number AS chapter_number,
 		        cm.paragraph_index, cm.body, cm.created_at, cm.updated_at
 		   FROM comments cm
@@ -882,12 +882,21 @@ func (s *server) startScheduledReleaseNotifier() {
 			ctx, cancel := context.WithTimeout(
 				context.Background(), 2*time.Minute)
 			claimed, err := s.runScheduledReleaseNotify(ctx)
-			cancel()
 			if err != nil {
 				log.Printf("akspen-rusa: scheduled-release notify: %v", err)
 			} else if claimed > 0 {
 				log.Printf("akspen-rusa: scheduled-release notify: "+
 					"%d chapter(s) went live", claimed)
+			}
+			// Bab terjadwal AKSPEN yang jatuh tempo (000131):
+			// notifikasi bab baru ke pengikut penulis.
+			due, err := s.runAkspenDueChapterNotify(ctx)
+			cancel()
+			if err != nil {
+				log.Printf("akspen-rusa: akspen chapter notify: %v", err)
+			} else if due > 0 {
+				log.Printf("akspen-rusa: akspen chapter notify: "+
+					"%d chapter(s) due", due)
 			}
 			timer.Reset(time.Minute)
 		}

@@ -16,6 +16,7 @@ import {
   type StructuredDoc,
 } from "@/lib/documentFormats";
 import { ConflictGraphEditor } from "@/components/ConflictGraphEditor";
+import { WorldbuildingEditor } from "@/components/WorldbuildingEditor";
 
 interface Props {
   doc: StructuredDoc;
@@ -320,9 +321,13 @@ function OutlineForm({
 }
 
 export function StructuredDocEditor({ doc, t, onChange }: Props) {
-  // Outline = structured form; Struktur Konflik = node graph canvas.
+  // Outline = structured form; Struktur Konflik = node graph
+  // canvas; Worldbuilding = tab Tokoh/Tempat/Timeline/
+  // Glosarium/Peta inline di editor.
   return doc.format === "outline-v1" ? (
     <OutlineForm doc={doc} t={t} onChange={onChange} />
+  ) : doc.format === "worldbuilding-v1" ? (
+    <WorldbuildingEditor doc={doc} onChange={onChange} />
   ) : (
     <ConflictGraphEditor
       graph={doc.graph}

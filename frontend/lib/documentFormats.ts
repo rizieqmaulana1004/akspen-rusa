@@ -85,7 +85,74 @@ export type StructureBeatKey = (typeof STRUCTURE_BEATS)[number];
 
 export type { StructureGraphDoc as StructureDoc } from "./conflictGraph.ts";
 
-export type StructuredDoc = OutlineDoc | StructureGraphDoc;
+/* ---------- Worldbuilding (Rizieq, 2026-12-29) ----------
+   Halaman privat per karya, doc kind "worldbuilding" lewat
+   API dokumen privat yang sama. Isi disimpan JSON di body
+   dengan penanda format, sama seperti Kerangka/Struktur.
+   Lima tab: Tokoh, Tempat, Timeline, Glosarium, Peta; tiap
+   tab daftar item sederhana (nama + catatan, timeline +
+   waktu, peta + tautan/keterangan gambar). */
+
+export type WorldbuildingTab =
+  | "characters"
+  | "places"
+  | "timeline"
+  | "glossary"
+  | "maps";
+
+export const WORLDBUILDING_TABS: WorldbuildingTab[] = [
+  "characters",
+  "places",
+  "timeline",
+  "glossary",
+  "maps",
+];
+
+export interface WorldbuildingItem {
+  id: string;
+  /** Nama tokoh/tempat/istilah/peta, atau judul peristiwa. */
+  name: string;
+  /** Waktu/periode, hanya tab Timeline. */
+  when: string;
+  /** Catatan bebas; tab Glosarium = arti istilah. */
+  note: string;
+  /** Tautan/keterangan gambar peta, hanya tab Peta. */
+  link: string;
+}
+
+export interface WorldbuildingDoc {
+  format: "worldbuilding-v1";
+  characters: WorldbuildingItem[];
+  places: WorldbuildingItem[];
+  timeline: WorldbuildingItem[];
+  glossary: WorldbuildingItem[];
+  maps: WorldbuildingItem[];
+}
+
+export type StructuredDoc = OutlineDoc | StructureGraphDoc | WorldbuildingDoc;
+
+let worldItemSeq = 0;
+export function emptyWorldbuildingItem(): WorldbuildingItem {
+  worldItemSeq += 1;
+  return {
+    id: `w${Date.now().toString(36)}${worldItemSeq.toString(36)}`,
+    name: "",
+    when: "",
+    note: "",
+    link: "",
+  };
+}
+
+export function worldbuildingTemplate(): WorldbuildingDoc {
+  return {
+    format: "worldbuilding-v1",
+    characters: [],
+    places: [],
+    timeline: [],
+    glossary: [],
+    maps: [],
+  };
+}
 
 export function emptyOutlineCharacter(): OutlineCharacter {
   return { name: "", want: "", need: "", wound: "", arc: "" };
@@ -126,8 +193,14 @@ export function structureTemplate(): StructureGraphDoc {
   return { format: "structure-v1", graph: { nodes: [], edges: [] } };
 }
 
-export function templateForKind(kind: "outline" | "structure"): StructuredDoc {
-  return kind === "outline" ? outlineTemplate() : structureTemplate();
+export function templateForKind(
+  kind: "outline" | "structure" | "worldbuilding",
+): StructuredDoc {
+  return kind === "outline"
+    ? outlineTemplate()
+    : kind === "worldbuilding"
+      ? worldbuildingTemplate()
+      : structureTemplate();
 }
 
 function str(v: unknown): string {
@@ -152,7 +225,7 @@ function list<T>(v: unknown, map: (item: Record<string, unknown>) => T): T[] {
  * nothing the author wrote is silently dropped).
  */
 export function parseStructuredDoc(
-  kind: "outline" | "structure",
+  kind: "outline" | "structure" | "worldbuilding",
   body: string,
 ): StructuredDoc {
   const fallback = templateForKind(kind);
@@ -163,13 +236,37 @@ export function parseStructuredDoc(
     parsed = JSON.parse(text);
   } catch {
     if (fallback.format === "outline-v1") fallback.premise = body;
-    else
+    else if (fallback.format === "worldbuilding-v1") {
+      // Teks bebas lama tidak hilang: masuk catatan Tokoh.
+      fallback.characters = [{ ...emptyWorldbuildingItem(), note: body }];
+    } else
       fallback.graph.nodes = [
         { id: graphId("n"), type: "event", title: "", note: body, x: 40, y: 40 },
       ];
     return fallback;
   }
   const root = obj(parsed);
+  if (kind === "worldbuilding") {
+    if (root.format !== "worldbuilding-v1") return fallback;
+    const items = (value: unknown): WorldbuildingItem[] =>
+      list(value, (item) => ({
+        id: str(item.id) || emptyWorldbuildingItem().id,
+        name: str(item.name) || str(item.title),
+        when: str(item.when) || str(item.time),
+        note: str(item.note) || str(item.description) || str(item.meaning),
+        link: str(item.link) || str(item.url),
+      })).filter(
+        (item) => item.name || item.when || item.note || item.link,
+      );
+    return {
+      format: "worldbuilding-v1",
+      characters: items(root.characters),
+      places: items(root.places),
+      timeline: items(root.timeline),
+      glossary: items(root.glossary),
+      maps: items(root.maps),
+    };
+  }
   if (kind === "outline") {
     if (root.format !== "outline-v1") return fallback;
     const doc: OutlineDoc = {
@@ -249,6 +346,15 @@ export function structuredWordCount(doc: StructuredDoc): number {
     text.trim() ? text.trim().split(/\s+/).length : 0;
   if (doc.format === "structure-v1") {
     return graphWordCount(doc.graph);
+  }
+  if (doc.format === "worldbuilding-v1") {
+    let total = 0;
+    for (const tab of WORLDBUILDING_TABS) {
+      for (const item of doc[tab]) {
+        total += count(item.name) + count(item.when) + count(item.note);
+      }
+    }
+    return total;
   }
   let total =
     count(doc.logline) +

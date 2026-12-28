@@ -765,8 +765,8 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 	isFollowing := false
 	if viewer, signedIn := userFromContext(r.Context()); signedIn && viewer.ID != p.ID {
 		_ = s.pool.QueryRow(r.Context(),
-			`SELECT EXISTS (SELECT 1 FROM user_follows
-			                 WHERE follower_id = $1 AND followed_id = $2)`,
+			`SELECT EXISTS (SELECT 1 FROM follows
+			                 WHERE follower_id = $1 AND author_id = $2)`,
 			viewer.ID, p.ID).Scan(&isFollowing)
 	}
 	// Badge ujian materi AKSPEN (000101): satu per klasifikasi,

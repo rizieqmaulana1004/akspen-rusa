@@ -118,6 +118,8 @@ export const AKSPEN_PANEL_PERMISSIONS: Record<string, string[]> = {
   novel: ["content_moderation"],
   "jalur-badge": ["badges_manage"],
   beranda: ["hero_manage"],
+  // Tentang Kami dinamis (000132): izin bidang Beranda yang sama.
+  "tentang-kami": ["hero_manage"],
   email: ["email_manage"],
   member: ["users_list"],
   pengajuan: ["bank_manage"],
@@ -166,7 +168,7 @@ export const AKSPEN_ADMIN_BIDANG: AdminBidang[] = [
   { id: "ujian", label: "Ujian & Praktik", keterangan: "Soal tes, praktik, dan antrean penilaian praktik.", keys: ["exams_manage"] },
   { id: "badge", label: "Badge", keterangan: "Jalur badge belajar.", keys: ["badges_manage"] },
   { id: "dashboard", label: "Dashboard", keterangan: "Ringkasan pantau member, copas, dan bot.", keys: ["dashboard_read"] },
-  { id: "beranda", label: "Beranda", keterangan: "Hero dan section halaman Beranda.", keys: ["hero_manage"] },
+  { id: "beranda", label: "Beranda", keterangan: "Hero dan section halaman Beranda, serta isi halaman Tentang Kami.", keys: ["hero_manage"] },
   { id: "ai", label: "Konfigurasi AI", keterangan: "Hanya Super User, tidak bisa diberikan ke Admin.", keys: [] },
 ];
 

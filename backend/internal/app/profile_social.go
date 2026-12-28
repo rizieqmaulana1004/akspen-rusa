@@ -65,8 +65,8 @@ func (s *server) loadProfileStats(ctx context.Context, userID string) (profileSt
 	var stats profileStats
 	err := s.pool.QueryRow(ctx, `
 		SELECT
-		  (SELECT COUNT(*) FROM user_follows WHERE followed_id = $1),
-		  (SELECT COUNT(*) FROM user_follows WHERE follower_id = $1),
+		  (SELECT COUNT(*) FROM follows WHERE author_id = $1),
+		  (SELECT COUNT(*) FROM follows WHERE follower_id = $1),
 		  (SELECT COUNT(*) FROM novel_likes nl
 		     JOIN novels n ON n.id = nl.novel_id
 		    WHERE n.author_id = $1 AND n.deleted_at IS NULL
@@ -213,7 +213,7 @@ func (s *server) followUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := s.pool.Exec(r.Context(), `
-		INSERT INTO user_follows (follower_id, followed_id)
+		INSERT INTO follows (follower_id, author_id)
 		VALUES ($1, $2) ON CONFLICT DO NOTHING`, u.ID, targetID); err != nil {
 		s.serverError(w, err)
 		return
@@ -229,8 +229,8 @@ func (s *server) unfollowUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := s.pool.Exec(r.Context(), `
-		DELETE FROM user_follows
-		 WHERE follower_id = $1 AND followed_id = $2`, u.ID, targetID); err != nil {
+		DELETE FROM follows
+		 WHERE follower_id = $1 AND author_id = $2`, u.ID, targetID); err != nil {
 		s.serverError(w, err)
 		return
 	}

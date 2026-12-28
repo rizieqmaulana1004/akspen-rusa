@@ -21,6 +21,7 @@ import {
   type ReactNode,
 } from "react";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { FollowAuthorIcon } from "@/components/FollowAuthor";
 import { ModalShell } from "@/components/ModalShell";
 import { NovelCover } from "@/components/NovelCover";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -236,8 +237,10 @@ export function AkspenNovelCard({
   // Card persis Novelovia: framed card, cover 2:3 (18+ kiri atas,
   // rating pill kanan atas selalu tampil, peringkat kiri bawah
   // bila ada, status pill kanan bawah), judul maks 2 baris zona
-  // tetap, penulis · genre, suka kiri / dibaca kanan. Jumlah
-  // bab tidak ditampilkan di card.
+  // tetap, penulis · genre + ikon orang+ ikuti penulis di
+  // samping nama (Rizieq, 2026-12-29; di luar tautan card
+  // supaya tombol tidak nested di dalam link), suka kiri /
+  // dibaca kanan. Jumlah bab tidak ditampilkan di card.
   const rating =
     novel.ratingCount > 0 && novel.ratingAvg > 0
       ? novel.ratingAvg.toLocaleString("id-ID", {
@@ -251,7 +254,7 @@ export function AkspenNovelCard({
       <Link
         href={`/novel/${encodeURIComponent(novel.slug)}`}
         aria-label={`${novel.title}${novel.isAdult ? " (18+)" : ""}${rank !== undefined ? `, #${rank}` : ""}, ${statusLabel}, rating ${rating}, ${formatCompactCount(novel.readsCount)} dibaca, ${formatCompactCount(novel.likesCount)} suka — lihat detail`}
-        className="flex w-full flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ice"
+        className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ice"
       >
         <span className="relative block overflow-hidden">
           <NovelCover
@@ -296,28 +299,43 @@ export function AkspenNovelCard({
             {statusLabel}
           </span>
         </span>
-        <span className="flex flex-1 flex-col px-3 pb-3 pt-2.5">
-          <span className="line-clamp-2 min-h-[2.625rem] break-words text-[15px] font-semibold leading-snug text-ink dark:text-white">
-            {novel.title}
-          </span>
-          <span className="mt-0.5 block truncate text-[12px] leading-snug text-ink/55 dark:text-white/55">
+      </Link>
+      <div className="flex flex-1 flex-col px-3 pb-3 pt-2.5">
+        <Link
+          href={`/novel/${encodeURIComponent(novel.slug)}`}
+          tabIndex={-1}
+          aria-hidden="true"
+          className="line-clamp-2 min-h-[2.625rem] break-words text-[15px] font-semibold leading-snug text-ink dark:text-white"
+        >
+          {novel.title}
+        </Link>
+        <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+          <span className="min-w-0 truncate text-[12px] leading-snug text-ink/55 dark:text-white/55">
             {novel.author.displayName}
             {novel.genre ? ` · ${novelGenreLabel(novel.genre)}` : ""}
           </span>
-          <span className="mt-auto flex items-center justify-between gap-2 pt-1.5 text-[13px] tabular-nums text-ink/60 dark:text-white/60">
-            <span className="flex items-center gap-1.5">
-              <Icon d={ICON.heart} className="h-4 w-4 shrink-0 text-danger" filled />
-              {formatCompactCount(novel.likesCount)}
+          {!novel.mine && (
+            <FollowAuthorIcon
+              authorId={novel.author.id}
+              authorName={novel.author.displayName}
+              initialFollowing={novel.author.followingByMe}
+              initialFollowerCount={novel.author.followerCount}
+            />
+          )}
+        </span>
+        <span className="mt-auto flex items-center justify-between gap-2 pt-1.5 text-[13px] tabular-nums text-ink/60 dark:text-white/60">
+          <span className="flex items-center gap-1.5">
+            <Icon d={ICON.heart} className="h-4 w-4 shrink-0 text-danger" filled />
+            {formatCompactCount(novel.likesCount)}
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="text-ice-deep dark:text-ice">
+              <Icon d={ICON.eye} className="h-4 w-4 shrink-0" />
             </span>
-            <span className="flex items-center gap-1.5">
-              <span className="text-ice-deep dark:text-ice">
-                <Icon d={ICON.eye} className="h-4 w-4 shrink-0" />
-              </span>
-              {formatCompactCount(novel.readsCount)}
-            </span>
+            {formatCompactCount(novel.readsCount)}
           </span>
         </span>
-      </Link>
+      </div>
     </article>
   );
 }
@@ -1487,13 +1505,23 @@ export function AkspenNovelComments({
         )}
         <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md bg-ink/[0.05] px-4 py-3 dark:bg-white/[0.07]">
           <div className="flex items-start gap-2">
-            <p className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-sm">
+            <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
               <Link
                 href={profileHref(comment.author.username, comment.author.id)}
                 className="min-w-0 break-words font-bold text-ink hover:text-ice-deep dark:text-white dark:hover:text-ice-bright"
               >
                 {comment.author.displayName}
               </Link>
+              {/* Ikon orang+ konsisten di samping nama, sama
+                  seperti detail/card; komentar sendiri tidak. */}
+              {!comment.mine && (
+                <FollowAuthorIcon
+                  authorId={comment.author.id}
+                  authorName={comment.author.displayName}
+                  initialFollowing={comment.author.followingByMe}
+                  initialFollowerCount={comment.author.followerCount}
+                />
+              )}
               {(comment.author.role === "admin" ||
                 comment.author.role === "super_admin") && (
                 <span className="rounded-full bg-ice-calm px-2 py-0.5 text-[11px] font-bold text-white">
@@ -2039,17 +2067,32 @@ export function AkspenNovelDetailClient({ slug }: { slug: string }) {
               <h1 className="mt-1.5 break-words font-reader text-[24px] font-bold leading-[1.15] tracking-[-0.01em] text-balance min-[400px]:text-[28px] sm:text-[40px] lg:text-[48px]">
                 {novel.title}
               </h1>
-              <p className="mt-2 min-w-0 break-words text-[14px] text-white/80 sm:text-[15px]">
-                {"oleh "}
-                <Link
-                  href={profileHref(novel.author.username, novel.author.id)}
-                  className="font-semibold text-white underline-offset-4 hover:text-ice-bright hover:underline"
-                >
-                  {novel.author.displayName}
-                </Link>
-                {novel.updatedAt
-                  ? ` · diperbarui ${dateText(novel.updatedAt)}`
-                  : ""}
+              <p className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 break-words text-[14px] text-white/80 sm:text-[15px]">
+                <span className="min-w-0 break-words">
+                  {"oleh "}
+                  <Link
+                    href={profileHref(novel.author.username, novel.author.id)}
+                    className="font-semibold text-white underline-offset-4 hover:text-ice-bright hover:underline"
+                  >
+                    {novel.author.displayName}
+                  </Link>
+                </span>
+                {/* Ikon orang+ ikuti penulis di samping nama
+                    (Rizieq, 2026-12-29); tombol follow besar
+                    hanya di profil penulis, bukan di detail.
+                    Karya sendiri: ikon tidak tampil. */}
+                {!novel.mine && (
+                  <FollowAuthorIcon
+                    authorId={novel.author.id}
+                    authorName={novel.author.displayName}
+                    initialFollowing={novel.author.followingByMe}
+                    initialFollowerCount={novel.author.followerCount}
+                    onDark
+                  />
+                )}
+                {novel.updatedAt && (
+                  <span>{`· diperbarui ${dateText(novel.updatedAt)}`}</span>
+                )}
               </p>
               <span
                 className="mt-3 inline-flex items-center gap-1 rounded-full bg-ice-calm px-2.5 py-1 text-[13px] font-bold leading-none tabular-nums text-white"

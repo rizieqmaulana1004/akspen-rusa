@@ -11,6 +11,22 @@ const DEAD_PREFIX =
 const DEAD_STUDIO =
   /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?studio\/(?:editor|translator|illustrator|voice)(?:\/|\?|#|$)/;
 
+// Bab baru penulis yang diikuti (Rizieq, 2026-12-29): satu-
+// satunya kind yang boleh mendarat di /novel/... AKSPEN yang
+// hidup. Kind final backend "akspen_chapter_new" membawa
+// href /novel/{slug}/chapter/{number} + payload actor_name,
+// novel_title, chapter_number, chapter_title (tanpa
+// novel_slug), jadi href-nya di-whitelist hanya bila persis
+// pola bab novel itu; payload novel_slug bila ada tetap
+// diutamakan. Kind warisan chapter_new tetap mati.
+const NEW_CHAPTER_KINDS = new Set([
+  "akspen_chapter_new",
+  "author_new_chapter",
+  "followed_author_new_chapter",
+  "akspen_novel_new_chapter",
+]);
+const NOVEL_CHAPTER_HREF = /^\/novel\/[^/?#]+\/chapter\/\d+\/?$/;
+
 export function notificationHref(notification: {
   kind: string;
   href: string;
@@ -24,6 +40,16 @@ export function notificationHref(notification: {
   };
 }): string {
   const { kind, href, payload } = notification;
+  if (NEW_CHAPTER_KINDS.has(kind)) {
+    if (payload.novel_slug) {
+      return typeof payload.chapter_number === "number" &&
+        payload.chapter_number >= 1
+        ? `/novel/${encodeURIComponent(payload.novel_slug)}/chapter/${payload.chapter_number}`
+        : `/novel/${encodeURIComponent(payload.novel_slug)}`;
+    }
+    if (href && NOVEL_CHAPTER_HREF.test(href)) return href;
+    return "/";
+  }
   // Kiriman praktik baru menunggu penilaian staff: langsung ke
   // antrean praktik panel admin, bukan Beranda panel.
   if (kind === "practice_submitted") {

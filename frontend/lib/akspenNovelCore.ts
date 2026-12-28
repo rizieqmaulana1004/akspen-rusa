@@ -16,6 +16,12 @@ export interface AkspenNovelAuthor {
   username: string | null;
   penName: string;
   avatarUrl: string | null;
+  /** Penonton login mengikuti penulis ini (following_by_me);
+   *  false untuk tamu / field tidak dikirim backend. */
+  followingByMe: boolean;
+  /** Jumlah pengikut penulis (follower_count); null bila
+   *  backend tidak mengirimnya di permukaan ini. */
+  followerCount: number | null;
 }
 
 export type AkspenPublicationStatus =
@@ -246,6 +252,18 @@ export function toAkspenNovelAuthor(raw: unknown): AkspenNovelAuthor {
     username: str(a.username) || null,
     penName: str(a.pen_name, a.penName),
     avatarUrl: str(a.avatar_url, a.avatarUrl) || null,
+    followingByMe: bool(
+      a.following_by_me,
+      a.followingByMe,
+      a.is_following,
+      a.isFollowing,
+    ),
+    followerCount: nullableNum(
+      a.follower_count,
+      a.followerCount,
+      a.followers_count,
+      a.followersCount,
+    ),
   };
 }
 
@@ -344,6 +362,28 @@ export function toAkspenNovel(raw: unknown): AkspenNovel | null {
     username: n.author_username,
     avatar_url: n.author_avatar_url,
   };
+  const author = toAkspenNovelAuthor(authorRaw);
+  // following_by_me/follower_count boleh nempel di author
+  // atau di kartu novelnya; yang di kartu menang bila ada.
+  if (
+    n.following_by_me !== undefined ||
+    n.followingByMe !== undefined ||
+    n.is_following !== undefined
+  ) {
+    author.followingByMe = bool(
+      n.following_by_me,
+      n.followingByMe,
+      n.is_following,
+    );
+  }
+  const novelFollowerCount = nullableNum(
+    n.follower_count,
+    n.followerCount,
+    n.followers_count,
+  );
+  if (novelFollowerCount !== null) {
+    author.followerCount = novelFollowerCount;
+  }
   const ratingAvg = num(n.rating_avg, n.ratingAvg, n.rating_average, n.rating);
   const publicationStatus = toPublicationStatus(n.publication_status);
   const tagItems = toTagItems(n.tags);
@@ -369,7 +409,7 @@ export function toAkspenNovel(raw: unknown): AkspenNovel | null {
     takedownReason: str(n.takedown_reason, n.takedownReason) || null,
     isAdult: bool(n.is_adult, n.isAdult),
     language: str(n.language) || "id",
-    author: toAkspenNovelAuthor(authorRaw),
+    author,
     tags: tagItems.map((tag) => tag.label),
     tagItems,
     chapterCount: num(
@@ -607,6 +647,8 @@ export interface AkspenAuthorProfile {
     likesCount: number;
     ratingAvg: number | null;
     ratingCount: number;
+    /** Pengikut penulis (follower_count); null bila absen. */
+    followerCount: number | null;
   };
   novels: AkspenNovel[];
 }
@@ -618,9 +660,28 @@ export function toAkspenAuthorProfile(
   const rawAuthor = rec(root.author);
   if (!str(rawAuthor.id, rawAuthor.username)) return null;
   const stats = rec(root.stats);
+  const author = toAkspenNovelAuthor(rawAuthor);
+  // following_by_me/follower_count profil boleh di root,
+  // di author, atau di stats; urutan menang root > author > stats.
+  if (
+    root.following_by_me !== undefined ||
+    root.followingByMe !== undefined ||
+    root.is_following !== undefined
+  ) {
+    author.followingByMe = bool(
+      root.following_by_me,
+      root.followingByMe,
+      root.is_following,
+    );
+  }
+  const followerCount =
+    nullableNum(root.follower_count, root.followerCount) ??
+    author.followerCount ??
+    nullableNum(stats.follower_count, stats.followers_count, stats.followers);
+  author.followerCount = followerCount;
   return {
     author: {
-      ...toAkspenNovelAuthor(rawAuthor),
+      ...author,
       bio: str(rawAuthor.bio),
       bannerUrl: str(rawAuthor.banner_url, rawAuthor.bannerUrl) || null,
       joinedAt: str(rawAuthor.joined_at, rawAuthor.joinedAt) || null,
@@ -631,6 +692,7 @@ export function toAkspenAuthorProfile(
       likesCount: num(stats.likes_count, stats.likesCount),
       ratingAvg: nullableNum(stats.rating_avg, stats.ratingAvg),
       ratingCount: num(stats.rating_count, stats.ratingCount),
+      followerCount,
     },
     novels: toAkspenNovelList(root),
   };

@@ -273,8 +273,8 @@ func (s *server) loadAchievementMetrics(ctx context.Context, userID string) (ach
 		SELECT
 		  COALESCE((SELECT SUM(price_idr) FROM coin_orders
 		             WHERE user_id=$1 AND status='paid'),0),
-		  (SELECT COUNT(*) FROM user_follows f JOIN users u ON u.id=f.follower_id
-		    WHERE f.followed_id=$1 AND u.deleted_at IS NULL AND u.suspended_at IS NULL),
+		  (SELECT COUNT(*) FROM follows f JOIN users u ON u.id=f.follower_id
+		    WHERE f.author_id=$1 AND u.deleted_at IS NULL AND u.suspended_at IS NULL),
 		  COALESCE((SELECT SUM(-amount) FROM coin_ledger
 		             WHERE user_id=$1 AND kind='gift_send'),0),
 		  COALESCE((SELECT SUM(amount) FROM coin_ledger
@@ -286,7 +286,7 @@ func (s *server) loadAchievementMetrics(ctx context.Context, userID string) (ach
 		    FROM reading_sessions
 		    WHERE user_id=$1 AND heartbeat_count>=2 AND max_scroll_percent>=50),0)::bigint,
 		  (SELECT COUNT(*) FROM comments WHERE user_id=$1),
-		  (SELECT COUNT(*) FROM user_follows WHERE follower_id=$1),
+		  (SELECT COUNT(*) FROM follows WHERE follower_id=$1),
 		  (SELECT COUNT(*) FROM chapters c JOIN novels n ON n.id=c.novel_id
 		    WHERE n.author_id=$1 AND c.is_published
 		      AND (c.scheduled_at IS NULL OR c.scheduled_at<=now())

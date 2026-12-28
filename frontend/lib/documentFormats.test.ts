@@ -8,7 +8,9 @@ import {
   structureTemplate,
   structuredWordCount,
   STRUCTURE_BEATS,
+  worldbuildingTemplate,
   type OutlineDoc,
+  type WorldbuildingDoc,
   type StructureDoc,
 } from "./documentFormats.ts";
 
@@ -125,4 +127,37 @@ test("empty/malformed/free-text bodies fall back without data loss", () => {
   assert.equal(emptied.characters.length, 1);
   assert.equal(emptied.volumes.length, 1);
   assert.equal(emptied.chapterBeats.length, 1);
+});
+
+test("worldbuilding: lima tab round-trip JSON, teks lama tidak hilang", () => {
+  const doc = worldbuildingTemplate();
+  assert.equal(doc.format, "worldbuilding-v1");
+  doc.characters.push({
+    id: "w1", name: "Sari", when: "", note: "Penjaga mercusuar", link: "",
+  });
+  doc.timeline.push({
+    id: "w2", name: "Perang Besar", when: "Tahun 1024", note: "", link: "",
+  });
+  doc.maps.push({
+    id: "w3", name: "Peta Pesisir", when: "", note: "", link: "https://x/peta.png",
+  });
+  const parsed = parseStructuredDoc(
+    "worldbuilding",
+    serializeStructuredDoc(doc),
+  ) as WorldbuildingDoc;
+  assert.equal(parsed.characters[0].name, "Sari");
+  assert.equal(parsed.timeline[0].when, "Tahun 1024");
+  assert.equal(parsed.maps[0].link, "https://x/peta.png");
+  assert.deepEqual(parsed.places, []);
+  assert.deepEqual(parsed.glossary, []);
+  assert.ok(structuredWordCount(parsed) > 0);
+  const free = parseStructuredDoc(
+    "worldbuilding",
+    "catatan dunia lama",
+  ) as WorldbuildingDoc;
+  assert.equal(free.characters[0].note, "catatan dunia lama");
+  assert.deepEqual(
+    parseStructuredDoc("worldbuilding", ""),
+    worldbuildingTemplate(),
+  );
 });

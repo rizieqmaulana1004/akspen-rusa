@@ -19,6 +19,7 @@ import { useAuth } from "@/lib/auth";
 import { useStudioHost } from "@/components/useStudioHost";
 import { relativeTime, useI18n } from "@/lib/i18n";
 import { notificationHref } from "@/lib/notificationHref";
+import { isNewChapterNotificationKind } from "@/lib/akspenFollow";
 import { focusMenuItem, handleMenuKeyDown } from "@/components/menuKeyboard";
 import { AnchoredPanel } from "@/components/AnchoredPanel";
 
@@ -36,6 +37,10 @@ function notifIcon(kind: string): { path: React.ReactNode; tone: string } {
   const bell = (<><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></>);
   if (kind.startsWith("comment") || kind.startsWith("material_comment")) {
     return { path: chat, tone: "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright" };
+  }
+  if (isNewChapterNotificationKind(kind)) {
+    const book = <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 0 4 5.5v14ZM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>;
+    return { path: book, tone: "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright" };
   }
   if (kind.startsWith("practice_")) {
     const check = (<><path d="M5 4h14v16H5z"/><path d="m9 13 2 2 4-4"/></>);
@@ -152,6 +157,24 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
       account_suspended: t.notifAccountSuspended,
     };
     const message = (n.payload.message ?? n.payload.reason ?? "").trim();
+    // Bab baru penulis yang diikuti: teks dari payload
+    // (penulis + judul novel + nomor/judul bab), pesan backend
+    // jadi cadangan bila payload-nya tipis.
+    if (isNewChapterNotificationKind(n.kind)) {
+      const author = (n.payload.author_name ?? n.payload.actor_name ?? "").trim();
+      const novelTitle = (n.payload.novel_title ?? "").trim();
+      const chapter =
+        typeof n.payload.chapter_number === "number" &&
+        n.payload.chapter_number >= 1
+          ? `Bab ${n.payload.chapter_number}${n.payload.chapter_title ? `: ${n.payload.chapter_title}` : ""}`
+          : (n.payload.chapter_title ?? "").trim();
+      const parts = [
+        author ? `${author} menerbitkan bab baru` : "Bab baru terbit",
+        novelTitle ? `di ${novelTitle}` : "",
+        chapter ? `(${chapter})` : "",
+      ].filter(Boolean);
+      return novelTitle || chapter ? `${parts.join(" ")}.` : message || `${parts.join(" ")}.`;
+    }
     const template = templates[n.kind];
     if (!template) return message || t.notifGeneric;
     const until = n.payload.suspended_until
