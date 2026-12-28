@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import {
+  akspenChapterStatus,
+  formatAkspenScheduleWib,
   novelGenreLabel,
   novelLanguageLabel,
   sortAkspenNovels,
@@ -109,6 +111,8 @@ test("bab: daftar terurut, isi dari body atau paragraphs", () => {
         title: "Dua",
         word_count: 800,
         published: false,
+        published_at: null,
+        scheduled_at: "2026-12-28T12:00:00Z",
         comments_count: 0,
       },
       {
@@ -124,7 +128,20 @@ test("bab: daftar terurut, isi dari body atau paragraphs", () => {
   assert.deepEqual(chapters.map((c) => c.number), [1, 2]);
   assert.equal(chapters[0].published, true);
   assert.equal(chapters[0].commentsCount, 4);
+  assert.equal(chapters[0].scheduledAt, null);
   assert.equal(chapters[1].published, false);
+  assert.equal(chapters[1].scheduledAt, "2026-12-28T12:00:00Z");
+  assert.equal(
+    akspenChapterStatus(chapters[1].published, chapters[1].scheduledAt),
+    "scheduled",
+  );
+  assert.equal(akspenChapterStatus(true, chapters[1].scheduledAt), "published");
+  assert.equal(akspenChapterStatus(false, null), "draft");
+  // 12.00 UTC = 19.00 WIB.
+  assert.match(
+    formatAkspenScheduleWib(chapters[1].scheduledAt),
+    /19[.:]00 WIB$/,
+  );
   const chapter = toChapter({
     number: 1,
     title: "Satu",
@@ -205,6 +222,10 @@ test("klien API persis kontrak: endpoint + metode", () => {
   // Komentar per bab, bukan per novel.
   assert.match(client, /chapters\/\$\{chapterNumber\}\/comments/);
   assert.doesNotMatch(client, /chapter_number[^s]/);
+  // Jadwal bab: POST schedule {scheduled_at}, DELETE batalkan.
+  assert.match(client, /chapters\/\$\{number\}\/schedule/);
+  assert.match(client, /scheduled_at: scheduledAtIso/);
+  assert.match(client, /scheduled_chapters/);
   // Like/bookmark POST tambah, DELETE lepas (bukan toggle).
   assert.match(client, /method: nextActive \? "POST" : "DELETE"/);
   assert.match(client, /liked_by_me/);

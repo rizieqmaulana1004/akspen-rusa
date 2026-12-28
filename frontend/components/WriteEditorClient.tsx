@@ -65,6 +65,17 @@ import {
 import { LoginPrompt } from "@/components/MarketplaceUi";
 import { studioErrorMessage } from "@/components/StudioUi";
 import { chapterPreviewKey } from "@/lib/chapterPreview";
+import {
+  akspenChapterStatus,
+  cancelAkspenNovelChapterSchedule,
+  fetchAkspenNovelDetail,
+  formatAkspenScheduleWib,
+  scheduleAkspenNovelChapter,
+  setAkspenNovelChapterPublished,
+  type AkspenChapterStatus,
+  type AkspenPublicationStatus,
+  type AkspenPublishResult,
+} from "@/lib/akspenNovel";
 import { StructuredDocEditor } from "@/components/StructuredDocEditor";
 import {
   ConflictGraphEditor,
@@ -149,7 +160,6 @@ import {
 import {
   ApiError,
   ChapterConflictError,
-  bulkChapterAction,
   fetchChapterVersion,
   fetchChapterVersions,
   fetchSuggestions,
@@ -385,6 +395,89 @@ function prettifySlug(slug: string): string {
     .filter(Boolean)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
+}
+
+/* ---------- status publikasi bab lapisan AKSPEN ----------
+ * Publish novel gratis sesama member hidup di lapisan AKSPEN
+ * (akspen-novels), BUKAN flag warisan chapters.is_published yang
+ * selalu false. Semua badge/tombol Terbitkan membaca peta ini;
+ * null = belum termuat/gagal muat (jangan klaim draf). */
+interface AkspenChapterPubState {
+  published: boolean;
+  scheduledAt: string | null;
+}
+type AkspenPubMap = Record<number, AkspenChapterPubState>;
+
+function akspenStatusOf(
+  pub: AkspenPubMap | null,
+  number: number | null,
+): AkspenChapterStatus | null {
+  if (!pub || number === null) return null;
+  const row = pub[number];
+  // Bab yang belum ada di detail penulis = belum terbit/terjadwal.
+  if (!row) return "draft";
+  return akspenChapterStatus(row.published, row.scheduledAt);
+}
+
+function akspenStatusLabel(
+  status: AkspenChapterStatus,
+  lang: string,
+): string {
+  if (status === "published") return lang === "id" ? "Terbit" : "Published";
+  if (status === "scheduled") {
+    return lang === "id" ? "Terjadwal" : "Scheduled";
+  }
+  return lang === "id" ? "Draf" : "Draft";
+}
+
+function akspenBadgeClass(status: AkspenChapterStatus): string {
+  if (status === "published") {
+    return "bg-success/10 text-success dark:bg-success/15 dark:text-success-bright";
+  }
+  if (status === "scheduled") {
+    return "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright";
+  }
+  return "bg-ink/[0.05] text-ink/55 dark:bg-white/10 dark:text-white/60";
+}
+
+/** Nilai input datetime-local dibaca sebagai jam dinding WIB. */
+function wibLocalToIso(value: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value.trim());
+  if (!m) return null;
+  const utc = Date.UTC(
+    Number(m[1]),
+    Number(m[2]) - 1,
+    Number(m[3]),
+    Number(m[4]) - 7,
+    Number(m[5]),
+  );
+  const date = new Date(utc);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/** ISO -> nilai datetime-local jam dinding WIB. */
+function isoToWibLocal(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const get = (type: string) =>
+    parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}
+
+/** Bawaan input jadwal: besok jam 19.00 WIB. */
+function defaultScheduleLocal(): string {
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const local = isoToWibLocal(tomorrow.toISOString());
+  return local ? `${local.slice(0, 11)}19:00` : "";
 }
 
 /** Visible viewport (mobile keyboard shrinks visualViewport). */
@@ -2040,13 +2133,22 @@ onClick={() => loadDocBody(meta)}
                         <span
                           className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                             scheduled
-                              ? "bg-warning-soft text-warning dark:bg-warning/15 dark:text-warning-bright"
+                              ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                               : c.isPublished
                                 ? "bg-success-soft text-success dark:bg-success/15 dark:text-success-bright"
                                 : "bg-ink/[0.05] text-ink/55 dark:bg-white/[0.07] dark:text-white/55"
                           }`}
+                          title={
+                            scheduled
+                              ? formatAkspenScheduleWib(c.scheduledAt, lang)
+                              : undefined
+                          }
                         >
-                          {L("Draf pribadi", "Private draft")}
+                          {scheduled
+                            ? L("Terjadwal", "Scheduled")
+                            : c.isPublished
+                              ? L("Terbit", "Published")
+                              : L("Draf", "Draft")}
                         </span>
                       </Link>
                     </li>
@@ -2094,10 +2196,21 @@ onClick={() => loadDocBody(meta)}
                     : t.wrBible}
         </p>
         {guestChapter && section === "review" && (
-          <span className="hidden shrink-0 rounded-full bg-ink/[0.04] px-2.5 py-1 text-[11px] font-semibold text-ink/60 dark:bg-white/[0.06] dark:text-white/60 sm:inline">
-            {guestChapter.isPublished
-              ? L("Terbit", "Published")
-              : L("Draf", "Draft")}
+          <span
+            className="hidden shrink-0 rounded-full bg-ink/[0.04] px-2.5 py-1 text-[11px] font-semibold text-ink/60 dark:bg-white/[0.06] dark:text-white/60 sm:inline"
+            title={
+              guestChapter.scheduledAt &&
+              new Date(guestChapter.scheduledAt).getTime() > Date.now()
+                ? formatAkspenScheduleWib(guestChapter.scheduledAt, lang)
+                : undefined
+            }
+          >
+            {guestChapter.scheduledAt &&
+            new Date(guestChapter.scheduledAt).getTime() > Date.now()
+              ? L("Terjadwal", "Scheduled")
+              : guestChapter.isPublished
+                ? L("Terbit", "Published")
+                : L("Draf", "Draft")}
           </span>
         )}
         {/* Riwayat (Rizieq, 2026-12-21): icon saja, tombol
@@ -2449,7 +2562,24 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const [titleError, setTitleError] = useState(false);
   const [shakeKey, setShakeKey] = useState(0);
   const [settings, setSettings] = useState<ChapterSettings>(DEFAULT_SETTINGS);
-  const [showPublish, setShowPublish] = useState(false);
+  // Status publikasi lapisan AKSPEN per nomor bab; null = belum
+  // termuat/gagal (badge disembunyikan, tombol tetap bisa coba).
+  const [akspenPub, setAkspenPub] = useState<AkspenPubMap | null>(null);
+  const [akspenPublicationStatus, setAkspenPublicationStatus] =
+    useState<AkspenPublicationStatus | null>(null);
+  // Dialog Terbitkan Bab (header/fokus/menu ⋯/slash publish).
+  const [publishDialog, setPublishDialog] = useState<{
+    number: number;
+    heading: string;
+    /** Bab yang sedang dibuka di editor (perlu flushSave dulu). */
+    active: boolean;
+  } | null>(null);
+  const [scheduleInput, setScheduleInput] = useState("");
+  const [publishBusy, setPublishBusy] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
+  // Toast sukses dialog saat drawer tertutup (chapterActionNotice
+  // hanya tampil di dalam drawer).
+  const [publishToast, setPublishToast] = useState<string | null>(null);
   // Document pages: blank (picker) / chapter / private document.
   const [pageKind, setPageKind] = useState<PageKind>(
     chapterParam === "new"
@@ -2698,7 +2828,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const [toolsNotice, setToolsNotice] = useState<string | null>(null);
   const [bulkMode, setBulkMode] = useState(false);
   const [bulkSelected, setBulkSelected] = useState<string[]>([]);
-  const [bulkSchedule, setBulkSchedule] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
   const [reorderMode, setReorderMode] = useState(false);
   const [dragChapterId, setDragChapterId] = useState<string | null>(null);
@@ -2875,6 +3004,26 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             cleanTitle && !isPlaceholderTitle ? cleanTitle : t.wrUntitled,
           );
   const readMinutes = Math.max(1, Math.round(wordCount / 200));
+  // Status bab aktif di lapisan AKSPEN (null = belum termuat).
+  const activePubNumber =
+    pageKind === "chapter" ? (chapterNumber ?? displayNumber) : null;
+  const activePubStatus = akspenStatusOf(akspenPub, activePubNumber);
+  const activeScheduledAt =
+    activePubNumber !== null
+      ? (akspenPub?.[activePubNumber]?.scheduledAt ?? null)
+      : null;
+  const publishButtonLabel =
+    activePubStatus === "published"
+      ? lang === "id"
+        ? "✓ Terbit"
+        : "✓ Published"
+      : activePubStatus === "scheduled"
+        ? lang === "id"
+          ? "Terjadwal"
+          : "Scheduled"
+        : lang === "id"
+          ? "Terbitkan"
+          : "Publish";
 
   // Local backups are per-account: on a shared device another user
   // must neither see, restore, overwrite, nor delete this text.
@@ -3156,7 +3305,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     // Modal open-state is never persisted: a reload/navigation always
     // starts with publish/wizard/picker closed (picker reopens below
     // only for a genuinely blank page).
-    setShowPublish(false);
+    setPublishDialog(null);
+    setPublishError(null);
+    // Status publikasi novel sebelumnya tidak boleh menempel.
+    setAkspenPub(null);
+    setAkspenPublicationStatus(null);
     setWizardOpen(false);
     setPickerOverlay(false);
     typewriterPausedRef.current = true;
@@ -3994,8 +4147,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       const cleanSnapTitle = stripChapterTitlePrefix(snap.title);
       const hasRealTitle =
         cleanSnapTitle.length > 0 && !PLACEHOLDER_TITLES.includes(cleanSnapTitle);
-      // Studio Sastra pribadi: autosave selalu draf pribadi,
-      // tidak pernah publish/jadwal ke publik.
+      // Autosave tidak menyentuh publikasi: flag warisan selalu
+      // false, status terbit/terjadwal hidup di lapisan AKSPEN
+      // (dialog Terbitkan Bab) dan tidak berubah oleh save.
       const wantPublish = false;
       const rawBody = serializeBody();
       const bodyToSave = splitLongParagraphs(rawBody);
@@ -4765,106 +4919,312 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     [applyChapterOrder, chapters],
   );
 
+  /* ---------- publikasi bab lapisan AKSPEN ----------
+   * Status dimuat dari detail penulis (semua bab + flag per bab)
+   * tiap editor terbuka; gagal muat = status tidak diketahui
+   * (akspenPub null), badge disembunyikan, tombol tetap bisa
+   * coba dan respons mutasi mengisi peta lagi. */
+  useEffect(() => {
+    if (loadState !== "ready" || !userId) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const detail = await fetchAkspenNovelDetail(slug);
+        if (cancelled) return;
+        const map: AkspenPubMap = {};
+        for (const chapter of detail.chapters) {
+          map[chapter.number] = {
+            published: chapter.published,
+            scheduledAt: chapter.scheduledAt,
+          };
+        }
+        setAkspenPub(map);
+        setAkspenPublicationStatus(detail.novel.publicationStatus);
+      } catch {
+        if (!cancelled) {
+          setAkspenPub(null);
+          setAkspenPublicationStatus(null);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadState, slug, userId]);
+
+  /** Gabung respons mutasi ke peta status. Daftar terbit/terjadwal
+   *  dari backend otoritatif; fallback = keadaan bab target bila
+   *  ia sekadar absen dari kedua daftar (jadikan draf/batal). */
+  const applyPublishResult = useCallback(
+    (
+      result: AkspenPublishResult,
+      fallbackNumber?: number,
+      fallbackState?: AkspenChapterPubState,
+    ) => {
+      setAkspenPub((prev) => {
+        const next: AkspenPubMap = { ...(prev ?? {}) };
+        for (const number of result.publishedChapterNumbers) {
+          next[number] = { published: true, scheduledAt: null };
+        }
+        for (const row of result.scheduledChapters) {
+          next[row.number] = {
+            published: false,
+            scheduledAt: row.scheduledAt,
+          };
+        }
+        if (fallbackNumber !== undefined && fallbackState) {
+          const listed =
+            result.publishedChapterNumbers.includes(fallbackNumber) ||
+            result.scheduledChapters.some(
+              (row) => row.number === fallbackNumber,
+            );
+          if (!listed) next[fallbackNumber] = fallbackState;
+        }
+        return next;
+      });
+      if (result.publicationStatus) {
+        setAkspenPublicationStatus(result.publicationStatus);
+      }
+    },
+    [],
+  );
+
+  const openPublishDialog = useCallback(
+    (number: number, heading: string, active: boolean) => {
+      const scheduledAt = akspenPub?.[number]?.scheduledAt;
+      setScheduleInput(
+        scheduledAt ? isoToWibLocal(scheduledAt) : defaultScheduleLocal(),
+      );
+      setPublishError(null);
+      setChapterMenu(null);
+      setPublishDialog({ number, heading, active });
+    },
+    [akspenPub],
+  );
+
+  type ChapterPublishAction =
+    | "publish"
+    | "unpublish"
+    | "schedule"
+    | "cancelSchedule";
+
+  /** Satu pintu aksi terbit/draf/jadwal/batal untuk dialog dan
+   *  menu ⋯. Bab aktif di-flush dulu supaya isi terbaru yang
+   *  terbit; bab lain tidak menyentuh editor. */
+  const performChapterPublishAction = useCallback(
+    async (args: {
+      number: number;
+      active: boolean;
+      action: ChapterPublishAction;
+      scheduledAtIso?: string;
+    }): Promise<
+      | { ok: true; message: string }
+      | { ok: false; message: string }
+    > => {
+      const { action } = args;
+      let number = args.number;
+      const fail = (id: string, en: string) => ({
+        ok: false as const,
+        message: lang === "id" ? id : en,
+      });
+      if (action === "publish" || action === "schedule") {
+        if (action === "schedule") {
+          const when = args.scheduledAtIso
+            ? Date.parse(args.scheduledAtIso)
+            : NaN;
+          if (Number.isNaN(when) || when <= Date.now()) {
+            return fail(
+              "Pilih waktu jadwal yang masih di masa depan (WIB).",
+              "Pick a schedule time that is still in the future (WIB).",
+            );
+          }
+        }
+        // Judul + isi wajib ada sebelum terbit/terjadwal.
+        if (args.active) {
+          const clean = stripChapterTitlePrefix(title);
+          if (!clean || PLACEHOLDER_TITLES.includes(clean)) {
+            setTitleError(true);
+            return fail(
+              "Judul bab belum diisi. Isi judul bab dulu, baru terbitkan.",
+              "The chapter title is empty. Fill in the chapter title first, then publish.",
+            );
+          }
+          if (countWords(serializeBody()) === 0) {
+            return fail(
+              "Isi bab masih kosong. Tulis isi bab dulu, baru terbitkan.",
+              "The chapter body is still empty. Write the chapter first, then publish.",
+            );
+          }
+        } else {
+          const meta = chapters.find((c) => c.number === number);
+          const clean = meta ? stripChapterTitlePrefix(meta.title) : "";
+          if (!clean || PLACEHOLDER_TITLES.includes(clean)) {
+            return fail(
+              `Judul Bab ${number} belum diisi. Buka bab itu dan isi judulnya dulu, baru terbitkan.`,
+              `Chapter ${number} has no title yet. Open it and fill in the title first, then publish.`,
+            );
+          }
+          if (!meta || meta.wordCount === 0) {
+            return fail(
+              `Isi Bab ${number} masih kosong. Buka bab itu dan tulis isinya dulu, baru terbitkan.`,
+              `Chapter ${number} is still empty. Open it and write the body first, then publish.`,
+            );
+          }
+        }
+        if (args.active) {
+          // Isi terbaru yang terbit: flush autosave (bab baru
+          // yang belum tersimpan dibuat dulu oleh save manual).
+          const saved =
+            chapterNumberRef.current === null
+              ? await saveNow({ manual: true })
+              : await flushSave();
+          if (!saved || chapterNumberRef.current === null) {
+            return fail(
+              "Perubahan belum tersimpan, jadi bab belum diterbitkan. Simpan dulu, lalu coba lagi.",
+              "Changes are not saved yet, so the chapter was not published. Save first, then try again.",
+            );
+          }
+          number = chapterNumberRef.current;
+        }
+      }
+      try {
+        const result =
+          action === "publish"
+            ? await setAkspenNovelChapterPublished(slug, number, true)
+            : action === "unpublish"
+              ? await setAkspenNovelChapterPublished(slug, number, false)
+              : action === "schedule"
+                ? await scheduleAkspenNovelChapter(
+                    slug,
+                    number,
+                    args.scheduledAtIso as string,
+                  )
+                : await cancelAkspenNovelChapterSchedule(slug, number);
+        applyPublishResult(
+          result,
+          number,
+          action === "publish"
+            ? { published: true, scheduledAt: null }
+            : action === "schedule"
+              ? {
+                  published: false,
+                  scheduledAt: args.scheduledAtIso ?? null,
+                }
+              : { published: false, scheduledAt: null },
+        );
+        const message =
+          action === "publish"
+            ? lang === "id"
+              ? `Bab ${number} terbit. Member AKSPEN RUSA sudah bisa membacanya.`
+              : `Chapter ${number} is published. AKSPEN RUSA members can read it now.`
+            : action === "unpublish"
+              ? lang === "id"
+                ? `Bab ${number} dijadikan draf. Member tidak bisa membacanya lagi.`
+                : `Chapter ${number} moved to draft. Members can no longer read it.`
+              : action === "schedule"
+                ? lang === "id"
+                  ? `Bab ${number} terjadwal terbit ${formatAkspenScheduleWib(args.scheduledAtIso, lang)}.`
+                  : `Chapter ${number} scheduled for ${formatAkspenScheduleWib(args.scheduledAtIso, lang)}.`
+                : lang === "id"
+                  ? `Jadwal Bab ${number} dibatalkan. Bab kembali jadi draf.`
+                  : `Schedule for chapter ${number} cancelled. It is a draft again.`;
+        return { ok: true, message };
+      } catch (err) {
+        return { ok: false, message: studioErrorMessage(t, err) };
+      }
+    },
+    [
+      applyPublishResult,
+      chapters,
+      flushSave,
+      lang,
+      saveNow,
+      serializeBody,
+      slug,
+      t,
+      title,
+    ],
+  );
+
+  // Pilih massal -> Jadikan Draf di lapisan AKSPEN (tarik terbit
+  // sekaligus batalkan jadwal), satu per satu; respons tiap bab
+  // memperbarui peta status.
   const runBulkAction = useCallback(
     async (action: ChapterBulkAction) => {
       if (action !== "draft") return;
       if (bulkSelected.length === 0 || bulkBusy) return;
+      const targets = chapters.filter((c) => bulkSelected.includes(c.id));
+      if (targets.length === 0) return;
       setBulkBusy(true);
-      try {
-        if (dirtyRef.current) {
-          const ok = await saveNow({ manual: true });
-          if (!ok) return;
-        }
-        await bulkChapterAction(slug, {
-          ids: bulkSelected,
-          action,
-          scheduledAt: undefined,
-        });
-        const fresh = await fetchStudioChapters(slug).catch(() => null);
-        if (fresh) {
-          setChapters(fresh);
-          const current = fresh.find(
-            (c) => c.number === chapterNumberRef.current,
-          );
-          if (current && bulkSelected.includes(current.id)) {
-            setSettings((prev) => ({
-              ...prev,
-              isPublished: current.isPublished,
-              scheduledAt: current.scheduledAt,
-            }));
-            baseUpdatedAtRef.current = current.updatedAt || baseUpdatedAtRef.current;
-          }
-        }
-        setToolsNotice(
-          s2(
-            "bulkDone",
-            "{count} bab diperbarui.",
-            "{count} chapters updated.",
-            { count: bulkSelected.length },
-          ),
-        );
-        setBulkSelected([]);
-        setBulkMode(false);
-      } catch (err) {
-        setToolsNotice(
-          studioErrorMessage(t, err) ||
-            s2(
-              "bulkError",
-              "Aksi massal gagal (khusus penulis pemilik novel).",
-              "Bulk action failed (novel owner only).",
-            ),
-        );
-      } finally {
-        setBulkBusy(false);
-      }
-    },
-    [bulkBusy, bulkSchedule, bulkSelected, chapters, s2, saveNow, slug, t, wordCount],
-  );
-
-  // ⋯ menu actions for one chapter: publish / draft / delete.
-  const runChapterMenuAction = useCallback(
-    async (action: "publish" | "draft", chapter: StudioChapterMeta) => {
-      if (action !== "draft" || chapterMenuBusy) return;
-      setChapterMenuBusy(true);
       setChapterActionNotice(null);
-      try {
-        if (dirtyRef.current) {
-          const ok = await saveNow({ manual: true });
-          if (!ok) return;
-        }
-        await bulkChapterAction(slug, { ids: [chapter.id], action });
-        const fresh = await fetchStudioChapters(slug).catch(() => null);
-        if (fresh) {
-          setChapters(fresh);
-          const current = fresh.find(
-            (c) => c.number === chapterNumberRef.current,
+      let done = 0;
+      let failure: string | null = null;
+      for (const chapter of targets) {
+        try {
+          const result = await setAkspenNovelChapterPublished(
+            slug,
+            chapter.number,
+            false,
           );
-          if (current && current.id === chapter.id) {
-            setSettings((prev) => ({
-              ...prev,
-              isPublished: current.isPublished,
-              scheduledAt: current.scheduledAt,
-            }));
-            baseUpdatedAtRef.current =
-              current.updatedAt || baseUpdatedAtRef.current;
-          }
+          applyPublishResult(result, chapter.number, {
+            published: false,
+            scheduledAt: null,
+          });
+          done += 1;
+        } catch (err) {
+          failure = studioErrorMessage(t, err);
+          break;
         }
-        setChapterMenu(null);
-        setChapterActionNotice({
-          kind: "ok",
-          message: s2("chapterDrafted", "Bab dijadikan draf pribadi.", "Chapter moved to private draft."),
-        });
-      } catch (err) {
-        setChapterMenu(null);
+      }
+      setBulkBusy(false);
+      if (failure) {
         setChapterActionNotice({
           kind: "error",
-          message: studioErrorMessage(t, err),
+          message:
+            done > 0
+              ? `${done} bab dijadikan draf, sisanya gagal: ${failure}`
+              : failure,
         });
-      } finally {
-        setChapterMenuBusy(false);
+        return;
       }
+      setChapterActionNotice({
+        kind: "ok",
+        message: s2(
+          "bulkDone",
+          "{count} bab dijadikan draf.",
+          "{count} chapters moved to draft.",
+          { count: done },
+        ),
+      });
+      setBulkSelected([]);
+      setBulkMode(false);
     },
-    [chapterMenuBusy, s2, saveNow, slug, t],
+    [applyPublishResult, bulkBusy, bulkSelected, chapters, s2, slug, t],
+  );
+
+  // Menu ⋯ per bab: Terbitkan / Jadikan Draf / Batalkan Jadwal
+  // langsung di lapisan AKSPEN; Jadwalkan… membuka dialog.
+  const runChapterMenuAction = useCallback(
+    async (
+      action: "publish" | "unpublish" | "cancelSchedule",
+      chapter: StudioChapterMeta,
+    ) => {
+      if (chapterMenuBusy) return;
+      setChapterMenuBusy(true);
+      setChapterActionNotice(null);
+      const result = await performChapterPublishAction({
+        number: chapter.number,
+        active: chapter.number === chapterNumberRef.current,
+        action,
+      });
+      setChapterMenuBusy(false);
+      setChapterMenu(null);
+      setChapterActionNotice({
+        kind: result.ok ? "ok" : "error",
+        message: result.message,
+      });
+    },
+    [chapterMenuBusy, performChapterPublishAction],
   );
 
   const deleteChapterFromMenu = useCallback(
@@ -4885,6 +5245,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         }
         const remaining = chapters.filter((c) => c.id !== chapter.id);
         setChapters(remaining);
+        setAkspenPub((prev) => {
+          if (!prev || !(chapter.number in prev)) return prev;
+          const next = { ...prev };
+          delete next[chapter.number];
+          return next;
+        });
         setChapterMenu(null);
         setChapterActionNotice({
           kind: "ok",
@@ -4917,24 +5283,25 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   );
 
   const stockpile = chapterStockpile(
-    chapters.map((chapter) => ({
-      scheduledAt: chapter.scheduledAt,
-      isPublished:
-        chapter.isPublished &&
-        !(
-          chapter.scheduledAt &&
-          new Date(chapter.scheduledAt).getTime() > Date.now()
-        ),
-    })),
+    chapters.map((chapter) => {
+      const pub = akspenPub?.[chapter.number];
+      return {
+        scheduledAt: pub?.scheduledAt ?? null,
+        isPublished: pub?.published ?? false,
+      };
+    }),
   );
 
-  const publishToggle = useCallback(async () => {
+  // Tombol kanan header + mode fokus + slash /terbit: buka
+  // dialog Terbitkan Bab untuk bab aktif.
+  const publishToggle = useCallback(() => {
     if (pageKindRef.current !== "chapter") return;
-    await saveNow({ manual: true });
-  }, [saveNow]);
+    openPublishDialog(activePubNumber ?? displayNumber, headingPreview, true);
+  }, [activePubNumber, displayNumber, headingPreview, openPublishDialog]);
 
-  // Studio Sastra pribadi: perubahan disimpan sebagai draf
-  // pribadi lewat autosave, tidak ada versi terbit.
+  // Banner perubahan tersimpan: simpan saja. Bab yang sudah
+  // terbit di lapisan AKSPEN langsung terlihat pembaca begitu
+  // tersimpan, jadi tidak ada janji "draf perubahan".
   const publishChanges = useCallback(async () => {
     if (pendingBusy) return;
     setPendingBusy(true);
@@ -4946,9 +5313,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         setChapterActionNotice({
           kind: "ok",
           message: s2(
-            "pendingSavedPrivate",
-            "Tersimpan sebagai draf pribadi di akunmu.",
-            "Saved as a private draft in your account.",
+            "pendingSaved",
+            "Perubahan tersimpan.",
+            "Changes saved.",
           ),
         });
       }
@@ -4985,14 +5352,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       });
     }
   }, [clearBackup, confirm, pendingBusy, s2, slug]);
-
-  const confirmPublish = useCallback(
-    (_scheduledAt: string | null) => {
-      setShowPublish(false);
-      void saveNow({ manual: true });
-    },
-    [saveNow],
-  );
 
   const openBibleForm = useCallback(
     (preset?: { kind?: BibleKind; name?: string; entry?: BibleEntry }) => {
@@ -7011,7 +7370,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           setRightPanel("comfort");
           break;
         case "publish":
-          void saveNow({ manual: true });
+          publishToggle();
           break;
         case "focus":
           setFocusMode(true);
@@ -7076,6 +7435,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       moveBlock,
       openBibleForm,
       openSynonyms,
+      publishToggle,
       openToolsPanel,
       removeMenuText,
       s2,
@@ -7242,7 +7602,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       return;
     }
     const snap = snapshotRef.current;
-    const number = Number.parseInt(snap.numberInput, 10) || chapterNumberRef.current || 1;
+    const number =
+      chapterNumberRef.current ??
+      (Number.parseInt(snap.numberInput, 10) || 1);
+    // Status dari lapisan AKSPEN, bukan settings warisan.
+    const pubRow = akspenPub?.[number];
+    const pubStatus = akspenStatusOf(akspenPub, number);
     const clean = stripChapterTitlePrefix(snap.title);
     const body = snap.structuredDoc
       ? structuredPreviewText(snap.structuredDoc, t)
@@ -7264,9 +7629,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           authorNote: snap.pageKind === "chapter" ? snap.settings.authorNote : "",
           wordCount: countWords(body),
           isChapter: snap.pageKind === "chapter",
-          isPublished: snap.settings.isPublished,
+          isPublished: pubStatus === "published",
           isLocked: false,
-          scheduledAt: null,
+          scheduledAt:
+            pubStatus === "scheduled" ? (pubRow?.scheduledAt ?? null) : null,
+          statusKnown: pubStatus !== null,
           hasPendingEdit: hasPendingEditRef.current,
         }),
       );
@@ -7274,7 +7641,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       // Preview page falls back to fetching the saved chapter.
     }
     router.push(localizedHref(`/studio/write/${slug}/${chapterParam}/preview`));
-  }, [chapterParam, flushSave, novelTitle, router, localizedHref, serializeBody, slug, t]);
+  }, [akspenPub, chapterParam, flushSave, novelTitle, router, localizedHref, serializeBody, slug, t]);
 
   // -------------------------------------------------------------------------
   // Typing: autoformat, smart quotes, paste, shortcuts
@@ -8363,8 +8730,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         return;
       }
       if (e.key === "Escape") {
-        // Chapter ⋯ menu closes first; the drawer stays open.
-        if (chapterMenu) setChapterMenu(null);
+        // Dialog Terbitkan Bab closes first; drawer/focus stay.
+        if (publishDialog) {
+          if (!publishBusy) setPublishDialog(null);
+        }
+        // Chapter ⋯ menu closes next; the drawer stays open.
+        else if (chapterMenu) setChapterMenu(null);
         else if (pickerOpen) cancelNewPage();
         else if (pinPickerOpen) setPinPickerOpen(false);
         else if (boxMenuOpen) setBoxMenuOpen(false);
@@ -8389,6 +8760,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     pinPickerOpen,
     pinnedMobileOpen,
     preview,
+    publishBusy,
+    publishDialog,
     rightPanel,
     router, localizedHref,
     saveNow,
@@ -8714,11 +9087,57 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     </button>
   );
 
+  // Aksi dari dialog Terbitkan Bab: sukses menutup dialog +
+  // notice (drawer) / toast (drawer tertutup); gagal tetap di
+  // dialog dengan pesan jelas.
+  const runPublishDialogAction = async (
+    action: "publish" | "unpublish" | "schedule" | "cancelSchedule",
+  ) => {
+    if (!publishDialog || publishBusy) return;
+    let scheduledAtIso: string | undefined;
+    if (action === "schedule") {
+      const iso = wibLocalToIso(scheduleInput);
+      if (!iso || Date.parse(iso) <= Date.now()) {
+        setPublishError(
+          lang === "id"
+            ? "Pilih waktu jadwal yang masih di masa depan (WIB)."
+            : "Pick a schedule time that is still in the future (WIB).",
+        );
+        return;
+      }
+      scheduledAtIso = iso;
+    }
+    setPublishBusy(true);
+    setPublishError(null);
+    const result = await performChapterPublishAction({
+      number: publishDialog.number,
+      active: publishDialog.active,
+      action,
+      scheduledAtIso,
+    });
+    setPublishBusy(false);
+    if (result.ok) {
+      setPublishDialog(null);
+      setChapterActionNotice({ kind: "ok", message: result.message });
+      if (!sidebarOpen) setPublishToast(result.message);
+    } else {
+      setPublishError(result.message);
+    }
+  };
+
+  useEffect(() => {
+    if (!publishToast) return;
+    const timer = window.setTimeout(() => setPublishToast(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [publishToast]);
+
+
   const chapterListItem = (chapter: StudioChapterMeta) => {
     const active = chapter.number === chapterNumber;
-    const scheduled =
-      chapter.scheduledAt &&
-      new Date(chapter.scheduledAt).getTime() > Date.now();
+    // Badge dari lapisan AKSPEN; null = belum termuat (sembunyi,
+    // jangan klaim draf dari flag warisan).
+    const pubStatus = akspenStatusOf(akspenPub, chapter.number);
+    const pubScheduledAt = akspenPub?.[chapter.number]?.scheduledAt ?? null;
     const selected = bulkSelected.includes(chapter.id);
     return (
       <li
@@ -8825,28 +9244,18 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 {s2("pendingShort", "Perubahan", "Edited")}
               </span>
             )}
-            <span
-              className={`aks-badge !rounded-full !px-2 !py-[3px] !text-[10px] ${
-                scheduled
-                  ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                  : chapter.isPublished
-                    ? "bg-success/10 text-success dark:bg-success/15 dark:text-success-bright"
-                    : "bg-ink/[0.05] text-ink/55 dark:bg-white/10 dark:text-white/60"
-              }`}
-              title={
-                scheduled
-                  ? t.wrScheduledAt.replace(
-                      "{date}",
-                      new Date(chapter.scheduledAt as string).toLocaleString(
-                        lang === "id" ? "id-ID" : "en-US",
-                        { timeZone: "Asia/Jakarta" },
-                      ),
-                    )
-                  : undefined
-              }
-            >
-              {lang === "id" ? "Draf pribadi" : "Private draft"}
-            </span>
+            {pubStatus && (
+              <span
+                className={`aks-badge shrink-0 !rounded-full !px-2 !py-[3px] !text-[10px] ${akspenBadgeClass(pubStatus)}`}
+                title={
+                  pubStatus === "scheduled"
+                    ? formatAkspenScheduleWib(pubScheduledAt, lang)
+                    : undefined
+                }
+              >
+                {akspenStatusLabel(pubStatus, lang)}
+              </span>
+            )}
           </button>
           {!bulkMode && (
             <button
@@ -8858,8 +9267,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               onClick={(e) => {
                 const rect = e.currentTarget.getBoundingClientRect();
                 const menuWidth = 208;
-                // 3 x 44px items + divider + padding.
-                const menuHeight = 164;
+                // Maks 4 x 44px item + divider + padding.
+                const menuHeight = 212;
                 const left = Math.max(
                   8,
                   Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8),
@@ -9252,18 +9661,36 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 {novelTitle}
               </p>
             )}
-            <span
-              title={lang === "id" ? "Karya pribadi, tidak diterbitkan" : "Private work, never published"}
-              className="shrink-0 rounded-full bg-ice-soft px-2 py-0.5 text-[11px] font-semibold leading-tight text-ice-deep dark:bg-ice/15 dark:text-ice-bright max-[360px]:hidden"
-            >
-              {pageKind === "document"
-                ? documentKindLabel(t, documentKind)
-                : pageKind === "blank"
-                  ? t.wrNewPageTitle
-                  : lang === "id"
-                    ? "Draf pribadi"
-                    : "Private draft"}
-            </span>
+            {(pageKind !== "chapter" || activePubStatus) && (
+              <span
+                title={
+                  pageKind === "chapter" && activePubStatus === "scheduled"
+                    ? formatAkspenScheduleWib(activeScheduledAt, lang)
+                    : pageKind === "chapter" && activePubStatus === "published"
+                      ? lang === "id"
+                        ? "Bab terbit, member AKSPEN RUSA bisa membacanya"
+                        : "Published chapter, AKSPEN RUSA members can read it"
+                      : pageKind === "chapter"
+                        ? lang === "id"
+                          ? "Bab draf, belum terbit"
+                          : "Draft chapter, not published yet"
+                        : undefined
+                }
+                className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold leading-tight max-[360px]:hidden ${
+                  pageKind === "chapter" && activePubStatus
+                    ? akspenBadgeClass(activePubStatus)
+                    : "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                }`}
+              >
+                {pageKind === "document"
+                  ? documentKindLabel(t, documentKind)
+                  : pageKind === "blank"
+                    ? t.wrNewPageTitle
+                    : activePubStatus
+                      ? akspenStatusLabel(activePubStatus, lang)
+                      : ""}
+              </span>
+            )}
           </div>
           )}
           {isStructureDoc && (
@@ -9390,12 +9817,29 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           {pageKind === "chapter" && (
           <button
             type="button"
-            onClick={() => void publishToggle()}
-            aria-label={lang === "id" ? "Simpan draf pribadi" : "Save private draft"}
-            title={lang === "id" ? "Karya pribadi, tidak diterbitkan. Klik untuk menyimpan sekarang." : "Private work, never published. Click to save now."}
+            onClick={publishToggle}
+            aria-haspopup="dialog"
+            aria-label={
+              activePubStatus === "published"
+                ? lang === "id"
+                  ? "Bab terbit. Buka pilihan terbitkan bab"
+                  : "Chapter published. Open publish options"
+                : activePubStatus === "scheduled"
+                  ? lang === "id"
+                    ? `Bab terjadwal terbit ${formatAkspenScheduleWib(activeScheduledAt, lang)}. Buka pilihan terbitkan bab`
+                    : `Chapter scheduled for ${formatAkspenScheduleWib(activeScheduledAt, lang)}. Open publish options`
+                  : lang === "id"
+                    ? "Terbitkan bab"
+                    : "Publish chapter"
+            }
+            title={
+              activePubStatus === "scheduled"
+                ? formatAkspenScheduleWib(activeScheduledAt, lang)
+                : undefined
+            }
             className="inline-flex min-h-[44px] shrink-0 items-center justify-center whitespace-nowrap px-2 text-sm font-bold leading-none text-ice-deep transition hover:text-ice-calm active:scale-[0.98] dark:text-ice-bright"
           >
-            {"✓ Pribadi"}
+            {publishButtonLabel}
           </button>
           )}
         </header>
@@ -9414,14 +9858,203 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         />
       )}
 
+      {/* Dialog Terbitkan Bab: terbit sekarang / jadwalkan /
+          jadikan draf / batalkan jadwal, gratis sesama member.
+          Popup 70% + blur konsisten AKSPEN. */}
+      {publishDialog && (() => {
+        const dialogStatus = akspenStatusOf(akspenPub, publishDialog.number);
+        const dialogScheduledAt =
+          akspenPub?.[publishDialog.number]?.scheduledAt ?? null;
+        const takenDown = akspenPublicationStatus === "taken_down";
+        const primaryClass =
+          "flex min-h-[48px] w-full items-center justify-center rounded-full bg-ice-deep px-4 text-sm font-bold text-white transition hover:bg-ice-calm active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50";
+        const secondaryClass =
+          "flex min-h-[48px] w-full items-center justify-center rounded-full bg-ink/[0.05] px-4 text-sm font-semibold text-ink/80 transition hover:bg-ink/[0.08] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white/[0.07] dark:text-white/85 dark:hover:bg-white/10";
+        return (
+          <div
+            className="aks-modal-backdrop fixed inset-0 z-[80] flex items-center justify-center bg-navy-deeper/50 p-3 backdrop-blur-md dark:bg-black/60 sm:p-6"
+            role="dialog"
+            aria-modal="true"
+            aria-label={lang === "id" ? "Terbitkan Bab" : "Publish Chapter"}
+            onClick={() => {
+              if (!publishBusy) setPublishDialog(null);
+            }}
+          >
+            <div
+              className="aks-modal-panel max-h-[calc(100dvh-1.5rem)] w-full max-w-sm overflow-y-auto overscroll-contain rounded-[20px] border border-ice-deep/15 bg-white/70 p-5 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/70"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-base font-semibold tracking-tight text-navy dark:text-white">
+                    {lang === "id" ? "Terbitkan Bab" : "Publish Chapter"}
+                  </h2>
+                  <p className="mt-0.5 truncate text-sm font-medium text-ink/60 dark:text-white/60" title={publishDialog.heading}>
+                    {publishDialog.heading}
+                  </p>
+                </div>
+                {dialogStatus && (
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${akspenBadgeClass(dialogStatus)}`}
+                    title={
+                      dialogStatus === "scheduled"
+                        ? formatAkspenScheduleWib(dialogScheduledAt, lang)
+                        : undefined
+                    }
+                  >
+                    {akspenStatusLabel(dialogStatus, lang)}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  disabled={publishBusy}
+                  onClick={() => setPublishDialog(null)}
+                  aria-label={t.menuClose}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink/60 transition hover:bg-ink/[0.05] hover:text-ink active:scale-95 disabled:opacity-50 dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-white [&_svg]:h-5 [&_svg]:w-5"
+                >
+                  <RailIcon path={ICON.close} />
+                </button>
+              </div>
+
+              <p className="mt-3 text-sm font-medium leading-relaxed text-ink/65 dark:text-white/65">
+                {dialogStatus === "published"
+                  ? lang === "id"
+                    ? "Bab ini sudah terbit dan bisa dibaca member AKSPEN RUSA."
+                    : "This chapter is published and AKSPEN RUSA members can read it."
+                  : dialogStatus === "scheduled"
+                    ? lang === "id"
+                      ? `Bab ini terjadwal terbit ${formatAkspenScheduleWib(dialogScheduledAt, lang)}.`
+                      : `This chapter is scheduled for ${formatAkspenScheduleWib(dialogScheduledAt, lang)}.`
+                    : dialogStatus === "draft"
+                      ? lang === "id"
+                        ? "Setelah terbit, member AKSPEN RUSA bisa membaca bab ini."
+                        : "Once published, AKSPEN RUSA members can read this chapter."
+                      : lang === "id"
+                        ? "Status bab belum termuat. Kamu tetap bisa mencoba; hasil aksi akan memperbarui statusnya."
+                        : "Chapter status has not loaded. You can still try; the result will update the status."}
+              </p>
+
+              {takenDown && (
+                <p role="alert" className="mt-3 rounded-2xl bg-danger-soft px-3.5 py-2.5 text-sm font-medium leading-snug text-danger dark:bg-danger/10 dark:text-danger-bright">
+                  {lang === "id"
+                    ? "Novel ini sedang diturunkan admin, jadi bab belum bisa diterbitkan atau dijadwalkan."
+                    : "This novel is currently taken down by an admin, so chapters cannot be published or scheduled yet."}
+                </p>
+              )}
+              {publishError && (
+                <p role="alert" className="mt-3 rounded-2xl bg-danger-soft px-3.5 py-2.5 text-sm font-medium leading-snug text-danger dark:bg-danger/10 dark:text-danger-bright">
+                  {publishError}
+                </p>
+              )}
+
+              <div className="mt-4 space-y-2">
+                {dialogStatus !== "published" && (
+                  <button
+                    type="button"
+                    disabled={publishBusy || takenDown}
+                    onClick={() => void runPublishDialogAction("publish")}
+                    className={primaryClass}
+                  >
+                    {publishBusy
+                      ? lang === "id"
+                        ? "Memproses…"
+                        : "Working…"
+                      : lang === "id"
+                        ? "Terbitkan Sekarang"
+                        : "Publish Now"}
+                  </button>
+                )}
+                {dialogStatus === "published" && (
+                  <button
+                    type="button"
+                    disabled={publishBusy}
+                    onClick={() => void runPublishDialogAction("unpublish")}
+                    className={secondaryClass}
+                  >
+                    {publishBusy
+                      ? lang === "id"
+                        ? "Memproses…"
+                        : "Working…"
+                      : s2("bulkDraft", "Jadikan Draf", "Move to Draft")}
+                  </button>
+                )}
+                {dialogStatus !== "published" && (
+                  <div className="rounded-[20px] border border-ice-deep/10 bg-white/50 p-3.5 dark:border-white/10 dark:bg-white/[0.04]">
+                    <label
+                      htmlFor="akspen-schedule-input"
+                      className="block text-sm font-semibold text-navy dark:text-white"
+                    >
+                      {lang === "id"
+                        ? "Jadwalkan terbit (WIB)"
+                        : "Schedule publication (WIB)"}
+                    </label>
+                    <input
+                      id="akspen-schedule-input"
+                      type="datetime-local"
+                      value={scheduleInput}
+                      disabled={publishBusy || takenDown}
+                      onChange={(e) => setScheduleInput(e.target.value)}
+                      className="mt-2 min-h-[48px] w-full rounded-2xl border border-ice-deep/15 bg-white/80 px-3.5 text-sm font-medium text-ink outline-none transition focus:border-ice focus:ring-4 focus:ring-ice/20 disabled:opacity-50 dark:border-white/10 dark:bg-graphite/80 dark:text-white"
+                    />
+                    <button
+                      type="button"
+                      disabled={publishBusy || takenDown}
+                      onClick={() => void runPublishDialogAction("schedule")}
+                      className={`${secondaryClass} mt-2`}
+                    >
+                      {dialogStatus === "scheduled"
+                        ? lang === "id"
+                          ? "Ubah Jadwal"
+                          : "Change Schedule"
+                        : lang === "id"
+                          ? "Jadwalkan"
+                          : "Schedule"}
+                    </button>
+                  </div>
+                )}
+                {dialogStatus === "scheduled" && (
+                  <button
+                    type="button"
+                    disabled={publishBusy}
+                    onClick={() =>
+                      void runPublishDialogAction("cancelSchedule")
+                    }
+                    className={secondaryClass}
+                  >
+                    {lang === "id" ? "Batalkan Jadwal" : "Cancel Schedule"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={publishBusy}
+                  onClick={() => setPublishDialog(null)}
+                  className="flex min-h-[44px] w-full items-center justify-center rounded-full px-4 text-sm font-semibold text-ink/60 transition hover:bg-ink/[0.04] hover:text-ink active:scale-[0.98] disabled:opacity-50 dark:text-white/60 dark:hover:bg-white/[0.06] dark:hover:text-white"
+                >
+                  {lang === "id" ? "Batal" : "Cancel"}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {publishToast && (
+        <p
+          role="status"
+          className="aks-fade-in fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 z-[85] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full border border-ice-deep/15 bg-white/80 px-4 py-2.5 text-center text-sm font-semibold text-ice-deep shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/80 dark:text-ice-bright"
+        >
+          {publishToast}
+        </p>
+      )}
+
       {focusMode && focusChrome && (
         <div className="aks-fade-in fixed left-1/2 top-[max(0.75rem,env(safe-area-inset-top))] z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full border border-ice-deep/15 bg-white/85 py-1.5 pl-4 pr-1.5 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/85">
           <span className="whitespace-nowrap text-xs font-semibold text-ink/65 dark:text-white/65">
             {`${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words}`}
           </span>
           {pageKind === "chapter" && (
-            <button type="button" onClick={() => void publishToggle()} className="inline-flex min-h-[44px] items-center whitespace-nowrap px-2 text-sm font-bold text-ice-deep transition hover:text-ice-calm active:scale-[0.98] dark:text-ice-bright">
-              {"✓ Pribadi"}
+            <button type="button" onClick={publishToggle} aria-haspopup="dialog" title={activePubStatus === "scheduled" ? formatAkspenScheduleWib(activeScheduledAt, lang) : undefined} className="inline-flex min-h-[44px] items-center whitespace-nowrap px-2 text-sm font-bold text-ice-deep transition hover:text-ice-calm active:scale-[0.98] dark:text-ice-bright">
+              {publishButtonLabel}
             </button>
           )}
           <button type="button" onClick={() => setFocusMode(false)} aria-label={s2("exitFocus", "Keluar mode fokus", "Exit focus mode")} className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-ice-deep transition hover:bg-ice-soft active:scale-[0.98] dark:text-ice-bright dark:hover:bg-white/10">
@@ -9430,8 +10063,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         </div>
       )}
 
-      {/* Draf perubahan bab terbit (000082): badge + publish/discard.
-          Readers keep the live version until Terbitkan Perubahan. */}
+      {/* Perubahan tersimpan (000082): simpan/buang. Bab terbit di
+          lapisan AKSPEN langsung terlihat pembaca begitu tersimpan,
+          jadi banner tidak menjanjikan draf perubahan. */}
       {pageKind === "chapter" && hasPendingEdit && !focusMode && (
         <div
           role="status"
@@ -9442,11 +10076,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {s2("pendingBadge", "Ada perubahan tersimpan", "Saved changes")}
           </span>
           <span className="min-w-0 flex-1 text-xs font-medium text-ink/60 dark:text-white/60">
-            {s2(
-              "pendingHint",
-              "Perubahan ini hanya terlihat olehmu.",
-              "Only you can see these changes.",
-            )}
+            {activePubStatus === "published"
+              ? lang === "id"
+                ? "Bab ini terbit: perubahan yang tersimpan langsung terlihat pembaca."
+                : "This chapter is published: saved changes are visible to readers right away."
+              : s2(
+                  "pendingHint",
+                  "Simpan untuk menerapkan perubahan ini.",
+                  "Save to apply these changes.",
+                )}
           </span>
           <button
             type="button"
@@ -9464,7 +10102,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           >
             {pendingBusy
               ? s2("pendingPublishing", "Menyimpan…", "Saving…")
-              : "Simpan sebagai draf pribadi"}
+              : lang === "id"
+                ? "Simpan Perubahan"
+                : "Save Changes"}
           </button>
         </div>
       )}
@@ -9478,7 +10118,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       {!isStructureDoc && !focusMode && (
       <div className="z-20 mx-3 mt-1.5 flex shrink-0 items-center gap-3 rounded-full bg-white/70 px-4 py-1.5 backdrop-blur dark:bg-graphite/70 text-xs font-semibold text-ink/65 dark:text-white/65 sm:px-4">
         <span role="status" className="min-w-0 truncate tabular-nums">
-          {`${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words} · Draf pribadi`}
+          {`${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words}${
+            pageKind === "chapter" && activePubStatus
+              ? ` · ${akspenStatusLabel(activePubStatus, lang)}${
+                  activePubStatus === "scheduled"
+                    ? ` ${formatAkspenScheduleWib(activeScheduledAt, lang)}`
+                    : ""
+                }`
+              : ""
+          }`}
         </span>
       </div>
       )}
@@ -11090,15 +11738,79 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             style={{ top: chapterMenu.top, left: chapterMenu.left }}
             className="aks-popover fixed z-[66] w-52 rounded-[24px] border border-ink/[0.06] bg-white/70 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/70"
           >
-            <button
-              type="button"
-              role="menuitem"
-              disabled={chapterMenuBusy || !chapterMenu.chapter.isPublished}
-              onClick={() => void runChapterMenuAction("draft", chapterMenu.chapter)}
-              className="flex min-h-[44px] w-full items-center rounded-2xl px-3.5 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep disabled:opacity-40 dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-            >
-              {s2("bulkDraft", "Jadikan Draf", "Move to Draft")}
-            </button>
+            {(() => {
+              const menuChapter = chapterMenu.chapter;
+              const menuStatus = akspenStatusOf(akspenPub, menuChapter.number);
+              const menuItemClass =
+                "flex min-h-[44px] w-full items-center rounded-2xl px-3.5 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep disabled:opacity-40 dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright";
+              return (
+                <>
+                  {menuStatus !== "published" && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={chapterMenuBusy}
+                      onClick={() =>
+                        void runChapterMenuAction("publish", menuChapter)
+                      }
+                      className={menuItemClass}
+                    >
+                      {lang === "id" ? "Terbitkan" : "Publish"}
+                    </button>
+                  )}
+                  {menuStatus === "published" && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={chapterMenuBusy}
+                      onClick={() =>
+                        void runChapterMenuAction("unpublish", menuChapter)
+                      }
+                      className={menuItemClass}
+                    >
+                      {s2("bulkDraft", "Jadikan Draf", "Move to Draft")}
+                    </button>
+                  )}
+                  {menuStatus !== "published" && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={chapterMenuBusy}
+                      onClick={() =>
+                        openPublishDialog(
+                          menuChapter.number,
+                          formatChapterTitle(
+                            menuChapter.chapterLabel,
+                            menuChapter.number,
+                            menuChapter.title,
+                          ),
+                          menuChapter.number === chapterNumber,
+                        )
+                      }
+                      className={menuItemClass}
+                    >
+                      {lang === "id" ? "Jadwalkan…" : "Schedule…"}
+                    </button>
+                  )}
+                  {menuStatus === "scheduled" && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={chapterMenuBusy}
+                      onClick={() =>
+                        void runChapterMenuAction(
+                          "cancelSchedule",
+                          menuChapter,
+                        )
+                      }
+                      className={menuItemClass}
+                    >
+                      {lang === "id" ? "Batalkan Jadwal" : "Cancel Schedule"}
+                    </button>
+                  )}
+                </>
+              );
+            })()}
             <div aria-hidden="true" className="mx-2 my-1.5 h-px bg-ice-deep/10 dark:bg-white/10" />
             <button
               type="button"

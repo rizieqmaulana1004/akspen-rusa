@@ -12,6 +12,12 @@
 //          {chapter_numbers:[...]}, tanpa body = semua bab layak)
 //   POST   /akspen-novels/{slug}/unpublish  (pemilik)
 //   POST   /akspen-novels/{slug}/chapters/{number}/publish|unpublish
+//   POST   /akspen-novels/{slug}/chapters/{number}/schedule
+//          {scheduled_at: RFC3339 masa depan}
+//   DELETE /akspen-novels/{slug}/chapters/{number}/schedule
+//          Mutasi publish/jadwal membalas {novel,
+//          publication_status, published_chapter_numbers,
+//          scheduled_chapters:[{number,scheduled_at}]}.
 //   GET    /akspen-novels/mine?limit&offset karya sendiri + status
 //   POST   /akspen-novels/{slug}/like       suka; DELETE = lepas
 //   POST   /akspen-novels/{slug}/bookmark   simpan; DELETE = lepas
@@ -254,10 +260,16 @@ export async function fetchAkspenNovelChapter(
   };
 }
 
+export interface AkspenScheduledChapter {
+  number: number;
+  scheduledAt: string;
+}
+
 export interface AkspenPublishResult {
   novel: AkspenNovel | null;
   publicationStatus: AkspenPublicationStatus | null;
   publishedChapterNumbers: number[];
+  scheduledChapters: AkspenScheduledChapter[];
 }
 
 function toPublishResult(
@@ -273,10 +285,29 @@ function toPublishResult(
         (n): n is number => typeof n === "number",
       )
     : [];
+  const scheduledChapters: AkspenScheduledChapter[] = Array.isArray(
+    data?.scheduled_chapters,
+  )
+    ? data.scheduled_chapters.flatMap((row) => {
+        if (!row || typeof row !== "object") return [];
+        const r = row as Record<string, unknown>;
+        const number = typeof r.number === "number" ? r.number : NaN;
+        const scheduledAt =
+          typeof r.scheduled_at === "string"
+            ? r.scheduled_at
+            : typeof r.scheduledAt === "string"
+              ? r.scheduledAt
+              : "";
+        return Number.isInteger(number) && number >= 1 && scheduledAt
+          ? [{ number, scheduledAt }]
+          : [];
+      })
+    : [];
   return {
     novel: novel ? withCover(novel) : null,
     publicationStatus: status,
     publishedChapterNumbers: numbers,
+    scheduledChapters,
   };
 }
 
@@ -311,6 +342,34 @@ export async function setAkspenNovelChapterPublished(
       published ? "publish" : "unpublish"
     }`,
     { method: "POST" },
+  );
+  return toPublishResult(data);
+}
+
+/** Jadwalkan satu bab terbit pada waktu masa depan (RFC3339). */
+export async function scheduleAkspenNovelChapter(
+  slug: string,
+  number: number,
+  scheduledAtIso: string,
+): Promise<AkspenPublishResult> {
+  const data = await authFetch<Record<string, unknown>>(
+    `${BASE}/${encodeURIComponent(slug)}/chapters/${number}/schedule`,
+    {
+      method: "POST",
+      body: JSON.stringify({ scheduled_at: scheduledAtIso }),
+    },
+  );
+  return toPublishResult(data);
+}
+
+/** Batalkan jadwal satu bab; bab kembali draf. */
+export async function cancelAkspenNovelChapterSchedule(
+  slug: string,
+  number: number,
+): Promise<AkspenPublishResult> {
+  const data = await authFetch<Record<string, unknown>>(
+    `${BASE}/${encodeURIComponent(slug)}/chapters/${number}/schedule`,
+    { method: "DELETE" },
   );
   return toPublishResult(data);
 }

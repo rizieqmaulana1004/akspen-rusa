@@ -52,8 +52,11 @@ test("preview: satu pintu Kembali ke Studio di header pill blur, tanpa dobel di 
   assert.ok(preview.includes("const studioHref = `/studio/novels/${slug}`"));
   assert.ok(preview.includes("rounded-full border border-ink/10 bg-white/80"));
   assert.ok(preview.includes("backdrop-blur-xl"));
-  assert.ok(preview.includes("aks-badge !rounded-full !px-2.5 !py-1"));
-  assert.ok(preview.includes("Draf pribadi"), "badge draf pribadi");
+  assert.ok(preview.includes("aks-badge max-w-[55vw] shrink-0 truncate !rounded-full !px-2.5 !py-1"));
+  // Badge status lapisan AKSPEN, bukan draf pribadi hardcode.
+  assert.ok(preview.includes("fetchAkspenNovelDetail"), "status dari detail penulis");
+  assert.ok(preview.includes('"Terbit"') && preview.includes('"Terjadwal"') && preview.includes('"Draf"'), "badge Terbit/Terjadwal/Draf");
+  assert.ok(!preview.includes("Draf pribadi"), "tidak ada badge draf pribadi");
   assert.ok(preview.includes('className="aks-page-in mx-auto w-full max-w-[760px]'));
   assert.ok(!preview.includes("mt-14 flex flex-wrap"), "baris aksi bawah dobel hilang");
 });
@@ -348,15 +351,22 @@ test("floating editor toolbar sinks on scroll, rises on empty tap", () => {
   assert.ok(editor.includes('"pointer-events-none opacity-0"'), "hidden state inert visually");
 });
 
-test("simpan draf pribadi: tombol pending 44px, tanpa Terbitkan publik", () => {
+test("terbitkan bab AKSPEN: dialog Terbitkan/Jadwalkan, pending Simpan Perubahan", () => {
   const editor = read("components/WriteEditorClient.tsx");
   const at = editor.indexOf("void publishChanges()}");
   assert.ok(at > -1, "publish pending present");
   const btn = editor.slice(Math.max(0, at - 400), at + 600);
   assert.ok(btn.includes("min-h-[44px]"), "target sentuh 44px");
-  assert.ok(editor.includes("Simpan sebagai draf pribadi"));
-  assert.ok(!editor.includes("t.wrPublish"), "tidak ada Terbitkan publik");
-  assert.ok(!editor.includes("Terjadwal"), "tidak ada jadwal terbit publik");
+  assert.ok(editor.includes('"Simpan Perubahan"'), "banner pending jujur");
+  assert.ok(!editor.includes("Simpan sebagai draf pribadi"), "tidak janji draf perubahan");
+  // Dialog Terbitkan Bab lapisan AKSPEN, tanpa harga/koin.
+  assert.ok(editor.includes('"Terbitkan Sekarang"'), "terbitkan sekarang");
+  assert.ok(editor.includes('"Jadwalkan terbit (WIB)"'), "jadwal WIB");
+  assert.ok(editor.includes("scheduleAkspenNovelChapter"), "API jadwal");
+  assert.ok(editor.includes("cancelAkspenNovelChapterSchedule"), "API batal jadwal");
+  assert.ok(editor.includes("fetchAkspenNovelDetail"), "status dari detail penulis");
+  assert.ok(!editor.includes("Draf pribadi"), "tidak ada hardcode draf pribadi");
+  assert.ok(!editor.includes("✓ Pribadi"), "tombol header bukan Pribadi");
 });
 
 test("removed editor features stay gone: scene goal, reader comments, sprint, quick jump", () => {
@@ -417,9 +427,10 @@ test("editor header one line on phones: icon, truncated title, status, compact p
   assert.ok(editor.includes("aria-label={t.wrOpenChapterList}"), "Daftar bab ikon + aria-label");
   assert.ok(editor.includes('className="flex min-w-0 flex-1 items-center gap-1.5"'), "title + status share one line");
   assert.ok(editor.includes("max-[360px]:hidden"), "status pill drops on narrowest phones");
-  assert.ok(!editor.includes("t.wrPublishedBtn"), "tidak ada status Terbit publik");
-  // Word bar ringkas: jumlah kata + Draf pribadi.
-  assert.ok(editor.includes("· Draf pribadi"), "word bar draf pribadi");
+  assert.ok(editor.includes("publishButtonLabel"), "tombol Terbitkan/✓ Terbit/Terjadwal");
+  // Word bar ringkas: jumlah kata + status AKSPEN bab aktif.
+  assert.ok(editor.includes("akspenStatusLabel(activePubStatus, lang)"), "word bar status AKSPEN");
+  assert.ok(!editor.includes("· Draf pribadi"), "word bar bukan draf pribadi");
   assert.ok(!editor.includes("t.pubMinWords\n"), "long minimum sentence gone from word bar");
 });
 
@@ -461,7 +472,7 @@ test("sidebar elegan + animasi halus ala iPhone", () => {
   assert.ok(editor.includes("min-h-[44px] w-full rounded-full border border-transparent bg-ink/[0.04]"), "novel picker pill");
   assert.ok(editor.includes("min-h-[42px] w-full items-center justify-center gap-1.5 rounded-full bg-ice-calm"), "+ Tambah pill ringkas");
   // Badge status pill lembut, baris bab membulat.
-  assert.ok(editor.includes("aks-badge !rounded-full !px-2 !py-[3px]"), "status badge pill");
+  assert.ok(editor.includes("aks-badge shrink-0 !rounded-full !px-2 !py-[3px]"), "status badge pill");
   assert.ok(editor.includes("bg-success/10 text-success"), "published badge soft");
   // Alat Tulis/Novel Ini: accordion smooth + item ikon+label.
   assert.ok(editor.includes("aks-accordion grid transition-[grid-template-rows,opacity]"), "accordion smooth");
@@ -478,13 +489,15 @@ test("sidebar elegan + animasi halus ala iPhone", () => {
   assert.ok(css.includes(".aks-accordion,\n    .aks-editor-toolbar,"), "reduced motion accordion+toolbar");
 });
 
-test("draf perubahan bab terbit: badge + Terbitkan/Buang Perubahan (000082)", () => {
-  // Rizieq 2026-12-20: edit bab terbit tidak langsung berubah.
+test("perubahan tersimpan: badge + Simpan/Buang Perubahan (000082)", () => {
+  // Bab terbit lapisan AKSPEN: perubahan tersimpan langsung
+  // terlihat pembaca, banner tidak menjanjikan draf perubahan.
   assert.ok(editor.includes('"Ada perubahan tersimpan"'));
-  assert.ok(editor.includes('"Perubahan ini hanya terlihat olehmu."'));
-  assert.ok(editor.includes('"Simpan sebagai draf pribadi"'));
+  assert.ok(editor.includes("perubahan yang tersimpan langsung terlihat pembaca"));
+  assert.ok(editor.includes('"Simpan Perubahan"'));
+  assert.ok(!editor.includes('"Perubahan ini hanya terlihat olehmu."'));
   assert.ok(editor.includes('"Buang Perubahan"'));
-  assert.ok(editor.includes("saveNow({ manual: true })"), "simpan draf pribadi manual");
+  assert.ok(editor.includes("saveNow({ manual: true })"), "simpan perubahan manual");
   assert.ok(editor.includes("discardPendingEdit(slug, number)"));
   assert.ok(editor.includes("setHasPendingEdit(saved.hasPendingEdit)"));
   assert.ok(editor.includes("chapter.hasPendingEdit"));

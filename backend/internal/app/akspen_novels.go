@@ -20,6 +20,14 @@ package app
 // bab yang sudah diterbitkan langsung terlihat pembaca (tidak ada
 // draf perubahan di lapisan ini) — mengosongkan isi bab
 // menyembunyikannya lagi secara otomatis.
+//
+// Jadwal terbit per bab memakai kolom yang sama:
+// akspen_chapter_publications.published_at di masa depan =
+// terjadwal (belum terbaca/terhitung di mana pun, hanya terlihat
+// penulis/staff sebagai scheduled_at); begitu waktunya lewat bab
+// terbaca sendiri tanpa cron. Novel yang babnya terjadwal saja
+// berstatus published tapi tidak tampil di katalog/detail orang
+// lain sampai ada bab yang benar-benar terbaca.
 
 import (
 	"context"
@@ -89,22 +97,42 @@ type akspenNovelCard struct {
 }
 
 type akspenChapterMeta struct {
-	ID            string     `json:"id"`
-	Number        int        `json:"number"`
-	ChapterLabel  string     `json:"chapter_label"`
-	Title         string     `json:"title"`
-	WordCount     int        `json:"word_count"`
-	Published     bool       `json:"published"`
-	PublishedAt   *time.Time `json:"published_at"`
+	ID           string     `json:"id"`
+	Number       int        `json:"number"`
+	ChapterLabel string     `json:"chapter_label"`
+	Title        string     `json:"title"`
+	WordCount    int        `json:"word_count"`
+	Published    bool       `json:"published"`
+	PublishedAt  *time.Time `json:"published_at"`
+	// ScheduledAt hanya terisi di pratinjau penulis/staff untuk
+	// bab terjadwal (published_at masa depan); saat itu Published
+	// false dan PublishedAt nil. Non-preview tidak pernah
+	// menerimanya (bab terjadwal tidak ikut daftarnya sama
+	// sekali).
+	ScheduledAt   *time.Time `json:"scheduled_at,omitempty"`
 	CommentsCount int64      `json:"comments_count"`
 	UpdatedAt     time.Time  `json:"updated_at"`
 }
 
 // akspenVisibleChapter adalah syarat bab terbaca member (alias c =
 // chapters, cp = akspen_chapter_publications): diterbitkan
-// penulis, tidak terhapus/dihidden moderasi/karantina, dan
-// judul+isi tidak kosong (autosave bab kosong tidak pernah bocor).
+// penulis, waktunya sudah tiba (bab terjadwal masa depan belum
+// terbaca/terhitung di mana pun), tidak terhapus/dihidden
+// moderasi/karantina, dan judul+isi tidak kosong (autosave bab
+// kosong tidak pernah bocor).
 const akspenVisibleChapter = `(cp.chapter_id IS NOT NULL
+	AND cp.published_at <= now()
+	AND c.deleted_at IS NULL AND c.moderation_hidden_at IS NULL
+	AND NOT c.is_quarantined
+	AND btrim(c.title) <> '' AND btrim(c.body) <> '')`
+
+// akspenScheduledChapter adalah syarat bab terjadwal yang layak
+// (alias sama): published_at masa depan dan babnya hidup +
+// judul/isi terisi, jadi saat waktunya tiba bab benar-benar
+// terbaca. Dipakai invarian status novel: published boleh hanya
+// punya bab terjadwal layak, tanpa bab terbaca saat ini.
+const akspenScheduledChapter = `(cp.chapter_id IS NOT NULL
+	AND cp.published_at > now()
 	AND c.deleted_at IS NULL AND c.moderation_hidden_at IS NULL
 	AND NOT c.is_quarantined
 	AND btrim(c.title) <> '' AND btrim(c.body) <> '')`
@@ -341,13 +369,29 @@ func (s *server) akspenNovelForViewer(w http.ResponseWriter, r *http.Request) (a
 
 // akspenNovelForInteraction: like/bookmark/rating/komentar hanya
 // pada novel yang sedang published ke member (bukan pratinjau
-// draf penulis sendiri).
+// draf penulis sendiri) DAN punya minimal satu bab terbaca —
+// novel terjadwal-saja belum ada untuk member lain, sama seperti
+// katalog/detail.
 func (s *server) akspenNovelForInteraction(w http.ResponseWriter, r *http.Request) (akspenNovelRow, bool) {
 	row, ok := s.akspenNovelForViewer(w, r)
 	if !ok {
 		return row, false
 	}
 	if !row.publishedVisible() {
+		writeError(w, http.StatusNotFound, "novel_not_found")
+		return row, false
+	}
+	var hasVisible bool
+	if err := s.pool.QueryRow(r.Context(), `
+		SELECT EXISTS (SELECT 1 FROM chapters c
+		         JOIN akspen_chapter_publications cp
+		           ON cp.chapter_id = c.id
+		        WHERE c.novel_id = $1 AND `+akspenVisibleChapter+`)`,
+		row.ID).Scan(&hasVisible); err != nil {
+		s.serverError(w, err)
+		return row, false
+	}
+	if !hasVisible {
 		writeError(w, http.StatusNotFound, "novel_not_found")
 		return row, false
 	}
@@ -514,8 +558,10 @@ func (s *server) listAkspenNovels(w http.ResponseWriter, r *http.Request) {
 
 // GET /akspen-novels/{slug} — detail + daftar bab terbit (tanpa
 // isi). Penulis/staff yang membuka karya belum terbit mendapat
-// pratinjau: semua bab dengan flag published per bab +
-// publication_status.
+// pratinjau: semua bab dengan flag published per bab (bab
+// terjadwal: published=false + scheduled_at) +
+// publication_status. Orang lain pada novel tanpa bab terbaca
+// (terjadwal-saja) mendapat 404 novel_not_found.
 func (s *server) getAkspenNovel(w http.ResponseWriter, r *http.Request) {
 	row, ok := s.akspenNovelForViewer(w, r)
 	if !ok {
@@ -536,6 +582,12 @@ func (s *server) getAkspenNovel(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	// Non-preview tanpa bab terbaca (mis. novel terjadwal-saja):
+	// detailnya tidak bocor, sama seperti belum terbit.
+	if !preview && len(chapters) == 0 {
+		writeError(w, http.StatusNotFound, "novel_not_found")
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"novel": card, "chapters": chapters,
 	})
@@ -543,12 +595,15 @@ func (s *server) getAkspenNovel(w http.ResponseWriter, r *http.Request) {
 
 // akspenChapterMetas: preview=true mengembalikan semua bab hidup
 // (termasuk draf, published=false) untuk penulis/staff; selain itu
-// hanya bab terbaca member.
+// hanya bab terbaca member. Bab terjadwal hanya muncul di
+// preview, sebagai published=false + scheduled_at (published_at
+// nil); non-preview tidak pernah melihatnya.
 func (s *server) akspenChapterMetas(r *http.Request, novelID string, preview bool) ([]akspenChapterMeta, error) {
 	rows, err := s.pool.Query(r.Context(), `
 		SELECT c.id::text, c.number, c.chapter_label, c.title,
 		       c.word_count, `+akspenVisibleChapter+` AS published,
 		       cp.published_at,
+		       COALESCE(cp.published_at > now(), false) AS scheduled,
 		       (SELECT COUNT(*) FROM comments cm
 		         WHERE cm.chapter_id = c.id
 		           AND `+akspenVisibleComment+`),
@@ -565,12 +620,22 @@ func (s *server) akspenChapterMetas(r *http.Request, novelID string, preview boo
 	chapters := []akspenChapterMeta{}
 	for rows.Next() {
 		var m akspenChapterMeta
+		var scheduled bool
 		if err := rows.Scan(&m.ID, &m.Number, &m.ChapterLabel, &m.Title,
-			&m.WordCount, &m.Published, &m.PublishedAt, &m.CommentsCount,
-			&m.UpdatedAt); err != nil {
+			&m.WordCount, &m.Published, &m.PublishedAt, &scheduled,
+			&m.CommentsCount, &m.UpdatedAt); err != nil {
 			return nil, err
 		}
-		if !m.Published {
+		if scheduled {
+			// Terjadwal belum terbit: published_at masa depan
+			// hanya boleh tampil sebagai scheduled_at di
+			// preview penulis/staff.
+			if preview {
+				m.ScheduledAt = m.PublishedAt
+			}
+			m.Published = false
+			m.PublishedAt = nil
+		} else if !m.Published {
 			m.PublishedAt = nil
 		}
 		chapters = append(chapters, m)
@@ -701,10 +766,14 @@ func touchNovelTx(ctx context.Context, tx pgx.Tx, novelID string) error {
 
 // akspenUnpublishIfNoVisibleChaptersTx menegakkan invarian
 // publikasi AKSPEN (published selalu punya minimal satu bab
-// terbaca) setelah bab dihapus/dikosongkan lewat Studio: bab
-// terbit terakhir hilang = novel ikut unpublished, sama seperti
-// unpublishAkspenChapter. Pilihan bab tersimpan, penulis tinggal
-// publish ulang. No-op untuk novel unpublished/taken_down.
+// terbaca ATAU satu bab terjadwal layak yang akan terbaca saat
+// waktunya tiba) setelah bab dihapus/dikosongkan lewat Studio:
+// bab terbit/terjadwal layak terakhir hilang = novel ikut
+// unpublished, sama seperti unpublishAkspenChapter. Bab
+// terjadwal yang dikosongkan/dihapus tidak lagi layak, jadi
+// tidak menahan novel tetap published. Pilihan bab tersimpan,
+// penulis tinggal publish ulang. No-op untuk novel
+// unpublished/taken_down.
 func akspenUnpublishIfNoVisibleChaptersTx(ctx context.Context, tx pgx.Tx, novelID string) error {
 	_, err := tx.Exec(ctx, `
 		UPDATE akspen_novel_publications
@@ -715,7 +784,9 @@ func akspenUnpublishIfNoVisibleChaptersTx(ctx context.Context, tx pgx.Tx, novelI
 		     SELECT 1 FROM chapters c
 		       JOIN akspen_chapter_publications cp
 		         ON cp.chapter_id = c.id
-		      WHERE c.novel_id = $1 AND `+akspenVisibleChapter+`)`,
+		      WHERE c.novel_id = $1
+		        AND (`+akspenVisibleChapter+`
+		             OR `+akspenScheduledChapter+`))`,
 		novelID)
 	return err
 }
@@ -782,6 +853,30 @@ func validateAkspenChapterNumbers(requested []int, publishable map[int]string) [
 		}
 	}
 	return bad
+}
+
+// parseAkspenSchedule memvalidasi scheduled_at jadwal terbit
+// bab: RFC3339 (pecahan detik diterima), wajib masa depan
+// (> now) dan paling jauh now+366 hari. Murni, untuk unit test.
+// Hasil dinormalkan UTC presisi mikrodetik (presisi timestamptz)
+// supaya perbandingan "berubah atau tidak" stabil.
+func parseAkspenSchedule(raw string, now time.Time) (time.Time, bool) {
+	raw = strings.TrimSpace(raw)
+	var scheduled time.Time
+	var err error
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
+		if scheduled, err = time.Parse(layout, raw); err == nil {
+			break
+		}
+	}
+	if err != nil {
+		return time.Time{}, false
+	}
+	if !scheduled.After(now) ||
+		scheduled.After(now.Add(366*24*time.Hour)) {
+		return time.Time{}, false
+	}
+	return scheduled.UTC().Truncate(time.Microsecond), true
 }
 
 type akspenPublishBody struct {
@@ -960,8 +1055,10 @@ func (s *server) unpublishAkspenNovel(w http.ResponseWriter, r *http.Request) {
 }
 
 // POST /akspen-novels/{slug}/chapters/{number}/publish — terbitkan
-// satu bab; novelnya ikut published bila belum (niat penulis
-// jelas). Bab kosong/draf tanpa isi ditolak chapter_not_publishable.
+// satu bab sekarang (bab terjadwal diterbitkan sekarang juga,
+// published_at-nya ditarik ke now()); novelnya ikut published
+// bila belum (niat penulis jelas). Bab kosong/draf tanpa isi
+// ditolak chapter_not_publishable.
 func (s *server) publishAkspenChapter(w http.ResponseWriter, r *http.Request) {
 	row, ok := s.akspenNovelForOwner(w, r)
 	if !ok {
@@ -1015,9 +1112,15 @@ func (s *server) publishAkspenChapter(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "novel_taken_down")
 		return
 	}
+	// Bab terjadwal (published_at masa depan) diterbitkan
+	// sekarang: published_at ditarik ke now(). Bab yang sudah
+	// terbaca tidak diubah (WHERE gagal = 0 baris, idempoten).
 	tag, err := tx.Exec(r.Context(), `
 		INSERT INTO akspen_chapter_publications (chapter_id, novel_id)
-		VALUES ($1, $2) ON CONFLICT (chapter_id) DO NOTHING`,
+		VALUES ($1, $2)
+		ON CONFLICT (chapter_id) DO UPDATE
+		   SET published_at = now(), updated_at = now()
+		 WHERE akspen_chapter_publications.published_at > now()`,
 		chapterID, row.ID)
 	if err != nil {
 		s.serverError(w, err)
@@ -1046,9 +1149,221 @@ func (s *server) publishAkspenChapter(w http.ResponseWriter, r *http.Request) {
 	s.writeAkspenPublicationState(w, r, row.ID)
 }
 
+// POST /akspen-novels/{slug}/chapters/{number}/schedule
+// {scheduled_at: RFC3339} — jadwalkan satu bab terbit di masa
+// depan: baris publikasi bab di-upsert dengan
+// published_at=scheduled_at, jadi bab belum terbaca/terhitung di
+// mana pun sampai waktunya tiba (lalu terbaca sendiri, tanpa
+// cron). Novelnya ikut published bila belum; novel
+// terjadwal-saja tetap tidak tampil di katalog/detail orang lain
+// karena keduanya mensyaratkan bab terbaca. Menjadwalkan bab yang
+// sudah terbaca menariknya kembali sampai waktu jadwal;
+// menjadwalkan ulang mengganti waktunya. Bab kosong ditolak
+// chapter_not_publishable, waktu tidak sah 400 invalid_schedule.
+func (s *server) scheduleAkspenChapter(w http.ResponseWriter, r *http.Request) {
+	row, ok := s.akspenNovelForOwner(w, r)
+	if !ok {
+		return
+	}
+	number, err := strconv.Atoi(chi.URLParam(r, "number"))
+	if err != nil || number < 1 {
+		writeError(w, http.StatusNotFound, "chapter_not_found")
+		return
+	}
+	if row.PubStatus == "taken_down" || row.LegacyTakedown {
+		writeError(w, http.StatusForbidden, "novel_taken_down")
+		return
+	}
+	if row.FanficBlocked {
+		writeError(w, http.StatusForbidden, "fanfic_not_accepted")
+		return
+	}
+	var body struct {
+		ScheduledAt string `json:"scheduled_at"`
+	}
+	if !decodeStrict(w, r, &body, 1024, false) {
+		return
+	}
+	scheduledAt, valid := parseAkspenSchedule(body.ScheduledAt, time.Now())
+	if !valid {
+		writeError(w, http.StatusBadRequest, "invalid_schedule")
+		return
+	}
+	publishable, err := s.akspenPublishableChapterNumbers(r, row.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	chapterID, layak := publishable[number]
+	if !layak {
+		writeErrorFields(w, http.StatusBadRequest, "chapter_not_publishable",
+			map[string]any{"chapter_numbers": []int{number}})
+		return
+	}
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	if _, err := tx.Exec(r.Context(), `
+		INSERT INTO akspen_novel_publications (novel_id, status)
+		VALUES ($1, 'unpublished') ON CONFLICT (novel_id) DO NOTHING`,
+		row.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	var status string
+	if err := tx.QueryRow(r.Context(), `
+		SELECT status FROM akspen_novel_publications
+		 WHERE novel_id = $1 FOR UPDATE`, row.ID).Scan(&status); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if status == "taken_down" {
+		writeError(w, http.StatusForbidden, "novel_taken_down")
+		return
+	}
+	// Keadaan bab sebelum upsert, untuk tahu jadwal ini benar-
+	// benar mengubah sesuatu (touch updated_at hanya bila
+	// berubah, sama seperti publish idempoten).
+	var existingAt time.Time
+	exists := true
+	err = tx.QueryRow(r.Context(), `
+		SELECT published_at FROM akspen_chapter_publications
+		 WHERE chapter_id = $1 FOR UPDATE`, chapterID).Scan(&existingAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		exists = false
+	} else if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.Exec(r.Context(), `
+		INSERT INTO akspen_chapter_publications
+		  (chapter_id, novel_id, published_at)
+		VALUES ($1, $2, $3)
+		ON CONFLICT (chapter_id) DO UPDATE
+		   SET published_at = EXCLUDED.published_at,
+		       updated_at = now()`,
+		chapterID, row.ID, scheduledAt); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.Exec(r.Context(), `
+		UPDATE akspen_novel_publications
+		   SET status = 'published',
+		       published_at = CASE WHEN status = 'published'
+		                           THEN published_at ELSE now() END,
+		       unpublished_at = NULL, updated_at = now()
+		 WHERE novel_id = $1`, row.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if status != "published" || !exists || !existingAt.Equal(scheduledAt) {
+		if err := touchNovelTx(r.Context(), tx, row.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.writeAkspenPublicationState(w, r, row.ID)
+}
+
+// DELETE /akspen-novels/{slug}/chapters/{number}/schedule —
+// batalkan jadwal satu bab: baris publikasi bab dihapus hanya
+// bila masih terjadwal (published_at masa depan); bab yang sudah
+// terbaca tidak ikut tertarik. Bab tidak ada 404
+// chapter_not_found; bab ada tapi tidak terjadwal idempoten 200.
+// Sesudah pembatalan, bila tidak ada lagi bab terbaca maupun
+// terjadwal layak, novel ikut unpublished (invarian yang sama
+// dengan akspenUnpublishIfNoVisibleChaptersTx; taken_down tidak
+// pernah diubah di sini).
+func (s *server) unscheduleAkspenChapter(w http.ResponseWriter, r *http.Request) {
+	row, ok := s.akspenNovelForOwner(w, r)
+	if !ok {
+		return
+	}
+	number, err := strconv.Atoi(chi.URLParam(r, "number"))
+	if err != nil || number < 1 {
+		writeError(w, http.StatusNotFound, "chapter_not_found")
+		return
+	}
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	tag, err := tx.Exec(r.Context(), `
+		DELETE FROM akspen_chapter_publications cp
+		 USING chapters c
+		 WHERE cp.chapter_id = c.id AND c.novel_id = $1 AND c.number = $2
+		   AND cp.published_at > now()`,
+		row.ID, number)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		// Tidak terjadwal (draf / sudah terbaca) idempoten;
+		// bab gaib dibedakan 404 supaya frontend tidak mengira
+		// berhasil membatalkan jadwal bab yang tidak ada.
+		var exists bool
+		if err := tx.QueryRow(r.Context(), `
+			SELECT EXISTS (SELECT 1 FROM chapters
+			                WHERE novel_id = $1 AND number = $2
+			                  AND deleted_at IS NULL)`,
+			row.ID, number).Scan(&exists); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if !exists {
+			writeError(w, http.StatusNotFound, "chapter_not_found")
+			return
+		}
+	} else {
+		var remaining int64
+		if err := tx.QueryRow(r.Context(), `
+			SELECT COUNT(*) FROM chapters c
+			  JOIN akspen_chapter_publications cp ON cp.chapter_id = c.id
+			 WHERE c.novel_id = $1
+			   AND (`+akspenVisibleChapter+`
+			        OR `+akspenScheduledChapter+`)`,
+			row.ID).Scan(&remaining); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if remaining == 0 {
+			if _, err := tx.Exec(r.Context(), `
+				UPDATE akspen_novel_publications
+				   SET status = 'unpublished', unpublished_at = now(),
+				       updated_at = now()
+				 WHERE novel_id = $1 AND status = 'published'`,
+				row.ID); err != nil {
+				s.serverError(w, err)
+				return
+			}
+		}
+		if err := touchNovelTx(r.Context(), tx, row.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.writeAkspenPublicationState(w, r, row.ID)
+}
+
 // POST /akspen-novels/{slug}/chapters/{number}/unpublish — tarik
-// satu bab. Bab terbit terakhir ditarik = novel ikut unpublished
-// (invarian: published selalu punya minimal satu bab terbaca).
+// satu bab (termasuk membatalkan jadwalnya). Bab terbaca/
+// terjadwal layak terakhir ditarik = novel ikut unpublished
+// (invarian: published selalu punya minimal satu bab terbaca
+// atau terjadwal layak).
 func (s *server) unpublishAkspenChapter(w http.ResponseWriter, r *http.Request) {
 	row, ok := s.akspenNovelForOwner(w, r)
 	if !ok {
@@ -1091,11 +1406,16 @@ func (s *server) unpublishAkspenChapter(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
+	// Sisa bab terbaca ATAU terjadwal layak menahan novel tetap
+	// published (invarian yang sama dengan
+	// akspenUnpublishIfNoVisibleChaptersTx).
 	var remaining int64
 	if err := tx.QueryRow(r.Context(), `
 		SELECT COUNT(*) FROM chapters c
 		  JOIN akspen_chapter_publications cp ON cp.chapter_id = c.id
-		 WHERE c.novel_id = $1 AND `+akspenVisibleChapter,
+		 WHERE c.novel_id = $1
+		   AND (`+akspenVisibleChapter+`
+		        OR `+akspenScheduledChapter+`)`,
 		row.ID).Scan(&remaining); err != nil {
 		s.serverError(w, err)
 		return
@@ -1124,9 +1444,16 @@ func (s *server) unpublishAkspenChapter(w http.ResponseWriter, r *http.Request) 
 	s.writeAkspenPublicationState(w, r, row.ID)
 }
 
+type akspenScheduledChapterState struct {
+	Number      int       `json:"number"`
+	ScheduledAt time.Time `json:"scheduled_at"`
+}
+
 // writeAkspenPublicationState: respons seragam semua mutasi
-// publish/unpublish — kartu novel (dengan publication_status) +
-// nomor bab yang sedang terbit.
+// publish/unpublish/schedule — kartu novel (dengan
+// publication_status) + nomor bab yang sedang terbaca + bab
+// terjadwal (published_at masa depan, terurut nomor) supaya
+// editor selalu melihat keadaan sebenarnya.
 func (s *server) writeAkspenPublicationState(w http.ResponseWriter, r *http.Request, novelID string) {
 	card, err := s.akspenNovelCardByID(r, novelID)
 	if err != nil {
@@ -1159,10 +1486,36 @@ func (s *server) writeAkspenPublicationState(w http.ResponseWriter, r *http.Requ
 		s.serverError(w, err)
 		return
 	}
+	rows.Close()
+	schedRows, err := s.pool.Query(r.Context(), `
+		SELECT c.number, cp.published_at FROM chapters c
+		  JOIN akspen_chapter_publications cp ON cp.chapter_id = c.id
+		 WHERE c.novel_id = $1 AND c.deleted_at IS NULL
+		   AND cp.published_at > now()
+		 ORDER BY c.number`, novelID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer schedRows.Close()
+	scheduled := []akspenScheduledChapterState{}
+	for schedRows.Next() {
+		var sc akspenScheduledChapterState
+		if err := schedRows.Scan(&sc.Number, &sc.ScheduledAt); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		scheduled = append(scheduled, sc)
+	}
+	if err := schedRows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"novel":                     card,
 		"publication_status":        card.PublicationStatus,
 		"published_chapter_numbers": numbers,
+		"scheduled_chapters":        scheduled,
 	})
 }
 
@@ -1307,6 +1660,10 @@ func (s *server) listMyAkspenBookmarks(w http.ResponseWriter, r *http.Request) {
 	limit, offset := akspenPagination(r)
 	adultOK := viewer.ShowAdultContent || isAdmin(viewer)
 	where := ` WHERE ` + akspenPublishedNovel + `
+	   AND EXISTS (SELECT 1 FROM chapters c
+	                 JOIN akspen_chapter_publications cp
+	                   ON cp.chapter_id = c.id
+	                WHERE c.novel_id = n.id AND ` + akspenVisibleChapter + `)
 	   AND EXISTS (SELECT 1 FROM library_entries le
 	                WHERE le.novel_id = n.id AND le.user_id = $2)
 	   AND ($3 OR n.author_id = $2 OR NOT ` + adultNovelPredicate + `)`

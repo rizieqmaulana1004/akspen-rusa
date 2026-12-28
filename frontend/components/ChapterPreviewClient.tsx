@@ -2,8 +2,8 @@
 
 // Dedicated chapter preview page (Maulana, 2026-12-15): preview is
 // its own full page like the reader, not a modal over the editor.
-// Floating pill header: Kembali ke Studio + badge Pribadi.
-// Studio Sastra pribadi tidak punya tombol terbitkan.
+// Floating pill header: Kembali ke Studio + badge status bab
+// lapisan AKSPEN (Terbit/Terjadwal/Draf, gratis sesama member).
 
 import { useEffect, useState } from "react";
 import Link from "@/components/LocaleLink";
@@ -20,6 +20,11 @@ import {
   type ChapterPreviewPayload,
 } from "@/lib/chapterPreview";
 import { fetchMyNovels, fetchStudioChapter } from "@/lib/studio";
+import {
+  akspenChapterStatus,
+  fetchAkspenNovelDetail,
+  formatAkspenScheduleWib,
+} from "@/lib/akspenNovel";
 
 export function ChapterPreviewClient({
   slug,
@@ -44,11 +49,42 @@ export function ChapterPreviewClient({
   useEffect(() => {
     if (isDocument) return;
     let cancelled = false;
+    // Status bab dari lapisan AKSPEN (detail penulis), bukan flag
+    // warisan chapter.isPublished yang selalu false.
+    const resolveStatus = async (
+      base: ChapterPreviewPayload,
+    ): Promise<ChapterPreviewPayload> => {
+      if (!base.isChapter || !Number.isFinite(chapterNumber)) return base;
+      try {
+        const detail = await fetchAkspenNovelDetail(slug);
+        const meta = detail.chapters.find(
+          (c) => c.number === chapterNumber,
+        );
+        return {
+          ...base,
+          isPublished: meta?.published ?? false,
+          scheduledAt: meta?.scheduledAt ?? null,
+          statusKnown: true,
+        };
+      } catch {
+        // Status tidak diketahui: badge disembunyikan, jangan
+        // klaim draf.
+        return { ...base, statusKnown: false };
+      }
+    };
     try {
       const raw = sessionStorage.getItem(chapterPreviewKey(slug, chapterParam));
       if (raw) {
-        setPayload(JSON.parse(raw) as ChapterPreviewPayload);
-        return;
+        const parsed = JSON.parse(raw) as ChapterPreviewPayload;
+        setPayload(parsed);
+        if (parsed.isChapter && parsed.statusKnown !== true) {
+          void resolveStatus(parsed).then((resolved) => {
+            if (!cancelled) setPayload(resolved);
+          });
+        }
+        return () => {
+          cancelled = true;
+        };
       }
     } catch {
       // Fall through to the API fetch below.
@@ -65,7 +101,7 @@ export function ChapterPreviewClient({
         ]);
         if (cancelled) return;
         const clean = stripChapterTitlePrefix(chapter.title);
-        setPayload({
+        const base: ChapterPreviewPayload = {
           novelTitle: novels.find((n) => n.slug === slug)?.title ?? "",
           heading: formatChapterTitle(
             chapter.chapterLabel || "Bab",
@@ -76,11 +112,15 @@ export function ChapterPreviewClient({
           authorNote: chapter.authorNote,
           wordCount: chapter.wordCount || countWords(chapter.body),
           isChapter: true,
-          isPublished: chapter.isPublished,
+          isPublished: false,
           isLocked: chapter.isLocked,
-          scheduledAt: chapter.scheduledAt,
+          scheduledAt: null,
+          statusKnown: false,
           hasPendingEdit: chapter.hasPendingEdit,
-        });
+        };
+        setPayload(base);
+        const resolved = await resolveStatus(base);
+        if (!cancelled) setPayload(resolved);
       } catch {
         if (!cancelled) setLoadError(true);
       }
@@ -91,7 +131,6 @@ export function ChapterPreviewClient({
     // t only supplies the untitled fallback label.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, chapterParam, chapterNumber, isDocument]);
-
 
   const lines = (payload?.body ?? "")
     .split("\n")
@@ -112,11 +151,41 @@ export function ChapterPreviewClient({
             {t.wrPreview}
           </span>
           <span className="flex-1 sm:hidden" />
-          {!isDocument && payload?.isChapter && (
-            <span className="aks-badge !rounded-full !px-2.5 !py-1">
-              {lang === "id" ? "Draf pribadi" : "Private draft"}
-            </span>
-          )}
+          {!isDocument &&
+            payload?.isChapter &&
+            payload.statusKnown === true &&
+            (() => {
+              const status = akspenChapterStatus(
+                payload.isPublished,
+                payload.scheduledAt,
+              );
+              return (
+                <span
+                  className={`aks-badge max-w-[55vw] shrink-0 truncate !rounded-full !px-2.5 !py-1 ${
+                    status === "published"
+                      ? "bg-success/10 text-success dark:bg-success/15 dark:text-success-bright"
+                      : status === "scheduled"
+                        ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                        : "bg-ink/[0.05] text-ink/55 dark:bg-white/10 dark:text-white/60"
+                  }`}
+                  title={
+                    status === "scheduled"
+                      ? formatAkspenScheduleWib(payload.scheduledAt, lang)
+                      : undefined
+                  }
+                >
+                  {status === "published"
+                    ? lang === "id"
+                      ? "Terbit"
+                      : "Published"
+                    : status === "scheduled"
+                      ? `${lang === "id" ? "Terjadwal" : "Scheduled"} ${formatAkspenScheduleWib(payload.scheduledAt, lang)}`
+                      : lang === "id"
+                        ? "Draf"
+                        : "Draft"}
+                </span>
+              );
+            })()}
         </div>
       </header>
 

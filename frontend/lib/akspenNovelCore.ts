@@ -114,7 +114,45 @@ export interface AkspenNovelChapterMeta {
   published: boolean;
   commentsCount: number;
   publishedAt: string | null;
+  /** Terjadwal: published=false + scheduledAt masa depan;
+   *  null bila tidak terjadwal. */
+  scheduledAt: string | null;
   updatedAt: string | null;
+}
+
+/** Status bab lapisan AKSPEN dari flag published/scheduledAt. */
+export type AkspenChapterStatus = "published" | "scheduled" | "draft";
+
+export function akspenChapterStatus(
+  published: boolean,
+  scheduledAt: string | null | undefined,
+): AkspenChapterStatus {
+  if (published) return "published";
+  if (scheduledAt && !Number.isNaN(Date.parse(scheduledAt))) {
+    return "scheduled";
+  }
+  return "draft";
+}
+
+/** Tanggal jadwal tampil selalu WIB (Asia/Jakarta), mis.
+ *  "28 Des 2026, 19.00 WIB". String kosong bila tak valid. */
+export function formatAkspenScheduleWib(
+  iso: string | null | undefined,
+  lang: string = "id",
+): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const text = date.toLocaleString(lang === "id" ? "id-ID" : "en-US", {
+    timeZone: "Asia/Jakarta",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  return lang === "id" ? `${text} WIB` : `${text} (WIB)`;
 }
 
 export interface AkspenNovelChapter extends AkspenNovelChapterMeta {
@@ -381,6 +419,7 @@ export function toChapterMeta(raw: unknown): AkspenNovelChapterMeta | null {
     published: c.published === undefined ? true : bool(c.published),
     commentsCount: num(c.comments_count, c.commentsCount),
     publishedAt: str(c.published_at, c.publishedAt) || null,
+    scheduledAt: str(c.scheduled_at, c.scheduledAt) || null,
     updatedAt: str(c.updated_at, c.updatedAt) || null,
   };
 }

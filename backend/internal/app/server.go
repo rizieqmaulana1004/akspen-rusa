@@ -384,6 +384,10 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			Post("/akspen-novels/{slug}/chapters/{number}/publish", s.publishAkspenChapter)
 		r.With(s.requireAuth, s.rateLimit("akspen-novel-publish", 120, time.Hour, userKey)).
 			Post("/akspen-novels/{slug}/chapters/{number}/unpublish", s.unpublishAkspenChapter)
+		r.With(s.requireAuth, s.rateLimit("akspen-novel-publish", 120, time.Hour, userKey)).
+			Post("/akspen-novels/{slug}/chapters/{number}/schedule", s.scheduleAkspenChapter)
+		r.With(s.requireAuth, s.rateLimit("akspen-novel-publish", 120, time.Hour, userKey)).
+			Delete("/akspen-novels/{slug}/chapters/{number}/schedule", s.unscheduleAkspenChapter)
 		r.With(s.requireAuth, s.rateLimit("akspen-novel-interact", 120, time.Minute, userKey)).
 			Post("/akspen-novels/{slug}/like", s.likeAkspenNovel)
 		r.With(s.requireAuth, s.rateLimit("akspen-novel-interact", 120, time.Minute, userKey)).

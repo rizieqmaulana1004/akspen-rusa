@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestValidateAkspenChapterNumbers(t *testing.T) {
@@ -79,5 +80,34 @@ func TestAkspenPaginationClamps(t *testing.T) {
 	limit, offset = akspenPagination(req)
 	if limit != 24 || offset != 0 {
 		t.Fatalf("default limit/offset = %d/%d, want 24/0", limit, offset)
+	}
+}
+
+func TestParseAkspenSchedule(t *testing.T) {
+	now := time.Date(2026, 12, 28, 7, 0, 0, 0, time.UTC)
+	valid := map[string]time.Time{
+		"2026-12-28T07:00:01Z":      now.Add(time.Second),
+		"2026-12-29T07:00:00.500Z":  now.Add(24*time.Hour + 500*time.Millisecond),
+		"2026-12-29T14:00:00+07:00": now.Add(24 * time.Hour),
+		// Tepat batas 366 hari masih boleh.
+		now.Add(366 * 24 * time.Hour).Format(time.RFC3339): now.Add(366 * 24 * time.Hour),
+	}
+	for raw, want := range valid {
+		got, ok := parseAkspenSchedule(raw, now)
+		if !ok || !got.Equal(want) {
+			t.Errorf("parseAkspenSchedule(%q) = %v, %v; want %v, true",
+				raw, got, ok, want)
+		}
+	}
+	for _, raw := range []string{
+		"", "besok", "2026-12-29", "2026-12-29 07:00:00",
+		"2026-12-28T07:00:00Z", // tepat now: bukan masa depan
+		"2026-12-28T06:59:59Z", // masa lalu
+		now.Add(366*24*time.Hour + time.Second).Format(time.RFC3339),
+	} {
+		if got, ok := parseAkspenSchedule(raw, now); ok {
+			t.Errorf("parseAkspenSchedule(%q) = %v, true; want invalid",
+				raw, got)
+		}
 	}
 }

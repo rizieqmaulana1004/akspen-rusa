@@ -13,8 +13,12 @@ export interface ChapterPreviewPayload {
   isChapter: boolean;
   isPublished: boolean;
   isLocked: boolean;
-  /** Future schedule when the chapter is scheduled, else null/absent. */
+  /** Future schedule when the chapter is scheduled, else null/absent.
+   *  isPublished/scheduledAt = status lapisan AKSPEN. */
   scheduledAt?: string | null;
+  /** false = status publikasi belum termuat di editor; halaman
+   *  preview memuatnya sendiri, badge tidak mengklaim draf. */
+  statusKnown?: boolean;
   /** Live chapter previewing its unpublished pending draft (000082). */
   hasPendingEdit?: boolean;
 }
