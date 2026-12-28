@@ -24,10 +24,12 @@ import { AdminAntreanAnalisis } from "@/components/AdminAnalisis";
 import { AdminNovelModeration } from "@/components/AdminNovelModeration";
 import { AdminEmail } from "@/components/AdminEmail";
 import { AdminAiConfig, AdminKamus, AdminToolsConfig } from "@/components/AdminToolsAi";
+import { AdminR2Config } from "@/components/AdminR2Config";
 import { AdminMateriList } from "@/components/AdminMateriList";
 import { AdminBeranda } from "@/components/AdminNovelsSections";
 import { LogoMark, LogoWordmark } from "@/components/Logo";
 import { authFetch, fetchMe } from "@/lib/api";
+import { imageStorageErrorMessage } from "@/lib/chapterImage";
 import {
   adminUploadAkspenMaterialImage,
   akspenImageUrl,
@@ -571,7 +573,7 @@ function SeksiTabel({
                       try {
                         const url = await adminUploadAkspenMaterialImage(file);
                         setForm((prev) => prev ? { ...prev, image_url: url } : prev);
-                      } catch { setFormError("Gambar gagal diunggah. Coba lagi sebentar."); }
+                      } catch (err) { setFormError(imageStorageErrorMessage(err) ?? "Gambar gagal diunggah. Coba lagi sebentar."); }
                       finally { setUnggah(false); }
                     }} />
                 </label>
@@ -1119,7 +1121,14 @@ export function AdminBankData() {
             {izinSiap && panel === "jalur-badge" ? <AdminJalurBadge /> : null}
             {izinSiap && panel === "kamus" ? <AdminKamus /> : null}
             {izinSiap && panel === "tools" ? <AdminToolsConfig /> : null}
-            {izinSiap && panel === "ai" ? <AdminAiConfig /> : null}
+            {izinSiap && panel === "ai" ? (
+              <div className="space-y-5">
+                <AdminAiConfig />
+                {/* Penyimpanan Gambar (R2) ikut panel khusus Super
+                    User ini; backend endpoint-nya super_admin. */}
+                <AdminR2Config />
+              </div>
+            ) : null}
             {izinSiap && panel === "beranda" ? <AdminBeranda /> : null}
             {izinSiap && panel === "email" ? <AdminEmail /> : null}
 

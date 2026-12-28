@@ -303,10 +303,15 @@ func parseLimitOffset(w http.ResponseWriter, r *http.Request, def, max int) (lim
 
 var postImageRe = regexp.MustCompile(`^/uploads/posts/[a-f0-9]{32}\.(jpg|png|webp)$`)
 
-// validPostImageURL: only our own upload paths, and the file must
-// actually exist on this server (an invented well-formed name or
-// someone else's hotlink target is not an upload of yours).
-func (s *server) validPostImageURL(imageURL string) bool {
+// validPostImageURL: only our own uploads, two shapes — a
+// local path whose file actually exists on this server, or a
+// media R2 URL recorded in the upload registry (an invented
+// well-formed name or someone else's hotlink target is not
+// an upload of yours either way).
+func (s *server) validPostImageURL(ctx context.Context, imageURL string) bool {
+	if validMediaImageURL(imageURL, "posts") {
+		return s.uploadRegistryHasPath(ctx, imageURL)
+	}
 	if !postImageRe.MatchString(imageURL) {
 		return false
 	}
@@ -390,7 +395,7 @@ func (s *server) createPost(w http.ResponseWriter, r *http.Request) {
 	}
 	var imageURL any
 	if strings.TrimSpace(body.ImageURL) != "" {
-		if !s.validPostImageURL(strings.TrimSpace(body.ImageURL)) {
+		if !s.validPostImageURL(r.Context(), strings.TrimSpace(body.ImageURL)) {
 			writeError(w, http.StatusBadRequest, "invalid_image_url")
 			return
 		}

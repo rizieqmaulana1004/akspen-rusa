@@ -110,9 +110,9 @@ func (s *server) becomeAuthor(w http.ResponseWriter, r *http.Request) {
 
 type authorNovel struct {
 	novel
-	DraftChapters     int64  `json:"draft_chapters"`
-	PublishedChapters int64  `json:"published_chapters"`
-	ScheduledChapters int64  `json:"scheduled_chapters"`
+	DraftChapters     int64 `json:"draft_chapters"`
+	PublishedChapters int64 `json:"published_chapters"`
+	ScheduledChapters int64 `json:"scheduled_chapters"`
 	// PublicationStatus lapisan AKSPEN: published/unpublished/
 	// taken_down/"" (belum pernah diterbitkan). Studio memakai
 	// ini buat label Terbit/Pribadi, bukan is_public warisan.

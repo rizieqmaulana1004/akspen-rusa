@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"html"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -40,8 +41,11 @@ type exportBubble struct {
 }
 
 // exportBlock is one structured block of a chapter body.
-// Kind: paragraph | heading | quote | divider |
+// Kind: paragraph | heading | quote | divider | image |
 // chat | document | system | note | status.
+// Blok image: Text = keterangan, ImageURL = URL media kita;
+// ImageJPEG/ImageW/ImageH terisi hanya untuk export PDF/DOCX
+// sesudah fetch terjaga (akspen_r2.go), kosong = placeholder.
 type exportBlock struct {
 	Kind      string
 	Text      string
@@ -56,6 +60,16 @@ type exportBlock struct {
 	TextColor string
 	Variant   string
 	Align     string
+	ImageURL  string
+	// ImageWidthPct: lebar tampil persen lebar teks
+	// (10-100, bawaan 85 dari title markdown "65%").
+	ImageWidthPct int
+	// ImageTitle: title markdown mentah, dipertahankan
+	// apa adanya di export MD.
+	ImageTitle string
+	ImageJPEG  []byte
+	ImageW     int
+	ImageH     int
 }
 
 func (b exportBlock) isBox() bool {
@@ -335,6 +349,19 @@ func exportBlocksHTML(blocks []exportBlock) string {
 				alignCSS(b.Align, "justify"), esc(b.Text))
 		case b.Kind == "divider":
 			s.WriteString("<p style=\"text-align:center;text-indent:0;color:#2563c4;margin:1.2em 0;\">* * *</p>\n")
+		case b.Kind == "image":
+			s.WriteString("<figure style=\"margin:1em 0;text-align:center;\">")
+			pct := b.ImageWidthPct
+			if pct < 10 || pct > 100 {
+				pct = 85
+			}
+			fmt.Fprintf(&s, "<img src=\"%s\" alt=\"%s\" style=\"width:%d%%;max-width:100%%;height:auto;\"/>",
+				esc(b.ImageURL), esc(b.Text), pct)
+			if strings.TrimSpace(b.Text) != "" {
+				fmt.Fprintf(&s, "<figcaption style=\"font-size:10pt;font-style:italic;color:#475569;margin-top:4px;\">%s</figcaption>",
+					esc(b.Text))
+			}
+			s.WriteString("</figure>\n")
 		default:
 			indent := "1.25cm"
 			if prevKind != "paragraph" {
@@ -466,7 +493,11 @@ func pdfColor(hex string, stroke bool) string {
 // pdfOp is one drawing operation. For text, y is the baseline;
 // for rect/rrect/line, y is the bottom edge.
 type pdfOp struct {
-	kind      string // text | rect | rrect | line
+	kind      string // text | rect | rrect | line | image
+	jpeg      []byte // image: data JPEG tersemat
+	imgW      int
+	imgH      int
+	imgName   string // diisi saat objek PDF disusun
 	x, y      float64
 	w, h      float64
 	radius    float64
@@ -772,6 +803,38 @@ func (l *pdfLayout) box(b exportBlock) {
 	l.y -= 12 // gap after card
 }
 
+// image draws one embedded chapter image (or its text
+// placeholder when the fetch failed) plus caption.
+func (l *pdfLayout) image(b exportBlock) {
+	if len(b.ImageJPEG) == 0 || b.ImageW <= 0 || b.ImageH <= 0 {
+		l.wrapped(exportImagePlaceholder(b), 10.5, 15, 8, 0,
+			"F3", "center", "#475569")
+		l.y -= 6
+		return
+	}
+	pct := b.ImageWidthPct
+	if pct < 10 || pct > 100 {
+		pct = 85
+	}
+	w := pdfContentW * float64(pct) / 100
+	h := w * float64(b.ImageH) / float64(b.ImageW)
+	if maxH := pdfTop - pdfBottom - 60; h > maxH {
+		w = w * maxH / h
+		h = maxH
+	}
+	l.y -= 10
+	l.ensure(h + 24)
+	x := pdfMargin + (pdfContentW-w)/2
+	l.y -= h
+	l.add(pdfOp{kind: "image", x: x, y: l.y, w: w, h: h,
+		jpeg: b.ImageJPEG, imgW: b.ImageW, imgH: b.ImageH})
+	if strings.TrimSpace(b.Text) != "" {
+		l.textLine(b.Text, pdfMargin, pdfContentW, 9.5, 14,
+			"F3", "center", "#475569")
+	}
+	l.y -= 8
+}
+
 // buildManuscriptPDF renders title page + chapters as a
 // multi-page A4 PDF. Every chapter starts on a fresh page.
 func buildManuscriptPDF(title, author string, chapters []exportChapterData) []byte {
@@ -828,6 +891,8 @@ func buildManuscriptPDF(title, author string, chapters []exportChapterData) []by
 			case b.Kind == "divider":
 				l.wrapped("* * *", 11, 16, 10, 0, "F1", "center", "#2563c4")
 				l.y -= 6
+			case b.Kind == "image":
+				l.image(b)
 			default:
 				indent := 0.0
 				if prevKind == "paragraph" {
@@ -853,7 +918,19 @@ func buildManuscriptPDF(title, author string, chapters []exportChapterData) []by
 	}
 
 	// Objects: 1 catalog, 2 pages, 3-6 fonts, then per page
-	// (page object, content object) pairs.
+	// (page object, content object) pairs, then one XObject
+	// per embedded chapter image.
+	imageObjIDs := map[*pdfOp]int{}
+	nextImageID := 7 + len(l.pages)*2
+	for i := range l.pages {
+		for j := range l.pages[i] {
+			if l.pages[i][j].kind == "image" {
+				l.pages[i][j].imgName = fmt.Sprintf("Im%d", len(imageObjIDs))
+				imageObjIDs[&l.pages[i][j]] = nextImageID
+				nextImageID++
+			}
+		}
+	}
 	var buf bytes.Buffer
 	offsets := []int{0}
 	writeObj := func(body string) {
@@ -879,13 +956,26 @@ func buildManuscriptPDF(title, author string, chapters []exportChapterData) []by
 	}
 	for i, ops := range l.pages {
 		contentID := pageObjIDs[i] + 1
+		xobjects := ""
+		for j := range ops {
+			if ops[j].kind == "image" {
+				xobjects += fmt.Sprintf("/%s %d 0 R ",
+					ops[j].imgName, imageObjIDs[&ops[j]])
+			}
+		}
+		if xobjects != "" {
+			xobjects = "/XObject << " + xobjects + ">> "
+		}
 		writeObj(fmt.Sprintf(
 			"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.0f %.0f] "+
-				"/Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> >> "+
-				"/Contents %d 0 R >>", pdfPageW, pdfPageH, contentID))
+				"/Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> %s>> "+
+				"/Contents %d 0 R >>", pdfPageW, pdfPageH, xobjects, contentID))
 		var stream strings.Builder
 		for _, op := range ops {
 			switch op.kind {
+			case "image":
+				fmt.Fprintf(&stream, "q %.1f 0 0 %.1f %.1f %.1f cm /%s Do Q\n",
+					op.w, op.h, op.x, op.y, op.imgName)
 			case "text":
 				fmt.Fprintf(&stream, "BT %s /%s %.1f Tf 1 0 0 1 %.1f %.1f Tm (%s) Tj ET\n",
 					pdfColor(op.fill, false), op.font, op.size, op.x, op.y, pdfText(op.text))
@@ -926,6 +1016,26 @@ func buildManuscriptPDF(title, author string, chapters []exportChapterData) []by
 		}
 		writeObj(fmt.Sprintf("<< /Length %d >>\nstream\n%sendstream",
 			stream.Len(), stream.String()))
+	}
+	// XObject gambar tersemat (JPEG DCTDecode), urutan id
+	// menaik persis urutan penugasan di atas.
+	type imageObj struct {
+		id int
+		op *pdfOp
+	}
+	imageObjs := make([]imageObj, 0, len(imageObjIDs))
+	for op, id := range imageObjIDs {
+		imageObjs = append(imageObjs, imageObj{id: id, op: op})
+	}
+	sort.Slice(imageObjs, func(a, b int) bool {
+		return imageObjs[a].id < imageObjs[b].id
+	})
+	for _, img := range imageObjs {
+		writeObj(fmt.Sprintf(
+			"<< /Type /XObject /Subtype /Image /Width %d /Height %d "+
+				"/ColorSpace /DeviceRGB /BitsPerComponent 8 "+
+				"/Filter /DCTDecode /Length %d >>\nstream\n%s\nendstream",
+			img.op.imgW, img.op.imgH, len(img.op.jpeg), string(img.op.jpeg)))
 	}
 	xrefAt := buf.Len()
 	total := len(offsets)

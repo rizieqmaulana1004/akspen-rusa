@@ -8,13 +8,22 @@
 // pernah broken. Lebar varian per subdir (harus sama dengan
 // webpSpecs backend): banners 480/960 + utama 1600, covers
 // 400/800 + utama 1200, avatars 160 + utama 512.
-// Helper optimizer Next di bawah dipertahankan untuk pemakai
-// lain; hanya unggahan sendiri (/uploads/...) yang disentuh,
-// URL luar dikembalikan apa adanya oleh pemanggil (null).
+//
+// Dua rumah unggahan sendiri, bentuk varian sama persis
+// (<32hex>-<lebar>.webp di subdir yang sama):
+// - lokal lama: /uploads/<subdir>/<32hex>.jpg|png|webp
+//   (relatif, atau absolut host sendiri/localhost dev);
+// - R2: https://media.akspenrusa.my.id/<subdir>/<32hex>.webp
+//   (upload baru + hasil migrasi gambar lama; tanpa /uploads).
+// URL luar tidak pernah disentuh: helper mengembalikan
+// null/undefined dan pemanggil menampilkan URL apa adanya.
 
 const UPLOADS_PATH = /^\/uploads\/[a-z][a-z0-9_-]*\/[a-f0-9]{32}\.(jpg|png|webp)$/;
+// Path di host media R2: subdir + nama acak yang sama, WebP saja.
+const MEDIA_PATH = /^\/[a-z][a-z0-9_-]*\/[a-f0-9]{32}\.webp$/;
+export const MEDIA_IMAGE_HOST = "media.akspenrusa.my.id";
 
-/** Path /uploads/... dari URL unggahan sendiri, atau null. */
+/** Path /uploads/... dari URL unggahan lokal, atau null. */
 export function uploadsPath(url: string): string | null {
   const clean = url.trim();
   if (UPLOADS_PATH.test(clean)) return clean;
@@ -28,20 +37,64 @@ export function uploadsPath(url: string): string | null {
       host === "127.0.0.1";
     if (own && UPLOADS_PATH.test(parsed.pathname)) return parsed.pathname;
   } catch {
-    // Bukan URL absolut: bukan unggahan sendiri.
+    // Bukan URL absolut: bukan unggahan lokal.
   }
   return null;
 }
 
-/** URL optimizer satu lebar, atau null bila bukan unggahan sendiri. */
+/**
+ * Origin + path unggahan sendiri (lokal /uploads atau R2
+ * media), atau null. Origin "" = path relatif lokal.
+ */
+function ownImageOriginPath(
+  url: string,
+): { origin: string; path: string } | null {
+  const clean = url.trim();
+  const local = uploadsPath(clean);
+  if (local) {
+    if (clean.startsWith("/")) return { origin: "", path: local };
+    try {
+      return { origin: new URL(clean).origin, path: local };
+    } catch {
+      return null;
+    }
+  }
+  try {
+    const parsed = new URL(clean);
+    if (
+      parsed.protocol === "https:" &&
+      parsed.hostname.toLowerCase() === MEDIA_IMAGE_HOST &&
+      MEDIA_PATH.test(parsed.pathname)
+    ) {
+      return { origin: parsed.origin, path: parsed.pathname };
+    }
+  } catch {
+    // Bukan URL absolut: bukan unggahan R2.
+  }
+  return null;
+}
+
+/** True bila URL gambar unggahan sendiri (lokal lama atau R2). */
+export function isOwnImageUrl(url: string): boolean {
+  return ownImageOriginPath(url) !== null;
+}
+
+/**
+ * URL optimizer Next satu lebar, atau null bila bukan
+ * unggahan sendiri. Lokal diteruskan sebagai path /uploads,
+ * R2 sebagai URL penuhnya (remotePatterns media di
+ * next.config); pemakai utama tetap varian backend di bawah
+ * supaya optimizer tidak kerja di VPS 1GB.
+ */
 export function optimizedImageSrc(
   url: string,
   width: number,
   quality = 75,
 ): string | null {
-  const path = uploadsPath(url);
-  if (!path) return null;
-  return `/_next/image?url=${encodeURIComponent(path)}&w=${width}&q=${quality}`;
+  const found = ownImageOriginPath(url);
+  if (!found) return null;
+  const target = `${found.origin}${found.path}`;
+  return `/_next/image?url=${encodeURIComponent(target)}&w=${width}&q=${quality}`;
 }
 
 /** srcset optimizer untuk daftar lebar, atau undefined. */
@@ -50,36 +103,21 @@ export function optimizedSrcSet(
   widths: readonly number[],
   quality = 75,
 ): string | undefined {
-  const path = uploadsPath(url);
-  if (!path) return undefined;
+  if (!ownImageOriginPath(url)) return undefined;
   return widths
-    .map(
-      (w) =>
-        `/_next/image?url=${encodeURIComponent(path)}&w=${w}&q=${quality} ${w}w`,
-    )
+    .map((w) => `${optimizedImageSrc(url, w, quality)} ${w}w`)
     .join(", ");
 }
 
-/** Origin + path unggahan sendiri, atau null. */
-function uploadsOriginPath(url: string): { origin: string; path: string } | null {
-  const path = uploadsPath(url);
-  if (!path) return null;
-  const clean = url.trim();
-  if (clean.startsWith("/")) return { origin: "", path };
-  try {
-    return { origin: new URL(clean).origin, path };
-  } catch {
-    return null;
-  }
-}
-
 /**
- * URL varian WebP backend satu lebar; width 0 = berkas utama
- * WebP (<acak>.webp, saudara original .jpg/.png lama). Null
- * bila bukan unggahan sendiri.
+ * URL varian WebP satu lebar; width 0 = berkas utama WebP
+ * (<acak>.webp, saudara original .jpg/.png lama). Sama untuk
+ * /uploads lokal dan URL R2: origin + subdir dipertahankan,
+ * hanya akhiran -<lebar> yang ditambah. Null bila bukan
+ * unggahan sendiri.
  */
 export function variantImageSrc(url: string, width: number): string | null {
-  const found = uploadsOriginPath(url);
+  const found = ownImageOriginPath(url);
   if (!found) return null;
   const base = found.path.replace(/\.(jpg|png|webp)$/, "");
   return width > 0
@@ -88,8 +126,8 @@ export function variantImageSrc(url: string, width: number): string | null {
 }
 
 /**
- * srcset varian WebP backend: lebar varian + utama WebP
- * sebagai kandidat terbesar (mainWidth). Undefined bila bukan
+ * srcset varian WebP: lebar varian + utama WebP sebagai
+ * kandidat terbesar (mainWidth). Undefined bila bukan
  * unggahan sendiri.
  */
 export function variantSrcSet(

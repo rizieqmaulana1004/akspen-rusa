@@ -357,7 +357,12 @@ var akspenSlugClean = regexp.MustCompile(`[^a-z0-9]+`)
 var akspenInlineImageRe = regexp.MustCompile(`!\[[^\]]*\]\(([^)\s]+)\)`)
 
 func validAkspenImageURL(url string) bool {
-	return strings.HasPrefix(url, "/uploads/") ||
+	// Unggahan sendiri dua bentuk (lokal lama + URL media R2)
+	// selalu sah; gambar eksternal http(s) tetap diizinkan
+	// seperti sebelumnya (isi materi lama memakainya), jadi
+	// permukaan ini tidak diperketat sepihak.
+	return validOwnImageURL(url, "") ||
+		strings.HasPrefix(url, "/uploads/") ||
 		strings.HasPrefix(url, "https://") ||
 		strings.HasPrefix(url, "http://")
 }
@@ -733,10 +738,10 @@ func (s *server) getAkspenHome(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"config": c})
 }
 
-var akspenHeroImageRe = regexp.MustCompile(`^/uploads/banners/[a-f0-9]{32}\.(jpg|png|webp)$`)
-
+// Hero Beranda: unggahan banner sendiri dua bentuk — path
+// lokal lama atau URL media R2 (akspen_r2_images.go).
 func validateAkspenHome(c *akspenHomeConfig) string {
-	if c.HeroImageURL != "" && !akspenHeroImageRe.MatchString(c.HeroImageURL) {
+	if c.HeroImageURL != "" && !validOwnImageURL(c.HeroImageURL, "banners") {
 		return "invalid_hero_image"
 	}
 	for _, b := range [][2]string{{c.HeroButton1Label, c.HeroButton1Link}, {c.HeroButton2Label, c.HeroButton2Link}, {c.HeroButton3Label, c.HeroButton3Link}} {

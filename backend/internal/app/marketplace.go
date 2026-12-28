@@ -2757,6 +2757,10 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid_body")
 			return
 		}
+		if !chapterImagesWithinLimit(cleaned) {
+			writeError(w, http.StatusBadRequest, "too_many_chapter_images")
+			return
+		}
 		body.Body = &cleaned
 	}
 	number, err := strconv.Atoi(chi.URLParam(r, "number"))

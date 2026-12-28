@@ -27,6 +27,7 @@ import { withLocale } from "@/lib/locale";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ModalShell } from "@/components/ModalShell";
 import { deleteMyAccount } from "@/lib/platformApi";
+import { imageStorageErrorMessage } from "@/lib/chapterImage";
 import { useRouter } from "next/navigation";
 import { useConfirm } from "@/components/ConfirmDialog";
 import {
@@ -279,6 +280,14 @@ export function PengaturanClient() {
         return id
           ? "Fitur ini belum tersedia di server. Coba lagi nanti."
           : "This feature is not available on the server yet. Please try again later.";
+      }
+      // Upload avatar/banner: 502 penyimpanan gambar harus jelas
+      // (Indonesian), bukan pesan/URL mentah backend.
+      const storage = imageStorageErrorMessage(err);
+      if (storage) {
+        return id
+          ? storage
+          : "Image storage is having trouble, so the image was not saved. Try again shortly; if it keeps failing, contact an AKSPEN admin.";
       }
       const code =
         typeof err.data.error === "string" ? err.data.error : "";

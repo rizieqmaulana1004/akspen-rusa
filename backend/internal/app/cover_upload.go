@@ -69,11 +69,23 @@ func validExternalCoverURL(cover string) bool {
 		parsed.Host != ""
 }
 
+// validCoverURL: unggahan cover sendiri dua bentuk — path
+// lokal lama /uploads/covers/<32hex>.<ext> atau URL media R2
+// https://media.akspenrusa.my.id/covers/<32hex>.webp
+// (akspen_r2_images.go). URL eksternal lain lewat
+// validExternalCoverURL di pemanggil yang mengizinkannya.
 func validCoverURL(cover string) bool {
-	if strings.HasPrefix(cover, "/uploads/covers/") {
-		return coverNameRe.MatchString(strings.TrimPrefix(cover, "/uploads/covers/"))
+	return validOwnImageURL(cover, "covers")
+}
+
+// localCoverName: nama berkas lokal bila cover berbentuk
+// path lokal lama; URL media/eksternal bukan berkas lokal.
+func localCoverName(cover string) (string, bool) {
+	subdir, name, ok := parseLocalUploadPath(cover)
+	if !ok || subdir != "covers" {
+		return "", false
 	}
-	return false
+	return name, true
 }
 
 func (s *server) uploadsSubdir(subdir string) string {
@@ -92,8 +104,12 @@ func (s *server) saveCoverUpload(w http.ResponseWriter, r *http.Request) (string
 	return s.saveImageUpload(w, r, "cover", "covers")
 }
 
-// saveImageUpload is the shared raster-upload guard (cover/avatar):
-// sniffed jpg/png/webp only, random name, 5MB cap.
+// saveImageUpload is the shared raster-upload guard (cover/avatar/
+// banner/materi/hero/pengumuman/posts/portfolio): sniffed
+// jpg/png/webp only, random name, 5MB cap. R2 terkonfigurasi =
+// simpan ke R2 dan kembalikan URL media penuh; belum = berkas
+// lokal /uploads/<subdir>/<name> seperti sebelumnya
+// (akspen_r2_images.go).
 func (s *server) saveImageUpload(w http.ResponseWriter, r *http.Request, field, subdir string) (string, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxCoverBytes+(1<<20))
 	// Memori multipart dibatasi 1MB; sisanya spill ke file
@@ -149,12 +165,39 @@ func (s *server) saveImageUpload(w http.ResponseWriter, r *http.Request, field, 
 	if converted, ok := convertToWebP(r.Context(), data, ext, subdir, orientation); ok {
 		data, ext, variants = converted.main, ".webp", converted.variants
 	}
+	// R2 terkonfigurasi = semua gambar ke R2
+	// (akspen_r2_images.go); belum = fallback lokal persis
+	// seperti sebelumnya. Keputusan diambil sekali di sini
+	// supaya satu unggahan tidak setengah R2 setengah lokal.
+	r2Cfg := s.effectiveR2Config(r.Context())
+	toR2 := r2Cfg.configured()
+	if toR2 && ext != ".webp" {
+		// Convert WebP gagal (di atas batas decode / decode
+		// rusak): di R2 hanya WebP yang disimpan (kontrak URL
+		// media .webp), jadi tolak jelas, jangan simpan
+		// jpg/png diam-diam ke disk. WebP animasi ext-nya
+		// tetap .webp dan lolos apa adanya.
+		writeError(w, http.StatusBadRequest, "invalid_upload")
+		return "", false
+	}
 	totalBytes := int64(len(data))
 	for _, variant := range variants {
 		totalBytes += int64(len(variant))
 	}
+	if toR2 {
+		// Varian spec yang tidak dibuat convert ikut di-PUT
+		// sebagai salinan utama (storeImageUploadR2); hitung
+		// bytes-nya ke kuota sejak awal.
+		if spec, ok := webpSpecs[subdir]; ok {
+			for _, width := range spec.widths {
+				if _, exists := variants[width]; !exists {
+					totalBytes += int64(len(data))
+				}
+			}
+		}
+	}
 	// Kuota total (akspen_uploads.go) + cleanup yatim
-	// oportunistik sebelum file baru masuk disk.
+	// oportunistik sebelum file baru masuk disk/R2.
 	uploaderID := ""
 	if u, ok := userFromContext(r.Context()); ok {
 		uploaderID = u.ID
@@ -170,6 +213,22 @@ func (s *server) saveImageUpload(w http.ResponseWriter, r *http.Request, field, 
 		return "", false
 	}
 	name := hex.EncodeToString(random) + ext
+	if toR2 {
+		imageURL, storedBytes, err := s.storeImageUploadR2(
+			r.Context(), r2Cfg, subdir, name, data, variants)
+		if err != nil {
+			// PUT gagal = gagal jelas; tidak ada fallback
+			// lokal diam-diam (referensi harus konsisten).
+			writeImageStorageFailed(w)
+			return "", false
+		}
+		// Registry kuota: path = URL media penuh, pola yang
+		// sama dengan gambar bab; cleanup lokal tidak
+		// menyentuh baris ber-path URL media.
+		s.registerUploadRecord(r.Context(), uploaderID, subdir,
+			name, imageURL, storedBytes)
+		return imageURL, true
+	}
 	dir := s.uploadsSubdir(subdir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		s.serverError(w, err)

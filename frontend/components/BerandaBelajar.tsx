@@ -21,6 +21,7 @@ import { TOOL_OPTIONS } from "@/lib/toolsList";
 import type { BadgePath } from "@/lib/akspenUjian";
 import { useAuth } from "@/lib/auth";
 import { fetchHomeSections, type HomeSectionConfig } from "@/lib/api";
+import { variantImageSrc, variantSrcSet } from "@/lib/optimizedImage";
 
 function Title({
   children,
@@ -49,6 +50,7 @@ function Title({
 function HeroBelajar() {
   const { user } = useAuth();
   const [heroImage, setHeroImage] = useState("/hero-akspen.webp");
+  const [heroVariantFailed, setHeroVariantFailed] = useState<string | null>(null);
   const [heroAnimation, setHeroAnimation] = useState("sakura");
   const [heroCfg, setHeroCfg] = useState<{title:string;text:string;buttons:{label:string;link:string;visible:boolean}[]}|null>(null);
   useEffect(() => {
@@ -75,10 +77,26 @@ function HeroBelajar() {
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={heroImage}
+        src={
+          heroVariantFailed !== heroImage
+            ? (variantImageSrc(heroImage, 960) ?? heroImage)
+            : heroImage
+        }
+        srcSet={
+          heroVariantFailed !== heroImage
+            ? variantSrcSet(heroImage, [480, 960], 1600)
+            : undefined
+        }
+        sizes="100vw"
         alt=""
         aria-hidden="true"
         fetchPriority="high"
+        onError={() => {
+          // Varian gagal -> berkas asli hero (lokal/R2 sama).
+          if (variantImageSrc(heroImage, 960)) {
+            setHeroVariantFailed(heroImage);
+          }
+        }}
         className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[78%_center] sm:object-[72%_center]"
       />
       <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#041426]/92 via-[#071a33]/72 to-transparent dark:from-[#020814]/94 dark:via-[#041426]/78" />

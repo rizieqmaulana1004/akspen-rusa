@@ -61,6 +61,7 @@ import { overviewCounters } from "@/components/AdminOperationsClient";
 import { legacyAdminRedirect } from "@/lib/adminRoutes";
 import { adminOverview, type AdminOverview } from "@/lib/platformApi";
 import { adminUploadHeroBanner, resolveCoverUrl } from "@/lib/api";
+import { imageStorageErrorMessage } from "@/lib/chapterImage";
 import { kindLabel } from "@/components/StudioUi";
 import {
   ErrorBox,
@@ -406,8 +407,8 @@ function EventsSection() {
       // Same upload mechanism as hero banners (own-upload path).
       const url = await adminUploadHeroBanner(file);
       setForm((prev) => ({ ...prev, banner_url: url }));
-    } catch {
-      setFormError(t["admx.eventBannerError"]);
+    } catch (err) {
+      setFormError(imageStorageErrorMessage(err) ?? t["admx.eventBannerError"]);
     } finally {
       setBannerUploading(false);
     }

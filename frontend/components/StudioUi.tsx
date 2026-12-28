@@ -31,6 +31,7 @@ import {
   synopsisExcessWords,
 } from "@/lib/synopsisLimit";
 import { countTitleWords, titleExcessWords } from "@/lib/titleLimit";
+import { isChapterImageLine } from "@/lib/chapterImage";
 import {
   ErrorBox,
   StatusBadge,
@@ -127,7 +128,12 @@ export function formatDate(iso: string | null, lang: UiLanguage): string {
 }
 
 export function countWords(body: string): number {
-  const trimmed = body.trim();
+  // Baris gambar bab bukan kata (caption pun tidak dihitung).
+  const trimmed = body
+    .split("\n")
+    .filter((line) => !isChapterImageLine(line))
+    .join("\n")
+    .trim();
   return trimmed ? trimmed.split(/\s+/).length : 0;
 }
 

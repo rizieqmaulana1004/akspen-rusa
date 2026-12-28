@@ -1343,8 +1343,7 @@ func (s *server) coverPreview(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if status == "completed" {
 		// Paid: the final cover is the writer's to use.
-		if validCoverURL(*deliveredURL) {
-			name := strings.TrimPrefix(*deliveredURL, "/uploads/covers/")
+		if name, isLocal := localCoverName(*deliveredURL); isLocal {
 			data, err := os.ReadFile(filepath.Join(s.coversDir(), name))
 			if err != nil {
 				writeError(w, http.StatusNotFound, "not_found")
@@ -1358,11 +1357,14 @@ func (s *server) coverPreview(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, *deliveredURL, http.StatusFound)
 		return
 	}
-	if !validCoverURL(*deliveredURL) {
+	// Pratinjau watermark hanya bisa dari berkas lokal;
+	// cover URL media R2 / eksternal sama seperti webp lama:
+	// tidak tersedia untuk di-watermark server.
+	name, isLocal := localCoverName(*deliveredURL)
+	if !isLocal {
 		writeError(w, http.StatusForbidden, "cover_preview_unavailable")
 		return
 	}
-	name := strings.TrimPrefix(*deliveredURL, "/uploads/covers/")
 	f, err := os.Open(filepath.Join(s.coversDir(), name))
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found")

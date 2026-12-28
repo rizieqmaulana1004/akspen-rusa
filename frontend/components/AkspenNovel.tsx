@@ -32,7 +32,11 @@ import {
 } from "@/lib/akspenAdminPermissions";
 import { useAuth } from "@/lib/auth";
 import { formatCompactCount } from "@/lib/compactCount";
-import { FormattedParagraph, formatChapterTitle } from "@/lib/formatChapter";
+import {
+  FormattedParagraph,
+  formatChapterTitle,
+  shouldIndentParagraph,
+} from "@/lib/formatChapter";
 import { profileHref } from "@/lib/profileHref";
 import {
   deleteAkspenNovelComment,
@@ -2594,7 +2598,9 @@ export function AkspenNovelReaderClient({
                   text={line}
                   lang="id"
                   obfuscate
-                  indent={i > 0}
+                  indent={shouldIndentParagraph(
+                    i === 0 ? null : paragraphs[i - 1],
+                  )}
                 />
               </div>
             ))

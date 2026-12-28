@@ -1,6 +1,7 @@
 // frontend/lib/editorEscape.ts — escape paragraphs around boxed
 // templates (Rizieq, 2026-12-18): when a text box (chat/document/
-// system/note/status) or a divider is the first/last block — or two
+// system/note/status), a divider, or a chapter image is the
+// first/last block — or two
 // of them sit side by side — there is no normal paragraph to click
 // into, so the caret stays trapped inside the box and narration
 // cannot continue. The editor therefore keeps an empty paragraph
@@ -17,6 +18,8 @@ export const ESCAPE_BLOCK_KINDS: readonly string[] = [
   "note",
   "status",
   "divider",
+  // Gambar bab: blok non-editable, kursor tidak bisa masuk.
+  "image",
 ];
 
 export function isEscapeBlockKind(kind: string | undefined | null): boolean {

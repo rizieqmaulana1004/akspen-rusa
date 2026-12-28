@@ -79,7 +79,8 @@ func validAkspenBankMedia(b *akspenBankBody) bool {
 	if len(b.ImageURL) > 1000 || len(b.LinkURL) > 1000 {
 		return false
 	}
-	if b.ImageURL != "" && !strings.HasPrefix(b.ImageURL, "/uploads/") {
+	if b.ImageURL != "" && !validOwnImageURL(b.ImageURL, "") &&
+		!strings.HasPrefix(b.ImageURL, "/uploads/") {
 		u, err := url.Parse(b.ImageURL)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return false

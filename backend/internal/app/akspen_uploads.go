@@ -75,6 +75,16 @@ func (s *server) checkUploadQuota(ctx context.Context, userID string, add int64)
 // tapi file itu lalu di luar kuota/cleanup (dicatat di log
 // pemanggil bila perlu).
 func (s *server) registerUpload(ctx context.Context, userID, subdir, name string, size int64) {
+	s.registerUploadRecord(ctx, userID, subdir, name,
+		"/uploads/"+subdir+"/"+name, size)
+}
+
+// registerUploadRecord mencatat satu unggahan dengan path
+// eksplisit: berkas lokal "/uploads/<subdir>/<name>", gambar
+// bab R2 URL publik penuh (akspen_r2.go). Skema registry
+// (000119) menerima keduanya: subdir "chapters" dan name
+// "<32hex>.webp" lolos CHECK yang ada, tanpa migrasi baru.
+func (s *server) registerUploadRecord(ctx context.Context, userID, subdir, name, path string, size int64) {
 	if s.pool == nil {
 		return
 	}
@@ -86,11 +96,15 @@ func (s *server) registerUpload(ctx context.Context, userID, subdir, name string
 		`INSERT INTO akspen_uploads (user_id, subdir, name, path, bytes)
 		 VALUES ($1, $2, $3, $4, $5)
 		 ON CONFLICT (path) DO NOTHING`,
-		uid, subdir, name, "/uploads/"+subdir+"/"+name, size)
+		uid, subdir, name, path, size)
 }
 
 // uploadReferencedSQL: path masih dirujuk di mana pun yang
-// dikenal, termasuk disematkan di teks body/detail.
+// dikenal, termasuk disematkan di teks body/detail dan JSON.
+// Daftar permukaan yang sama dengan migrasi R2
+// (akspen_r2_migrate.go): permukaan yang hanya dirujuk di
+// sini (hero Beranda, banner event, cover adaptasi) tidak
+// boleh dianggap yatim hanya karena cleanup tidak tahu.
 const uploadReferencedSQL = `(
   EXISTS (SELECT 1 FROM novels n
            WHERE n.cover_url = u.path
@@ -105,15 +119,42 @@ const uploadReferencedSQL = `(
               WHERE b.image_url = u.path
                  OR position(u.path in COALESCE(b.detail, '')) > 0)
   OR EXISTS (SELECT 1 FROM hero_slides h WHERE h.image_url = u.path)
+  OR EXISTS (SELECT 1 FROM akspen_home_config hc
+              WHERE hc.hero_image_url = u.path)
+  OR EXISTS (SELECT 1 FROM coin_events ev WHERE ev.banner_url = u.path)
+  OR EXISTS (SELECT 1 FROM adaptations ad WHERE ad.cover_url = u.path)
+  OR EXISTS (SELECT 1 FROM cover_contracts cc
+              WHERE cc.delivered_cover_url = u.path)
+  OR EXISTS (SELECT 1 FROM cover_sketch_deliveries cs
+              WHERE cs.cover_url = u.path)
   OR EXISTS (SELECT 1 FROM illustrator_portfolio p
               WHERE p.image_url = u.path)
   OR EXISTS (SELECT 1 FROM posts po WHERE po.image_url = u.path)
+  OR EXISTS (SELECT 1 FROM chapters c
+              WHERE position(u.path in COALESCE(c.body, '')) > 0)
+  OR EXISTS (SELECT 1 FROM chapter_pending_edits pe
+              WHERE position(u.path in COALESCE(pe.body, '')) > 0)
+  OR EXISTS (SELECT 1 FROM adaptation_chapters ac
+              WHERE position(u.path in ac.pages::text) > 0)
+  OR EXISTS (SELECT 1 FROM akspen_settings st
+              WHERE position(u.path in st.value::text) > 0)
+  OR EXISTS (SELECT 1 FROM content_moderation cm
+              WHERE position(u.path in cm.snapshot::text) > 0)
 )`
 
 // cleanupOrphanUploads menghapus file terdaftar berumur >7 hari
 // yang tidak dirujuk lagi. Best-effort dan terbatas; dipanggil
 // oportunistik dari saveImageUpload, bukan goroutine latar
 // (VPS kecil, tidak ada worker baru).
+//
+// Baris ber-path URL media (semua gambar R2: bab, cover,
+// avatar, banner, hasil migrasi — akspen_r2_images.go) TIDAK
+// pernah disentuh: objeknya bukan berkas lokal dan baris
+// registry-nya adalah buku kuota — menghapus barisnya akan
+// membebaskan kuota untuk objek yang masih ada di R2, dan
+// menghapus berkas lokal se-namanya akan membuang salinan
+// rollback migrasi. Guard subdir chapters dipertahankan
+// sebagai lapis kedua.
 func (s *server) cleanupOrphanUploads(ctx context.Context) {
 	if s.pool == nil {
 		return
@@ -121,19 +162,23 @@ func (s *server) cleanupOrphanUploads(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	rows, err := s.pool.Query(ctx,
-		`SELECT u.id::text, u.subdir, u.name
+		`SELECT u.id::text, u.subdir, u.name, u.path
 		   FROM akspen_uploads u
 		  WHERE u.created_at < now() - interval '7 days'
+		    AND u.subdir <> 'chapters'
+		    AND u.path NOT LIKE 'https://media.akspenrusa.my.id/%'
 		    AND NOT `+uploadReferencedSQL+`
 		  ORDER BY u.created_at LIMIT 50`)
 	if err != nil {
 		return
 	}
-	type orphan struct{ id, subdir, name string }
+	type orphan struct{ id, subdir, name, path string }
 	orphans := []orphan{}
 	for rows.Next() {
 		var o orphan
-		if rows.Scan(&o.id, &o.subdir, &o.name) == nil &&
+		if rows.Scan(&o.id, &o.subdir, &o.name, &o.path) == nil &&
+			o.subdir != chapterImageSubdir &&
+			!strings.HasPrefix(o.path, "https://media.akspenrusa.my.id/") &&
 			coverNameRe.MatchString(o.name) {
 			orphans = append(orphans, o)
 		}

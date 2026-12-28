@@ -2,12 +2,16 @@
 // dedicated writing editor. Storage format lives in lib/formatChapter.tsx
 // (one paragraph per line; ## heading, > quote, *** divider,
 // ::center:: legacy (standardized to paragraph), **bold**, *italic*,
-// [[bible:ID|Name]] tokens).
+// [[bible:ID|Name]] tokens, ![caption](url R2) gambar bab).
 //
 // Editor DOM shape: the contentEditable root holds one block element per
 // paragraph — <p data-kind="paragraph">, <h2 data-kind="heading">,
 // <blockquote data-kind="quote">,
-// <div data-kind="divider" contenteditable="false">❦</div>, and boxed
+// <div data-kind="divider" contenteditable="false">❦</div>,
+// <figure data-kind="image" contenteditable="false"
+//   data-image-url="…" data-caption="…" data-size-percent="65"
+//   style="width:65%"><img><figcaption></figure>
+// (gambar bab: objek utuh, caption tidak diedit inline), and boxed
 // templates <div data-kind="chat|document|system|note|status"
 // class="nv-box">
 // with editable name/title/line spans only — a box is a bubble
@@ -49,6 +53,10 @@ import {
   type TextAlign,
 } from "./alignment";
 import { escapeParagraphSlots } from "./editorEscape";
+import {
+  chapterImageLine,
+  clampChapterImageSize,
+} from "./chapterImage";
 
 export function escapeHtml(text: string): string {
   return text
@@ -192,6 +200,22 @@ export function blockToHtml(line: string, lang: "id" | "en" = "id"): string {
   if (block.box) return textBoxToHtml(block.box, TEXT_BOX_LABELS[lang]);
   if (block.kind === "divider") {
     return '<div data-kind="divider" contenteditable="false" class="nv-divider" aria-hidden="true">❦</div>';
+  }
+  if (block.kind === "image" && block.imageUrl) {
+    const caption = block.caption ?? "";
+    const sizePercent = clampChapterImageSize(
+      block.imageSizePercent ?? 85,
+    );
+    const figcaption = caption
+      ? `<figcaption class="nv-chapter-image-caption">${escapeHtml(caption)}</figcaption>`
+      : "";
+    return (
+      `<figure data-kind="image" contenteditable="false" class="nv-chapter-image" ` +
+      `data-image-url="${escapeHtml(block.imageUrl)}" data-caption="${escapeHtml(caption)}" ` +
+      `data-size-percent="${sizePercent}" style="width:${sizePercent}%">` +
+      `<img src="${escapeHtml(block.imageUrl)}" alt="${escapeHtml(caption || "Gambar dalam cerita")}" loading="lazy" draggable="false" />` +
+      `${figcaption}</figure>`
+    );
   }
   const inner = inlineToHtml(block.text) || "<br>";
   const align = block.align ?? defaultAlignForKind(block.kind);
@@ -358,6 +382,7 @@ function blockKindOf(node: DomNodeLike): BlockKind {
     declared === "heading" ||
     declared === "quote" ||
     declared === "divider" ||
+    declared === "image" ||
     declared === "paragraph" ||
     declared === "chat" ||
     declared === "document" ||
@@ -503,6 +528,42 @@ function serializeBoxBlock(block: DomNodeLike, kind: TextBoxKind): string {
   return serializeTextBox({ kind, align, ...look, title, lines });
 }
 
+/** Editor image block → its one stored line ("" when the URL is
+ *  not a valid chapter-image URL, so a tampered/pasted figure
+ *  can never smuggle a foreign image into the stored body). */
+function serializeImageBlock(block: DomNodeLike): string {
+  let url =
+    block.dataset?.imageUrl ??
+    block.getAttribute?.("data-image-url") ??
+    "";
+  let caption =
+    block.dataset?.caption ?? block.getAttribute?.("data-caption") ?? "";
+  const sizeRaw =
+    block.dataset?.sizePercent ??
+    block.getAttribute?.("data-size-percent") ??
+    "";
+  const sizePercent = clampChapterImageSize(
+    Number.parseInt(sizeRaw, 10),
+  );
+  if (!url || !caption) {
+    const children = block.childNodes ?? [];
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i];
+      const tag = (child.tagName ?? "").toUpperCase();
+      if (tag === "IMG" && !url) {
+        url = child.getAttribute?.("src") ?? "";
+        if (!caption) {
+          const alt = child.getAttribute?.("alt") ?? "";
+          caption = alt === "Gambar dalam cerita" ? "" : alt;
+        }
+      } else if (tag === "FIGCAPTION" && !caption) {
+        caption = child.textContent ?? "";
+      }
+    }
+  }
+  return chapterImageLine(url, caption, sizePercent) ?? "";
+}
+
 /**
  * Editor root → stored body (one paragraph per line, empty blocks
  * dropped). Bare text nodes at the root (browser quirks) become their
@@ -526,6 +587,11 @@ export function serializeEditor(root: {
     const kind = blockKindOf(node);
     if (kind === "divider") {
       lines.push("***");
+      continue;
+    }
+    if (kind === "image") {
+      const line = serializeImageBlock(node);
+      if (line) lines.push(line);
       continue;
     }
     if ((BOX_KINDS as readonly string[]).includes(kind)) {

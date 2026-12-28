@@ -280,7 +280,67 @@ func docxBoxXML(b exportBlock) string {
 	return docxCardTable(inner.String(), bg, border, 100, "center")
 }
 
-func docxBlocksXML(blocks []exportBlock) string {
+// docxImage: satu gambar bab tersemat di paket DOCX
+// (word/media/imageN.jpg + relasi rIdN di document.xml.rels).
+type docxImage struct {
+	relID string
+	name  string
+	jpeg  []byte
+}
+
+// docxImageXML: paragraf gambar tengah halaman + keterangan.
+// Tanpa data JPEG (fetch gagal) jadi placeholder teks.
+func docxImageXML(b exportBlock, images *[]docxImage) string {
+	if len(b.ImageJPEG) == 0 || b.ImageW <= 0 || b.ImageH <= 0 {
+		return docxParaXML(docxPara{
+			runs: []docxRun{{text: exportImagePlaceholder(b),
+				italic: true, color: "#475569", size: 21}},
+			align: "center", spaceBefore: 120, spaceAfter: 120})
+	}
+	n := len(*images) + 1
+	relID := fmt.Sprintf("rId%d", n+10)
+	name := fmt.Sprintf("image%d.jpg", n)
+	*images = append(*images, docxImage{relID: relID, name: name, jpeg: b.ImageJPEG})
+	// Lebar teks A4 margin 1 inci = 9026 twips =
+	// 5731110 EMU; lebar gambar = persen pilihan penulis
+	// dari lebar teks itu, tinggi dibatasi 8,6 inci.
+	const textCX, maxCY = 5731110, 7863840
+	pct := b.ImageWidthPct
+	if pct < 10 || pct > 100 {
+		pct = 85
+	}
+	cx := textCX * pct / 100
+	cy := cx * b.ImageH / b.ImageW
+	if cy > maxCY {
+		cx = cx * maxCY / cy
+		cy = maxCY
+	}
+	var s strings.Builder
+	fmt.Fprintf(&s, `<w:p><w:pPr><w:spacing w:before="120" w:after="60"/>`+
+		`<w:jc w:val="center"/></w:pPr><w:r><w:drawing>`+
+		`<wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0">`+
+		`<wp:extent cx="%d" cy="%d"/><wp:docPr id="%d" name="%s"/>`+
+		`<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">`+
+		`<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">`+
+		`<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">`+
+		`<pic:nvPicPr><pic:cNvPr id="%d" name="%s"/><pic:cNvPicPr/></pic:nvPicPr>`+
+		`<pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="%s"/>`+
+		`<a:stretch><a:fillRect/></a:stretch></pic:blipFill>`+
+		`<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="%d" cy="%d"/></a:xfrm>`+
+		`<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>`+
+		`</pic:pic></a:graphicData></a:graphic></wp:inline>`+
+		`</w:drawing></w:r></w:p>`,
+		cx, cy, n, name, n, name, relID, cx, cy)
+	if strings.TrimSpace(b.Text) != "" {
+		s.WriteString(docxParaXML(docxPara{
+			runs: []docxRun{{text: b.Text, italic: true,
+				color: "#475569", size: 19}},
+			align: "center", spaceAfter: 160}))
+	}
+	return s.String()
+}
+
+func docxBlocksXML(blocks []exportBlock, images *[]docxImage) string {
 	if len(blocks) == 0 {
 		return docxParaXML(docxPara{
 			runs: []docxRun{{text: "(bab kosong)", italic: true, color: "#64748b"}}})
@@ -308,6 +368,8 @@ func docxBlocksXML(blocks []exportBlock) string {
 			s.WriteString(docxParaXML(docxPara{
 				runs:  []docxRun{{text: "* * *", color: "#2563c4", font: "Calibri"}},
 				align: "center", spaceBefore: 160, spaceAfter: 160}))
+		case b.Kind == "image":
+			s.WriteString(docxImageXML(b, images))
 		default:
 			indent := 0
 			if prevKind == "paragraph" {
@@ -341,12 +403,13 @@ func buildManuscriptDOCX(title, author string, chapters []exportChapterData) ([]
 		runs: []docxRun{{text: "Karya pribadi — diekspor dari Studio Sastra AKSPEN RUSA",
 			size: 20, italic: true, color: "#64748b"}},
 		align: "center", spaceAfter: 0}))
+	var images []docxImage
 	for _, ch := range chapters {
 		body.WriteString(docxParaXML(docxPara{
 			runs: []docxRun{{text: strings.ToUpper(ch.Heading), size: 32,
 				bold: true, color: "#0a2a5e", font: "Calibri"}},
 			align: "center", pageBreak: true, spaceAfter: 360, keepNext: true}))
-		body.WriteString(docxBlocksXML(ch.blocks()))
+		body.WriteString(docxBlocksXML(ch.blocks(), &images))
 	}
 
 	document := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
@@ -359,6 +422,8 @@ func buildManuscriptDOCX(title, author string, chapters []exportChapterData) ([]
 		`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
 		`<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
 		`<Default Extension="xml" ContentType="application/xml"/>` +
+		`<Default Extension="jpeg" ContentType="image/jpeg"/>` +
+		`<Default Extension="jpg" ContentType="image/jpeg"/>` +
 		`<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>` +
 		`<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>` +
 		`</Types>`
@@ -373,14 +438,30 @@ func buildManuscriptDOCX(title, author string, chapters []exportChapterData) ([]
 		`<dc:title>` + xmlEsc(title) + `</dc:title>` +
 		`<dc:creator>` + xmlEsc(author) + `</dc:creator></cp:coreProperties>`
 
+	// Relasi gambar tersemat: word/_rels/document.xml.rels.
+	var docRels strings.Builder
+	docRels.WriteString(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+		`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`)
+	for _, img := range images {
+		fmt.Fprintf(&docRels,
+			`<Relationship Id="%s" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/%s"/>`,
+			img.relID, img.name)
+	}
+	docRels.WriteString(`</Relationships>`)
+
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
-	for name, content := range map[string]string{
-		"[Content_Types].xml": contentTypes,
-		"_rels/.rels":         rels,
-		"word/document.xml":   document,
-		"docProps/core.xml":   core,
-	} {
+	files := map[string]string{
+		"[Content_Types].xml":          contentTypes,
+		"_rels/.rels":                  rels,
+		"word/document.xml":            document,
+		"word/_rels/document.xml.rels": docRels.String(),
+		"docProps/core.xml":            core,
+	}
+	for _, img := range images {
+		files["word/media/"+img.name] = string(img.jpeg)
+	}
+	for name, content := range files {
 		hdr := &zip.FileHeader{Name: name, Modified: time.Now(), Method: zip.Deflate}
 		w, err := zw.CreateHeader(hdr)
 		if err != nil {

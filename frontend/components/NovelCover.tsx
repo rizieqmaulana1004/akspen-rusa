@@ -17,6 +17,7 @@
 
 import { useState } from "react";
 import { usableCoverUrl } from "@/lib/coverArt";
+import { variantImageSrc, variantSrcSet } from "@/lib/optimizedImage";
 
 interface NovelCoverProps {
   title: string;
@@ -213,8 +214,20 @@ export function NovelCover({
   // A cover URL that 404s (deleted upload, dead host) falls back to
   // the typographic placeholder instead of a broken-image void.
   const [failedArt, setFailedArt] = useState<string | null>(null);
+  const [failedVariant, setFailedVariant] = useState<string | null>(null);
   const rawArt = usableCoverUrl(coverUrl);
   const artUrl = rawArt && rawArt !== failedArt ? rawArt : null;
+  // Cover unggahan sendiri (lokal /uploads lama atau R2 media)
+  // diminta sebagai varian WebP seukuran tampilannya: kartu
+  // 400w, detail/retina 800w, utama 1200w. Varian gagal ->
+  // berkas asli, asli gagal -> placeholder tipografi.
+  const variantSrc =
+    artUrl && artUrl !== failedVariant
+      ? variantImageSrc(artUrl, 800)
+      : null;
+  const displaySrcSet = variantSrc
+    ? variantSrcSet(artUrl as string, [400, 800], 1200)
+    : undefined;
 
   return (
     <span
@@ -229,13 +242,18 @@ export function NovelCover({
         // remotePatterns cannot be configured yet.
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={artUrl}
+          src={variantSrc ?? artUrl}
+          srcSet={displaySrcSet}
+          sizes="(max-width: 640px) 45vw, 320px"
           alt={alt ?? title}
           className={`absolute inset-0 h-full w-full transition duration-500 ease-out group-hover/cover:scale-[1.04] ${
             fit === "contain" ? "object-contain" : "object-cover"
           }`}
           loading="lazy"
-          onError={() => setFailedArt(artUrl)}
+          onError={() => {
+            if (variantSrc) setFailedVariant(artUrl);
+            else setFailedArt(artUrl);
+          }}
         />
       ) : (
         <span

@@ -43,6 +43,19 @@ type server struct {
 	// test (akspen_tools_api.go); nil = settings + client asli.
 	toolsAPIConfigOverride *akspenToolsAPIConfig
 	toolsAPIClientOverride *http.Client
+	// Override konfigurasi/client/endpoint R2 gambar bab
+	// (akspen_r2.go) untuk unit test; nil/kosong = settings
+	// akspen_settings + endpoint R2 asli.
+	r2ConfigOverride   *r2EffectiveConfig
+	r2ClientOverride   *http.Client
+	r2EndpointOverride string
+	// Override client verifikasi publik migrasi R2
+	// (akspen_r2_migrate.go) untuk unit test; nil = client
+	// terjaga anti-SSRF ke host media saja.
+	r2VerifyClientOverride *http.Client
+	// Override client fetch gambar export (akspen_r2.go)
+	// untuk unit test; nil = client terjaga anti-SSRF.
+	exportImageClientOverride *http.Client
 
 	// Transient DB failures arrive in bursts (one pooler hiccup
 	// fails every in-flight request). Log the first, then at most
@@ -603,6 +616,13 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/author/cover-upload", s.uploadCover)
 			r.Post("/author/novels/{slug}/cover", s.uploadNovelCover)
 		})
+		// Gambar sisipan bab -> R2 (akspen_r2.go): bucket
+		// rate-limit sendiri 30/jam, pola cover-upload.
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(s.rateLimit("chapter-image-upload", 30, time.Hour, userKey))
+			r.Post("/author/chapter-image-upload", s.uploadChapterImage)
+		})
 
 		// Marketplace/jobs/bids/contracts + self-assign
 		// capability dihapus di AKSPEN RUSA: 410 feature_removed.
@@ -1050,6 +1070,15 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.With(s.auditStaff("akspen_tools_config.update", "akspen_tools_config")).Put("/admin/akspen-tools-config", s.adminPutAkspenToolsConfig)
 			r.Get("/admin/akspen-ai-config", s.adminGetAkspenAIConfig)
 			r.With(s.auditStaff("akspen_ai_config.update", "akspen_ai_config")).Put("/admin/akspen-ai-config", s.adminPutAkspenAIConfig)
+			// Config R2 gambar bab: Super User saja (guard di
+			// handler), key write-only terenkripsi.
+			r.Get("/admin/akspen-r2-config", s.adminGetAkspenR2Config)
+			r.With(s.auditStaff("akspen_r2_config.update", "akspen_r2_config")).Put("/admin/akspen-r2-config", s.adminPutAkspenR2Config)
+			// Migrasi gambar lama lokal -> R2: Super User saja
+			// (guard di handler), audit in-handler dengan angka
+			// laporan (tanpa auditStaff supaya tidak dobel).
+			r.Get("/admin/akspen-r2-migrate", s.adminGetAkspenR2Migrate)
+			r.Post("/admin/akspen-r2-migrate", s.adminPostAkspenR2Migrate)
 			// Config API Tools eksternal: Super User + Admin
 			// Utama saja (guard di handler), token write-only.
 			r.Get("/admin/tools-api/config", s.adminGetToolsAPIConfig)
@@ -1325,14 +1354,25 @@ func requestTimeoutForPath(method, path string) time.Duration {
 		// batas proxy ~100 detik.
 		return 95 * time.Second
 	}
+	if method == http.MethodPost &&
+		strings.HasSuffix(path, "/akspen-r2-migrate") {
+		// Satu batch migrasi gambar (maks 50 referensi,
+		// salin+verifikasi per referensi) butuh jendela
+		// lebih panjang dari 15 detik; batch berikutnya
+		// melanjutkan sisanya (resume).
+		return 95 * time.Second
+	}
 	if strings.HasSuffix(path, "/export") ||
 		strings.HasSuffix(path, "/posts/image") ||
 		strings.HasSuffix(path, "/portfolio/image") ||
 		strings.HasSuffix(path, "/cover-upload") ||
+		strings.HasSuffix(path, "/chapter-image-upload") ||
 		strings.HasSuffix(path, "/banner-upload") ||
 		strings.HasSuffix(path, "/akspen-materials/image-upload") ||
 		strings.HasSuffix(path, "/cover") ||
-		strings.HasSuffix(path, "/avatar") {
+		strings.HasSuffix(path, "/avatar") ||
+		strings.HasSuffix(path, "/banner") ||
+		strings.HasSuffix(path, "/hero-image") {
 		return 60 * time.Second
 	}
 	return 15 * time.Second
@@ -1385,6 +1425,11 @@ var errorMessagesID = map[string]string{
 	"invalid_vocab_note":               "Catatan kosakata belum valid. Periksa judul dan isinya.",
 	"invalid_tools":                    "Konfigurasi tools belum valid. Periksa daftar tools-nya.",
 	"invalid_ai_config":                "Konfigurasi AI belum valid. Periksa provider, model, dan alamat API-nya.",
+	"invalid_r2_config":                "Konfigurasi penyimpanan gambar belum valid. Periksa Account ID, bucket, domain publik, dan kuncinya.",
+	"image_storage_not_configured":     "Penyimpanan gambar belum diatur admin. Gambar bab belum bisa diunggah.",
+	"image_storage_failed":             "Gambar gagal disimpan ke penyimpanan. Coba lagi beberapa saat lagi.",
+	"chapter_image_too_large":          "Gambar terlalu besar. Ukuran maksimal 8 MB.",
+	"too_many_chapter_images":          "Gambar di bab ini sudah mencapai batas maksimal 10 gambar. Hapus gambar lain dulu.",
 	"invalid_tools_api_config":         "Konfigurasi API Tools belum valid. Periksa alamat panel dan tokennya.",
 	"invalid_tools_api_query":          "Jenis kamus tidak dikenal. Pilih idiom, kosakata, IPA, atau konjugasi.",
 	"invalid_entry":                    "Entri kamus belum valid. Periksa kata dan penjelasannya.",

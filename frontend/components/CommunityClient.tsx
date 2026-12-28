@@ -27,6 +27,7 @@ import {
   type CommunityPost,
 } from "@/lib/posts";
 import { createPost, fetchPost, fetchPosts, uploadPostImage } from "@/lib/postsApi";
+import { imageStorageErrorMessage } from "@/lib/chapterImage";
 import { newFeedSeed } from "@/lib/feedRank";
 
 const PAGE_SIZE = 20;
@@ -213,9 +214,10 @@ export function CommunityClient() {
           setUploadedImageUrl(imageUrl);
         } catch (err) {
           setComposerError(
-            isPostRateLimited(err)
-              ? t["post.rateLimited"]
-              : t["post.imageUploadError"],
+            imageStorageErrorMessage(err) ??
+              (isPostRateLimited(err)
+                ? t["post.rateLimited"]
+                : t["post.imageUploadError"]),
           );
           return;
         }

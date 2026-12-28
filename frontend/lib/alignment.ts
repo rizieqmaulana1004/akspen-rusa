@@ -141,6 +141,7 @@ export function defaultAlignForKind(kind: string): TextAlign {
   switch (kind) {
     case "heading":
     case "system":
+    case "image":
       return "center";
     case "chat":
     case "note":

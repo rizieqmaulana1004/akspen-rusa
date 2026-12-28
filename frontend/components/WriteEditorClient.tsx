@@ -159,6 +159,7 @@ import {
 } from "@/lib/symbolCommands";
 import {
   ApiError,
+  authFetch,
   ChapterConflictError,
   fetchChapterVersion,
   fetchChapterVersions,
@@ -281,6 +282,17 @@ import {
 } from "@/lib/writeEditor";
 import { statusBarPercent } from "@/lib/statusSheet";
 import { blankClickSlot, isEscapeBlockKind } from "@/lib/editorEscape";
+import {
+  CHAPTER_IMAGE_ACCEPT,
+  CHAPTER_IMAGE_MAX_PER_CHAPTER,
+  chapterImageLine,
+  chapterImageUploadErrorMessage,
+  clampChapterImageSize,
+  countChapterImages,
+  isChapterImageLine,
+  validateChapterImageFile,
+} from "@/lib/chapterImage";
+import { ChapterImageSizePanel } from "@/components/ChapterImageSizePanel";
 import { nextToolbarVisibility } from "@/lib/editorToolbarVisibility";
 import {
   serializeTextBox,
@@ -582,6 +594,13 @@ const ICON = {
     <>
       <rect x="3" y="5" width="18" height="14" rx="3" />
       <path d="M7 10h7M7 14h10" />
+    </>
+  ),
+  image: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="3" />
+      <circle cx="8.5" cy="10" r="1.6" />
+      <path d="m5 17 4.5-4.5 3 3L16 12l3 3" />
     </>
   ),
   lock: (
@@ -2918,6 +2937,22 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const restoringHistoryRef = useRef(false);
   const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
   const [boxMenuOpen, setBoxMenuOpen] = useState(false);
+  // Upload gambar dalam bab (R2): state tombol + notice sticky
+  // (toolsNotice di atas kolom bisa di luar layar saat penulis
+  // di tengah bab), input file tersembunyi, dan blok jangkar
+  // tempat gambar disisipkan setelah upload selesai.
+  const [imageUploading, setImageUploading] = useState(false);
+  const [imageNotice, setImageNotice] = useState<{
+    kind: "error" | "success";
+    text: string;
+  } | null>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const imageAnchorRef = useRef<HTMLElement | null>(null);
+  // Blok gambar aktif: panel ukuran (slider 10-100% lebar teks
+  // + preset shortcut) tampil sesudah sisip / saat gambar diklik.
+  const [selectedImageSize, setSelectedImageSize] =
+    useState<number | null>(null);
+  const selectedImageRef = useRef<HTMLElement | null>(null);
   // Rail tooltip: label + viewport Y of the hovered/focused button.
   // Rendered position:fixed because the rail clips overflow, and the
   // native title tooltip is too slow/invisible to identify icons.
@@ -6163,6 +6198,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       let convertedFirst: HTMLElement | null = null;
       for (const block of targets) {
         if (block.classList.contains("nv-box")) continue;
+        // Gambar bab objek utuh: jangan pernah dikonversi.
+        if (block.dataset.kind === "image") continue;
         if (block.dataset.kind === "divider" && kind !== "paragraph") continue;
         const converted = convertBlock(block, kind);
         if (!convertedFirst) convertedFirst = converted;
@@ -6188,6 +6225,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           (child): child is HTMLElement =>
             child instanceof HTMLElement &&
             child.dataset.kind !== "divider" &&
+            child.dataset.kind !== "image" &&
             range.intersectsNode(child),
         )
       : [];
@@ -6196,7 +6234,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     // "label changes, paragraph doesn't move".
     const active = editor.children[activeBlockRef.current];
     const fallback =
-      active instanceof HTMLElement && active.dataset.kind !== "divider"
+      active instanceof HTMLElement &&
+      active.dataset.kind !== "divider" &&
+      active.dataset.kind !== "image"
         ? active
         : ensureBlock();
     const targets = selected.length > 0 ? selected : fallback ? [fallback] : [];
@@ -6207,7 +6247,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       : defaultAlignForKind(first.dataset.kind ?? "paragraph");
     const next = nextAlign(current);
     for (const block of targets) {
-      if (block.dataset.kind === "divider") continue;
+      if (block.dataset.kind === "divider" || block.dataset.kind === "image")
+        continue;
       block.dataset.align = next;
       // Inline style as well as data-align: guarantees the paragraph
       // visibly moves even if a stylesheet rule loses specificity;
@@ -6342,12 +6383,22 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const duplicateBlock = useCallback(() => {
     const block = ensureBlock();
     if (!block) return;
+    if (
+      block.dataset.kind === "image" &&
+      countChapterImages(serializeBody()) >= CHAPTER_IMAGE_MAX_PER_CHAPTER
+    ) {
+      setImageNotice({
+        kind: "error",
+        text: `Bab ini sudah punya ${CHAPTER_IMAGE_MAX_PER_CHAPTER} gambar, batas maksimal per bab.`,
+      });
+      return;
+    }
     const offset = caretOffsetInBlock(block);
     const clone = block.cloneNode(true) as HTMLElement;
     block.after(clone);
     placeCaret(clone, offset);
     markDirty();
-  }, [caretOffsetInBlock, currentBlock, markDirty, placeCaret]);
+  }, [caretOffsetInBlock, currentBlock, ensureBlock, markDirty, placeCaret, serializeBody]);
 
   const insertTokenAtRange = useCallback(
     (range: Range, entry: BibleEntry) => {
@@ -6440,6 +6491,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     );
     return [
       {
+        id: "chapterImage",
+        aliases: ["gambar", "image", "foto", "ilustrasi", "upload-gambar"],
+        labelKey: lit("Gambar dalam bab", "Chapter image"),
+        group: "insert" as const,
+        descKey: lit(
+          "Unggah JPG/PNG/WebP maks 8 MB, maks 10 gambar per bab",
+          "Upload JPG/PNG/WebP up to 8 MB, max 10 images per chapter",
+        ),
+      },
+      {
         id: "boxStatus",
         aliases: ["status", "stat", "level", "hp"],
         labelKey: lit("Kotak Status (stat tokoh)", "Status Box (character stats)"),
@@ -6489,7 +6550,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       // Sorted by group: appended extra commands used to interleave
       // groups and repeat category headings.
       const catalog = [...SLASH_COMMANDS, ...extraSlashCommands].filter(
-        (cmd) => cmd.id !== "publish" && (pageKind === "chapter" || cmd.id !== "preview"),
+        (cmd) =>
+          cmd.id !== "publish" &&
+          (pageKind === "chapter" ||
+            (cmd.id !== "preview" && cmd.id !== "chapterImage")),
       );
       return sortCommandsByGroup(filterCommands(catalog, menu.query));
     }
@@ -6769,6 +6833,220 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       markDirty();
     },
     [ensureBlock, ensureEscapeAround, lang, markDirty],
+  );
+
+  // Gambar dalam bab (upload R2, 2026-12-28): tombol Gambar di
+  // rail desktop + menu Kotak/sisip (HP bar tetap 7 tombol) +
+  // perintah /gambar. File picker -> validasi klien (format,
+  // maks 8MB, maks 10 gambar di bab aktif) -> POST multipart ->
+  // sisip blok gambar di blok aktif (mengganti paragraf kosong,
+  // selain itu sesudahnya) -> markDirty, autosave jalan seperti
+  // sisip blok lain. Caption kosong ![](url): tanpa popup.
+  const selectChapterImage = useCallback(
+    (figure: HTMLElement | null) => {
+      editorRef.current
+        ?.querySelectorAll<HTMLElement>(".nv-chapter-image")
+        .forEach((el) => {
+          el.dataset.active = el === figure ? "true" : "false";
+        });
+      selectedImageRef.current = figure;
+      setSelectedImageSize(
+        figure
+          ? clampChapterImageSize(
+              Number.parseInt(figure.dataset.sizePercent ?? "", 10),
+            )
+          : null,
+      );
+    },
+    [],
+  );
+
+  // Ganti bab/dokumen: panel ukuran gambar lama jangan nyangkut.
+  useEffect(() => {
+    selectChapterImage(null);
+  }, [slug, chapterParam, selectChapterImage]);
+
+  const applyChapterImageSize = useCallback(
+    (percent: number) => {
+      const figure = selectedImageRef.current;
+      if (!figure?.isConnected) {
+        selectChapterImage(null);
+        return;
+      }
+      const size = clampChapterImageSize(percent);
+      figure.dataset.sizePercent = String(size);
+      figure.style.width = `${size}%`;
+      setSelectedImageSize(size);
+      // markDirty men-debounce autosave 1,5 dtk: geser slider
+      // terus-menerus tidak menembak server tiap persen.
+      markDirty();
+    },
+    [markDirty, selectChapterImage],
+  );
+
+  const deleteSelectedChapterImage = useCallback(() => {
+    const figure = selectedImageRef.current;
+    if (!figure?.isConnected) {
+      selectChapterImage(null);
+      return;
+    }
+    const next = figure.nextElementSibling;
+    const prev = figure.previousElementSibling;
+    figure.remove();
+    selectChapterImage(null);
+    const target =
+      next instanceof HTMLElement && next.dataset.kind === "paragraph"
+        ? next
+        : prev instanceof HTMLElement && prev.dataset.kind === "paragraph"
+          ? prev
+          : null;
+    if (target) placeCaret(target, 0);
+    else focusEditor();
+    markDirty();
+  }, [focusEditor, markDirty, placeCaret, selectChapterImage]);
+
+  const openChapterImagePicker = useCallback(() => {
+    setBoxMenuOpen(false);
+    if (imageUploading) return;
+    if (pageKindRef.current !== "chapter") {
+      setImageNotice({
+        kind: "error",
+        text:
+          lang === "id"
+            ? "Gambar hanya bisa disisipkan di bab, bukan di dokumen pribadi."
+            : "Images can only be inserted in a chapter, not a private document.",
+      });
+      return;
+    }
+    if (
+      countChapterImages(serializeBody()) >= CHAPTER_IMAGE_MAX_PER_CHAPTER
+    ) {
+      setImageNotice({
+        kind: "error",
+        text: `Bab ini sudah punya ${CHAPTER_IMAGE_MAX_PER_CHAPTER} gambar, batas maksimal per bab. Hapus salah satu dulu kalau mau mengganti.`,
+      });
+      return;
+    }
+    setImageNotice(null);
+    // Jangkar = blok aktif saat tombol ditekan; upload async
+    // tidak boleh menyisip ke posisi kursor yang sudah pindah.
+    imageAnchorRef.current = ensureBlock();
+    imageInputRef.current?.click();
+  }, [ensureBlock, imageUploading, lang, serializeBody]);
+
+  const uploadChapterImage = useCallback(
+    async (file: File) => {
+      if (imageUploading) return;
+      const identity = pageIdentityRef.current;
+      const forUserId = userIdRef.current;
+      const invalid = validateChapterImageFile(
+        file,
+        countChapterImages(serializeBody()),
+      );
+      if (invalid) {
+        setImageNotice({ kind: "error", text: invalid });
+        return;
+      }
+      setImageUploading(true);
+      setImageNotice(null);
+      try {
+        const form = new FormData();
+        form.append("image", file);
+        const data = await authFetch<{ image_url?: string }>(
+          "/api/v1/author/chapter-image-upload",
+          { method: "POST", body: form },
+        );
+        // Bab/akun sudah berganti selama upload: jangan sisip
+        // gambar bab lama ke bab yang sekarang terbuka.
+        if (
+          !mountedRef.current ||
+          pageIdentityRef.current !== identity ||
+          userIdRef.current !== forUserId
+        ) {
+          return;
+        }
+        const line = chapterImageLine(data.image_url ?? "");
+        if (!line) {
+          setImageNotice({
+            kind: "error",
+            text: "Gambar terunggah, tapi alamatnya tidak dikenali. Hubungi admin AKSPEN.",
+          });
+          return;
+        }
+        // Hitung ulang: penulis bisa saja menyisip gambar lain
+        // (mis. tempel) selama upload berjalan.
+        if (
+          countChapterImages(serializeBody()) >=
+          CHAPTER_IMAGE_MAX_PER_CHAPTER
+        ) {
+          setImageNotice({
+            kind: "error",
+            text: `Bab ini sudah punya ${CHAPTER_IMAGE_MAX_PER_CHAPTER} gambar, batas maksimal per bab. Gambar yang baru diunggah tidak disisipkan.`,
+          });
+          return;
+        }
+        const holder = document.createElement("div");
+        holder.innerHTML = blockToHtml(line, lang);
+        const figure = holder.firstElementChild as HTMLElement | null;
+        if (!figure) return;
+        const anchor =
+          imageAnchorRef.current?.isConnected &&
+          editorRef.current?.contains(imageAnchorRef.current)
+            ? imageAnchorRef.current
+            : ensureBlock();
+        if (!anchor) return;
+        if (
+          anchor.dataset.kind === "paragraph" &&
+          (anchor.textContent ?? "").trim().length === 0
+        ) {
+          anchor.replaceWith(figure);
+        } else {
+          anchor.after(figure);
+        }
+        // Narasi harus tetap bisa diklik sebelum/sesudah gambar.
+        ensureEscapeAround(figure);
+        // Langsung aktif: panel ukuran tampil buat diatur.
+        selectChapterImage(figure);
+        const next = figure.nextElementSibling;
+        if (next instanceof HTMLElement && next.dataset.kind === "paragraph") {
+          placeCaret(next, 0);
+        } else {
+          focusEditor();
+        }
+        setImageNotice({
+          kind: "success",
+          text:
+            lang === "id"
+              ? "Gambar tersisip di bab. Tersimpan otomatis seperti tulisan lain."
+              : "Image inserted into the chapter. It autosaves like the rest.",
+        });
+        markDirty();
+      } catch (err) {
+        if (!mountedRef.current) return;
+        setImageNotice({
+          kind: "error",
+          text: chapterImageUploadErrorMessage(
+            err instanceof ApiError
+              ? { status: err.status, code: err.code, message: err.message }
+              : {},
+          ),
+        });
+      } finally {
+        if (mountedRef.current) setImageUploading(false);
+        imageAnchorRef.current = null;
+      }
+    },
+    [
+      ensureBlock,
+      ensureEscapeAround,
+      focusEditor,
+      imageUploading,
+      lang,
+      markDirty,
+      placeCaret,
+      selectChapterImage,
+      serializeBody,
+    ],
   );
 
   const focusBoxField = useCallback((el: HTMLElement | null) => {
@@ -7325,6 +7603,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         case "boxStatus":
           insertTextBox("status");
           break;
+        case "chapterImage":
+          openChapterImagePicker();
+          break;
         case "synonym":
           if (!openSynonyms()) {
             setToolsNotice(
@@ -7411,6 +7692,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         "character", "term", "bible",
         "settings", "publish", "focus", "preview", "save",
         "newChapter", "help", "synonym",
+        // Gambar baru mengedit teks setelah upload berhasil
+        // (markDirty di uploadChapterImage), bukan saat picker dibuka.
+        "chapterImage",
       ]);
       if (!NON_EDITING_COMMANDS.has(command.id)) markDirty();
     },
@@ -7426,6 +7710,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       insertDialogueTemplate,
       insertDivider,
       insertTextBox,
+      openChapterImagePicker,
       insertOrnament,
       insertTextAtCaret,
       markDirty,
@@ -8533,11 +8818,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       const block = currentBlock();
       // First line goes in at the caret (markup parsed, HTML escaped);
       // remaining lines become new blocks after the current one.
-      if (lines[0].startsWith("::") && block) {
+      // Baris gambar bab hasil paste jadi figure inline beneran,
+      // bukan teks markdown/URL mentah di editor.
+      if ((lines[0].startsWith("::") || isChapterImageLine(lines[0])) && block) {
         const holder = document.createElement("div");
         holder.innerHTML = blockToHtml(lines[0], lang);
         const el = holder.firstElementChild as HTMLElement;
-        if (el.classList.contains("nv-box")) {
+        if (el.classList.contains("nv-box") || el.classList.contains("nv-chapter-image")) {
           if ((block.textContent ?? "").trim().length === 0) block.replaceWith(el);
           else block.after(el);
           let anchor: HTMLElement = el;
@@ -8549,7 +8836,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             anchor = next;
           }
           ensureEscapeAround(el);
-          placeCaret(anchor, (anchor.textContent ?? "").length);
+          if (el.classList.contains("nv-chapter-image") && lines.length === 1) {
+            selectChapterImage(el);
+            const next = el.nextElementSibling;
+            if (next instanceof HTMLElement && next.dataset.kind === "paragraph") {
+              placeCaret(next, 0);
+            }
+          } else {
+            placeCaret(anchor, (anchor.textContent ?? "").length);
+          }
           markDirty();
           return;
         }
@@ -8568,7 +8863,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       }
       markDirty();
     },
-    [currentBlock, ensureEscapeAround, lang, markDirty, placeCaret],
+    [currentBlock, ensureEscapeAround, lang, markDirty, placeCaret, selectChapterImage],
   );
 
   // Selection tracking: rail active states + saved range for inserts.
@@ -10179,6 +10474,25 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {railDivider}
             {railButton(`${t.wrDialogButton} (${t.dialogAtStartShort})`, <RailIcon path={ICON.dialogue} />, openDialogueHelper, dialogueMenu !== null)}
             {railButton(t.wrBox, <RailIcon path={ICON.box} />, () => setBoxMenuOpen((open) => !open), boxMenuOpen, false, "data-box-menu")}
+            {pageKind === "chapter"
+              ? railButton(
+                  imageUploading
+                    ? lang === "id"
+                      ? "Mengunggah gambar…"
+                      : "Uploading image…"
+                    : lang === "id"
+                      ? "Gambar dalam bab"
+                      : "Chapter image",
+                  imageUploading ? (
+                    <span aria-hidden="true" className="aks-pop inline-block h-2 w-2 rounded-full bg-ice-deep dark:bg-ice-bright" />
+                  ) : (
+                    <RailIcon path={ICON.image} />
+                  ),
+                  openChapterImagePicker,
+                  imageUploading,
+                  imageUploading,
+                )
+              : null}
             {railButton(`${ALIGN_LABELS[marks.align][lang]} — ${t.alignCycleHint}`, <AlignIcon align={marks.align} />, cycleAlign, marks.align !== defaultAlignForKind(marks.kind))}
             {railDivider}
             {railButton(`${t.wrUndo} (/${t.cmdAliasUndo})`, <RailIcon path={ICON.undo} />, () => exec("undo"), false, !historyState.canUndo)}
@@ -10350,6 +10664,26 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           </nav>
         )}
 
+        {/* Panel ukuran gambar bab aktif: komponen bersama
+            ChapterImageSizePanel (sama persis editor Materi).
+            Nempel di atas toolbar HP; mode fokus juga tampil
+            supaya klik gambar tetap bisa scale manual di sana. */}
+        {selectedImageSize !== null && !isStructureDoc && (
+          <ChapterImageSizePanel
+            sizePercent={selectedImageSize}
+            lang={lang}
+            onChange={applyChapterImageSize}
+            onDelete={deleteSelectedChapterImage}
+            onDone={() => selectChapterImage(null)}
+            style={
+              keyboardInset > 0
+                ? { transform: `translateY(-${keyboardInset}px)` }
+                : undefined
+            }
+            className="fixed bottom-[5.75rem] left-2 right-2 z-40 sm:bottom-6 sm:left-16 sm:right-auto sm:w-80"
+          />
+        )}
+
         {/* Box customization popover: colour (box + text), model,
             or chat placement for the selected box. Rides above the
             keyboard with the toolbar on phones. */}
@@ -10475,6 +10809,31 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
               {t.wrBox}
             </p>
+            {pageKind === "chapter" ? (
+              <button
+                type="button"
+                role="menuitem"
+                disabled={imageUploading}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={openChapterImagePicker}
+                className="flex min-h-[48px] w-full flex-col items-start justify-center rounded-[20px] px-3 py-2 text-left transition hover:bg-ice-soft active:scale-[0.99] disabled:opacity-50 dark:hover:bg-ice/10"
+              >
+                <span className="text-sm font-semibold text-ink dark:text-white">
+                  {imageUploading
+                    ? lang === "id"
+                      ? "Mengunggah gambar…"
+                      : "Uploading image…"
+                    : lang === "id"
+                      ? "Gambar dalam bab"
+                      : "Chapter image"}
+                </span>
+                <span className="text-xs font-semibold text-ink/60 dark:text-white/60">
+                  {lang === "id"
+                    ? "Unggah JPG/PNG/WebP maks 8 MB, maks 10 gambar per bab"
+                    : "Upload JPG/PNG/WebP up to 8 MB, max 10 images per chapter"}
+                </span>
+              </button>
+            ) : null}
             {(
               [
                 { kind: "chat" as const, label: t.wrBoxChat, desc: t.wrBoxChatDesc },
@@ -10790,6 +11149,52 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </p>
             )}
 
+            {/* Notice upload gambar: sticky supaya error/sukses
+                kelihatan walau penulis di tengah bab. */}
+            {imageNotice && (
+              <div
+                role={imageNotice.kind === "error" ? "alert" : "status"}
+                className={`aks-fade-in sticky top-3 z-20 mt-6 flex flex-wrap items-center gap-3 rounded-[20px] border px-4 py-3 text-sm font-semibold shadow-card ${
+                  imageNotice.kind === "error"
+                    ? "border-danger/40 bg-danger-soft text-danger dark:border-danger-bright/40 dark:bg-danger/10 dark:text-danger-bright"
+                    : "border-ice/40 bg-ice-soft text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+                }`}
+              >
+                <span className="min-w-0 flex-1">{imageNotice.text}</span>
+                <button
+                  type="button"
+                  aria-label={lang === "id" ? "Tutup pemberitahuan" : "Dismiss"}
+                  onClick={() => setImageNotice(null)}
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full transition hover:bg-white/60 active:scale-95 dark:hover:bg-white/10"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-4 w-4"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                </button>
+              </div>
+            )}
+            {imageUploading && (
+              <p
+                role="status"
+                className="aks-fade-in sticky top-3 z-20 mt-6 flex items-center gap-2 rounded-[20px] border border-ice/40 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep shadow-card dark:bg-ice/10 dark:text-ice-bright"
+              >
+                <span aria-hidden="true" className="aks-pop inline-block h-2 w-2 shrink-0 rounded-full bg-ice-deep dark:bg-ice-bright" />
+                {lang === "id" ? "Mengunggah gambar…" : "Uploading image…"}
+              </p>
+            )}
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept={CHAPTER_IMAGE_ACCEPT}
+              className="hidden"
+              aria-hidden="true"
+              tabIndex={-1}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                // Kosongkan supaya file yang sama bisa dipilih lagi.
+                e.target.value = "";
+                if (file) void uploadChapterImage(file);
+              }}
+            />
+
             {saveStatus === "error" && saveError && !conflict && (
               <div
                 role="alert"
@@ -11031,6 +11436,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 }
               }}
               onClick={(e) => {
+                // Klik gambar bab: aktifkan panel ukurannya.
+                // Klik blok lain: panel ditutup.
+                const figure = (e.target as HTMLElement).closest<HTMLElement>(
+                  ".nv-chapter-image",
+                );
+                selectChapterImage(figure);
                 const token = (e.target as HTMLElement).closest<HTMLElement>(".nv-bible-token");
                 if (token) openTokenPopover(token);
                 // Clicking into earlier text pauses centering for

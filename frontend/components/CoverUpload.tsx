@@ -9,6 +9,7 @@ import Link from "@/components/LocaleLink";
 import { useRef, useState, type DragEvent } from "react";
 import { resolveCoverUrl } from "@/lib/api";
 import { usableCoverUrl } from "@/lib/coverArt";
+import { imageStorageErrorMessage } from "@/lib/chapterImage";
 import { useI18n } from "@/lib/i18n";
 import { NovelCover } from "./NovelCover";
 
@@ -67,9 +68,10 @@ export function CoverUpload({
     try {
       await onUpload(file);
       setPreview(null); // parent now holds the stored cover
-    } catch {
+    } catch (err) {
       setPreview(null);
-      setError(t.studioCoverErrUpload);
+      // 502 penyimpanan gambar: pesan jelas, bukan URL mentah.
+      setError(imageStorageErrorMessage(err) ?? t.studioCoverErrUpload);
     } finally {
       setBusy(false);
       URL.revokeObjectURL(localPreview);

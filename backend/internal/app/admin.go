@@ -490,12 +490,11 @@ func validateHeroSlide(sl *adminHeroSlide) string {
 	return ""
 }
 
-var heroBannerNameRe = regexp.MustCompile(
-	`^/uploads/banners/[a-f0-9]{32}\.(jpg|png|webp)$`)
-
-// validHeroImageURL: our own uploaded banner, or an https image URL.
+// validHeroImageURL: our own uploaded banner (path lokal
+// lama atau URL media R2, akspen_r2_images.go), or an https
+// image URL.
 func validHeroImageURL(v string) bool {
-	if heroBannerNameRe.MatchString(v) {
+	if validOwnImageURL(v, "banners") {
 		return true
 	}
 	return validHref(v) && strings.HasPrefix(v, "https://")

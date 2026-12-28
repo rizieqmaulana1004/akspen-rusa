@@ -142,6 +142,10 @@ func (s *server) publishPendingEdit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "body_required")
 		return
 	}
+	if !chapterImagesWithinLimit(pending.Body) {
+		writeError(w, http.StatusBadRequest, "too_many_chapter_images")
+		return
+	}
 	if words, min := countChapterWords(pending.Body), s.minChapterPublishWords(); words < min {
 		writeErrorFields(w, http.StatusBadRequest, "chapter_too_short",
 			map[string]any{

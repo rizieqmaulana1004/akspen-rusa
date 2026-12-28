@@ -21,6 +21,8 @@ import {
   type AkspenMaterialType,
 } from "@/lib/akspen";
 import { AdminSelect, AdminSheet } from "@/components/AdminUi";
+import { akspenImageUrl } from "@/lib/akspen";
+import { imageStorageErrorMessage } from "@/lib/chapterImage";
 
 const PAGE = 30;
 
@@ -244,7 +246,7 @@ export function AdminMateriList({ coverOnly = false }: { coverOnly?: boolean }) 
             ))}
             {detail.image_url ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={detail.image_url} alt="Cover materi" className="aspect-[2/3] w-28 rounded-xl object-cover" />
+              <img src={akspenImageUrl(detail.image_url)} alt="Cover materi" className="aspect-[2/3] w-28 rounded-xl object-cover" />
             ) : null}
           </dl>
         ) : null}
@@ -291,7 +293,7 @@ export function AdminMateriList({ coverOnly = false }: { coverOnly?: boolean }) 
                 const f = e.target.files?.[0];
                 if (!f) return;
                 try { set({ image_url: await adminUploadAkspenMaterialImage(f) }); }
-                catch { setFormError("Upload cover gagal."); }
+                catch (err) { setFormError(imageStorageErrorMessage(err) ?? "Upload cover gagal."); }
               }} /></label>
             <label className="block"><span className="aks-label">Urutan</span>
               <input type="number" className="aks-input" value={editing.sort_order}
@@ -312,7 +314,7 @@ export function AdminMateriList({ coverOnly = false }: { coverOnly?: boolean }) 
           </div>
           {editing.image_url ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={editing.image_url} alt="Pratinjau cover"
+            <img src={akspenImageUrl(editing.image_url)} alt="Pratinjau cover"
               className="mt-3 aspect-[2/3] w-24 rounded-xl object-cover" />
           ) : null}
           {formError ? <p role="alert" className="mt-3 text-sm font-semibold text-danger dark:text-danger-bright">{formError}</p> : null}

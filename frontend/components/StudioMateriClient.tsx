@@ -10,7 +10,7 @@
 // Tanpa status: Simpan = langsung terbit.
 // Akses admin ke atas langsung boleh; guard server di API.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { ModalShell } from "@/components/ModalShell";
 import { focusMenuItem, handleMenuKeyDown } from "@/components/menuKeyboard";
@@ -24,6 +24,7 @@ import {
   adminListAkspenMaterialsPage,
   adminPatchAkspenMaterial,
   adminUploadAkspenMaterialImage,
+  akspenImageUrl,
   fetchMateriAccess,
   materiScheduledLabel,
   materiTypeId,
@@ -35,7 +36,18 @@ import {
 } from "@/lib/akspen";
 import { StudioMateriUjian } from "@/components/StudioMateriUjian";
 import { AdminSelect } from "@/components/AdminUi";
-import { parseMateriArticle, renderMateriInline } from "@/lib/akspenMateri";
+import {
+  insertMateriImage,
+  joinMateriEditorSegments,
+  materiBodyWordCount,
+  parseMateriArticle,
+  removeMateriEditorSegment,
+  renderMateriInline,
+  setMateriEditorSegmentSize,
+  splitMateriEditorSegments,
+  type MateriEditorSegment,
+} from "@/lib/akspenMateri";
+import { ChapterImageSizePanel } from "@/components/ChapterImageSizePanel";
 import { ApiError } from "@/lib/api";
 
 type Draft = {
@@ -57,6 +69,129 @@ type Draft = {
   scheduled_at: string;
   body: string;
 };
+
+// Alt bawaan sisip gambar ("Gambar materi") bukan keterangan
+// sungguhan: jangan tampilkan sebagai caption, sama reader.
+const GENERIC_MATERI_IMAGE_ALT = new Set(["gambar materi", "gambar", "image"]);
+
+/**
+ * Satu potongan teks editor tersegmentasi: textarea auto-grow
+ * (scroll cuma satu di kolom editor), isinya slice body apa
+ * adanya termasuk baris kosong pemisah di tepinya.
+ */
+function MateriSegmentTextarea({
+  value,
+  placeholder,
+  ariaLabel,
+  className,
+  textareaRef,
+  onChange,
+  onFocus,
+  onSelect,
+}: {
+  value: string;
+  placeholder?: string;
+  ariaLabel: string;
+  className: string;
+  textareaRef: (el: HTMLTextAreaElement | null) => void;
+  onChange: (value: string) => void;
+  onFocus: (el: HTMLTextAreaElement) => void;
+  onSelect: (el: HTMLTextAreaElement) => void;
+}) {
+  const innerRef = useRef<HTMLTextAreaElement | null>(null);
+  useLayoutEffect(() => {
+    const grow = () => {
+      const el = innerRef.current;
+      if (!el) return;
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    grow();
+    window.addEventListener("resize", grow);
+    return () => window.removeEventListener("resize", grow);
+  }, [value]);
+  return (
+    <textarea
+      ref={(el) => {
+        innerRef.current = el;
+        textareaRef(el);
+      }}
+      aria-label={ariaLabel}
+      rows={1}
+      value={value}
+      placeholder={placeholder}
+      onChange={(e) => onChange(e.target.value)}
+      onFocus={(e) => onFocus(e.currentTarget)}
+      onSelect={(e) => onSelect(e.currentTarget)}
+      className={className}
+    />
+  );
+}
+
+/**
+ * Blok gambar inline di editor: figure beneran selebar persen
+ * tersimpan, klik (atau Enter/Spasi) memilihnya dan membuka
+ * panel ukuran bersama. Gambar gagal dimuat tetap tampil
+ * sebagai kotak yang bisa diklik buat resize/hapus, tidak
+ * hilang diam-diam seperti di reader.
+ */
+function MateriEditorImage({
+  segment,
+  index,
+  selected,
+  onSelect,
+}: {
+  segment: Extract<MateriEditorSegment, { type: "image" }>;
+  index: number;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const [failed, setFailed] = useState(false);
+  const caption = GENERIC_MATERI_IMAGE_ALT.has(segment.alt.trim().toLowerCase())
+    ? ""
+    : segment.alt.trim();
+  return (
+    <figure
+      data-materi-image-index={index}
+      role="button"
+      tabIndex={0}
+      aria-pressed={selected}
+      aria-label={`Gambar materi${caption ? `: ${caption}` : ""}. Klik untuk mengubah ukuran atau menghapus.`}
+      onClick={onSelect}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        onSelect();
+      }}
+      style={{ width: `${segment.sizePercent}%` }}
+      className={`mx-auto my-2 max-w-full cursor-pointer select-none rounded-lg ${
+        selected ? "outline outline-2 outline-offset-4 outline-ice" : ""
+      }`}
+    >
+      {failed ? (
+        <span className="flex min-h-[120px] items-center justify-center rounded-lg border border-dashed border-ink/20 bg-ink/[0.03] px-4 text-center font-sans text-[13px] font-semibold leading-5 text-ink/55 dark:border-white/20 dark:bg-white/[0.03] dark:text-white/55">
+          Gambar gagal dimuat. Klik untuk mengubah ukuran atau menghapusnya.
+        </span>
+      ) : (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={akspenImageUrl(segment.url)}
+          alt={caption || "Gambar materi"}
+          draggable={false}
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailed(true)}
+          className="mx-auto block h-auto max-h-[70dvh] w-full max-w-full rounded-lg border border-ink/10 bg-ink/[0.03] object-contain dark:border-white/10 dark:bg-white/[0.03]"
+        />
+      )}
+      {caption ? (
+        <figcaption className="mt-2 text-center font-sans text-[13px] font-medium leading-5 text-ink/55 dark:text-white/55">
+          {caption}
+        </figcaption>
+      ) : null}
+    </figure>
+  );
+}
 
 export function StudioMateriClient() {
   const confirm = useConfirm();
@@ -113,7 +248,12 @@ export function StudioMateriClient() {
   const [masihAda, setMasihAda] = useState(false);
   const masihAdaRef = useRef(false);
   useEffect(() => { masihAdaRef.current = masihAda; }, [masihAda]);
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  // Editor tersegmentasi: segmen gambar terpilih (panel ukuran
+  // bersama terbuka), segmen teks + kursor terakhir buat
+  // toolbar format/sisip, dan ref textarea per segmen.
+  const [selectedImageIndex, setSelectedImageIndex] = useState<number | null>(null);
+  const focusedSegmentRef = useRef<{ index: number; start: number; end: number } | null>(null);
+  const segmentRefs = useRef(new Map<number, HTMLTextAreaElement>());
   // Draft terbaru buat proses async (simpan/unggah) yang selesai
   // setelah user lanjut mengetik: jangan timpa ketikan barunya.
   const draftRef = useRef<Draft | null>(null);
@@ -268,6 +408,8 @@ export function StudioMateriClient() {
         };
     setDraft(next);
     setSavedDraft(next);
+    setSelectedImageIndex(null);
+    focusedSegmentRef.current = null;
     setPreview(false); setMeta(false); setMenu(false);
     setNotice(""); setError("");
     syncEditorUrl(next.id);
@@ -337,15 +479,23 @@ export function StudioMateriClient() {
     )) return;
     setDraft(null);
     setSavedDraft(null);
+    setSelectedImageIndex(null);
+    focusedSegmentRef.current = null;
     setMenu(false); setMeta(false); setPreview(false);
     syncEditorUrl();
     void reload();
   };
 
   const words = useMemo(
-    () => (draft ? draft.body.split(/\s+/).filter(Boolean).length : 0),
+    () => (draft ? materiBodyWordCount(draft.body) : 0),
     [draft],
   );
+  const segments = useMemo(
+    () => (draft ? splitMateriEditorSegments(draft.body) : []),
+    [draft],
+  );
+  const selectedSegment =
+    selectedImageIndex !== null ? segments[selectedImageIndex] : undefined;
 
   const save = async () => {
     if (!draft || busy) return;
@@ -409,30 +559,52 @@ export function StudioMateriClient() {
     } finally { setBusy(false); }
   };
 
+  // Sisip gambar: upload existing, lalu gambar masuk body
+  // sebagai blok markdown yang sama dan langsung tampil inline
+  // terpilih (panel ukuran terbuka), bukan teks/URL mentah.
+  // Posisi: sesudah gambar terpilih, atau di kursor segmen
+  // teks terakhir (digeser ke akhir paragraf bila di tengah
+  // kata, di insertMateriImage), atau akhir artikel.
   const insertImage = async (file: File | undefined) => {
     if (!file || !draftRef.current || busy || uploading) return;
-    const at = bodyRef.current?.selectionStart ?? draftRef.current.body.length;
+    const anchorSegment = focusedSegmentRef.current;
+    const anchorImage = selectedImageIndex;
     setUploading(true); setError("");
     try {
       const url = await adminUploadAkspenMaterialImage(file);
-      // Functional: sisip ke body terbaru, ketikan selama unggah
-      // tetap utuh.
-      setDraft((prev) => {
-        if (!prev) return prev;
-        let pos = Math.min(at, prev.body.length);
-        // Kursor di tengah kata/kalimat: gambar jangan membelah
-        // kata (di halaman baca kata itu kepotong gambar).
-        // Geser sisipan ke akhir paragraf yang sedang diedit.
-        const before = prev.body[pos - 1] ?? "";
-        const after = prev.body[pos] ?? "";
-        if (before && after && !/\s/.test(before) && !/\s/.test(after)) {
-          const paragraphEnd = prev.body.indexOf("\n\n", pos);
-          pos = paragraphEnd === -1 ? prev.body.length : paragraphEnd;
-        }
-        return {
-          ...prev,
-          body: `${prev.body.slice(0, pos)}\n\n![Gambar materi](${url})\n\n${prev.body.slice(pos)}`,
-        };
+      const current = draftRef.current;
+      if (!current) return;
+      // Ketikan selama unggah ada di body terbaru ini dan
+      // tetap utuh: sisipan dihitung dari body terbaru.
+      const currentSegments = splitMateriEditorSegments(current.body);
+      const joined = joinMateriEditorSegments(currentSegments);
+      const segmentOffset = (index: number) =>
+        joinMateriEditorSegments(currentSegments.slice(0, index)).length;
+      let at = joined.length;
+      if (
+        anchorImage !== null &&
+        currentSegments[anchorImage]?.type === "image"
+      ) {
+        at = segmentOffset(anchorImage + 1);
+      } else if (
+        anchorSegment &&
+        currentSegments[anchorSegment.index]?.type === "text"
+      ) {
+        const text = (currentSegments[anchorSegment.index] as { text: string }).text;
+        at =
+          segmentOffset(anchorSegment.index) +
+          Math.min(anchorSegment.start, text.length);
+      }
+      const inserted = insertMateriImage(joined, url, at);
+      setDraft((prev) => (prev ? { ...prev, body: inserted.body } : prev));
+      setSelectedImageIndex(
+        inserted.segmentIndex >= 0 ? inserted.segmentIndex : null,
+      );
+      setChromeVisible(true);
+      requestAnimationFrame(() => {
+        document
+          .querySelector(`[data-materi-image-index="${inserted.segmentIndex}"]`)
+          ?.scrollIntoView({ block: "center", behavior: "smooth" });
       });
     } catch { setError("Gambar gagal diunggah. Coba lagi sebentar."); }
     finally { setUploading(false); }
@@ -467,18 +639,6 @@ export function StudioMateriClient() {
       html.style.scrollbarGutter = prevGutter;
     };
   }, [editorOpen]);
-
-  useEffect(() => {
-    const grow = () => {
-      const el = bodyRef.current;
-      if (!el) return;
-      el.style.height = "auto";
-      el.style.height = `${el.scrollHeight}px`;
-    };
-    grow();
-    window.addEventListener("resize", grow);
-    return () => window.removeEventListener("resize", grow);
-  }, [draft?.body, preview, editorOpen]);
 
   // Buka editor / buka menu / drawer: chrome selalu tampil.
   useEffect(() => { setChromeVisible(true); lastScrollYRef.current = 0; }, [editorOpen, draft?.id]);
@@ -581,47 +741,155 @@ export function StudioMateriClient() {
       ?.focus({ preventScroll: true });
   }, [meta]);
 
-  /** Bungkus teks terpilih format inline editor novel (** * __ ~~). */
-  const wrapFormat = (before: string, after: string, placeholder: string) => {
-    const current = draftRef.current;
-    if (!current || preview) return;
-    const el = bodyRef.current;
-    const start = el?.selectionStart ?? current.body.length;
-    const end = el?.selectionEnd ?? start;
-    const selected = current.body.slice(start, end) || placeholder;
-    setDraft((prev) => prev ? {
-      ...prev,
-      body: `${prev.body.slice(0, start)}${before}${selected}${after}${prev.body.slice(end)}`,
-    } : prev);
+  /** Segmen dari body terbaru (draft.body sumber kebenaran). */
+  const currentSegments = (): MateriEditorSegment[] =>
+    draftRef.current ? splitMateriEditorSegments(draftRef.current.body) : [];
+
+  const setBodyFromSegments = (next: MateriEditorSegment[]) => {
+    const body = joinMateriEditorSegments(next);
+    setDraft((prev) => (prev ? { ...prev, body } : prev));
+  };
+
+  /** Ketik di satu potongan teks: segmen lain/gambar utuh. */
+  const updateSegmentText = (index: number, text: string) => {
+    const next = currentSegments().map((segment, i) =>
+      i === index && segment.type === "text" ? { ...segment, text } : segment,
+    );
+    setBodyFromSegments(next);
+  };
+
+  const rememberFocus = (index: number, el: HTMLTextAreaElement) => {
+    focusedSegmentRef.current = {
+      index,
+      start: el.selectionStart ?? 0,
+      end: el.selectionEnd ?? el.selectionStart ?? 0,
+    };
+  };
+
+  /** Klik gambar: pilih + panel ukuran; klik teks: panel tutup. */
+  const selectMateriImage = (index: number) => {
+    setSelectedImageIndex(index);
+    setChromeVisible(true);
+  };
+
+  const applyMateriImageSize = (percent: number) => {
+    if (selectedImageIndex === null) return;
+    setBodyFromSegments(
+      setMateriEditorSegmentSize(currentSegments(), selectedImageIndex, percent),
+    );
+  };
+
+  const deleteSelectedMateriImage = () => {
+    if (selectedImageIndex === null) return;
+    const index = selectedImageIndex;
+    setBodyFromSegments(removeMateriEditorSegment(currentSegments(), index));
+    setSelectedImageIndex(null);
     requestAnimationFrame(() => {
-      const ta = bodyRef.current;
-      if (!ta) return;
-      ta.focus();
-      ta.setSelectionRange(start + before.length, start + before.length + selected.length);
+      const target =
+        segmentRefs.current.get(Math.max(0, index - 1)) ??
+        segmentRefs.current.get(0);
+      target?.focus({ preventScroll: true });
     });
   };
 
-  /** Sisip blok sendiri (subjudul ## / pemisah ***) di kursor. */
-  const insertBlock = (text: string, selectLength = 0) => {
-    const current = draftRef.current;
-    if (!current || preview) return;
-    const el = bodyRef.current;
-    const at = el?.selectionStart ?? current.body.length;
-    const before = current.body.slice(0, at);
-    const after = current.body.slice(at);
-    const lead = before && !before.endsWith("\n\n") ? "\n\n" : "";
-    const tail = after && !after.startsWith("\n\n") ? "\n\n" : "";
-    setDraft((prev) => prev ? {
-      ...prev,
-      body: `${prev.body.slice(0, at)}${lead}${text}${tail}${prev.body.slice(at)}`,
-    } : prev);
+  // Escape menutup panel ukuran (lapisan menu/drawer di atas
+  // menangani Escape-nya sendiri; modal juga).
+  useEffect(() => {
+    if (selectedImageIndex === null || menu || meta) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !e.isTrusted) return;
+      const active = document.activeElement as HTMLElement | null;
+      if (active?.closest('[role="dialog"][aria-modal="true"]')) return;
+      e.preventDefault();
+      setSelectedImageIndex(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [selectedImageIndex, menu, meta]);
+
+  /**
+   * Segmen teks sasaran toolbar: yang terakhir fokus, atau
+   * segmen teks terakhir bila belum ada fokus (mis. gambar
+   * sedang terpilih). Kursor/seleksi di dalam segmen itu.
+   */
+  const toolbarTarget = () => {
+    const segs = currentSegments();
+    const focused = focusedSegmentRef.current;
+    if (focused && segs[focused.index]?.type === "text") {
+      const text = (segs[focused.index] as { text: string }).text;
+      return {
+        segments: segs,
+        index: focused.index,
+        text,
+        start: Math.min(focused.start, text.length),
+        end: Math.min(Math.max(focused.end, focused.start), text.length),
+      };
+    }
+    for (let i = segs.length - 1; i >= 0; i--) {
+      const segment = segs[i];
+      if (segment.type === "text") {
+        return {
+          segments: segs,
+          index: i,
+          text: segment.text,
+          start: segment.text.length,
+          end: segment.text.length,
+        };
+      }
+    }
+    return null;
+  };
+
+  const refocusSegment = (index: number, start: number, end: number) => {
     requestAnimationFrame(() => {
-      const ta = bodyRef.current;
+      const ta = segmentRefs.current.get(index);
       if (!ta) return;
       ta.focus();
-      const pos = before.length + lead.length;
-      ta.setSelectionRange(pos + text.length - selectLength, pos + text.length);
+      ta.setSelectionRange(start, end);
+      focusedSegmentRef.current = { index, start, end };
     });
+  };
+
+  /** Bungkus teks terpilih format inline editor novel (** * __ ~~). */
+  const wrapFormat = (before: string, after: string, placeholder: string) => {
+    if (!draftRef.current || preview) return;
+    const target = toolbarTarget();
+    if (!target) return;
+    const selected = target.text.slice(target.start, target.end) || placeholder;
+    const nextText = `${target.text.slice(0, target.start)}${before}${selected}${after}${target.text.slice(target.end)}`;
+    setBodyFromSegments(
+      target.segments.map((segment, i) =>
+        i === target.index && segment.type === "text"
+          ? { ...segment, text: nextText }
+          : segment,
+      ),
+    );
+    refocusSegment(
+      target.index,
+      target.start + before.length,
+      target.start + before.length + selected.length,
+    );
+  };
+
+  /** Sisip blok sendiri (subjudul ## / pemisah ***) di kursor segmen. */
+  const insertBlock = (text: string, selectLength = 0) => {
+    if (!draftRef.current || preview) return;
+    const target = toolbarTarget();
+    if (!target) return;
+    const beforeText = target.text.slice(0, target.start);
+    const afterText = target.text.slice(target.start);
+    const lead = beforeText && !beforeText.endsWith("\n\n") ? "\n\n" : "";
+    const tail = afterText && !afterText.startsWith("\n\n") ? "\n\n" : "";
+    const nextText = `${beforeText}${lead}${text}${tail}${afterText}`;
+    setBodyFromSegments(
+      target.segments.map((segment, i) =>
+        i === target.index && segment.type === "text"
+          ? { ...segment, text: nextText }
+          : segment,
+      ),
+    );
+    const pos = beforeText.length + lead.length;
+    refocusSegment(target.index, pos + text.length - selectLength, pos + text.length);
   };
 
   if (allowed === null) return (
@@ -1134,6 +1402,7 @@ export function StudioMateriClient() {
          <div className="mx-auto w-full max-w-[720px] px-5 pb-40 pt-32 sm:pt-28">
           <input
             aria-label="Judul materi"
+            onFocus={() => setSelectedImageIndex(null)}
             value={draft.title}
             onChange={(e) => { const value = e.target.value; setDraft((prev) => prev ? { ...prev, title: value } : prev); }}
             className="w-full bg-transparent text-center font-reader text-[26px] font-bold leading-tight outline-none sm:text-[30px]"
@@ -1145,8 +1414,17 @@ export function StudioMateriClient() {
                 block.type === "heading" ? (
                   <h2 key={i} className="mb-4 mt-10 text-[24px] font-bold leading-snug first:mt-0" dangerouslySetInnerHTML={{ __html: renderMateriInline(block.text) }} />
                 ) : block.type === "image" ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img key={i} src={block.url} alt={block.alt} className="mx-auto my-6 w-full rounded-[18px]" />
+                  <figure
+                    key={i}
+                    className="mx-auto my-6 max-w-full"
+                    style={{ width: `${block.sizePercent}%` }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={akspenImageUrl(block.url)} alt={block.alt} className="mx-auto block h-auto max-h-[70dvh] w-full max-w-full rounded-[18px] object-contain" />
+                    {block.alt && !GENERIC_MATERI_IMAGE_ALT.has(block.alt.trim().toLowerCase()) ? (
+                      <figcaption className="mt-2 text-center font-sans text-[13px] font-medium leading-5 text-ink/55 dark:text-white/55">{block.alt}</figcaption>
+                    ) : null}
+                  </figure>
                 ) : block.type === "list" ? (
                   block.ordered ? (
                     <ol key={i} className="mb-5 list-decimal space-y-2 pl-6">{block.items.map((item, j) => <li key={j} dangerouslySetInnerHTML={{ __html: renderMateriInline(item) }} />)}</ol>
@@ -1161,14 +1439,58 @@ export function StudioMateriClient() {
               )}
             </article>
           ) : (
-            <textarea
-              ref={bodyRef}
-              aria-label="Isi artikel materi"
-              value={draft.body}
-              onChange={(e) => { const value = e.target.value; setDraft((prev) => prev ? { ...prev, body: value } : prev); }}
-              placeholder={"Tulis artikel materi di sini…\n\nPakai toolbar bawah buat tebal, miring, subjudul, dan sisip gambar."}
-              className="mt-6 min-h-[55vh] w-full resize-none overflow-hidden bg-transparent font-reader text-[18px] leading-8 outline-none"
-            />
+            /* Editor tersegmentasi konsisten editor bab: potongan
+               teks tetap textarea markdown (heading/list/quote
+               apa adanya), blok gambar tampil figure inline
+               beneran yang bisa diklik buat scale — user tidak
+               melihat markdown/URL gambar. */
+            <div className="mt-6">
+              {segments.map((segment, i) =>
+                segment.type === "image" ? (
+                  <MateriEditorImage
+                    key={`${i}-${segment.url}`}
+                    segment={segment}
+                    index={i}
+                    selected={selectedImageIndex === i}
+                    onSelect={() => selectMateriImage(i)}
+                  />
+                ) : (
+                  <MateriSegmentTextarea
+                    key={i}
+                    value={segment.text}
+                    ariaLabel={
+                      segments.length === 1
+                        ? "Isi artikel materi"
+                        : `Isi artikel materi, bagian teks ${segments.slice(0, i + 1).filter((seg) => seg.type === "text").length}`
+                    }
+                    placeholder={
+                      segments.length === 1
+                        ? "Tulis artikel materi di sini…\n\nPakai toolbar bawah buat tebal, miring, subjudul, dan sisip gambar."
+                        : segment.text.trim()
+                          ? undefined
+                          : "Tulis paragraf di sini…"
+                    }
+                    textareaRef={(el) => {
+                      if (el) segmentRefs.current.set(i, el);
+                      else segmentRefs.current.delete(i);
+                    }}
+                    onChange={(value) => updateSegmentText(i, value)}
+                    onFocus={(el) => {
+                      rememberFocus(i, el);
+                      setSelectedImageIndex(null);
+                    }}
+                    onSelect={(el) => rememberFocus(i, el)}
+                    className={`w-full resize-none overflow-hidden bg-transparent font-reader text-[18px] leading-8 outline-none ${
+                      segments.length === 1
+                        ? "min-h-[55vh]"
+                        : segment.text.trim()
+                          ? ""
+                          : "min-h-[44px]"
+                    }`}
+                  />
+                ),
+              )}
+            </div>
           )}
 
           {/* Ujian per materi: Tes Pemahaman + Praktik, nempel
@@ -1183,6 +1505,19 @@ export function StudioMateriClient() {
          </div>
         </main>
       </div>
+
+      {/* Panel ukuran gambar materi terpilih: komponen bersama
+          yang sama persis dengan editor bab novel, nempel di
+          atas toolbar bawah. */}
+      {!preview && selectedSegment?.type === "image" ? (
+        <ChapterImageSizePanel
+          sizePercent={selectedSegment.sizePercent}
+          onChange={applyMateriImageSize}
+          onDelete={deleteSelectedMateriImage}
+          onDone={() => setSelectedImageIndex(null)}
+          className="fixed bottom-[6.25rem] left-2 right-2 z-50 sm:bottom-24 sm:left-[calc(50%-10rem)] sm:right-auto sm:w-80"
+        />
+      ) : null}
 
       {/* Toolbar bawah melayang kayak editor novel: format
           inline, subjudul, pemisah, sisip gambar, drawer detail,

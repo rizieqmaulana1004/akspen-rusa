@@ -527,28 +527,10 @@ func normalizeEventBannerURL(raw string) string {
 }
 
 func validEventBannerURL(raw string) bool {
-	if raw == "" {
-		return true
-	}
-	const prefix = "/uploads/banners/"
-	if !strings.HasPrefix(raw, prefix) {
-		return false
-	}
-	name := strings.TrimPrefix(raw, prefix)
-	dot := strings.LastIndex(name, ".")
-	if dot != 32 {
-		return false
-	}
-	for _, r := range name[:dot] {
-		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') {
-			return false
-		}
-	}
-	switch name[dot+1:] {
-	case "jpg", "png", "webp":
-		return true
-	}
-	return false
+	// '' (tanpa banner) atau unggahan banner sendiri dua
+	// bentuk: path lokal lama / URL media R2
+	// (akspen_r2_images.go). Hotlink eksternal tetap ditolak.
+	return raw == "" || validOwnImageURL(raw, "banners")
 }
 
 // normalizeEventSlug canonicalises an admin-supplied category/genre

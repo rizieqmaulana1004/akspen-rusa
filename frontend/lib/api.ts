@@ -30,6 +30,7 @@ import {
   type Novel,
 } from "./mock";
 import { seedCoverUrl } from "./seedCovers";
+import { imageStorageErrorMessage } from "./chapterImage";
 import { chapterTooShortDetail } from "./chapterPublish";
 import {
   isUsableHeroPromoSlide,
@@ -211,8 +212,13 @@ export class ApiError extends Error {
   constructor(status: number, data: Record<string, unknown>, message?: string) {
     // Prefer the backend's Indonesian message; keep the machine
     // code on .data.error / .code for programmatic handling.
+    // Pengecualian penyimpanan gambar (502 image_storage_failed /
+    // 503 image_storage_not_configured): pesan backend bisa
+    // membawa URL endpoint R2 mentah, jadi selalu diganti pesan
+    // Indonesian yang jelas untuk semua UI upload sekaligus.
     super(
-      message ??
+      imageStorageErrorMessage({ status, data }) ??
+        message ??
         (typeof data.message === "string" && data.message
           ? data.message
           : typeof data.error === "string"

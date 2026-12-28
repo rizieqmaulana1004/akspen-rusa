@@ -4,8 +4,35 @@
 // dirender berurutan: paragraf, subjudul (heading markdown
 // # / ## / ### atau baris **tebal** pendek sendirian), dan
 // gambar sisipan markdown ![keterangan](url) di barisnya
-// sendiri. Tidak ada pemisahan bagian/bab di sisi pembaca
-// maupun editor Studio Materi.
+// sendiri. Ukuran tampil gambar = persen lebar teks di title
+// markdown, sama persis bab novel: ![keterangan](url "65%")
+// (10-100, slider manual di editor; preset hanya shortcut).
+// Tanpa title = 100% (gambar materi lama tampil full width,
+// tampilannya tidak berubah — beda dari bab yang default 85%).
+// Tidak ada pemisahan bagian/bab di sisi pembaca maupun
+// editor Studio Materi: editornya tersegmentasi teks/gambar
+// (splitMateriEditorSegments di bawah) supaya gambar tampil
+// inline beneran, bukan markdown/URL mentah.
+
+import {
+  CHAPTER_IMAGE_SIZE_MAX,
+  CHAPTER_IMAGE_SIZE_MIN,
+} from "./chapterImage.ts";
+
+/** Ukuran tampil gambar materi: persen lebar kolom teks. */
+export const MATERI_IMAGE_SIZE_MIN = CHAPTER_IMAGE_SIZE_MIN;
+export const MATERI_IMAGE_SIZE_MAX = CHAPTER_IMAGE_SIZE_MAX;
+/** Tanpa title persen = full width, seperti tampilan lama. */
+export const MATERI_IMAGE_SIZE_DEFAULT = 100;
+
+/** Clamp ukuran ke 10-100 (bulat); bukan angka -> default 100. */
+export function clampMateriImageSize(value: number): number {
+  if (!Number.isFinite(value)) return MATERI_IMAGE_SIZE_DEFAULT;
+  return Math.min(
+    MATERI_IMAGE_SIZE_MAX,
+    Math.max(MATERI_IMAGE_SIZE_MIN, Math.round(value)),
+  );
+}
 
 /** Satu blok isi artikel: subjudul, paragraf, atau gambar. */
 export type MateriBlock =
@@ -13,7 +40,7 @@ export type MateriBlock =
   | { type: "text"; text: string }
   | { type: "list"; items: string[]; ordered: boolean }
   | { type: "quote"; text: string }
-  | { type: "image"; url: string; alt: string };
+  | { type: "image"; url: string; alt: string; sizePercent: number };
 
 /** Penulis materi selalu admin; API tidak menyimpan nama penulis. */
 export const MATERI_AUTHOR = "Admin AKSPEN RUSA";
@@ -26,8 +53,10 @@ export function countWords(text: string): number {
 
 const HEADING_RE = /^#{1,3}\s+(.+)$/;
 const BOLD_LINE_RE = /^\*\*(.+)\*\*$/;
-const IMAGE_LINE_RE = /^!\[([^\]]*)\]\(([^)\s]+)\)$/;
-const IMAGE_INLINE_RE = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
+// Title persen opsional persis pola bab: "65%". Title bentuk
+// lain bukan gambar (tetap teks literal), URL tidak dilonggarkan.
+const IMAGE_LINE_RE = /^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"(\d{1,3})%")?\)$/;
+const IMAGE_INLINE_RE = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"(\d{1,3})%")?\)/g;
 
 /** URL gambar yang aman dirender: unggahan sendiri / http(s). */
 export function isSafeMateriImageUrl(url: string): boolean {
@@ -42,7 +71,35 @@ export function isSafeMateriImageUrl(url: string): boolean {
 export function parseMateriImageLine(line: string): MateriBlock | null {
   const match = IMAGE_LINE_RE.exec(line.trim());
   if (!match || !isSafeMateriImageUrl(match[2])) return null;
-  return { type: "image", alt: match[1].trim(), url: match[2] };
+  return {
+    type: "image",
+    alt: match[1].trim(),
+    url: match[2],
+    sizePercent:
+      match[3] === undefined
+        ? MATERI_IMAGE_SIZE_DEFAULT
+        : clampMateriImageSize(Number.parseInt(match[3], 10)),
+  };
+}
+
+/**
+ * Baris tersimpan untuk gambar materi. Ukuran 100 ditulis
+ * tanpa title: identik format lama sebelum fitur ukuran ada.
+ * Alt dibersihkan dari kurung siku/baris baru supaya barisnya
+ * selalu terbaca balik sebagai gambar yang sama.
+ */
+export function materiImageLine(
+  alt: string,
+  url: string,
+  sizePercent: number = MATERI_IMAGE_SIZE_DEFAULT,
+): string {
+  const cleanAlt = alt
+    .replace(/[\[\]\r\n]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const size = clampMateriImageSize(sizePercent);
+  const title = size === MATERI_IMAGE_SIZE_DEFAULT ? "" : ` "${size}%"`;
+  return `![${cleanAlt}](${url.trim()}${title})`;
 }
 
 /** Subjudul dari satu baris, atau null bila baris isi biasa. */
@@ -133,6 +190,10 @@ export function parseMateriArticle(
           type: "image",
           alt: match[1].trim(),
           url: match[2],
+          sizePercent:
+            match[3] === undefined
+              ? MATERI_IMAGE_SIZE_DEFAULT
+              : clampMateriImageSize(Number.parseInt(match[3], 10)),
         });
         last = match.index + match[0].length;
       }
@@ -182,6 +243,198 @@ function mergeSplitWordAroundImage(blocks: MateriBlock[]): MateriBlock[] {
     out.push(cur);
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Editor Studio Materi tersegmentasi: body dipecah potongan teks
+// dan blok gambar supaya gambar tampil inline beneran di editor
+// (figure bisa diklik buat scale), bukan markdown/URL mentah —
+// konsisten editor bab novel. draft.body tetap sumber kebenaran:
+// segmen selalu diturunkan dari body dan setiap edit segmen
+// digabung balik jadi body markdown yang sama formatnya.
+//
+// Potongan teks menyimpan slice body apa adanya (termasuk baris
+// kosong pemisah di tepinya), jadi gabung-balik identik untuk
+// isi tanpa gambar dan stabil untuk isi bergambar: mengetik
+// Enter di tepi segmen tidak ditelan normalisasi. Gambar yang
+// jadi segmen persis gambar yang dirender parseMateriArticle
+// (baris sendiri, atau nempel di baris paragraf biasa); gambar
+// di dalam heading/daftar/kutipan tetap teks literal seperti
+// di halaman baca, URL tidak aman juga tetap teks.
+
+export type MateriEditorSegment =
+  | { type: "text"; text: string }
+  | { type: "image"; url: string; alt: string; sizePercent: number };
+
+export function splitMateriEditorSegments(
+  body: string,
+): MateriEditorSegment[] {
+  const normalized = body.replace(/\r\n?/g, "\n");
+  const spans: {
+    start: number;
+    end: number;
+    url: string;
+    alt: string;
+    sizePercent: number;
+  }[] = [];
+  let lineStart = 0;
+  for (const rawLine of normalized.split("\n")) {
+    const line = rawLine.trim();
+    if (line) {
+      const own = parseMateriImageLine(line);
+      if (own?.type === "image") {
+        const start = lineStart + rawLine.indexOf(line);
+        spans.push({
+          start,
+          end: start + line.length,
+          url: own.url,
+          alt: own.alt,
+          sizePercent: own.sizePercent,
+        });
+      } else if (
+        !/^[-*]\s+/.test(line) &&
+        !/^\d+[.)]\s+/.test(line) &&
+        !line.startsWith("> ") &&
+        headingTitle(line) === null
+      ) {
+        for (const match of rawLine.matchAll(IMAGE_INLINE_RE)) {
+          if (!isSafeMateriImageUrl(match[2])) continue;
+          spans.push({
+            start: lineStart + match.index,
+            end: lineStart + match.index + match[0].length,
+            url: match[2],
+            alt: match[1].trim(),
+            sizePercent:
+              match[3] === undefined
+                ? MATERI_IMAGE_SIZE_DEFAULT
+                : clampMateriImageSize(Number.parseInt(match[3], 10)),
+          });
+        }
+      }
+    }
+    lineStart += rawLine.length + 1;
+  }
+  // Tanpa gambar: satu segmen teks utuh, body apa adanya.
+  if (spans.length === 0) return [{ type: "text", text: body }];
+  const segments: MateriEditorSegment[] = [];
+  let cursor = 0;
+  for (const span of spans) {
+    segments.push({ type: "text", text: normalized.slice(cursor, span.start) });
+    segments.push({
+      type: "image",
+      url: span.url,
+      alt: span.alt,
+      sizePercent: span.sizePercent,
+    });
+    cursor = span.end;
+  }
+  segments.push({ type: "text", text: normalized.slice(cursor) });
+  return segments;
+}
+
+/** Segmen -> body markdown tersimpan (kebalikan split di atas). */
+export function joinMateriEditorSegments(
+  segments: MateriEditorSegment[],
+): string {
+  return segments
+    .map((segment) =>
+      segment.type === "text"
+        ? segment.text
+        : materiImageLine(segment.alt, segment.url, segment.sizePercent),
+    )
+    .join("");
+}
+
+/** Ubah ukuran satu segmen gambar; segmen lain tidak disentuh. */
+export function setMateriEditorSegmentSize(
+  segments: MateriEditorSegment[],
+  index: number,
+  sizePercent: number,
+): MateriEditorSegment[] {
+  return segments.map((segment, i) =>
+    i === index && segment.type === "image"
+      ? { ...segment, sizePercent: clampMateriImageSize(sizePercent) }
+      : segment,
+  );
+}
+
+/**
+ * Hapus satu segmen gambar: teks tetangganya digabung dengan
+ * pemisah paragraf wajar (baris kosong berlebih di bekas
+ * gambar diringkas, kata yang tadinya terbelah gambar menyatu
+ * lagi), isi lain tidak berubah.
+ */
+export function removeMateriEditorSegment(
+  segments: MateriEditorSegment[],
+  index: number,
+): MateriEditorSegment[] {
+  const target = segments[index];
+  if (!target || target.type !== "image") return segments;
+  const left = segments[index - 1];
+  const right = segments[index + 1];
+  const leftText = left?.type === "text" ? left.text : "";
+  const rightText = right?.type === "text" ? right.text : "";
+  let merged: string;
+  if (!leftText.trim()) {
+    merged = rightText.replace(/^\n+/, "");
+  } else if (!rightText.trim()) {
+    merged = leftText.replace(/\n+$/, "");
+  } else if (/\n[ \t]*$/.test(leftText) || /^[ \t]*\n/.test(rightText)) {
+    merged =
+      leftText.replace(/[ \t]*\n[ \t\n]*$/, "\n\n") +
+      rightText.replace(/^[ \t\n]*\n[ \t]*/, "");
+  } else if (/[ \t]$/.test(leftText) || /^[ \t]/.test(rightText)) {
+    merged = `${leftText.replace(/[ \t]+$/, "")} ${rightText.replace(/^[ \t]+/, "")}`;
+  } else {
+    merged = leftText + rightText;
+  }
+  return [
+    ...segments.slice(0, Math.max(0, index - 1)),
+    { type: "text", text: merged },
+    ...segments.slice(index + 2),
+  ];
+}
+
+/**
+ * Sisip gambar hasil unggah ke body di posisi kursor. Kursor
+ * di tengah kata: sisipan digeser ke akhir paragraf supaya
+ * kata tidak terbelah gambar. Mengembalikan body baru +
+ * indeks segmen gambarnya (buat langsung terpilih/panel
+ * ukuran terbuka di editor).
+ */
+export function insertMateriImage(
+  body: string,
+  url: string,
+  at: number,
+): { body: string; segmentIndex: number } {
+  let pos = Math.min(Math.max(at, 0), body.length);
+  const before = body[pos - 1] ?? "";
+  const after = body[pos] ?? "";
+  if (before && after && !/\s/.test(before) && !/\s/.test(after)) {
+    const paragraphEnd = body.indexOf("\n\n", pos);
+    pos = paragraphEnd === -1 ? body.length : paragraphEnd;
+  }
+  const next = `${body.slice(0, pos)}\n\n${materiImageLine("Gambar materi", url)}\n\n${body.slice(pos)}`;
+  const segments = splitMateriEditorSegments(next);
+  let offset = 0;
+  let segmentIndex = -1;
+  segments.forEach((segment, i) => {
+    const length =
+      segment.type === "text"
+        ? segment.text.length
+        : materiImageLine(segment.alt, segment.url, segment.sizePercent)
+            .length;
+    if (
+      segmentIndex === -1 &&
+      segment.type === "image" &&
+      segment.url === url &&
+      offset >= pos
+    ) {
+      segmentIndex = i;
+    }
+    offset += length;
+  });
+  return { body: next, segmentIndex };
 }
 
 /** Escape HTML: teks admin tidak pernah jadi markup mentah. */

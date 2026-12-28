@@ -24,6 +24,7 @@ package app
 // requireAuth + the studio rate limit.
 
 import (
+	"context"
 	"errors"
 	"math"
 	"net/http"
@@ -753,7 +754,12 @@ func (s *server) listIllustratorPortfolio(w http.ResponseWriter, r *http.Request
 	})
 }
 
-func (s *server) validPortfolioUpload(imageURL string) bool {
+func (s *server) validPortfolioUpload(ctx context.Context, imageURL string) bool {
+	// Dua bentuk unggahan sendiri: path lokal yang berkasnya
+	// ada, atau URL media R2 yang tercatat di registry kuota.
+	if validMediaImageURL(imageURL, "portfolio") {
+		return s.uploadRegistryHasPath(ctx, imageURL)
+	}
 	if !portfolioUploadRe.MatchString(imageURL) {
 		return false
 	}
@@ -828,8 +834,9 @@ func (s *server) createIllustratorPortfolio(w http.ResponseWriter, r *http.Reque
 	}
 	// Unggahan sendiri harus benar-benar ada di server ini —
 	// nama acak karangan bukan unggahanmu.
-	if portfolioUploadRe.MatchString(body.ImageURL) &&
-		!s.validPortfolioUpload(body.ImageURL) {
+	if (portfolioUploadRe.MatchString(body.ImageURL) ||
+		validMediaImageURL(body.ImageURL, "portfolio")) &&
+		!s.validPortfolioUpload(r.Context(), body.ImageURL) {
 		writeError(w, http.StatusBadRequest, "invalid_image_url")
 		return
 	}

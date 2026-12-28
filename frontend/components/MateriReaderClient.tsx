@@ -34,12 +34,22 @@ const BAR_ACTION_CLASS =
 const GENERIC_IMAGE_ALT = new Set(["gambar materi", "gambar", "image"]);
 
 /**
- * Gambar sisipan artikel. Gagal dimuat (placeholder/URL mati)
+ * Gambar sisipan artikel, lebar persen pilihan admin di
+ * editor (tanpa ukuran tersimpan = 100%, full width seperti
+ * dulu), rata tengah. Gagal dimuat (placeholder/URL mati)
  * = figure hilang seluruhnya, bukan ikon rusak + alt yang
  * menimpa/memotong kata di sekitarnya. Tinggi dibatasi supaya
  * gambar sangat tinggi tidak menelan satu layar penuh.
  */
-function MateriReaderImage({ url, alt }: { url: string; alt: string }) {
+function MateriReaderImage({
+  url,
+  alt,
+  sizePercent,
+}: {
+  url: string;
+  alt: string;
+  sizePercent: number;
+}) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   if (failed) return null;
@@ -47,7 +57,10 @@ function MateriReaderImage({ url, alt }: { url: string; alt: string }) {
     ? ""
     : alt.trim();
   return (
-    <figure className="my-6">
+    <figure
+      className="mx-auto my-6 max-w-full"
+      style={{ width: `${sizePercent}%` }}
+    >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={akspenImageUrl(url)}
@@ -283,6 +296,7 @@ export function MateriReaderClient({ slug }: { slug: string }) {
                     key={index}
                     url={block.url}
                     alt={block.alt}
+                    sizePercent={block.sizePercent}
                   />
                 );
               }

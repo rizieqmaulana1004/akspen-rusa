@@ -65,6 +65,9 @@ var webpSpecs = map[string]webpSpec{
 	"covers": {mainMaxW: 1200, mainMaxH: 1800, widths: []int{400, 800}, quality: 85},
 	// Avatar tampil maks ~128px; utama 512 untuk profil/retina.
 	"avatars": {mainMaxW: 512, mainMaxH: 512, widths: []int{160}, quality: 82},
+	// Gambar sisipan bab (R2, akspen_r2.go): satu ukuran saja,
+	// tanpa varian lokal; hasil akhir wajib <= 1,5MB.
+	"chapters": {mainMaxW: 1600, mainMaxH: 2400, quality: 82},
 }
 
 // Batas decode penuh: sanitize mengizinkan 25MP, tapi decode

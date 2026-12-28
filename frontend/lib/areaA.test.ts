@@ -21,9 +21,13 @@ test("baca materi: gambar rusak hilang, caption placeholder generik dibuang", ()
 });
 
 test("sisip gambar Studio tidak membelah kata di tengah", () => {
+  // Logika geser ke akhir paragraf di insertMateriImage (lib),
+  // Studio Materi memakainya dan gambar langsung terpilih.
+  const lib = src("lib/akspenMateri.ts");
+  assert.match(lib, /paragraphEnd/);
+  assert.match(lib, /tidak terbelah|terbelah/);
   const studio = src("components/StudioMateriClient.tsx");
-  assert.match(studio, /paragraphEnd/);
-  assert.match(studio, /tidak membelah|membelah/);
+  assert.match(studio, /insertMateriImage\(joined, url, at\)/);
 });
 
 test("X popup pengumuman gelap dan kelihatan di dua tema", () => {

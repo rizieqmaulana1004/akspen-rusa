@@ -1179,6 +1179,10 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
+	if !chapterImagesWithinLimit(body.Body) {
+		writeError(w, http.StatusBadRequest, "too_many_chapter_images")
+		return
+	}
 	// Schedule validation + normalization (canonical states, same
 	// rules as editChapter): >maxScheduleAhead out is rejected; a
 	// future scheduled_at means scheduled-published even when

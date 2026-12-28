@@ -836,6 +836,10 @@ func (s *server) decideSuggestion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	newBody := chapterBody[:loc.byteStart] + sg.ReplacementText + chapterBody[loc.byteEnd:]
+	if !chapterImagesWithinLimit(newBody) {
+		writeError(w, http.StatusBadRequest, "too_many_chapter_images")
+		return
+	}
 	if chapterPublished && strings.TrimSpace(newBody) == "" {
 		writeError(w, http.StatusBadRequest, "body_required")
 		return
@@ -1169,6 +1173,13 @@ func (s *server) acceptAllSuggestions(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		candidate := st.current[:loc.byteStart] + sg.ReplacementText + st.current[loc.byteEnd:]
+		if !chapterImagesWithinLimit(candidate) {
+			results = append(results, map[string]any{
+				"id": sg.ID, "chapter_id": sg.ChapterID, "status": "skipped",
+				"reason": "too_many_chapter_images",
+			})
+			continue
+		}
 		if words, min, ok := s.publishedChapterEditWordsOK(st.published, st.current, candidate); !ok {
 			// Would shrink a published (live or scheduled)
 			// chapter under the word floor: leave pending, like

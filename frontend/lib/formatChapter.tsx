@@ -19,6 +19,15 @@
 //   "::chat:: {…}" boxed text templates (chat bubbles, document,
 //                  system notification, note, status sheet) — one
 //                  line per box, format in lib/textBoxes.ts.
+//   "![caption](https://media.akspenrusa.my.id/chapters/<32hex>.webp)"
+//                  gambar dalam bab (upload R2 penulis, caption
+//                  boleh kosong); HANYA host+path persis itu yang
+//                  jadi gambar, URL lain tetap teks biasa
+//                  (lib/chapterImage.ts). Ukuran tampil opsional
+//                  di title markdown: ...webp "65%") = 65% lebar
+//                  teks (10-100, clamp); tanpa title = 85%. Editor
+//                  slider manual 10-100 + preset Kecil 40/Sedang
+//                  65/Besar 85/Penuh 100 sebagai shortcut.
 //   (none)         normal paragraph
 //
 // Inline markup:
@@ -41,6 +50,7 @@ import {
   type TextBoxKind,
 } from "./textBoxes";
 import { statusSheetRenderData } from "./statusSheet";
+import { isChapterImageLine, parseChapterImageLine } from "./chapterImage";
 import { splitPhraseChunks } from "./watermark";
 import {
   alignClass,
@@ -109,6 +119,7 @@ export type BlockKind =
   | "quote"
   | "divider"
   | "center"
+  | "image"
   | TextBoxKind;
 
 export interface ParsedBlock {
@@ -117,6 +128,11 @@ export interface ParsedBlock {
   text: string;
   /** Parsed payload when kind is a text-box kind. */
   box?: TextBox;
+  /** Gambar dalam bab (kind "image"): URL R2 sah + caption. */
+  imageUrl?: string;
+  caption?: string;
+  /** Ukuran gambar: persen lebar teks 10-100 (default 85). */
+  imageSizePercent?: number;
   /** Alignment override; absent = the kind default (prose justified). */
   align?: TextAlign;
 }
@@ -140,6 +156,16 @@ export function parseBlock(line: string): ParsedBlock {
       ...(box.align ? { align: box.align } : {}),
     };
   if (trimmed === DIVIDER_LINE) return { kind: "divider", text: "" };
+  const image = parseChapterImageLine(trimmed);
+  if (image) {
+    return {
+      kind: "image",
+      text: "",
+      imageUrl: image.imageUrl,
+      caption: image.caption,
+      imageSizePercent: image.sizePercent,
+    };
+  }
   // Per-paragraph alignment override marker (incl. legacy ::center::);
   // it may precede a heading/quote prefix too.
   const { align, rest } = parseAlignPrefix(trimmed);
@@ -167,6 +193,9 @@ export function blockPrefix(kind: BlockKind, align?: TextAlign | null): string {
       return marker; // legacy kind; alignment marker only
     case "divider":
       return DIVIDER_LINE;
+    case "image":
+      // Baris gambar utuh dari serializer editor, tanpa prefix.
+      return "";
     default:
       return marker;
   }
@@ -252,6 +281,8 @@ export function inlinePlainText(text: string): string {
 export function stripMarkup(line: string): string {
   const block = parseBlock(line);
   if (block.kind === "divider") return "";
+  // Gambar bukan kata: caption pun tidak ikut word count.
+  if (block.kind === "image") return "";
   if (block.box) {
     // Box text keeps inline markup per bubble/line; strip it all.
     return inlinePlainText(block.text);
@@ -270,11 +301,11 @@ export function countWords(body: string): number {
 }
 
 /** Longest stored line length — >MAX_PARAGRAPH_CHARS splits server-side.
- *  Text-box lines are exempt: a box is one chunk however long it is. */
+ *  Text-box and image lines are exempt: one chunk however long. */
 export function longestLineLength(body: string): number {
   return body
     .split("\n")
-    .filter((line) => !isTextBoxLine(line))
+    .filter((line) => !isTextBoxLine(line) && !isChapterImageLine(line))
     .reduce((max, line) => Math.max(max, line.trim().length), 0);
 }
 
@@ -292,7 +323,8 @@ export function splitLongParagraphs(body: string, max = MAX_PARAGRAPH_CHARS): st
     let line = rawLine.trim();
     if (!line) continue;
     // A text box is one paragraph chunk; never split its payload.
-    if (isTextBoxLine(line)) {
+    // A chapter image line likewise stays whole, never split.
+    if (isTextBoxLine(line) || isChapterImageLine(line)) {
       out.push(line);
       continue;
     }
@@ -432,7 +464,8 @@ export function renderInline(
 /**
  * Standard novel typesetting (Maulana, 2026-12-13): justified text,
  * first-line indent — except the first paragraph and paragraphs after
- * a heading, scene break, or quote. Dialogue indents like prose.
+ * a heading, scene break, quote, text box, or chapter image.
+ * Dialogue indents like prose.
  */
 export function shouldIndentParagraph(previousLine: string | null): boolean {
   if (previousLine === null) return false;
@@ -654,6 +687,30 @@ export function FormattedBlock({
     );
   }
   switch (block.kind) {
+    case "image": {
+      const caption = (block.caption ?? "").trim();
+      const sizePercent = block.imageSizePercent ?? 85;
+      return (
+        <figure
+          className={`mx-auto max-w-full ${className}`}
+          style={{ width: `${sizePercent}%` }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element -- URL R2 dinamis dari bab, bukan aset statis */}
+          <img
+            src={block.imageUrl}
+            alt={caption || "Gambar dalam cerita"}
+            loading="lazy"
+            draggable={false}
+            className="mx-auto block h-auto w-full max-w-full select-none rounded-lg"
+          />
+          {caption ? (
+            <figcaption className="mt-2 text-center font-sans text-[13px] leading-5 text-ink/60 dark:text-white/60">
+              {caption}
+            </figcaption>
+          ) : null}
+        </figure>
+      );
+    }
     case "divider":
       return (
         <div

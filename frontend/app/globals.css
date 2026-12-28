@@ -891,8 +891,25 @@
   .nv-editor > h2 + p,
   .nv-editor > blockquote + p,
   .nv-editor > .nv-divider + p,
-  .nv-editor > .nv-box + p {
+  .nv-editor > .nv-box + p,
+  .nv-editor > .nv-chapter-image + p {
     text-indent: 0;
+  }
+  /* Gambar dalam bab (upload R2): objek utuh non-editable di
+     editor, tampil sama seperti reader. */
+  .nv-editor .nv-chapter-image {
+    @apply mx-auto max-w-full select-none;
+  }
+  .nv-editor .nv-chapter-image img {
+    @apply mx-auto block h-auto w-full max-w-full rounded-lg;
+  }
+  .nv-editor .nv-chapter-image[data-active="true"] {
+    outline: 2px solid var(--aks-ice);
+    outline-offset: 4px;
+    border-radius: 8px;
+  }
+  .nv-editor .nv-chapter-image-caption {
+    @apply mt-2 text-center font-sans text-[13px] leading-5 text-ink/60 dark:text-white/60;
   }
   /* Per-paragraph/box alignment override (cycling icon). */
   .nv-editor > [data-align="left"] { text-align: left; text-indent: 0; }

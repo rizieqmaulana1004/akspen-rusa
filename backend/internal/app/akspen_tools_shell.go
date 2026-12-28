@@ -894,6 +894,10 @@ func (s *server) restoreStudioTrash(w http.ResponseWriter, r *http.Request) {
 	if title == "" {
 		title = "Bab pulihan"
 	}
+	if !chapterImagesWithinLimit(body) {
+		writeError(w, http.StatusBadRequest, "too_many_chapter_images")
+		return
+	}
 	// Pulih sebagai draf pribadi di nomor terakhir + 1, tidak
 	// pernah langsung terbit (Studio Sastra pribadi).
 	var number int

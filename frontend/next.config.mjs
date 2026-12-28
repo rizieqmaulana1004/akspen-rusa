@@ -58,6 +58,9 @@ const nextConfig = {
     minimumCacheTTL: 31536000,
     remotePatterns: [
       { protocol: "https", hostname: "akspenrusa.my.id", pathname: "/uploads/**" },
+      // Gambar R2 (upload baru + migrasi): host media publik,
+      // path /<subdir>/<32hex>.webp + varian -<lebar>.webp.
+      { protocol: "https", hostname: "media.akspenrusa.my.id", pathname: "/**" },
       { protocol: "http", hostname: "localhost", port: "8080", pathname: "/uploads/**" },
       { protocol: "http", hostname: "127.0.0.1", port: "8080", pathname: "/uploads/**" },
     ],

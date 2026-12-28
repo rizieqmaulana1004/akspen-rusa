@@ -308,6 +308,10 @@ func (s *server) restoreChapterVersion(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "title_required")
 		return
 	}
+	if !chapterImagesWithinLimit(verBody) {
+		writeError(w, http.StatusBadRequest, "too_many_chapter_images")
+		return
+	}
 	// Published chapters (live or scheduled) keep the 700-word
 	// floor through a restore; restoring a short draft version
 	// onto a live chapter is rejected, drafts may restore short.
@@ -612,6 +616,18 @@ func parseExportBlocks(body string, bibleNames map[string]string, markdown bool)
 			line = strings.TrimSpace(centerMarkRe.ReplaceAllString(line, ""))
 		}
 		switch {
+		case chapterImageLineRe.MatchString(line):
+			// Blok gambar bab host media kita. Gambar markdown
+			// host lain tidak jadi blok image (tetap paragraf
+			// keterangan seperti sebelumnya): export tidak
+			// hotlink/fetch host bebas.
+			flush()
+			m := chapterImageLineRe.FindStringSubmatch(line)
+			blocks = append(blocks, exportBlock{Kind: "image", Align: align,
+				Text:          cleanExportInline(m[1], bibleNames, markdown),
+				ImageURL:      m[2],
+				ImageTitle:    m[3],
+				ImageWidthPct: chapterImageWidthPct(m[3])})
 		case line == "***" || line == "---" || line == "___" || line == "❦":
 			flush()
 			blocks = append(blocks, exportBlock{Kind: "divider"})
@@ -787,6 +803,16 @@ func plainChapterBody(body string, bibleNames map[string]string, markdown bool) 
 			}
 		case b.Kind == "divider":
 			parts = append(parts, "* * *")
+		case b.Kind == "image":
+			if markdown {
+				mdImage := "![" + b.Text + "](" + b.ImageURL
+				if b.ImageTitle != "" {
+					mdImage += ` "` + b.ImageTitle + `"`
+				}
+				parts = append(parts, mdImage+")")
+			} else {
+				parts = append(parts, exportImagePlaceholder(b))
+			}
 		default:
 			parts = append(parts, b.Text)
 		}
@@ -912,6 +938,11 @@ func (s *server) exportManuscript(w http.ResponseWriter, r *http.Request) {
 				Heading: exportChapterHeading(c.label, c.number, c.title, c.published),
 				Blocks:  parseExportBlocks(c.body, bibleNames, false),
 			})
+		}
+		if format == "pdf" || format == "docx" {
+			// Sematkan gambar bab (fetch hanya host media
+			// kita, terbatas; gagal = placeholder teks).
+			s.attachExportChapterImages(r.Context(), data)
 		}
 		var payload []byte
 		contentType := ""
@@ -1169,6 +1200,10 @@ func (s *server) findReplace(w http.ResponseWriter, r *http.Request) {
 		newBody = sanitizeChapterBody(newBody)
 		if utf8.RuneCountInString(newBody) > 200000 {
 			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+		if !chapterImagesWithinLimit(newBody) {
+			writeError(w, http.StatusBadRequest, "too_many_chapter_images")
 			return
 		}
 		// The sweep must not empty a live chapter — least of all
