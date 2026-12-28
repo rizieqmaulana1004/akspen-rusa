@@ -143,6 +143,12 @@ export function NotificationBell({ icon, onOpenChange }: { icon: React.ReactNode
             : t.notifPracticeReviewed,
       abuse_warning: t.notifAbuseWarning,
       content_takedown: t.notifContentTakedown,
+      akspen_novel_admin_review:
+        "Novelmu sudah dinilai admin. Lihat penilaian admin di halaman novelmu.",
+      akspen_novel_takedown:
+        "Novelmu diturunkan admin dari katalog. Alasannya ada di halaman novelmu.",
+      akspen_novel_restored:
+        "Novelmu dipulihkan admin. Kamu bisa menerbitkannya lagi dari Studio Sastra.",
       account_suspended: t.notifAccountSuspended,
     };
     const message = (n.payload.message ?? n.payload.reason ?? "").trim();

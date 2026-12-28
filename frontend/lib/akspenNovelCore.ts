@@ -30,6 +30,38 @@ export interface AkspenNovelTag {
 
 export type AkspenNovelStatus = "ongoing" | "completed" | "hiatus";
 
+/** Satu aspek rubrik Penilaian Admin. */
+export interface AkspenNovelAdminReviewRubricItem {
+  aspect: string;
+  score: number;
+  max: number;
+}
+
+/** Penilaian Admin (admin_review): rubrik + catatan penilai.
+ *  Detail novel hanya menampilkan yang published; panel admin
+ *  melihat draf juga. */
+export interface AkspenNovelAdminReview {
+  rubric: AkspenNovelAdminReviewRubricItem[];
+  total: number;
+  maxTotal: number;
+  strengths: string;
+  problems: string;
+  suggestions: string;
+  reviewerName: string;
+  published: boolean;
+  updatedAt: string | null;
+}
+
+/** Rubrik bawaan popup Nilai di panel admin: 5 aspek × maks 20. */
+export const AKSPEN_ADMIN_REVIEW_ASPECTS: readonly string[] = [
+  "Alur & Konflik",
+  "Tokoh",
+  "Dialog",
+  "Deskripsi & Suasana",
+  "Bahasa & Ejaan",
+];
+export const AKSPEN_ADMIN_REVIEW_ASPECT_MAX = 20;
+
 export interface AkspenNovel {
   id: string;
   slug: string;
@@ -68,6 +100,8 @@ export interface AkspenNovel {
   latestChapterNumber: number | null;
   latestChapterTitle: string | null;
   latestChapterPublishedAt: string | null;
+  /** Penilaian Admin; null bila belum dinilai / tidak dikirim. */
+  adminReview: AkspenNovelAdminReview | null;
 }
 
 export interface AkspenNovelChapterMeta {
@@ -218,6 +252,47 @@ function toPublicationStatus(
   return null;
 }
 
+/** Parse admin_review kontrak backend; null bila absen/null.
+ *  total/maxTotal jatuh ke jumlah rubrik bila backend tidak
+ *  mengirimnya. */
+export function toAkspenNovelAdminReview(
+  raw: unknown,
+): AkspenNovelAdminReview | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = rec(raw);
+  const rubric = list(r.rubric)
+    .map((item) => {
+      const i = rec(item);
+      return {
+        aspect: str(i.aspect, i.label, i.name),
+        score: num(i.score),
+        max: num(i.max, i.max_score) || AKSPEN_ADMIN_REVIEW_ASPECT_MAX,
+      };
+    })
+    .filter((item) => Boolean(item.aspect));
+  const reviewer = rec(r.reviewer);
+  return {
+    rubric,
+    total:
+      nullableNum(r.total, r.total_score, r.score) ??
+      rubric.reduce((sum, item) => sum + item.score, 0),
+    maxTotal:
+      nullableNum(r.max_total, r.maxTotal) ??
+      rubric.reduce((sum, item) => sum + item.max, 0),
+    strengths: str(r.strengths),
+    problems: str(r.problems),
+    suggestions: str(r.suggestions),
+    reviewerName: str(
+      r.reviewer_name,
+      r.reviewerName,
+      reviewer.display_name,
+      reviewer.name,
+    ),
+    published: bool(r.published, r.is_published),
+    updatedAt: str(r.updated_at, r.updatedAt) || null,
+  };
+}
+
 export function toAkspenNovel(raw: unknown): AkspenNovel | null {
   const n = rec(raw);
   const slug = str(n.slug, n.id);
@@ -283,6 +358,7 @@ export function toAkspenNovel(raw: unknown): AkspenNovel | null {
     latestChapterPublishedAt:
       str(n.latest_chapter_published_at, n.latestChapterPublishedAt) ||
       null,
+    adminReview: toAkspenNovelAdminReview(n.admin_review ?? n.adminReview),
   };
 }
 
@@ -399,6 +475,30 @@ export function novelGenreLabel(genre: string): string {
       .map((word) => (word ? word[0].toUpperCase() + word.slice(1) : word))
       .join(" ")
   );
+}
+
+/** Bahasa novel tampil: kode (id/en/…) -> label Indonesia. */
+const LANGUAGE_LABELS: Record<string, string> = {
+  id: "Bahasa Indonesia",
+  en: "Bahasa Inggris",
+  ms: "Bahasa Melayu",
+  ja: "Bahasa Jepang",
+  ko: "Bahasa Korea",
+  zh: "Bahasa Mandarin",
+  th: "Bahasa Thailand",
+  vi: "Bahasa Vietnam",
+  es: "Bahasa Spanyol",
+  pt: "Bahasa Portugis",
+  fr: "Bahasa Prancis",
+  de: "Bahasa Jerman",
+  ar: "Bahasa Arab",
+  hi: "Bahasa Hindi",
+};
+
+export function novelLanguageLabel(language: string): string {
+  const key = language.trim().toLowerCase();
+  if (!key) return LANGUAGE_LABELS.id;
+  return LANGUAGE_LABELS[key] ?? `Bahasa ${key.toUpperCase()}`;
 }
 
 export type AkspenNovelSort =

@@ -1048,6 +1048,14 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 				Post("/admin/akspen-novels/{slug}/takedown", s.adminTakedownAkspenNovel)
 			r.With(s.auditStaff("akspen_novel.restore", "akspen_novel")).
 				Post("/admin/akspen-novels/{slug}/restore", s.adminRestoreAkspenNovel)
+			// Penilaian admin novel (000128): izin
+			// content_moderation ATAU analysis_manage dicek di
+			// handler; GET termasuk draf, mutasi diaudit.
+			r.Get("/admin/akspen-novels/{slug}/admin-review", s.adminGetAkspenNovelAdminReview)
+			r.With(s.auditStaff("akspen_novel_admin_review.update", "akspen_novel")).
+				Put("/admin/akspen-novels/{slug}/admin-review", s.adminPutAkspenNovelAdminReview)
+			r.With(s.auditStaff("akspen_novel_admin_review.delete", "akspen_novel")).
+				Delete("/admin/akspen-novels/{slug}/admin-review", s.adminDeleteAkspenNovelAdminReview)
 			r.Get("/admin/akspen-dashboard", s.adminAkspenDashboard)
 			r.Get("/admin/akspen-dashboard/members", s.adminAkspenDashboardMembers)
 			r.Get("/admin/akspen-bank", s.adminListAkspenBank)

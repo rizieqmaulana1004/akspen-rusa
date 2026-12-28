@@ -44,6 +44,7 @@ import {
   fetchAkspenNovelsPage,
   fetchMyAkspenNovels,
   novelGenreLabel,
+  novelLanguageLabel,
   novelStatusText,
   postAkspenNovelComment,
   rateAkspenNovel,
@@ -51,6 +52,7 @@ import {
   setAkspenNovelLike,
   setAkspenNovelPublished,
   type AkspenNovel,
+  type AkspenNovelAdminReview,
   type AkspenNovelChapter,
   type AkspenNovelChapterMeta,
   type AkspenNovelComment,
@@ -322,6 +324,9 @@ interface CatalogFilters {
   q: string;
   genre: string;
   status: string;
+  /** Kode bahasa novel (id/en/…); backend katalog belum
+   *  mendukung param language, jadi difilter di klien. */
+  language: string;
   /** Slug tag dari tautan tag di detail (?tag=). */
   tag: string;
 }
@@ -330,6 +335,7 @@ const EMPTY_FILTERS: CatalogFilters = {
   q: "",
   genre: "",
   status: "",
+  language: "",
   tag: "",
 };
 
@@ -466,63 +472,134 @@ export function AkspenNovelCatalog() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [openSection, setOpenSection] = useState<string | null>(null);
   const [sort, setSort] = useState<CatalogSort>("populer");
-  // Genre yang pernah terlihat: opsi filter tidak menyusut saat
-  // katalog sedang terfilter genre itu sendiri.
+  // Genre/bahasa yang pernah terlihat: opsi filter tidak
+  // menyusut saat katalog sedang terfilter itu sendiri.
   const [knownGenres, setKnownGenres] = useState<Map<string, string>>(
     new Map(),
   );
+  const [knownLanguages, setKnownLanguages] = useState<
+    Map<string, string>
+  >(
+    () =>
+      new Map([
+        ["id", novelLanguageLabel("id")],
+        ["en", novelLanguageLabel("en")],
+      ]),
+  );
 
-  // ?q= / ?tag= dari tautan luar ikut dibaca sekali di awal.
+  // Param tautan luar dibaca sekali di awal: chip klasifikasi
+  // detail (?genre=/?status=/?language=/?tag=) + ?q= pencarian.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const q = params.get("q")?.trim();
-    const tag = params.get("tag")?.trim();
-    if (q || tag) {
-      setFilters((f) => ({ ...f, q: q ?? "", tag: tag ?? "" }));
+    const q = params.get("q")?.trim() ?? "";
+    const genre = params.get("genre")?.trim() ?? "";
+    const statusRaw = params.get("status")?.trim() ?? "";
+    const status = ["ongoing", "completed", "hiatus"].includes(statusRaw)
+      ? statusRaw
+      : "";
+    const language = params.get("language")?.trim().toLowerCase() ?? "";
+    const tag = params.get("tag")?.trim() ?? "";
+    if (genre) {
+      setKnownGenres((known) =>
+        known.has(genre)
+          ? known
+          : new Map(known).set(genre, novelGenreLabel(genre)),
+      );
+    }
+    if (language) {
+      setKnownLanguages((known) =>
+        known.has(language)
+          ? known
+          : new Map(known).set(language, novelLanguageLabel(language)),
+      );
+    }
+    if (q || genre || status || language || tag) {
+      setFilters({ q, genre, status, language, tag });
     }
   }, []);
 
   // Katalog: q/genre/status/tag/sort dikirim ke server
-  // (kontrak), halaman 60.
+  // (kontrak), halaman 60. Bahasa belum didukung backend,
+  // jadi saat filter bahasa aktif semua halaman (cap 10×60)
+  // diambil lalu difilter di klien; total = hasil saringan,
+  // tombol muat lagi mati karena semua sudah tampil.
   useEffect(() => {
     let cancelled = false;
     setNovels(null);
     setError(null);
-    fetchAkspenNovelsPage({
+    const params = {
       q: filters.q,
       genre: filters.genre,
       status: filters.status as AkspenNovel["status"] | "",
       tag: filters.tag,
       sort: SERVER_SORT[sort],
-      offset: 0,
-    })
-      .then((page) => {
+    };
+    const remember = (rows: AkspenNovel[]) => {
+      setKnownGenres((known) => {
+        const next = new Map(known);
+        for (const novel of rows) {
+          if (novel.genre) {
+            next.set(novel.genre, novelGenreLabel(novel.genre));
+          }
+        }
+        return next;
+      });
+      setKnownLanguages((known) => {
+        const next = new Map(known);
+        for (const novel of rows) {
+          const code = novel.language.trim().toLowerCase();
+          if (code) next.set(code, novelLanguageLabel(code));
+        }
+        return next;
+      });
+    };
+    const load = async () => {
+      if (!filters.language) {
+        const page = await fetchAkspenNovelsPage({ ...params, offset: 0 });
         if (cancelled) return;
+        remember(page.novels);
         setNovels(page.novels);
         setTotal(page.total);
-        setKnownGenres((known) => {
-          const next = new Map(known);
-          for (const novel of page.novels) {
-            if (novel.genre) {
-              next.set(novel.genre, novelGenreLabel(novel.genre));
-            }
-          }
-          return next;
-        });
-      })
-      .catch((err) => {
+        return;
+      }
+      const rows: AkspenNovel[] = [];
+      const seen = new Set<string>();
+      let offset = 0;
+      for (let i = 0; i < 10; i += 1) {
+        const page = await fetchAkspenNovelsPage({ ...params, offset });
         if (cancelled) return;
-        setNovels([]);
-        setTotal(0);
-        setError(isLoginError(err) ? "login" : "gagal");
-      });
+        remember(page.novels);
+        for (const novel of page.novels) {
+          if (!seen.has(novel.id)) {
+            seen.add(novel.id);
+            rows.push(novel);
+          }
+        }
+        offset += page.novels.length;
+        if (page.novels.length === 0 || offset >= page.total) break;
+      }
+      const matched = rows.filter(
+        (novel) =>
+          novel.language.trim().toLowerCase() === filters.language,
+      );
+      setNovels(matched);
+      setTotal(matched.length);
+    };
+    load().catch((err) => {
+      if (cancelled) return;
+      setNovels([]);
+      setTotal(0);
+      setError(isLoginError(err) ? "login" : "gagal");
+    });
     return () => {
       cancelled = true;
     };
   }, [filters, sort, reloadKey, user?.id]);
 
   const loadMore = async () => {
-    if (!novels || loadingMore || novels.length >= total) return;
+    // Filter bahasa: semua halaman sudah diambil + disaring.
+    if (!novels || loadingMore || novels.length >= total || filters.language)
+      return;
     setLoadingMore(true);
     try {
       const page = await fetchAkspenNovelsPage({
@@ -556,6 +633,14 @@ export function AkspenNovelCatalog() {
     [knownGenres],
   );
 
+  const languages = useMemo(
+    () =>
+      [...knownLanguages.entries()].sort((a, b) =>
+        a[1].localeCompare(b[1], "id"),
+      ),
+    [knownLanguages],
+  );
+
   const tagLabel = filters.tag
     ? ((novels ?? [])
         .flatMap((novel) => novel.tagItems)
@@ -574,6 +659,14 @@ export function AkspenNovelCatalog() {
             label: novelStatusText(
               filters.status as AkspenNovel["status"],
             ),
+          },
+        ]
+      : []),
+    ...(filters.language
+      ? [
+          {
+            key: "language" as const,
+            label: novelLanguageLabel(filters.language),
           },
         ]
       : []),
@@ -597,6 +690,9 @@ export function AkspenNovelCatalog() {
     draftSummary.push(
       novelStatusText(draft.status as AkspenNovel["status"]),
     );
+  }
+  if (draft.language) {
+    draftSummary.push(novelLanguageLabel(draft.language));
   }
   if (draft.tag) draftSummary.push(tagLabel || draft.tag);
 
@@ -673,6 +769,25 @@ export function AkspenNovelCatalog() {
               label,
               checked: draft.status === value,
               onChange: () => setDraft((d) => ({ ...d, status: value })),
+            })),
+          ]}
+        />
+        <CatalogFilterSection
+          title="Bahasa"
+          name="filter-language"
+          {...sectionProps("filter-language")}
+          options={[
+            {
+              key: "__all",
+              label: "Semua Bahasa",
+              checked: !draft.language,
+              onChange: () => setDraft((d) => ({ ...d, language: "" })),
+            },
+            ...languages.map(([value, label]) => ({
+              key: value,
+              label,
+              checked: draft.language === value,
+              onChange: () => setDraft((d) => ({ ...d, language: value })),
             })),
           ]}
         />
@@ -1047,23 +1162,17 @@ function useNovelActions(
   return { busy, notice, toggleLike, toggleBookmark, rate };
 }
 
+/** Bar aksi akhir bab: Suka + Bookmark + Bagikan + rating.
+ *  Detail novel tidak memakai bar ini (statistik header sudah
+ *  memuat Suka; Baca/Bookmark/Bagikan di baris tombolnya). */
 function NovelActionBar({
   novel,
   onChange,
   onDark = false,
-  hideBookmarkShare = false,
-  hideRating = false,
 }: {
   novel: AkspenNovel;
   onChange: (patch: Partial<AkspenNovel>) => void;
-  /** Di atas backdrop gelap header detail (layout Novelovia). */
   onDark?: boolean;
-  /** Detail: Bookmark + Bagikan sudah di baris tombol Baca. */
-  hideBookmarkShare?: boolean;
-  /** Detail: rating sudah jadi badge header, blok bintang
-   *  Rating pembaca/Beri rating di bawahnya dobel — beri
-   *  rating tetap ada di akhir bab (tanpa prop ini). */
-  hideRating?: boolean;
 }) {
   const { user } = useAuth();
   const { busy, notice, toggleLike, toggleBookmark, rate } =
@@ -1116,8 +1225,6 @@ function NovelActionBar({
           <Icon d={ICON.heart} className="h-[18px] w-[18px]" filled={novel.liked} />
           {`Suka · ${formatCompactCount(novel.likesCount)}`}
         </button>
-        {!hideBookmarkShare && (
-        <>
         <button
           type="button"
           aria-pressed={novel.bookmarked}
@@ -1136,11 +1243,8 @@ function NovelActionBar({
           <Icon d={ICON.share} className="h-[18px] w-[18px]" />
           {copied ? "Tautan Tersalin" : "Bagikan"}
         </button>
-        </>
-        )}
       </div>
 
-      {!hideRating && (
       <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className={`text-sm font-semibold ${onDark ? "text-white/75" : "text-ink/70 dark:text-white/70"}`}>
           {isMine ? "Rating pembaca" : "Beri rating"}
@@ -1185,7 +1289,6 @@ function NovelActionBar({
             : ""}
         </span>
       </div>
-      )}
       {notice && (
         <p role="alert" className="mt-2 text-sm font-semibold text-danger dark:text-danger-bright">
           {notice}
@@ -1507,6 +1610,92 @@ function DetailSkeleton() {
 const CLASSIFICATION_CHIP =
   "inline-flex min-h-[44px] max-w-full flex-auto items-center justify-center break-words rounded-full px-4 py-2 text-center text-sm font-semibold leading-snug transition";
 
+/** Skor rubrik tampil ringkas: 82, 17,5 (koma Indonesia). */
+function reviewScoreText(value: number): string {
+  return value.toLocaleString("id-ID", { maximumFractionDigits: 1 });
+}
+
+/** Penilaian Admin terbit di detail: skor total, rubrik per
+ *  aspek, kekuatan/masalah/saran, nama penilai. Draf tidak
+ *  pernah sampai sini (penjaga di pemanggil + backend). */
+function AdminReviewSection({
+  review,
+}: {
+  review: AkspenNovelAdminReview;
+}) {
+  const notes = [
+    { label: "Kekuatan", text: review.strengths },
+    { label: "Masalah", text: review.problems },
+    { label: "Saran", text: review.suggestions },
+  ].filter((note) => note.text.trim() !== "");
+  return (
+    <section aria-label="Penilaian Admin" className="mt-12 min-w-0 lg:mt-10">
+      <h2 className="aks-section-title">Penilaian Admin</h2>
+      <div className="mt-4 rounded-2xl border border-ink/10 bg-white/70 p-5 backdrop-blur dark:border-white/10 dark:bg-graphite/70">
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+          <p className="tabular-nums">
+            <span className="text-[34px] font-extrabold leading-none text-ice-deep dark:text-ice-bright">
+              {reviewScoreText(review.total)}
+            </span>
+            <span className="text-[15px] font-semibold text-ink/55 dark:text-white/55">
+              {`/${reviewScoreText(review.maxTotal)}`}
+            </span>
+          </p>
+          {(review.reviewerName || review.updatedAt) && (
+            <p className="aks-meta pb-0.5">
+              {[
+                review.reviewerName
+                  ? `Dinilai ${review.reviewerName}`
+                  : "",
+                dateText(review.updatedAt),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          )}
+        </div>
+        {review.rubric.length > 0 && (
+          <ul className="mt-5 space-y-3.5">
+            {review.rubric.map((item) => (
+              <li key={item.aspect}>
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="min-w-0 break-words font-semibold text-ink dark:text-white">
+                    {item.aspect}
+                  </span>
+                  <span className="shrink-0 font-bold tabular-nums text-ink/70 dark:text-white/70">
+                    {`${reviewScoreText(item.score)}/${reviewScoreText(item.max)}`}
+                  </span>
+                </div>
+                <div
+                  aria-hidden="true"
+                  className="mt-1.5 h-2 overflow-hidden rounded-full bg-ink/[0.08] dark:bg-white/[0.1]"
+                >
+                  <div
+                    className="h-full rounded-full bg-ice-calm dark:bg-ice"
+                    style={{
+                      width: `${item.max > 0 ? Math.min(100, Math.max(0, (item.score / item.max) * 100)) : 0}%`,
+                    }}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {notes.map((note) => (
+          <div key={note.label} className="mt-5">
+            <h3 className="text-sm font-bold text-ink dark:text-white">
+              {note.label}
+            </h3>
+            <p className="mt-1 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-ink/85 dark:text-white/85">
+              {note.text}
+            </p>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function AkspenNovelDetailClient({ slug }: { slug: string }) {
   const router = useRouter();
   const { user } = useAuth();
@@ -1701,15 +1890,6 @@ export function AkspenNovelDetailClient({ slug }: { slug: string }) {
             </div>
             <DetailBookmarkShare novel={novel} onChange={patchNovel} onDark={onDark} part="share" />
           </div>
-          <div className="mt-4">
-            <NovelActionBar
-              novel={novel}
-              onChange={patchNovel}
-              onDark={onDark}
-              hideBookmarkShare
-              hideRating
-            />
-          </div>
         </>
       )}
     </div>
@@ -1838,9 +2018,18 @@ export function AkspenNovelDetailClient({ slug }: { slug: string }) {
                   {novelGenreLabel(novel.genre)}
                 </Link>
               )}
-              <span className={`${CLASSIFICATION_CHIP} bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright`}>
+              <Link
+                href={`/novel?status=${encodeURIComponent(novel.status)}`}
+                className={`${CLASSIFICATION_CHIP} bg-ice-soft text-ice-deep hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25`}
+              >
                 {novelStatusText(novel.status)}
-              </span>
+              </Link>
+              <Link
+                href={`/novel?language=${encodeURIComponent(novel.language.trim().toLowerCase() || "id")}`}
+                className={`${CLASSIFICATION_CHIP} bg-ink/[0.06] text-ink/80 hover:bg-ink/10 dark:bg-white/[0.08] dark:text-white/80 dark:hover:bg-white/[0.14]`}
+              >
+                {novelLanguageLabel(novel.language)}
+              </Link>
               <span className={`${CLASSIFICATION_CHIP} bg-ink/[0.06] text-ink/80 dark:bg-white/[0.08] dark:text-white/80`}>
                 Gratis
               </span>
@@ -1860,6 +2049,10 @@ export function AkspenNovelDetailClient({ slug }: { slug: string }) {
               ))}
             </div>
           </section>
+
+          {novel.adminReview?.published && (
+            <AdminReviewSection review={novel.adminReview} />
+          )}
         </div>
 
         <section aria-label="Daftar bab" className="mt-12 min-w-0 lg:mt-10">

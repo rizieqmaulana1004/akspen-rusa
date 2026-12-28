@@ -69,7 +69,12 @@ type akspenNovelCard struct {
 	RatingCount              int64             `json:"rating_count"`
 	MyRating                 *int              `json:"my_rating"`
 	CommentsCount            int64             `json:"comments_count"`
-	PublishedAt              *time.Time        `json:"published_at"`
+	// AdminReview hanya terisi bila penilaian admin (000128)
+	// published; draf tidak pernah tampil di kartu mana pun
+	// (termasuk /mine dan daftar admin — draf hanya lewat
+	// GET /admin/akspen-novels/{slug}/admin-review).
+	AdminReview *akspenNovelAdminReview `json:"admin_review"`
+	PublishedAt *time.Time              `json:"published_at"`
 	// PublicationStatus hanya terisi di /mine, detail milik
 	// penulis/staff, dan daftar admin; katalog publik
 	// mengosongkannya (semua isinya published).
@@ -149,10 +154,15 @@ SELECT n.id::text, n.slug, n.title, n.synopsis, n.cover_url,
            AND ` + akspenVisibleChapter + `) AS comments_count,
        p.published_at, COALESCE(p.status, ''),
        p.takedown_at, COALESCE(p.takedown_reason, ''),
-       n.created_at, n.updated_at
+       n.created_at, n.updated_at,
+       ar.rubric, ar.strengths, ar.problems, ar.suggestions,
+       COALESCE(ru.display_name, ''), ar.published, ar.updated_at
   FROM novels n
   JOIN users u ON u.id = n.author_id
   LEFT JOIN akspen_novel_publications p ON p.novel_id = n.id
+  LEFT JOIN akspen_novel_admin_reviews ar
+         ON ar.novel_id = n.id AND ar.published
+  LEFT JOIN users ru ON ru.id = ar.reviewer_id
   LEFT JOIN LATERAL (
         SELECT c.number, c.title, cp.published_at
           FROM chapters c
@@ -168,6 +178,14 @@ func scanAkspenNovelCard(row pgx.Row, extra ...any) (akspenNovelCard, error) {
 	var tagsJSON []byte
 	var ratingAvg *float64
 	var myRating *int16
+	// Kolom penilaian admin: semuanya NULL bila tidak ada
+	// penilaian published (join di akspenNovelCardSelect hanya
+	// mengambil yang published).
+	var reviewRubricJSON []byte
+	var reviewStrengths, reviewProblems, reviewSuggestions *string
+	var reviewReviewerName string
+	var reviewPublished *bool
+	var reviewUpdatedAt *time.Time
 	dest := []any{&card.ID, &card.Slug, &card.Title, &card.Synopsis,
 		&card.CoverURL, &card.Genre, &card.Language, &card.Status, &tagsJSON,
 		&card.Author.ID, &card.Author.DisplayName, &card.Author.Username,
@@ -178,10 +196,34 @@ func scanAkspenNovelCard(row pgx.Row, extra ...any) (akspenNovelCard, error) {
 		&card.BookmarkedByMe, &ratingAvg, &card.RatingCount, &myRating,
 		&card.CommentsCount, &card.PublishedAt, &card.PublicationStatus,
 		&card.TakedownAt, &card.TakedownReason,
-		&card.CreatedAt, &card.UpdatedAt}
+		&card.CreatedAt, &card.UpdatedAt,
+		&reviewRubricJSON, &reviewStrengths, &reviewProblems,
+		&reviewSuggestions, &reviewReviewerName, &reviewPublished,
+		&reviewUpdatedAt}
 	err := row.Scan(append(dest, extra...)...)
 	if err != nil {
 		return card, err
+	}
+	if reviewPublished != nil && *reviewPublished {
+		rev := &akspenNovelAdminReview{
+			ReviewerName: reviewReviewerName,
+			Published:    true,
+		}
+		_ = json.Unmarshal(reviewRubricJSON, &rev.Rubric)
+		if reviewStrengths != nil {
+			rev.Strengths = *reviewStrengths
+		}
+		if reviewProblems != nil {
+			rev.Problems = *reviewProblems
+		}
+		if reviewSuggestions != nil {
+			rev.Suggestions = *reviewSuggestions
+		}
+		if reviewUpdatedAt != nil {
+			rev.UpdatedAt = *reviewUpdatedAt
+		}
+		rev.finalize()
+		card.AdminReview = rev
 	}
 	card.Tags = []novelTag{}
 	_ = json.Unmarshal(tagsJSON, &card.Tags)

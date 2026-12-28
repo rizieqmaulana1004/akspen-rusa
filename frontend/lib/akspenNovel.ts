@@ -25,6 +25,13 @@
 //   POST   /admin/akspen-novels/{slug}/takedown  {reason?}
 //   POST   /admin/akspen-novels/{slug}/restore   -> unpublished
 //          (izin content_moderation)
+//   GET    /admin/akspen-novels/{slug}/admin-review  penilaian
+//          admin (404/null = belum dinilai)
+//   PUT    /admin/akspen-novels/{slug}/admin-review
+//          {rubric:[{aspect,score,max}],strengths,problems,
+//           suggestions,published}
+//   DELETE /admin/akspen-novels/{slug}/admin-review
+//          Detail/katalog membawa admin_review di kartu novel.
 //
 // Error backend {"error":kode,"message":"pesan Indonesia"}:
 // ApiError.message sudah pesan siap tampil itu.
@@ -37,12 +44,15 @@ import { API_URL, ApiError, authFetch, resolveCoverUrl } from "./api";
 import {
   toAkspenAuthorProfile,
   toAkspenNovel,
+  toAkspenNovelAdminReview,
   toAkspenNovelList,
   toChapter,
   toChapterList,
   toNovelComments,
   type AkspenAuthorProfile,
   type AkspenNovel,
+  type AkspenNovelAdminReview,
+  type AkspenNovelAdminReviewRubricItem,
   type AkspenNovelChapter,
   type AkspenNovelChapterMeta,
   type AkspenNovelComment,
@@ -501,4 +511,73 @@ export async function adminRestoreAkspenNovel(
     { method: "POST" },
   );
   return toPublishResult(data);
+}
+
+/* ---------- Penilaian Admin (izin content_moderation) ---------- */
+
+function adminReviewPath(slug: string): string {
+  return `/api/v1/admin/akspen-novels/${encodeURIComponent(slug)}/admin-review`;
+}
+
+function unwrapAdminReview(
+  data: Record<string, unknown> | null,
+): AkspenNovelAdminReview | null {
+  if (!data) return null;
+  return toAkspenNovelAdminReview(
+    data.admin_review ?? data.review ?? data,
+  );
+}
+
+/** Penilaian tersimpan buat popup Nilai; belum dinilai
+ *  (404 / admin_review null) = null, bukan error. */
+export async function adminGetAkspenNovelReview(
+  slug: string,
+): Promise<AkspenNovelAdminReview | null> {
+  try {
+    const data = await authFetch<Record<string, unknown>>(
+      adminReviewPath(slug),
+    );
+    return unwrapAdminReview(data);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
+export interface AkspenAdminReviewInput {
+  rubric: AkspenNovelAdminReviewRubricItem[];
+  strengths: string;
+  problems: string;
+  suggestions: string;
+  /** false = Simpan Draf, true = Terbitkan penilaian. */
+  published: boolean;
+}
+
+/** Simpan penilaian (draf atau terbit); balas penilaian
+ *  tersimpan apa adanya dari backend. */
+export async function adminSaveAkspenNovelReview(
+  slug: string,
+  input: AkspenAdminReviewInput,
+): Promise<AkspenNovelAdminReview | null> {
+  const data = await authFetch<Record<string, unknown>>(
+    adminReviewPath(slug),
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        rubric: input.rubric,
+        strengths: input.strengths,
+        problems: input.problems,
+        suggestions: input.suggestions,
+        published: input.published,
+      }),
+    },
+  );
+  return unwrapAdminReview(data);
+}
+
+/** Hapus penilaian admin novel ini. */
+export async function adminDeleteAkspenNovelReview(
+  slug: string,
+): Promise<void> {
+  await authFetch(adminReviewPath(slug), { method: "DELETE" });
 }
