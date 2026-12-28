@@ -3,8 +3,9 @@
 // Novel member AKSPEN RUSA: katalog /novel, detail, baca bab,
 // komentar, suka, bookmark, rating, dan tombol publish dari
 // Studio Sastra. Gratis sesama member, tanpa koin. Tema navy/
-// putih pill blur ala iPhone, pola katalog sama dengan Materi
-// (bar pill melayang + Filter popup + grid cover 2:3).
+// putih pill blur ala iPhone, pola katalog sama dengan
+// Jelajahi Novel Novelovia (judul dinamis + bar Filter datar
+// + panel filter akordeon + grid cover 2:3).
 // Anti-copas halaman baca: AntiCopas global (semua rute kecuali
 // admin/studio) + select-none + paragraf obfuscate, sama reader
 // materi.
@@ -37,7 +38,6 @@ import {
   deleteAkspenNovelComment,
   deleteAkspenNovelRating,
   fetchAkspenAuthorProfile,
-  fetchAkspenNovelBookmarksPage,
   fetchAkspenNovelChapter,
   fetchAkspenNovelComments,
   fetchAkspenNovelDetail,
@@ -50,13 +50,11 @@ import {
   setAkspenNovelBookmark,
   setAkspenNovelLike,
   setAkspenNovelPublished,
-  sortAkspenNovels,
   type AkspenNovel,
   type AkspenNovelChapter,
   type AkspenNovelChapterMeta,
   type AkspenNovelComment,
   type AkspenNovelServerSort,
-  type AkspenNovelSort,
   type AkspenPublicationStatus,
 } from "@/lib/akspenNovel";
 
@@ -199,11 +197,27 @@ function LoadError({ onRetry, text }: { onRetry: () => void; text: string }) {
 
 /* ---------- kartu novel (katalog, profil penulis) ---------- */
 
-export function AkspenNovelCard({ novel }: { novel: AkspenNovel }) {
+/** Warna pill peringkat: emas / perak / perunggu, lalu gelap. */
+function rankBadgeClass(rank: number): string {
+  if (rank === 1) return "bg-[#f5b301] text-[#3a2a00]";
+  if (rank === 2) return "bg-[#d7dde3] text-[#2b343b]";
+  if (rank === 3) return "bg-[#c47b4a] text-white";
+  return "bg-black/60 text-white backdrop-blur-sm";
+}
+
+export function AkspenNovelCard({
+  novel,
+  rank,
+}: {
+  novel: AkspenNovel;
+  /** Pill peringkat kiri bawah, hanya katalog Terpopuler/Rating. */
+  rank?: number;
+}) {
   // Card persis Novelovia: framed card, cover 2:3 (18+ kiri atas,
-  // rating pill kanan atas selalu tampil, status pill kanan bawah),
-  // judul maks 2 baris zona tetap, penulis · genre, suka kiri /
-  // dibaca kanan. Jumlah bab tidak ditampilkan di card.
+  // rating pill kanan atas selalu tampil, peringkat kiri bawah
+  // bila ada, status pill kanan bawah), judul maks 2 baris zona
+  // tetap, penulis · genre, suka kiri / dibaca kanan. Jumlah
+  // bab tidak ditampilkan di card.
   const rating =
     novel.ratingCount > 0 && novel.ratingAvg > 0
       ? novel.ratingAvg.toLocaleString("id-ID", {
@@ -213,10 +227,10 @@ export function AkspenNovelCard({ novel }: { novel: AkspenNovel }) {
       : "0,0";
   const statusLabel = novelStatusText(novel.status);
   return (
-    <article className="aks-novel-card group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-ink/10 bg-white shadow-card transition duration-200 hover:-translate-y-0.5 hover:shadow-lift dark:border-white/10 dark:bg-graphite-surface">
+    <article className="aks-novel-card group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-ink/10 bg-white shadow-card dark:border-white/10 dark:bg-graphite-surface">
       <Link
         href={`/novel/${encodeURIComponent(novel.slug)}`}
-        aria-label={`${novel.title}${novel.isAdult ? " (18+)" : ""}, ${statusLabel}, rating ${rating}, ${formatCompactCount(novel.readsCount)} dibaca, ${formatCompactCount(novel.likesCount)} suka — lihat detail`}
+        aria-label={`${novel.title}${novel.isAdult ? " (18+)" : ""}${rank !== undefined ? `, #${rank}` : ""}, ${statusLabel}, rating ${rating}, ${formatCompactCount(novel.readsCount)} dibaca, ${formatCompactCount(novel.likesCount)} suka — lihat detail`}
         className="flex w-full flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ice"
       >
         <span className="relative block overflow-hidden">
@@ -243,6 +257,14 @@ export function AkspenNovelCard({ novel }: { novel: AkspenNovel }) {
               {rating}
             </span>
           </span>
+          {rank !== undefined && (
+            <span
+              aria-hidden="true"
+              className={`absolute bottom-2 left-2 rounded-full px-2 py-1 text-[11px] font-extrabold leading-none tabular-nums ${rankBadgeClass(rank)}`}
+            >
+              {`#${rank}`}
+            </span>
+          )}
           <span
             aria-hidden="true"
             className={`absolute bottom-2 right-2 rounded-full px-2 py-1 text-[11px] font-bold leading-none text-white ${
@@ -282,6 +304,20 @@ export function AkspenNovelCard({ novel }: { novel: AkspenNovel }) {
 
 /* ---------- katalog /novel ---------- */
 
+// Katalog disamakan dengan Jelajahi Novel Novelovia
+// (BrowseClient + FilterBar): judul dinamis + ikon kompas,
+// tanpa subtitle/tab, satu bar Filter datar (tombol Filter +
+// jumlah + Urutkan), pill filter aktif, panel filter akordeon
+// radio dengan ringkasan draft, grid 2/3/4/5 kolom, pill
+// peringkat saat Terpopuler/Rating. Yang tetap khas AKSPEN
+// karena API/aturan member: gerbang login, tombol muat lagi
+// (total katalog bisa >60), kolom cari di panel (pencarian
+// global AKSPEN hanya Materi), dan sort kelima Paling Disukai
+// (backend AKSPEN tidak punya sort Bab Terbanyak). Tab
+// Bookmark dihapus dari katalog; tombol Bookmark di detail
+// tetap. Klasifikasi kind Novelovia (Komik/Audiobook/Fanfic)
+// tidak ikut karena AKSPEN tidak punya katalog itu.
+
 interface CatalogFilters {
   q: string;
   genre: string;
@@ -297,26 +333,129 @@ const EMPTY_FILTERS: CatalogFilters = {
   tag: "",
 };
 
-const SORT_OPTIONS: { value: AkspenNovelSort; label: string }[] = [
-  { value: "terbaru", label: "Bab Terbaru" },
-  { value: "populer", label: "Paling Dibaca" },
-  { value: "suka", label: "Paling Disukai" },
+/** Urutan sort sama Jelajahi Novel Novelovia. */
+type CatalogSort = "populer" | "diperbarui" | "terbaru" | "rating" | "suka";
+
+const SORT_OPTIONS: { value: CatalogSort; label: string }[] = [
+  { value: "populer", label: "Terpopuler" },
+  { value: "diperbarui", label: "Terbaru Diperbarui" },
+  { value: "terbaru", label: "Terbaru" },
   { value: "rating", label: "Rating Tertinggi" },
-  { value: "judul", label: "Judul A–Z" },
+  { value: "suka", label: "Paling Disukai" },
 ];
 
 /** Sort UI -> nilai sort katalog kontrak backend. */
-const SERVER_SORT: Record<AkspenNovelSort, AkspenNovelServerSort> = {
-  terbaru: "latest",
+const SERVER_SORT: Record<CatalogSort, AkspenNovelServerSort> = {
   populer: "popular",
-  suka: "likes",
+  diperbarui: "latest",
+  terbaru: "newest",
   rating: "rating",
-  judul: "title",
+  suka: "likes",
 };
 
+interface CatalogFilterOption {
+  key: string;
+  label: string;
+  checked: boolean;
+  onChange: () => void;
+}
+
+/** Satu facet sebagai daftar radio yang bisa dilipat (akordeon,
+ *  satu terbuka sekali waktu), sama FilterBar Novelovia. */
+function CatalogFilterSection({
+  title,
+  name,
+  options,
+  open,
+  onToggle,
+}: {
+  title: string;
+  name: string;
+  options: CatalogFilterOption[];
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const selected = options.filter((o) => o.checked && o.key !== "__all").length;
+  const searchable = options.length > 8;
+  const visible = query.trim()
+    ? options.filter((o) =>
+        o.label.toLowerCase().includes(query.trim().toLowerCase()),
+      )
+    : options;
+  return (
+    <fieldset className="mb-1 min-w-0 break-inside-avoid border-b border-ink/10 pb-1 dark:border-white/10 sm:mb-6 sm:border-b-0 sm:pb-0">
+      <legend className="float-left w-full">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={onToggle}
+          className="flex min-h-[44px] w-full items-center gap-2 rounded-md px-1 text-left text-sm font-semibold text-ink transition-colors hover:text-ice-deep dark:text-white dark:hover:text-ice-bright"
+        >
+          <span className="min-w-0 flex-1 truncate">{title}</span>
+          {selected > 0 && (
+            <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded bg-ice-calm px-1 text-[11px] font-semibold tabular-nums text-white">
+              {selected}
+            </span>
+          )}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={`h-[18px] w-[18px] shrink-0 text-ink/45 transition-transform dark:text-white/45 ${open ? "rotate-180" : ""}`}
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+      </legend>
+      {open && (
+        <div className="clear-both">
+          {searchable && (
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Cari pilihan…"
+              aria-label={`Cari pilihan…: ${title}`}
+              className="aks-input mb-1.5 mt-0 text-sm"
+            />
+          )}
+          <div className="flex flex-col">
+            {visible.map((option) => (
+              <label
+                key={option.key}
+                className={`flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-md px-2 text-sm transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04] ${
+                  option.checked
+                    ? "font-semibold text-ice-deep dark:text-ice-bright"
+                    : "font-medium text-ink/80 dark:text-white/80"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name={name}
+                  checked={option.checked}
+                  onChange={option.onChange}
+                  className="h-[18px] w-[18px] shrink-0 cursor-pointer accent-ice-deep"
+                />
+                <span className="min-w-0">{option.label}</span>
+              </label>
+            ))}
+            {visible.length === 0 && (
+              <p className="aks-meta px-2 py-2">Tidak ada pilihan yang cocok</p>
+            )}
+          </div>
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
 export function AkspenNovelCatalog() {
-  const { user, loading: authLoading } = useAuth();
-  const [tab, setTab] = useState<"semua" | "bookmark">("semua");
+  const { user } = useAuth();
   const [novels, setNovels] = useState<AkspenNovel[] | null>(null);
   const [total, setTotal] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -325,7 +464,8 @@ export function AkspenNovelCatalog() {
   const [filters, setFilters] = useState<CatalogFilters>(EMPTY_FILTERS);
   const [draft, setDraft] = useState<CatalogFilters>(EMPTY_FILTERS);
   const [panelOpen, setPanelOpen] = useState(false);
-  const [sort, setSort] = useState<AkspenNovelSort>("terbaru");
+  const [openSection, setOpenSection] = useState<string | null>(null);
+  const [sort, setSort] = useState<CatalogSort>("populer");
   // Genre yang pernah terlihat: opsi filter tidak menyusut saat
   // katalog sedang terfilter genre itu sendiri.
   const [knownGenres, setKnownGenres] = useState<Map<string, string>>(
@@ -343,10 +483,8 @@ export function AkspenNovelCatalog() {
   }, []);
 
   // Katalog: q/genre/status/tag/sort dikirim ke server
-  // (kontrak), halaman 60. Bookmark: endpoint /bookmarks
-  // (terbaru dulu), filter/sort diterapkan di klien.
+  // (kontrak), halaman 60.
   useEffect(() => {
-    if (tab !== "semua") return;
     let cancelled = false;
     setNovels(null);
     setError(null);
@@ -381,54 +519,20 @@ export function AkspenNovelCatalog() {
     return () => {
       cancelled = true;
     };
-  }, [tab, filters, sort, reloadKey, user?.id]);
-
-  useEffect(() => {
-    if (tab !== "bookmark") return;
-    if (!user && !authLoading) {
-      setNovels([]);
-      setTotal(0);
-      setError("login");
-      return;
-    }
-    if (!user) return;
-    let cancelled = false;
-    setNovels(null);
-    setError(null);
-    fetchAkspenNovelBookmarksPage({ offset: 0 })
-      .then((page) => {
-        if (cancelled) return;
-        setNovels(page.novels);
-        setTotal(page.total);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setNovels([]);
-        setTotal(0);
-        setError(isLoginError(err) ? "login" : "gagal");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [tab, user, authLoading, reloadKey]);
+  }, [filters, sort, reloadKey, user?.id]);
 
   const loadMore = async () => {
     if (!novels || loadingMore || novels.length >= total) return;
     setLoadingMore(true);
     try {
-      const page =
-        tab === "bookmark"
-          ? await fetchAkspenNovelBookmarksPage({
-              offset: novels.length,
-            })
-          : await fetchAkspenNovelsPage({
-              q: filters.q,
-              genre: filters.genre,
-              status: filters.status as AkspenNovel["status"] | "",
-              tag: filters.tag,
-              sort: SERVER_SORT[sort],
-              offset: novels.length,
-            });
+      const page = await fetchAkspenNovelsPage({
+        q: filters.q,
+        genre: filters.genre,
+        status: filters.status as AkspenNovel["status"] | "",
+        tag: filters.tag,
+        sort: SERVER_SORT[sort],
+        offset: novels.length,
+      });
       setNovels((rows) => {
         const seen = new Set((rows ?? []).map((n) => n.id));
         return [
@@ -452,31 +556,11 @@ export function AkspenNovelCatalog() {
     [knownGenres],
   );
 
-  const visible = useMemo(() => {
-    if (tab === "semua") return novels ?? [];
-    const q = filters.q.trim().toLowerCase();
-    const rows = (novels ?? []).filter((novel) => {
-      if (
-        q &&
-        !`${novel.title} ${novel.author.displayName} ${novel.tags.join(" ")}`
-          .toLowerCase()
-          .includes(q)
-      ) {
-        return false;
-      }
-      if (filters.genre && novel.genre !== filters.genre) return false;
-      if (filters.status && novel.status !== filters.status) return false;
-      if (
-        filters.tag &&
-        !novel.tagItems.some((tag) => tag.slug === filters.tag)
-      ) {
-        return false;
-      }
-      return true;
-    });
-    // "terbaru" bookmark = urutan server (terbaru dibookmark).
-    return sort === "terbaru" ? rows : sortAkspenNovels(rows, sort);
-  }, [tab, novels, filters, sort]);
+  const tagLabel = filters.tag
+    ? ((novels ?? [])
+        .flatMap((novel) => novel.tagItems)
+        .find((tag) => tag.slug === filters.tag)?.label ?? filters.tag)
+    : "";
 
   const activePills: { key: keyof CatalogFilters; label: string }[] = [
     ...(filters.q ? [{ key: "q" as const, label: `“${filters.q}”` }] : []),
@@ -493,20 +577,43 @@ export function AkspenNovelCatalog() {
           },
         ]
       : []),
-    ...(filters.tag
-      ? [{ key: "tag" as const, label: `Tag: ${filters.tag}` }]
-      : []),
+    ...(filters.tag ? [{ key: "tag" as const, label: tagLabel }] : []),
   ];
+
+  // Judul menyebut tampilan sebenarnya, sama Jelajahi Novel:
+  // pencarian kata kunci bukan "hasil filter".
+  const filtering = activePills.length > 0 || sort !== "populer";
+  const pageTitle = filters.q
+    ? "Hasil Pencarian"
+    : filtering
+      ? "Hasil Filter"
+      : "Jelajahi Novel";
+
+  // Ringkasan pilihan draft di atas footer Terapkan/Reset.
+  const draftSummary: string[] = [];
+  if (draft.q.trim()) draftSummary.push(`“${draft.q.trim()}”`);
+  if (draft.genre) draftSummary.push(novelGenreLabel(draft.genre));
+  if (draft.status) {
+    draftSummary.push(
+      novelStatusText(draft.status as AkspenNovel["status"]),
+    );
+  }
+  if (draft.tag) draftSummary.push(tagLabel || draft.tag);
+
+  const sectionProps = (name: string) => ({
+    open: openSection === name,
+    onToggle: () => setOpenSection((cur) => (cur === name ? null : name)),
+  });
 
   const filterPanel = (
     <div>
-      <div className="flex items-center justify-between gap-3">
+      <div className="sticky -top-5 z-10 -mx-5 -mt-5 flex items-center justify-between gap-3 bg-white/80 px-5 pb-3 pt-5 backdrop-blur-xl dark:bg-graphite-surface/80 sm:-top-6 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6 [@media(max-height:600px)]:-top-4 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:-mt-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pt-4">
         <h2 className="aks-h2">Filter Novel</h2>
         <button
           type="button"
           onClick={() => setPanelOpen(false)}
           aria-label="Tutup filter"
-          className="aks-icon-btn -mr-2"
+          className="aks-icon-btn"
         >
           <Icon d={ICON.x} />
         </button>
@@ -522,154 +629,161 @@ export function AkspenNovelCatalog() {
         placeholder="Ketik kata kunci…"
         className="aks-input max-w-xl"
       />
-      {genres.length > 0 && (
-        <>
-          <p className="aks-label mt-5">Genre</p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              aria-pressed={!draft.genre}
-              onClick={() => setDraft((d) => ({ ...d, genre: "" }))}
-              className={`aks-pill ${!draft.genre ? "aks-pill-active" : ""}`}
-            >
-              Semua Genre
-            </button>
-            {genres.map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={draft.genre === value}
-                onClick={() => setDraft((d) => ({ ...d, genre: value }))}
-                className={`aks-pill ${draft.genre === value ? "aks-pill-active" : ""}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-      <p className="aks-label mt-5">Status</p>
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        {[
-          { value: "", label: "Semua Status" },
-          { value: "ongoing", label: "Berlanjut" },
-          { value: "completed", label: "Tamat" },
-          { value: "hiatus", label: "Hiatus" },
-        ].map((option) => (
-          <button
-            key={option.value || "semua"}
-            type="button"
-            aria-pressed={draft.status === option.value}
-            onClick={() => setDraft((d) => ({ ...d, status: option.value }))}
-            className={`aks-pill ${draft.status === option.value ? "aks-pill-active" : ""}`}
-          >
-            {option.label}
-          </button>
-        ))}
+      <div className="mt-3 gap-x-8 sm:mt-5 sm:columns-2 lg:columns-3">
+        {genres.length > 0 && (
+          <CatalogFilterSection
+            title="Genre"
+            name="filter-genre"
+            {...sectionProps("filter-genre")}
+            options={[
+              {
+                key: "__all",
+                label: "Semua Genre",
+                checked: !draft.genre,
+                onChange: () => setDraft((d) => ({ ...d, genre: "" })),
+              },
+              ...genres.map(([value, label]) => ({
+                key: value,
+                label,
+                checked: draft.genre === value,
+                onChange: () => setDraft((d) => ({ ...d, genre: value })),
+              })),
+            ]}
+          />
+        )}
+        <CatalogFilterSection
+          title="Status"
+          name="filter-status"
+          {...sectionProps("filter-status")}
+          options={[
+            {
+              key: "__all",
+              label: "Semua Status",
+              checked: !draft.status,
+              onChange: () => setDraft((d) => ({ ...d, status: "" })),
+            },
+            ...(
+              [
+                ["ongoing", "Berlanjut"],
+                ["completed", "Tamat"],
+                ["hiatus", "Hiatus"],
+              ] as const
+            ).map(([value, label]) => ({
+              key: value,
+              label,
+              checked: draft.status === value,
+              onChange: () => setDraft((d) => ({ ...d, status: value })),
+            })),
+          ]}
+        />
       </div>
-      <div className="mt-6 flex items-center justify-end gap-2">
-        <button
-          type="button"
-          onClick={() => setDraft(EMPTY_FILTERS)}
-          className="aks-btn-secondary"
-        >
-          Reset
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setFilters({ ...draft, q: draft.q.trim() });
-            setPanelOpen(false);
-          }}
-          className="aks-btn-primary"
-        >
-          Terapkan
-        </button>
+      <div className="sticky -bottom-5 -mx-5 mt-2 border-t border-ink/10 bg-white/80 px-5 pb-5 pt-4 backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/80 sm:-bottom-6 sm:-mx-6 sm:px-6 sm:pb-6 [@media(max-height:600px)]:-bottom-4 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pb-4">
+        <p className="aks-meta" aria-live="polite">
+          {draftSummary.length > 0
+            ? `${draftSummary.length} filter aktif: ${draftSummary.join(", ")}`
+            : "Belum ada filter aktif"}
+        </p>
+        <div className="mt-3 flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              setDraft({ ...EMPTY_FILTERS, tag: draft.tag })
+            }
+            className="aks-btn-secondary"
+          >
+            Reset
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setFilters({ ...draft, q: draft.q.trim() });
+              setPanelOpen(false);
+            }}
+            className="aks-btn-primary"
+          >
+            Terapkan
+          </button>
+        </div>
       </div>
     </div>
   );
+
+  const gridClassName =
+    "aks-stagger mt-6 grid grid-cols-2 gap-x-4 gap-y-6 min-[480px]:grid-cols-3 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5";
 
   return (
     <div className="pb-4">
       <div className="mt-10">
         <h1 className="aks-page-title flex items-center gap-2.5">
-          <span className="text-ice-calm dark:text-ice">
-            <Icon d={ICON.book} className="h-7 w-7 sm:h-8 sm:w-8" />
-          </span>
-          Novel Member
-        </h1>
-        <p className="aks-page-sub">
-          Novel gratis dari sesama member AKSPEN RUSA. Baca, beri
-          rating, dan semangati penulisnya di komentar.
-        </p>
-      </div>
-
-      <div
-        role="tablist"
-        aria-label="Katalog novel"
-        className="mt-5 inline-flex rounded-full border border-ink/10 bg-white/70 p-1 shadow-card backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70"
-      >
-        {(
-          [
-            { value: "semua", label: "Semua Novel" },
-            { value: "bookmark", label: "Bookmark Saya" },
-          ] as const
-        ).map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            role="tab"
-            aria-selected={tab === option.value}
-            onClick={() => setTab(option.value)}
-            className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-semibold transition active:scale-[0.98] ${
-              tab === option.value
-                ? "bg-ice-calm text-white shadow-card dark:bg-ice-calmDark"
-                : "text-ink/65 hover:text-ink dark:text-white/65 dark:hover:text-white"
-            }`}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-7 w-7 shrink-0 text-ice-calm dark:text-ice sm:h-8 sm:w-8"
           >
-            {option.label}
-          </button>
-        ))}
+            <circle cx="12" cy="12" r="9" />
+            <path d="m15.5 8.5-2 5-5 2 2-5z" />
+          </svg>
+          {pageTitle}
+        </h1>
       </div>
 
-      <div className="mt-4">
-        <div className="sticky top-[4.75rem] z-30 flex items-center gap-2 rounded-full border border-ink/10 bg-white/70 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70 sm:gap-3 sm:p-2">
+      <div className="mt-6">
+        <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => {
               setDraft(filters);
+              setOpenSection(null);
               setPanelOpen(true);
             }}
+            aria-expanded={panelOpen}
             aria-haspopup="dialog"
-            className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition active:scale-[0.97] sm:gap-2 sm:px-4 ${
+            className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg px-4 text-sm font-semibold transition active:scale-[0.98] ${
               activePills.length > 0
-                ? "bg-ice-calm text-white shadow-card hover:bg-ice-calmHover dark:bg-ice-calmDark"
-                : "bg-ice-soft text-ice-deep hover:bg-ice/20 dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25"
+                ? "bg-ice-calm text-white hover:bg-ice-calmHover dark:bg-ice-calmDark"
+                : "border border-ink/15 bg-white text-ink hover:border-ink/35 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/60 dark:hover:text-ice-bright"
             }`}
           >
-            <Icon d={ICON.filter} className="h-[18px] w-[18px]" />
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-[18px] w-[18px]"
+            >
+              <path d="M4 6h16M7 12h10M10 18h4" />
+            </svg>
             Filter
             {activePills.length > 0 && (
-              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white/25 px-1 text-[11px] font-bold tabular-nums text-white">
+              <span className="flex h-5 min-w-5 items-center justify-center rounded bg-white/20 px-1 text-[11px] font-semibold tabular-nums text-white">
                 {activePills.length}
               </span>
             )}
           </button>
-          <p aria-live="polite" className="aks-meta shrink-0 whitespace-nowrap tabular-nums">
+          <p
+            aria-live="polite"
+            className="aks-meta hidden shrink-0 whitespace-nowrap tabular-nums min-[400px]:block"
+          >
             {novels === null
               ? "Memuat…"
-              : tab === "semua"
-                ? `${formatCompactCount(total)} novel`
-                : `${visible.length} novel`}
+              : `${formatCompactCount(total)} novel`}
           </p>
           <label className="ml-auto flex min-w-0 items-center justify-end gap-2 text-sm font-medium text-ink/60 dark:text-white/60">
             <span className="hidden sm:inline">Urutkan</span>
-            <span className="relative inline-flex min-w-0 max-w-[190px] flex-1 sm:flex-none">
+            <span className="relative inline-flex min-w-0">
               <select
                 value={sort}
-                onChange={(e) => setSort(e.target.value as AkspenNovelSort)}
-                aria-label="Urutkan novel"
-                className="min-h-[44px] w-full min-w-0 cursor-pointer appearance-none truncate rounded-full border border-transparent bg-ink/[0.05] py-2 pl-3.5 pr-9 text-sm font-semibold text-ink outline-none transition [background-image:none] hover:bg-ink/[0.08] focus:border-ice-deep focus:ring-2 focus:ring-ice/25 active:scale-[0.98] dark:bg-white/[0.08] dark:text-white dark:hover:bg-white/[0.12] [&>option]:bg-white [&>option]:text-ink dark:[&>option]:bg-graphite-surface dark:[&>option]:text-white"
+                onChange={(e) => setSort(e.target.value as CatalogSort)}
+                aria-label="Urutkan"
+                className="min-h-[44px] w-full min-w-0 cursor-pointer appearance-none truncate rounded-lg border border-ink/15 bg-white py-2 pl-3.5 pr-9 text-sm font-semibold text-ink outline-none transition hover:border-ink/35 focus:border-ice-deep focus:ring-2 focus:ring-ice/25 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/60 [&>option]:bg-white [&>option]:text-ink dark:[&>option]:bg-graphite-surface dark:[&>option]:text-white"
               >
                 {SORT_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -702,7 +816,7 @@ export function AkspenNovelCatalog() {
                 onClick={() =>
                   setFilters((f) => ({ ...f, [pill.key]: "" }))
                 }
-                aria-label={`Hapus filter: ${pill.label}`}
+                aria-label={`Bersihkan: ${pill.label}`}
                 className="aks-fade-in aks-pill max-w-full !bg-ice-soft text-ice-deep hover:!bg-ice/25 dark:!bg-ice/15 dark:text-ice-bright dark:hover:!bg-ice/25"
               >
                 <span className="min-w-0 truncate">{pill.label}</span>
@@ -716,7 +830,7 @@ export function AkspenNovelCatalog() {
               onClick={() => setFilters(EMPTY_FILTERS)}
               className="inline-flex min-h-[44px] items-center rounded-md px-2.5 text-[13px] font-semibold text-ink/60 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/60 dark:hover:text-ice-bright"
             >
-              Hapus Filter
+              Bersihkan
             </button>
           </div>
         )}
@@ -725,11 +839,7 @@ export function AkspenNovelCatalog() {
       {error === "login" ? (
         <LoginGate
           next="/novel"
-          text={
-            tab === "bookmark"
-              ? "Bookmark novelmu tersimpan di akunmu. Masuk dulu buat melihatnya."
-              : "Novel member dibaca sesama member. Masuk dulu buat mulai membaca."
-          }
+          text="Novel member dibaca sesama member. Masuk dulu buat mulai membaca."
         />
       ) : error === "gagal" ? (
         <LoadError
@@ -737,10 +847,7 @@ export function AkspenNovelCatalog() {
           onRetry={() => setReloadKey((k) => k + 1)}
         />
       ) : novels === null ? (
-        <div
-          aria-busy="true"
-          className="mt-6 grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-[repeat(auto-fit,minmax(185px,1fr))] [&>*]:max-w-[340px]"
-        >
+        <div aria-busy="true" className={gridClassName}>
           <span className="sr-only" role="status">
             Memuat novel…
           </span>
@@ -758,43 +865,56 @@ export function AkspenNovelCatalog() {
             </div>
           ))}
         </div>
-      ) : visible.length === 0 ? (
+      ) : novels.length === 0 ? (
         <div className="aks-empty mt-6">
           <p className="aks-empty-title">
-            {activePills.length > 0
-              ? "Novel tidak ditemukan."
-              : tab === "bookmark"
-                ? "Belum ada bookmark."
-                : "Belum ada novel yang terbit."}
+            {filtering
+              ? "Belum ada novel yang cocok dengan filter ini."
+              : "Belum ada novel."}
           </p>
-          <p className="aks-empty-sub">
-            {activePills.length > 0
-              ? "Coba kata kunci lain atau longgarkan filternya."
-              : tab === "bookmark"
-                ? "Tekan Bookmark di halaman novel buat menyimpannya di sini."
-                : "Jadi yang pertama: tulis di Studio Sastra, lalu terbitkan buat sesama member."}
-          </p>
-          {activePills.length > 0 ? (
-            <button
-              type="button"
-              onClick={() => setFilters(EMPTY_FILTERS)}
-              className="aks-btn-secondary mt-4"
-            >
-              Hapus Filter
-            </button>
-          ) : tab === "semua" ? (
-            <Link href="/studio/writer" className="aks-btn-primary mt-4">
-              Buka Studio Sastra
-            </Link>
-          ) : null}
+          {filtering ? (
+            <>
+              <p className="aks-empty-sub">
+                Coba longgarkan filter atau ganti kata kuncinya.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setFilters(EMPTY_FILTERS);
+                  setSort("populer");
+                }}
+                className="aks-btn-secondary mt-4"
+              >
+                Bersihkan filter
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="aks-empty-sub">
+                Jadi yang pertama: tulis di Studio Sastra, lalu terbitkan
+                buat sesama member.
+              </p>
+              <Link href="/studio/writer" className="aks-btn-primary mt-4">
+                Buka Studio Sastra
+              </Link>
+            </>
+          )}
         </div>
       ) : (
         <div
-          key={`${tab}|${JSON.stringify(filters)}|${sort}`}
-          className="aks-stagger mt-6 grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-[repeat(auto-fit,minmax(185px,1fr))] [&>*]:max-w-[340px]"
+          key={`${JSON.stringify(filters)}|${sort}`}
+          className={gridClassName}
         >
-          {visible.map((novel) => (
-            <AkspenNovelCard key={novel.id} novel={novel} />
+          {novels.map((novel, i) => (
+            <AkspenNovelCard
+              key={novel.id}
+              novel={novel}
+              rank={
+                !filters.q && (sort === "populer" || sort === "rating")
+                  ? i + 1
+                  : undefined
+              }
+            />
           ))}
         </div>
       )}
@@ -932,6 +1052,7 @@ function NovelActionBar({
   onChange,
   onDark = false,
   hideBookmarkShare = false,
+  hideRating = false,
 }: {
   novel: AkspenNovel;
   onChange: (patch: Partial<AkspenNovel>) => void;
@@ -939,6 +1060,10 @@ function NovelActionBar({
   onDark?: boolean;
   /** Detail: Bookmark + Bagikan sudah di baris tombol Baca. */
   hideBookmarkShare?: boolean;
+  /** Detail: rating sudah jadi badge header, blok bintang
+   *  Rating pembaca/Beri rating di bawahnya dobel — beri
+   *  rating tetap ada di akhir bab (tanpa prop ini). */
+  hideRating?: boolean;
 }) {
   const { user } = useAuth();
   const { busy, notice, toggleLike, toggleBookmark, rate } =
@@ -1015,6 +1140,7 @@ function NovelActionBar({
         )}
       </div>
 
+      {!hideRating && (
       <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className={`text-sm font-semibold ${onDark ? "text-white/75" : "text-ink/70 dark:text-white/70"}`}>
           {isMine ? "Rating pembaca" : "Beri rating"}
@@ -1059,6 +1185,7 @@ function NovelActionBar({
             : ""}
         </span>
       </div>
+      )}
       {notice && (
         <p role="alert" className="mt-2 text-sm font-semibold text-danger dark:text-danger-bright">
           {notice}
@@ -1580,6 +1707,7 @@ export function AkspenNovelDetailClient({ slug }: { slug: string }) {
               onChange={patchNovel}
               onDark={onDark}
               hideBookmarkShare
+              hideRating
             />
           </div>
         </>
