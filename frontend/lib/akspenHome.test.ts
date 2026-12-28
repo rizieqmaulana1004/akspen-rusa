@@ -149,3 +149,14 @@ test("lib akspen: default tanpa welcome/materi, config dinormalisasi", () => {
     "fetchAkspenHome + adminGet + adminPut (kirim + terima)",
   );
 });
+
+test("section Novel Member: admin menawarkan, Beranda merender card novel", () => {
+  const admin = read("../components/AdminNovelsSections.tsx");
+  assert.ok(admin.includes('novel: "Novel Member"'), "opsi Novel hilang dari Tambah Section");
+  assert.ok(admin.includes("Sumber novel"), "sumber novel hilang dari form section");
+  const beranda = read("../components/BerandaBelajar.tsx");
+  assert.ok(beranda.includes('case "novel":'), "Beranda tidak merender kind novel");
+  assert.ok(beranda.includes("AkspenNovelCard"), "card novel hilang dari Beranda");
+  const api = read("./api.ts");
+  assert.ok(api.includes('"materi", "novel", "badge"'), "kind novel dibuang normalisasi API");
+});

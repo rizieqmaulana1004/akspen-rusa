@@ -32,6 +32,7 @@ import {
   type AkspenHomeConfig,
 } from "@/lib/akspen";
 import { TOOL_OPTIONS } from "@/lib/toolsList";
+import { fetchAkspenNovelsPage } from "@/lib/akspenNovel";
 
 interface AdminNovel {
   slug: string;
@@ -237,6 +238,7 @@ export function AdminNovels() {
 const KIND_LABEL: Record<string, string> = {
   pengumuman: "Pengumuman",
   materi: "Materi",
+  novel: "Novel Member",
   badge: "Jalur Badge",
   tanya_ai: "Tanya AI",
   praktik: "Praktik",
@@ -249,6 +251,8 @@ interface SectionDraft {
   /** materi: "updated" (terbaru) | "manual" (pilihan sendiri) */
   materiSource: string;
   materiSlugs: string[];
+  novelSource: string;
+  novelSlugs: string[];
   toolSlugs: string[];
   itemLimit: number;
   sortOrder: number;
@@ -261,6 +265,8 @@ function draftDariSection(s: HomeSectionConfig): SectionDraft {
     titleId: s.titleId,
     materiSource: s.sourceType === "manual" ? "manual" : "updated",
     materiSlugs: s.kind === "materi" && s.sourceType === "manual" ? [...s.novelSlugs] : [],
+    novelSource: s.sourceType === "manual" ? "manual" : "updated",
+    novelSlugs: s.kind === "novel" && s.sourceType === "manual" ? [...s.novelSlugs] : [],
     toolSlugs: s.kind === "tools" && s.sourceType === "manual" ? [...s.novelSlugs] : [],
     itemLimit: s.itemLimit || 8,
     sortOrder: s.sortOrder,
@@ -274,6 +280,8 @@ function draftBaru(): SectionDraft {
     titleId: "",
     materiSource: "updated",
     materiSlugs: [],
+    novelSource: "updated",
+    novelSlugs: [],
     toolSlugs: [],
     itemLimit: 8,
     sortOrder: 0,
@@ -297,6 +305,12 @@ function payloadDraft(d: SectionDraft): Partial<HomeSectionConfig> {
   if (d.kind === "materi") {
     return { ...base, sourceType: "updated", novelSlugs: [] };
   }
+  if (d.kind === "novel" && d.novelSource === "manual") {
+    return { ...base, sourceType: "manual", novelSlugs: d.novelSlugs };
+  }
+  if (d.kind === "novel") {
+    return { ...base, sourceType: "updated", novelSlugs: [] };
+  }
   if (d.kind === "tools" && d.toolSlugs.length > 0) {
     return { ...base, sourceType: "manual", novelSlugs: d.toolSlugs };
   }
@@ -307,6 +321,9 @@ function ringkasanIsi(s: HomeSectionConfig): string {
   if (s.kind === "materi" && s.sourceType === "manual")
     return `Materi pilihan sendiri · ${s.novelSlugs.length} materi`;
   if (s.kind === "materi") return `Materi terbaru · maks ${s.itemLimit}`;
+  if (s.kind === "novel" && s.sourceType === "manual")
+    return `Novel pilihan sendiri · ${s.novelSlugs.length} novel`;
+  if (s.kind === "novel") return `Novel terbaru · maks ${s.itemLimit}`;
   if (s.kind === "tools" && s.sourceType === "manual")
     return `Tools pilihan · ${s.novelSlugs.length} tools`;
   if (s.kind === "tools") return "Tools bawaan";
@@ -363,11 +380,13 @@ function SectionForm({
   draft,
   setDraft,
   materiPilihan,
+  novelPilihan,
   urutanPlaceholder,
 }: {
   draft: SectionDraft;
   setDraft: (d: SectionDraft) => void;
   materiPilihan: { slug: string; name: string }[] | null;
+  novelPilihan: { slug: string; name: string }[] | null;
   urutanPlaceholder: string;
 }) {
   const set = (patch: Partial<SectionDraft>) => setDraft({ ...draft, ...patch });
@@ -424,6 +443,37 @@ function SectionForm({
         </>
       ) : null}
 
+      {draft.kind === "novel" ? (
+        <>
+          <div>
+            <span className="aks-label">Sumber novel</span>
+            <AdminSelect
+              ariaLabel="Sumber novel"
+              className="mt-1.5"
+              value={draft.novelSource}
+              onChange={(novelSource) => set({ novelSource })}
+              options={[
+                { value: "updated", label: "Novel terbaru" },
+                { value: "manual", label: "Pilihan sendiri" },
+              ]}
+            />
+          </div>
+          {draft.novelSource === "manual" ? (
+            novelPilihan === null ? (
+              <p className="text-sm font-semibold text-ink/60 dark:text-white/60">Memuat daftar novel…</p>
+            ) : (
+              <PilihanCentang
+                label="Novel yang ditampilkan"
+                keterangan="Centang novel terbit yang mau tampil di section ini, urut sesuai centangan."
+                items={novelPilihan}
+                dipilih={draft.novelSlugs}
+                onChange={(novelSlugs) => set({ novelSlugs })}
+              />
+            )
+          ) : null}
+        </>
+      ) : null}
+
       {draft.kind === "tools" ? (
         <PilihanCentang
           label="Tools yang ditampilkan"
@@ -440,10 +490,10 @@ function SectionForm({
         </p>
       ) : null}
 
-      {draft.kind === "materi" || draft.kind === "badge" ? (
+      {draft.kind === "materi" || draft.kind === "novel" || draft.kind === "badge" ? (
         <label className="block">
           <span className="aks-label">
-            {draft.kind === "badge" ? "Jumlah jalur ditampilkan" : "Jumlah materi ditampilkan"}
+            {draft.kind === "badge" ? "Jumlah jalur ditampilkan" : draft.kind === "novel" ? "Jumlah novel ditampilkan" : "Jumlah materi ditampilkan"}
           </span>
           <input
             type="number"
@@ -497,6 +547,7 @@ export function AdminBeranda() {
   const [editId, setEditId] = useState<string | null>(null);
   const [draft, setDraft] = useState<SectionDraft>(draftBaru);
   const [materiPilihan, setMateriPilihan] = useState<{ slug: string; name: string }[] | null>(null);
+  const [novelPilihan, setNovelPilihan] = useState<{ slug: string; name: string }[] | null>(null);
   const [formError, setFormError] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -542,6 +593,23 @@ export function AdminBeranda() {
     };
   }, [draft.kind, draft.materiSource, materiPilihan]);
 
+  // Daftar novel terbit buat pemilih isi, dimuat saat dibutuhkan.
+  useEffect(() => {
+    if (draft.kind !== "novel" || draft.novelSource !== "manual" || novelPilihan !== null) return;
+    let alive = true;
+    fetchAkspenNovelsPage({ sort: "latest", limit: 60 })
+      .then((page) => {
+        if (!alive) return;
+        setNovelPilihan(page.novels.map((n) => ({ slug: n.slug, name: n.title })));
+      })
+      .catch(() => {
+        if (alive) setNovelPilihan([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [draft.kind, draft.novelSource, novelPilihan]);
+
   async function jalan(id: string, fn: () => Promise<void>, gagal: string) {
     setBusy(id);
     setError("");
@@ -559,6 +627,8 @@ export function AdminBeranda() {
     if (!draft.titleId.trim()) return "Judul section wajib diisi.";
     if (draft.kind === "materi" && draft.materiSource === "manual" && draft.materiSlugs.length === 0)
       return "Centang minimal satu materi, atau ganti sumbernya ke Materi terbaru.";
+    if (draft.kind === "novel" && draft.novelSource === "manual" && draft.novelSlugs.length === 0)
+      return "Centang minimal satu novel, atau ganti sumbernya ke Novel terbaru.";
     return "";
   }
 
@@ -748,7 +818,7 @@ export function AdminBeranda() {
             );
           }}
         >
-          <SectionForm draft={draft} setDraft={setDraft} materiPilihan={materiPilihan} urutanPlaceholder="Terakhir" />
+          <SectionForm draft={draft} setDraft={setDraft} materiPilihan={materiPilihan} novelPilihan={novelPilihan} urutanPlaceholder="Terakhir" />
           {formError || error ? <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright">{formError || error}</p> : null}
           <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={busy === "baru"} className={`${btn} bg-ice-calm text-white ring-ice-calm hover:bg-ice-calmHover`}>
@@ -781,7 +851,7 @@ export function AdminBeranda() {
             );
           }}
         >
-          <SectionForm draft={draft} setDraft={setDraft} materiPilihan={materiPilihan} urutanPlaceholder="Urutan" />
+          <SectionForm draft={draft} setDraft={setDraft} materiPilihan={materiPilihan} novelPilihan={novelPilihan} urutanPlaceholder="Urutan" />
           {formError || error ? <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright">{formError || error}</p> : null}
           <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={busy !== ""} className={`${btn} bg-ice-calm text-white ring-ice-calm hover:bg-ice-calmHover`}>

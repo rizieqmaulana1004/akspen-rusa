@@ -9,6 +9,8 @@
 import Link from "@/components/LocaleLink";
 import { useEffect, useState, type ReactNode } from "react";
 import { MateriCard } from "@/components/MateriCard";
+import { AkspenNovelCard } from "@/components/AkspenNovel";
+import { fetchAkspenNovelsPage, type AkspenNovel } from "@/lib/akspenNovel";
 import {
   akspenImageUrl,
   fetchAkspenHome,
@@ -204,6 +206,82 @@ function MateriTerbaru({ title = "Materi Terbaru", limit = 8, slugs = [] }: { ti
   return (
     <section aria-label="Materi Terbaru">
       <Title href="/materi" hrefLabel="Semua Materi">{title}</Title>
+      {body}
+    </section>
+  );
+}
+
+function NovelMember({ title = "Novel Member", limit = 8, slugs = [] }: { title?: string; limit?: number; slugs?: string[] }) {
+  const [novels, setNovels] = useState<AkspenNovel[] | null>(null);
+  const [error, setError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchAkspenNovelsPage({ sort: "latest", limit: 60 })
+      .then((page) => {
+        if (cancelled) return;
+        const tampil = slugs.length > 0
+          ? slugs
+              .map((slug) => page.novels.find((n) => n.slug === slug))
+              .filter((n): n is AkspenNovel => Boolean(n))
+              .slice(0, limit)
+          : page.novels.slice(0, limit);
+        setNovels(tampil);
+      })
+      .catch(() => {
+        if (!cancelled) setError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [limit, slugs.join(","), reloadKey]);
+
+  let body: ReactNode;
+  if (error) {
+    body = (
+      <div role="alert" className="mt-4 flex flex-wrap items-center gap-3">
+        <p className="text-sm text-ink/65 dark:text-white/65">Novel member belum bisa dimuat.</p>
+        <button type="button" className="aks-btn-secondary" onClick={() => { setError(false); setNovels(null); setReloadKey((k) => k + 1); }}>Coba Lagi</button>
+      </div>
+    );
+  } else if (novels === null) {
+    body = (
+      <div role="status" aria-label="Memuat novel member" className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <span key={i} aria-hidden="true" className="block overflow-hidden rounded-2xl border border-ink/10 bg-white dark:border-white/10 dark:bg-graphite-surface">
+            <span className="aks-skeleton block aspect-[2/3] w-full rounded-none" />
+            <span className="block px-3 pb-3 pt-2.5">
+              <span className="aks-skeleton block h-[42px] w-full" />
+              <span className="aks-skeleton mt-1.5 block h-[18px] w-2/3" />
+              <span className="aks-skeleton mt-3 block h-[20px] w-1/2" />
+            </span>
+          </span>
+        ))}
+      </div>
+    );
+  } else if (novels.length === 0) {
+    body = (
+      <p className="mt-4 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">
+        Belum ada novel terbit. Terbitkan karyamu dari Studio Sastra.
+      </p>
+    );
+  } else {
+    body = (
+      <ul className="aks-stagger mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+        {novels.map((novel) => (
+          <li key={novel.id} className="min-w-0">
+            <AkspenNovelCard novel={novel} />
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  return (
+    <section aria-label={title}>
+      <Title href="/novel" hrefLabel="Semua Novel">{title}</Title>
       {body}
     </section>
   );
@@ -412,6 +490,7 @@ export function BerandaBelajar() {
     switch (section.kind) {
       case "pengumuman": return <Pengumuman key={key} title={title} />;
       case "materi": return <MateriTerbaru key={key} title={title} limit={section.itemLimit || 8} slugs={section.sourceType === "manual" ? section.novelSlugs : []} />;
+      case "novel": return <NovelMember key={key} title={title} limit={section.itemLimit || 8} slugs={section.sourceType === "manual" ? section.novelSlugs : []} />;
       case "badge": return <JalurBadge key={key} title={title} limit={section.itemLimit || 4} />;
       case "tanya_ai": return <TanyaAi key={key} title={title} />;
       case "praktik": return <Praktik key={key} title={title} />;
@@ -422,7 +501,7 @@ export function BerandaBelajar() {
   return (
     <div className="w-full space-y-12 py-6 sm:py-10">
       <HeroBelajar />
-      {sections === null ? <><MateriTerbaru key="materi" /><JalurBadge key="badge" /><TanyaAi key="tanya_ai" /><Praktik key="praktik" /><ToolsBelajar key="tools" /></> : (() => {
+      {sections === null ? <><MateriTerbaru key="materi" /><NovelMember key="novel" /><JalurBadge key="badge" /><TanyaAi key="tanya_ai" /><Praktik key="praktik" /><ToolsBelajar key="tools" /></> : (() => {
           // Key stabil per kind (kemunculan pertama = key
           // susunan bawaan, jadi tidak remount); kind ganda
           // dari konfigurasi admin tetap unik.

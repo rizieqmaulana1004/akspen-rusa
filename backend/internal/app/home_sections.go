@@ -17,7 +17,7 @@ import (
 )
 
 var homeSectionKinds = map[string]bool{
-	"materi": true, "badge": true, "tanya_ai": true, "praktik": true, "tools": true, "pengumuman": true,
+	"materi": true, "novel": true, "badge": true, "tanya_ai": true, "praktik": true, "tools": true, "pengumuman": true,
 }
 
 var homeSectionDisplayStyles = map[string]bool{
