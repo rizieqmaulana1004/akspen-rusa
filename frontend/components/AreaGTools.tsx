@@ -4,7 +4,7 @@
 // lib/areaG.ts). Fokus bahasa + kepenulisan/sastra: tanpa
 // budaya, tanpa audio/TTS, tanpa link/embed keluar — atribusi
 // cukup teks. Daftar label ringkas scroll di dalam kotaknya,
-// detail di popup frosted 70% blur (DictionaryPopup), satu
+// detail di popup frosted 90% blur (DictionaryPopup), satu
 // aksi utama per layar, HP/desktop terang/gelap.
 //
 // Parent wiring: AREA_G_TOOL_COMPONENTS memetakan slug ke

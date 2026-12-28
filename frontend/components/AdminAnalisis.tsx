@@ -4,7 +4,7 @@
 // analisis member (bab/dialog/narasi) yang dinilai admin
 // manusia. Baris label+aksi pola AdminList (scroll kotak,
 // search/filter status/sort seragam), klik baris membuka
-// popup detail (AdminSheet: kaca 70% blur, dirty-check):
+// popup detail (AdminSheet: kaca 90% blur, dirty-check):
 // teks member + konteks karya + catatan + hasil AI bila ada,
 // form rubrik skor per aspek (aspek bawaan per jenis dari
 // lib/akspenAnalysisAdmin), kekuatan/masalah/saran, komentar

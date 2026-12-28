@@ -165,7 +165,7 @@ export function NovelActionBar({
               menuPlacement === "up"
                 ? "bottom-[calc(100%+8px)]"
                 : "top-[calc(100%+8px)]"
-            } w-56 max-w-[calc(100vw-32px)] rounded-lg border border-ink/10 bg-white/70 p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/70`}
+            } w-56 max-w-[calc(100vw-32px)] rounded-lg border border-ink/10 bg-white/90 p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/90`}
           >
             {!onDetailPage && (
               <Link

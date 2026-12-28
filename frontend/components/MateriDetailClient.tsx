@@ -8,12 +8,14 @@
 // AntiCopas. Tanpa koin.
 
 import Link from "@/components/LocaleLink";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { MateriComments } from "@/components/MateriComments";
 import { MateriCover } from "@/components/MateriCover";
 import { MateriWatermark } from "@/components/MateriWatermark";
 import { useAkspenMaterial } from "@/components/useAkspenMaterial";
-import { materiTypeLabel } from "@/lib/akspen";
+import { materiTypeLabel, setAkspenMaterialBookmark } from "@/lib/akspen";
+import { useAuth } from "@/lib/auth";
 import {
   MATERI_AUTHOR,
   materiClassificationGroups,
@@ -43,6 +45,29 @@ function ClockIcon({ className = "h-5 w-5" }: { className?: string }) {
   );
 }
 
+function BookmarkIcon({
+  filled,
+  className = "h-5 w-5",
+}: {
+  filled: boolean;
+  className?: string;
+}) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill={filled ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="M6 3h12v18l-6-4.5L6 21z" />
+    </svg>
+  );
+}
+
 function WordsIcon({ className = "h-5 w-5" }: { className?: string }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className={className}>
@@ -53,6 +78,38 @@ function WordsIcon({ className = "h-5 w-5" }: { className?: string }) {
 
 export function MateriDetailClient({ slug }: { slug: string }) {
   const { materi, blocks, loading, error, reload } = useAkspenMaterial(slug);
+  const router = useRouter();
+  const { user, loading: authLoading } = useAuth();
+  // Bookmark materi (000129): null = ikut state server
+  // (bookmarked_by_me), sesudah toggle state lokal yang pegang.
+  const [savedOverride, setSavedOverride] = useState<boolean | null>(null);
+  const [bookmarkBusy, setBookmarkBusy] = useState(false);
+  const [bookmarkNotice, setBookmarkNotice] = useState("");
+  useEffect(() => {
+    setSavedOverride(null);
+    setBookmarkNotice("");
+  }, [slug]);
+  const saved = savedOverride ?? materi?.bookmarked_by_me ?? false;
+
+  const toggleBookmark = async () => {
+    if (!materi || bookmarkBusy || authLoading) return;
+    if (!user) {
+      router.push(`/login?next=${encodeURIComponent(`/materi/${materi.slug}`)}`);
+      return;
+    }
+    const next = !saved;
+    setBookmarkBusy(true);
+    setBookmarkNotice("");
+    setSavedOverride(next);
+    try {
+      setSavedOverride(await setAkspenMaterialBookmark(materi.slug, next));
+    } catch {
+      setSavedOverride(saved);
+      setBookmarkNotice("Bookmark gagal disimpan. Coba lagi ya.");
+    } finally {
+      setBookmarkBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (materi) document.title = `${materi.title} — Materi AKSPEN RUSA`;
@@ -103,19 +160,53 @@ export function MateriDetailClient({ slug }: { slug: string }) {
     },
   ];
 
+  const bookmarkButton = (onDark: boolean) => (
+    <button
+      type="button"
+      aria-pressed={saved}
+      aria-label={saved ? "Tersimpan, lepas bookmark" : "Bookmark materi ini"}
+      title={saved ? "Tersimpan" : "Bookmark"}
+      disabled={bookmarkBusy || authLoading}
+      onClick={() => void toggleBookmark()}
+      className={`inline-flex h-[52px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-sm font-semibold transition disabled:opacity-60 sm:px-5 sm:text-[15px] ${
+        saved
+          ? "border-ice-calm bg-ice-soft text-ice-deep dark:border-ice/60 dark:bg-ice/15 dark:text-ice-bright"
+          : onDark
+            ? "border-white/40 text-white hover:bg-white/10"
+            : "border-ink/15 text-ink/75 hover:border-ice-calm/50 hover:text-ice-deep dark:border-white/20 dark:text-white/75 dark:hover:text-ice-bright"
+      }`}
+    >
+      <BookmarkIcon filled={saved} className="h-5 w-5 shrink-0" />
+      {/* HP sempit: ikon saja (tiga tombol berlabel tidak muat
+          320px); label muncul mulai 480px. */}
+      <span className="hidden min-[480px]:inline">
+        {saved ? "Tersimpan" : "Bookmark"}
+      </span>
+    </button>
+  );
+
   const renderActions = (onDark: boolean) => (
     <div className="min-w-0">
       {blocks.length === 0 ? (
-        <p
-          role="status"
-          className={`mt-5 border-t pt-5 font-reader text-[17px] italic ${
+        <div
+          className={`mt-5 flex items-center gap-3 border-t pt-5 ${
             onDark
-              ? "border-white/15 text-white/75"
-              : "border-ink/10 text-ink/65 dark:border-white/10 dark:text-white/65"
+              ? "border-white/15"
+              : "border-ink/10 dark:border-white/10"
           }`}
         >
-          {"Admin belum mengisi isi materi ini."}
-        </p>
+          <p
+            role="status"
+            className={`min-w-0 flex-1 font-reader text-[17px] italic ${
+              onDark
+                ? "text-white/75"
+                : "text-ink/65 dark:text-white/65"
+            }`}
+          >
+            {"Admin belum mengisi isi materi ini."}
+          </p>
+          {bookmarkButton(onDark)}
+        </div>
       ) : (
         <div className="mt-5 flex w-full items-stretch gap-2 sm:mt-6 sm:gap-2.5">
           <Link
@@ -127,6 +218,7 @@ export function MateriDetailClient({ slug }: { slug: string }) {
               {" →"}
             </span>
           </Link>
+          {bookmarkButton(onDark)}
           <Link
             href={`/materi/${materi.slug}/baca#tes-praktik`}
             className={`aks-btn-secondary h-[52px] shrink-0 whitespace-nowrap px-3 text-sm sm:px-5 sm:text-[15px] ${onDark ? "!border-white/40 !bg-transparent text-white hover:!bg-white/10" : ""}`}
@@ -134,6 +226,16 @@ export function MateriDetailClient({ slug }: { slug: string }) {
             Tes &amp; Praktik
           </Link>
         </div>
+      )}
+      {bookmarkNotice && (
+        <p
+          role="alert"
+          className={`mt-2.5 text-sm font-semibold ${
+            onDark ? "text-white/85" : "text-danger dark:text-danger-bright"
+          }`}
+        >
+          {bookmarkNotice}
+        </p>
       )}
     </div>
   );

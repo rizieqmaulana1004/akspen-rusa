@@ -175,7 +175,7 @@ export function CommentsInbox({
       {markError && (
         <p
           role="alert"
-          className="aks-popover mt-3 rounded-full border border-danger/25 bg-danger-soft/80 px-4 py-2.5 text-sm font-semibold text-danger backdrop-blur dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
+          className="aks-fade-in mt-3 rounded-full border border-danger/25 bg-danger-soft/80 px-4 py-2.5 text-sm font-semibold text-danger backdrop-blur dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
         >
           {s2(
             "commentsMarkReadError",

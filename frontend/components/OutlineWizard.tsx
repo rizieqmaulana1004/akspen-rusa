@@ -116,7 +116,7 @@ export function OutlineWizard({
       }}
     >
       <div
-        className="aks-modal-panel flex max-h-[calc(100dvh-1rem)] w-full max-w-xl flex-col overflow-hidden rounded-[24px] border border-ink/10 bg-white/70 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface sm:max-h-[92dvh] [@media(max-height:600px)]:max-h-[calc(100dvh-1rem)]"
+        className="aks-modal-panel flex max-h-[calc(100dvh-1rem)] w-full max-w-xl flex-col overflow-hidden rounded-[24px] border border-ink/10 bg-white/90 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface/90 sm:max-h-[92dvh] [@media(max-height:600px)]:max-h-[calc(100dvh-1rem)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Sticky header: title + steps never scroll away. */}
@@ -320,7 +320,7 @@ export function OutlineWizard({
             Lewati secondary, Batal ghost. Skip-all / blank outline
             used to be a second full row of exits competing with
             these; they now live behind one small "Cara lain" link. */}
-        <div className="shrink-0 border-t border-ink/[0.08] bg-white px-5 py-3 [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite-surface [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:py-2">
+        <div className="shrink-0 border-t border-ink/[0.08] bg-transparent px-5 py-3 [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))] dark:border-white/10 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:py-2">
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" disabled={busy} onClick={onCancel} className={ghostButton}>
             {t.wrNewPageCancel}

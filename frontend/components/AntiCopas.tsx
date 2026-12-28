@@ -126,7 +126,7 @@ export function AntiCopas() {
           showNotice ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0"
         }`}
       >
-        <p className="max-w-md rounded-full border border-ink/10 bg-white/85 px-4 py-2.5 text-center text-[13px] font-semibold leading-5 text-ink shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/85 dark:text-white">
+        <p className="max-w-md rounded-full border border-ink/10 bg-white/90 px-4 py-2.5 text-center text-[13px] font-semibold leading-5 text-ink shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/90 dark:text-white">
           {PESAN}
         </p>
       </div>

@@ -6,7 +6,7 @@
 // menyentuh toolsList/ToolsRegistry/AdminToolsAi.
 // Aturan: tanpa link/embed keluar di UI member (atribusi
 // teks saja), tanpa fitur suara. Popup memakai
-// DictionaryPopup existing (frosted 70% + blur kuat).
+// DictionaryPopup existing (frosted 90% + blur kuat).
 // Hasil/detail/analisis selalu popup tengah DictionaryPopup/
 // AiResultPopup (scroll internal, klik luar/silang); daftar,
 // input, dan sesi belajar (kuis, anotasi, pilih kosakata)

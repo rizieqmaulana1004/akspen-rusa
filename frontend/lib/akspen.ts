@@ -43,6 +43,8 @@ export interface AkspenMaterial {
   published_at?: string;
   /** Jadwal publish ISO; null/absen = langsung terbit. */
   scheduled_at?: string | null;
+  /** State penonton login (000129); tamu/absen = belum disimpan. */
+  bookmarked_by_me?: boolean;
 }
 
 /** Label jadwal publish bila masih di masa depan, else null. */
@@ -273,6 +275,89 @@ export async function fetchAkspenMaterial(
   return data.material;
 }
 
+/* ---------- bookmark materi (000129) ---------- */
+
+/** Baris ringkas materi tersimpan buat card profil. */
+export interface AkspenMaterialBookmark {
+  id: string;
+  slug: string;
+  title: string;
+  theme: string;
+  type_name: string | null;
+  type_slug: string | null;
+  image_url: string;
+  level: string;
+  bookmarked_at: string;
+}
+
+export interface AkspenMaterialBookmarkPage {
+  materials: AkspenMaterialBookmark[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+function toMaterialBookmark(raw: unknown): AkspenMaterialBookmark | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const slug = typeof r.slug === "string" ? r.slug : "";
+  const title = typeof r.title === "string" ? r.title : "";
+  if (!slug || !title) return null;
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  const strOrNull = (v: unknown) =>
+    typeof v === "string" && v ? v : null;
+  return {
+    id: str(r.id) || slug,
+    slug,
+    title,
+    theme: str(r.theme),
+    type_name: strOrNull(r.type_name),
+    type_slug: strOrNull(r.type_slug),
+    image_url: str(r.image_url),
+    level: str(r.level),
+    bookmarked_at: str(r.bookmarked_at),
+  };
+}
+
+/** Materi tersimpan saya, terbaru disimpan dulu (login member). */
+export async function fetchAkspenMaterialBookmarksPage(
+  params: { limit?: number; offset?: number } = {},
+): Promise<AkspenMaterialBookmarkPage> {
+  const offset = params.offset ?? 0;
+  const query = new URLSearchParams({
+    limit: String(Math.min(params.limit ?? 60, 60)),
+    offset: String(offset),
+  });
+  const data = await authFetch<Record<string, unknown>>(
+    `/api/v1/akspen-materials/bookmarks?${query.toString()}`,
+  );
+  const materials = (Array.isArray(data?.materials) ? data.materials : [])
+    .map(toMaterialBookmark)
+    .filter((m): m is AkspenMaterialBookmark => m !== null);
+  const num = (v: unknown, fallback: number) =>
+    typeof v === "number" && Number.isFinite(v) ? v : fallback;
+  return {
+    materials,
+    total: num(data?.total, materials.length),
+    limit: num(data?.limit, 60),
+    offset: num(data?.offset, offset),
+  };
+}
+
+/** Simpan/lepas materi: POST menambah, DELETE melepas (idempoten). */
+export async function setAkspenMaterialBookmark(
+  slug: string,
+  nextActive: boolean,
+): Promise<boolean> {
+  const data = await authFetch<Record<string, unknown>>(
+    `/api/v1/akspen-materials/${encodeURIComponent(slug)}/bookmark`,
+    { method: nextActive ? "POST" : "DELETE" },
+  );
+  return typeof data?.bookmarked === "boolean"
+    ? data.bookmarked
+    : nextActive;
+}
+
 export async function fetchAkspenHome(): Promise<AkspenHomeConfig> {
   const data = await publicGet<{ config: AkspenHomeConfig }>(
     "/api/v1/akspen-home",
@@ -321,6 +406,7 @@ export type AkspenMaterialInput = Partial<
     | "type"
     | "material_type"
     | "material_type_id"
+    | "bookmarked_by_me"
   >
 >;
 

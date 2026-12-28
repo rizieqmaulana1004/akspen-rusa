@@ -6,7 +6,7 @@
 // membuat pill jadi backdrop-root sekaligus containing block,
 // jadi blur panel di dalamnya cuma mengaburkan isi pill dan
 // teks halaman di belakang panel tembus tajam lewat permukaan
-// 70%. Di body, blur 48px aturan pusat globals benar-benar
+// popup. Di body, blur 64px aturan pusat globals benar-benar
 // mengaburkan halaman. Posisi fixed dihitung dari rect pemicu
 // dan dihitung ulang saat resize/scroll; HP panel melebar
 // inset-x-3 di bawah header supaya tidak pernah keluar layar.
@@ -95,7 +95,7 @@ export function AnchoredPanel({
       aria-label={label}
       onKeyDown={onKeyDown}
       style={style ?? { visibility: "hidden" }}
-      className={`aks-dropdown fixed z-[70] border border-ink/10 bg-white/70 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/70 ${className}`}
+      className={`aks-dropdown fixed z-[70] border border-ink/10 bg-white/90 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/90 ${className}`}
     >
       {children}
     </div>,

@@ -165,7 +165,7 @@ export function ToolFilterBar({
       {open ? (
         <ModalShell label={title} onClose={() => setOpen(false)} closeOnBack frosted panelClassName="max-w-lg">
           <div>
-            <div className="sticky -top-5 z-10 -mx-5 -mt-5 flex items-center justify-between gap-3 bg-transparent px-5 pb-3 pt-5 sm:-top-6 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6">
+            <div className="sticky -top-5 z-10 -mx-5 -mt-5 flex items-center justify-between gap-3 bg-transparent px-5 pb-3 pt-5 backdrop-blur-xl sm:-top-6 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6">
               <h3 className="aks-h2">{title}</h3>
               <button type="button" onClick={() => setOpen(false)} aria-label="Tutup filter" className="aks-icon-btn">
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="h-5 w-5">
@@ -230,7 +230,7 @@ export function ToolFilterBar({
                 />
               ) : null}
             </div>
-            <div className="sticky bottom-0 -mx-5 -mb-5 mt-4 bg-transparent px-5 pb-5 pt-3 sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6">
+            <div className="sticky bottom-0 -mx-5 -mb-5 mt-4 bg-transparent px-5 pb-5 pt-3 backdrop-blur-xl sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6">
               <p className="aks-meta" aria-live="polite">
                 {draftActive > 0
                   ? `${draftActive} filter aktif.`

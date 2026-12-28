@@ -2,11 +2,11 @@
 
 // Public profile (/users/[id]), pivot belajar 2026-12-25:
 // identity, bio, joined date, portofolio belajar (badge jalur
-// materi + pencapaian), Novel Terbit penulis (publish gratis
-// sesama member, 2026-12-28), dan Bookmark Saya di profil
-// sendiri (pindah dari katalog novel). Data:
-// GET /users/{id}/profile (public) + GET /akspen-novels/authors/{id}
-// + GET /akspen-novels/bookmarks (diri sendiri saja).
+// materi + pencapaian), dan Novel Terbit penulis (publish
+// gratis sesama member, 2026-12-28). Bookmark tidak di sini:
+// tinggal di card dropdown profil (AppShell, Rizieq 2026-12-28).
+// Data: GET /users/{id}/profile (public) +
+// GET /akspen-novels/authors/{id}.
 import Link from "@/components/LocaleLink";
 import { PasswordInput } from "@/components/PasswordInput";
 import {
@@ -15,14 +15,7 @@ import { useRouter } from "next/navigation";
 import { ReportButton } from "@/components/ReportButton";
 import { ModalShell } from "@/components/ModalShell";
 import { AchievementsSection } from "@/components/AchievementsSection";
-import {
-  AkspenNovelCard,
-  AuthorNovelsSection,
-} from "@/components/AkspenNovel";
-import {
-  fetchAkspenNovelBookmarksPage,
-  type AkspenNovel,
-} from "@/lib/akspenNovel";
+import { AuthorNovelsSection } from "@/components/AkspenNovel";
 import { FramedAvatar, NameBadges } from "@/components/AchievementBadge";
 import { StateBlock } from "@/components/UiPrimitives";
 import { useAuth } from "@/lib/auth";
@@ -76,130 +69,6 @@ function EmptyNote({ children }: { children: ReactNode }) {
     >
       {typeof children === "string" ? null : children}
     </StateBlock>
-  );
-}
-
-/** Bookmark Saya: novel yang dibookmark pemilik akun, terbaru
- *  dibookmark dulu. Pindah dari tab katalog novel ke profil;
- *  hanya dirender di profil sendiri (endpoint-nya milik sesi
- *  login, bukan data publik penulis). */
-function BookmarkSayaSection() {
-  const [novels, setNovels] = useState<AkspenNovel[] | null>(null);
-  const [total, setTotal] = useState(0);
-  const [failed, setFailed] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    setNovels(null);
-    setFailed(false);
-    fetchAkspenNovelBookmarksPage({ offset: 0 })
-      .then((page) => {
-        if (cancelled) return;
-        setNovels(page.novels);
-        setTotal(page.total);
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [reloadKey]);
-
-  const loadMore = async () => {
-    if (!novels || loadingMore || novels.length >= total) return;
-    setLoadingMore(true);
-    try {
-      const page = await fetchAkspenNovelBookmarksPage({
-        offset: novels.length,
-      });
-      setNovels((rows) => {
-        const seen = new Set((rows ?? []).map((n) => n.id));
-        return [
-          ...(rows ?? []),
-          ...page.novels.filter((n) => !seen.has(n.id)),
-        ];
-      });
-      setTotal(page.total);
-    } catch {
-      setFailed(true);
-    } finally {
-      setLoadingMore(false);
-    }
-  };
-
-  return (
-    <section aria-label="Bookmark Saya" className="mt-10">
-      <h2 className="aks-section-title">Bookmark Saya</h2>
-      <span aria-hidden="true" className="mt-2 block h-[2px] w-14 rounded-full bg-ice" />
-      <p className="mt-2.5 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">
-        Novel member yang kamu simpan buat dibaca lagi.
-      </p>
-      {failed && novels === null ? (
-        <div className="aks-empty mt-5">
-          <p role="alert" className="aks-empty-title">
-            Bookmark belum bisa dimuat.
-          </p>
-          <button
-            type="button"
-            onClick={() => setReloadKey((k) => k + 1)}
-            className="aks-btn-secondary mt-4"
-          >
-            Coba Lagi
-          </button>
-        </div>
-      ) : novels === null ? (
-        <div aria-busy="true" className="mt-5 grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">
-          <span className="sr-only" role="status">
-            Memuat bookmark…
-          </span>
-          {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} aria-hidden="true">
-              <div className="aks-skeleton aspect-[2/3] w-full rounded-2xl" />
-              <div className="aks-skeleton mt-2.5 h-4 w-4/5" />
-            </div>
-          ))}
-        </div>
-      ) : novels.length === 0 ? (
-        <div className="aks-empty mt-5">
-          <p className="aks-empty-title">Belum ada bookmark.</p>
-          <p className="aks-empty-sub">
-            Tekan Bookmark di halaman novel buat menyimpannya di
-            sini.
-          </p>
-          <Link href="/novel" className="aks-btn-primary mt-4">
-            Lihat Katalog Novel
-          </Link>
-        </div>
-      ) : (
-        <>
-          <div className="aks-stagger mt-5 grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">
-            {novels.map((novel) => (
-              <AkspenNovelCard key={novel.id} novel={novel} />
-            ))}
-          </div>
-          {failed && (
-            <p role="alert" className="mt-4 text-sm font-semibold text-danger dark:text-danger-bright">
-              Bookmark lainnya belum bisa dimuat. Coba lagi ya.
-            </p>
-          )}
-          {novels.length < total && (
-            <div className="mt-8 flex justify-center">
-              <button
-                type="button"
-                disabled={loadingMore}
-                onClick={() => void loadMore()}
-                className="aks-btn-secondary min-h-[48px] rounded-full px-6"
-              >
-                {loadingMore ? "Memuat…" : "Muat Novel Lainnya"}
-              </button>
-            </div>
-          )}
-        </>
-      )}
-    </section>
   );
 }
 
@@ -391,7 +260,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               <div
                 role="menu"
                 aria-label={t.moreActions}
-                className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+4px)] z-50 w-56 max-w-[calc(100vw-32px)] rounded-lg border border-ink/10 bg-white/70 p-1.5 text-ink backdrop-blur-xl shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface/70 dark:text-white"
+                className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+4px)] z-50 w-56 max-w-[calc(100vw-32px)] rounded-lg border border-ink/10 bg-white/90 p-1.5 text-ink backdrop-blur-xl shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface/90 dark:text-white"
               >
                 {isSelf ? (
                   <>
@@ -597,8 +466,6 @@ export function PublicProfileClient({ userId }: { userId: string }) {
         authorKey={profile.username || profile.id}
         isSelf={isSelf}
       />
-
-      {isSelf && <BookmarkSayaSection />}
 
       <AchievementsSection isSelf={isSelf} summary={profile.achievements} />
       </div>

@@ -94,6 +94,10 @@ type akspenNovelCard struct {
 	TakedownReason string     `json:"takedown_reason,omitempty"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
+	// BookmarkedAt hanya terisi di GET /akspen-novels/bookmarks
+	// (waktu member menyimpan novel ini), supaya card profil
+	// bisa menggabung bookmark novel+materi urut terbaru.
+	BookmarkedAt *time.Time `json:"bookmarked_at,omitempty"`
 }
 
 type akspenChapterMeta struct {
@@ -1700,6 +1704,42 @@ func (s *server) listMyAkspenBookmarks(w http.ResponseWriter, r *http.Request) {
 	if err := rows.Err(); err != nil {
 		s.serverError(w, err)
 		return
+	}
+	// Waktu disimpan per novel (satu query), buat urutan gabungan
+	// bookmark novel+materi di card profil.
+	if len(novels) > 0 {
+		ids := make([]string, 0, len(novels))
+		for _, n := range novels {
+			ids = append(ids, n.ID)
+		}
+		savedRows, err := s.pool.Query(r.Context(), `
+			SELECT novel_id::text, created_at FROM library_entries
+			 WHERE user_id = $1 AND novel_id = ANY($2::uuid[])`,
+			viewer.ID, ids)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		defer savedRows.Close()
+		savedAt := map[string]time.Time{}
+		for savedRows.Next() {
+			var id string
+			var at time.Time
+			if err := savedRows.Scan(&id, &at); err != nil {
+				s.serverError(w, err)
+				return
+			}
+			savedAt[id] = at
+		}
+		if err := savedRows.Err(); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		for i := range novels {
+			if at, ok := savedAt[novels[i].ID]; ok {
+				novels[i].BookmarkedAt = &at
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"novels": novels, "total": total,

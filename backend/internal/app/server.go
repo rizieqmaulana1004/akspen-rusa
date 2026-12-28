@@ -367,6 +367,16 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.With(s.requireAuth, s.rateLimit("akspen-material-comments-write", 60, time.Hour, userKey)).
 			Delete("/akspen-materials/{slug}/comments/{commentId}", s.deleteAkspenMaterialComment)
 
+		// Bookmark materi (000129): simpan/lepas + daftar saya,
+		// member saja; rute statis bookmarks didahulukan chi
+		// atas {slug} publik di atas.
+		r.With(s.requireAuth, s.rateLimit("akspen-material-bookmarks-read", 300, time.Minute, userKey)).
+			Get("/akspen-materials/bookmarks", s.listMyAkspenMaterialBookmarks)
+		r.With(s.requireAuth, s.rateLimit("akspen-material-bookmark", 120, time.Minute, userKey)).
+			Post("/akspen-materials/{slug}/bookmark", s.bookmarkAkspenMaterial)
+		r.With(s.requireAuth, s.rateLimit("akspen-material-bookmark", 120, time.Minute, userKey)).
+			Delete("/akspen-materials/{slug}/bookmark", s.unbookmarkAkspenMaterial)
+
 		// Novel gratis sesama member (000127): baca bab, publish/
 		// unpublish karya Studio sendiri, like/bookmark/rating,
 		// komentar per bab. Semua gratis, tanpa koin.

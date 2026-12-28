@@ -1469,7 +1469,7 @@ export function SuggestionModePanel({
               onClick={() => setShowLegend(false)}
               className="fixed inset-0 z-40 cursor-default"
             />
-            <div className="aks-popover absolute right-4 top-full z-popover mt-1 w-64 max-w-[calc(100vw-32px)] rounded-[24px] border border-ink/10 bg-white/70 p-3.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur dark:border-white/10 dark:bg-graphite-surface/70">
+            <div className="aks-popover absolute right-4 top-full z-popover mt-1 w-64 max-w-[calc(100vw-32px)] rounded-[24px] border border-ink/10 bg-white/90 p-3.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur dark:border-white/10 dark:bg-graphite-surface/90">
               <p className="aks-kicker">
                 {L("Keterangan", "Legend")}
               </p>
@@ -1491,7 +1491,7 @@ export function SuggestionModePanel({
       )}
 
       {notice && (
-        <p role="status" className="aks-popover mx-4 mt-3 flex items-start gap-2 rounded-[24px] border border-ice-deep/20 bg-ice-soft/70 px-3.5 py-2.5 text-sm font-medium leading-6 text-ice-deep backdrop-blur dark:border-ice/25 dark:bg-ice/10 dark:text-ice-bright">
+        <p role="status" className="aks-fade-in mx-4 mt-3 flex items-start gap-2 rounded-[24px] border border-ice-deep/20 bg-ice-soft/70 px-3.5 py-2.5 text-sm font-medium leading-6 text-ice-deep backdrop-blur dark:border-ice/25 dark:bg-ice/10 dark:text-ice-bright">
           <span className="min-w-0 flex-1">{notice}</span>
           <button
             type="button"
@@ -1504,7 +1504,7 @@ export function SuggestionModePanel({
         </p>
       )}
       {error && (
-        <p role="alert" className="aks-popover mx-4 mt-3 rounded-[24px] border border-danger/25 bg-danger-soft/80 px-3.5 py-2.5 text-sm font-medium leading-6 text-danger backdrop-blur dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">
+        <p role="alert" className="aks-fade-in mx-4 mt-3 rounded-[24px] border border-danger/25 bg-danger-soft/80 px-3.5 py-2.5 text-sm font-medium leading-6 text-danger backdrop-blur dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">
           {error}
           {loadError && (
             <>
@@ -1610,7 +1610,7 @@ export function SuggestionModePanel({
               type="button"
               onPointerDown={(e) => e.preventDefault()}
               onClick={captureSelection}
-              className="aks-popover pointer-events-auto flex min-h-[48px] items-center gap-1.5 rounded-full bg-ice-calm px-5 text-sm font-semibold text-white shadow-[0_12px_32px_-12px_rgba(16,24,40,0.45)] transition active:scale-[0.97] dark:bg-ice dark:text-graphite"
+              className="aks-fade-in pointer-events-auto flex min-h-[48px] items-center gap-1.5 rounded-full bg-ice-calm px-5 text-sm font-semibold text-white shadow-[0_12px_32px_-12px_rgba(16,24,40,0.45)] transition active:scale-[0.97] dark:bg-ice dark:text-graphite"
             >
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><path d="m14 4 6 6-8.5 8.5H5.5V12.5zM12 6l6 6" /></svg>
               {L("Buat saran", "Make suggestion")}
@@ -1629,7 +1629,7 @@ export function SuggestionModePanel({
               <div
                 role="search"
                 aria-label={L("Find teks", "Find text")}
-                className="aks-popover pointer-events-auto flex max-w-[calc(100vw-24px)] items-center gap-1 rounded-full border border-ink/10 bg-white/70 py-1 pl-3.5 pr-1 shadow-[0_12px_32px_-12px_rgba(16,24,40,0.35)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/70"
+                className="aks-popover pointer-events-auto flex max-w-[calc(100vw-24px)] items-center gap-1 rounded-full border border-ink/10 bg-white/90 py-1 pl-3.5 pr-1 shadow-[0_12px_32px_-12px_rgba(16,24,40,0.35)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/90"
               >
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px] shrink-0 text-ink/50 dark:text-white/50"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.8-3.8" /></svg>
                 <input
@@ -1693,7 +1693,7 @@ export function SuggestionModePanel({
             )}
             <nav
               aria-label={L("Navigasi bab", "Chapter navigation")}
-              className="aks-fade-in pointer-events-auto flex max-w-[calc(100vw-24px)] items-center gap-0.5 rounded-full border border-ink/10 bg-white/70 p-1 shadow-[0_12px_32px_-12px_rgba(16,24,40,0.35)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/70"
+              className="aks-popover aks-fade-in pointer-events-auto flex max-w-[calc(100vw-24px)] items-center gap-0.5 rounded-full border border-ink/10 bg-white/90 p-1 shadow-[0_12px_32px_-12px_rgba(16,24,40,0.35)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/90"
             >
               <button
                 type="button"
@@ -1758,7 +1758,7 @@ export function SuggestionModePanel({
           data-open={historyDrawer ? historyOpen : undefined}
           className={
             historyDrawer
-              ? "aks-drawer-panel-right absolute inset-y-2 right-2 z-40 flex w-[min(92vw,400px)] flex-col overflow-hidden rounded-[28px] border border-ink/[0.06] bg-white/70 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70 lg:inset-y-3 lg:right-3 lg:w-[420px]"
+              ? "aks-drawer-panel-right absolute inset-y-2 right-2 z-40 flex w-[min(92vw,400px)] flex-col overflow-hidden rounded-[28px] border border-ink/[0.06] bg-white/90 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/90 lg:inset-y-3 lg:right-3 lg:w-[420px]"
               : "flex max-h-[58dvh] min-h-0 flex-col border-t border-ink/10 dark:border-white/10 lg:max-h-none lg:border-l lg:border-t-0"
           }
         >
@@ -2174,7 +2174,7 @@ export function SuggestionModePanel({
               ? L("Usulkan saran", "Propose a suggestion")
               : L("Pilih tipe kesalahan", "Choose the error type")
           }
-          className="aks-popover fixed z-popover max-h-[calc(100dvh-24px)] w-[320px] max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/70 p-4 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur dark:border-white/10 dark:bg-graphite-surface/70"
+          className="aks-popover fixed z-popover max-h-[calc(100dvh-24px)] w-[320px] max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/90 p-4 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur dark:border-white/10 dark:bg-graphite-surface/90"
           style={{ left: draft.x, top: Math.max(12, draft.y) }}
         >
           <p className={`max-h-16 overflow-y-auto border-l-2 pl-2.5 font-reader text-[15px] italic leading-6 text-ink/75 dark:text-white/75 ${

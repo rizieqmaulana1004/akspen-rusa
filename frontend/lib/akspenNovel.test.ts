@@ -305,3 +305,33 @@ test("klien penilaian admin: GET/PUT/DELETE admin-review", () => {
   assert.match(client, /adminSaveAkspenNovelReview[\s\S]*?method: "PUT"/);
   assert.match(client, /adminDeleteAkspenNovelReview[\s\S]*?method: "DELETE"/);
 });
+
+test("daftar bab detail + sheet reader scroll-in-box, tanpa pagination", () => {
+  const component = readFileSync(
+    new URL("../components/AkspenNovel.tsx", import.meta.url),
+    "utf8",
+  );
+  // Detail: semua bab hasil filter dalam kotak bounded,
+  // judul + cari di luar kotak scroll.
+  assert.match(component, /filteredChapters\.map\(\(chapter\)/);
+  assert.match(
+    component,
+    /max-h-\[min\(440px,62dvh\)\] overflow-y-auto overscroll-contain[^"]*lg:max-h-\[min\(600px,72dvh\)\]/,
+  );
+  assert.doesNotMatch(
+    component,
+    /chapterPage|visibleChapters|paginationWindow|setChapterPage/,
+  );
+  // Sheet reader: panel flex-col tidak ikut scroll, judul +
+  // cari shrink-0 diam di atas, nav daftar bab yang scroll
+  // dan auto-scroll ke bab aktif saat dibuka.
+  assert.match(
+    component,
+    /aria-label="Daftar Bab" className="aks-modal-panel[^"]*flex max-h-\[85dvh\] flex-col overflow-hidden/,
+  );
+  assert.match(
+    component,
+    /<nav ref=\{chapterSheetListRef\} aria-label="Daftar Bab" className="mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain/,
+  );
+  assert.match(component, /querySelector<HTMLElement>\(\s*'\[aria-current="page"\]'/);
+});

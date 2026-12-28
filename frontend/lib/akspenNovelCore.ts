@@ -97,6 +97,8 @@ export interface AkspenNovel {
   mine: boolean;
   publishedAt: string | null;
   updatedAt: string | null;
+  /** Waktu saya menyimpan novel ini; hanya di daftar bookmark. */
+  bookmarkedAt: string | null;
   latestChapterNumber: number | null;
   latestChapterTitle: string | null;
   latestChapterPublishedAt: string | null;
@@ -388,6 +390,7 @@ export function toAkspenNovel(raw: unknown): AkspenNovel | null {
     mine: bool(n.mine, n.is_mine, n.is_owner, n.owned_by_me),
     publishedAt: str(n.published_at, n.publishedAt) || null,
     updatedAt: str(n.updated_at, n.updatedAt, n.last_chapter_at) || null,
+    bookmarkedAt: str(n.bookmarked_at, n.bookmarkedAt) || null,
     latestChapterNumber: nullableNum(
       n.latest_chapter_number, n.latestChapterNumber,
     ),

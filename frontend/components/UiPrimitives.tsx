@@ -207,7 +207,7 @@ export function Drawer({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`aks-drawer-panel ${side === "bottom" ? "aks-sheet-in" : side === "left" ? "aks-slide-left-in" : "aks-slide-right-in"} absolute ${placement} overflow-y-auto overscroll-contain border-ink/10 bg-white/70 p-5 backdrop-blur-xl pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lift outline-none dark:border-white/10 dark:bg-graphite-surface/70 ${panelClassName}`}
+        className={`aks-drawer-panel ${side === "bottom" ? "aks-sheet-in" : side === "left" ? "aks-slide-left-in" : "aks-slide-right-in"} absolute ${placement} overflow-y-auto overscroll-contain border-ink/10 bg-white/90 p-5 backdrop-blur-xl pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lift outline-none dark:border-white/10 dark:bg-graphite-surface/90 ${panelClassName}`}
       >
         <div className="flex items-start justify-between gap-4">
           <h2 className="aks-dialog-title min-w-0">{title}</h2>
@@ -321,7 +321,7 @@ export function Popover({
         <div
           role="dialog"
           aria-label={label}
-          className={`${closing ? "aks-menu-out" : "aks-popover"} aks-panel aks-menu-panel absolute top-[calc(100%+8px)] z-popover p-4 ${
+          className={`aks-popover ${closing ? "aks-menu-out" : ""} aks-panel aks-menu-panel absolute top-[calc(100%+8px)] z-popover p-4 ${
             align === "end" ? "right-0" : "left-0"
           } ${panelClassName}`}
         >

@@ -1,5 +1,5 @@
 // Wilayah A chrome + filter (audit 2026-12-27): permukaan
-// menu/popup 70% + blur kuat terbaca, portal keluar header,
+// menu/popup 90% + blur kuat terbaca, portal keluar header,
 // klik-luar auto-hide, bottom nav label semua tab, index Tools
 // satu tombol Filter popup radio, sort masuk popup tanpa Reset.
 // Run: node --test lib/chromeFilter.test.ts
@@ -11,8 +11,12 @@ import test from "node:test";
 const root = join(import.meta.dirname, "..");
 const read = (p: string) => readFileSync(join(root, p), "utf8");
 
-test("permukaan 70% blur 64 + wash, teks sekunder dinaikkan", () => {
+test("permukaan popup 90% blur 64 + wash, teks sekunder dinaikkan", () => {
   const css = read("app/globals.css");
+  // Popup 90% (Rizieq 2026-12-28); chrome melayang tetap 70%.
+  assert.match(css, /\.aks-dropdown, \.aks-popover[\s\S]*?background-color: rgb\(255 255 255 \/ 0\.9\) !important/);
+  assert.match(css, /background-color: rgb\(24 28 36 \/ 0\.9\) !important/);
+  assert.match(css, /\.aks-glass-chrome \{\s*background-color: rgb\(255 255 255 \/ 0\.7\) !important/);
   assert.match(css, /blur\(64px\) saturate\(1\.6\) brightness\(1\.12\) !important/);
   assert.match(css, /blur\(64px\) saturate\(1\.3\) brightness\(0\.58\) !important/);
   assert.match(css, /\.aks-glass-chrome/);
@@ -39,10 +43,10 @@ test("menu profil + notifikasi portal keluar header, klik luar tutup", () => {
   }
 });
 
-test("backdrop popup lebih gelap + blur, panel tetap 70%", () => {
+test("backdrop popup lebih gelap + blur, panel 90%", () => {
   const shell = read("components/ModalShell.tsx");
   assert.match(shell, /bg-ink\/50 backdrop-blur-lg dark:bg-black\/65/);
-  assert.match(shell, /bg-white\/70 backdrop-blur-2xl/);
+  assert.match(shell, /bg-white\/90 backdrop-blur-2xl/);
 });
 
 test("bottom nav label semua tab, target 52px", () => {

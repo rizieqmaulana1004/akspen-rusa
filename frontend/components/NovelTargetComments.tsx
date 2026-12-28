@@ -261,7 +261,7 @@ function Notice({ text }: { text: string }) {
   return (
     <p
       role="alert"
-      className="aks-popover rounded-[20px] border border-danger/25 bg-danger-soft/80 px-3.5 py-2.5 text-sm font-medium text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
+      className="aks-fade-in rounded-[20px] border border-danger/25 bg-danger-soft/80 px-3.5 py-2.5 text-sm font-medium text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
     >
       {text}
     </p>

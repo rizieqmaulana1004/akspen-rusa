@@ -717,7 +717,7 @@ export function AkspenNovelCatalog() {
 
   const filterPanel = (
     <div>
-      <div className="sticky -top-5 z-10 -mx-5 -mt-5 flex items-center justify-between gap-3 bg-white/70 px-5 pb-3 pt-5 backdrop-blur-xl dark:bg-graphite-surface/70 sm:-top-6 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6 [@media(max-height:600px)]:-top-4 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:-mt-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pt-4">
+      <div className="sticky -top-5 z-10 -mx-5 -mt-5 flex items-center justify-between gap-3 bg-transparent px-5 pb-3 pt-5 backdrop-blur-xl dark:bg-transparent sm:-top-6 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6 [@media(max-height:600px)]:-top-4 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:-mt-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pt-4">
         <h2 className="aks-h2">Filter Novel</h2>
         <button
           type="button"
@@ -806,7 +806,7 @@ export function AkspenNovelCatalog() {
           ]}
         />
       </div>
-      <div className="sticky -bottom-5 -mx-5 mt-2 border-t border-ink/10 bg-white/70 px-5 pb-5 pt-4 backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/70 sm:-bottom-6 sm:-mx-6 sm:px-6 sm:pb-6 [@media(max-height:600px)]:-bottom-4 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pb-4">
+      <div className="sticky -bottom-5 -mx-5 mt-2 border-t border-ink/10 bg-transparent px-5 pb-5 pt-4 backdrop-blur-xl dark:border-white/10 dark:bg-transparent sm:-bottom-6 sm:-mx-6 sm:px-6 sm:pb-6 [@media(max-height:600px)]:-bottom-4 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pb-4">
         <p className="aks-meta" aria-live="polite">
           {draftSummary.length > 0
             ? `${draftSummary.length} filter aktif: ${draftSummary.join(", ")}`
@@ -1522,7 +1522,7 @@ export function AkspenNovelComments({
                   <div
                     role="menu"
                     aria-label="Aksi komentar"
-                    className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+4px)] z-30 w-44 max-w-[calc(100vw-32px)] rounded-2xl border border-ink/10 bg-white/70 p-1.5 shadow-lift backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/70"
+                    className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+4px)] z-30 w-44 max-w-[calc(100vw-32px)] rounded-2xl border border-ink/10 bg-white/90 p-1.5 shadow-lift backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/90"
                   >
                     <button
                       type="button"
@@ -1814,21 +1814,15 @@ export function AkspenNovelDetailClient({ slug }: { slug: string }) {
   const [reloadKey, setReloadKey] = useState(0);
   const [chapterQuery, setChapterQuery] = useState("");
   const [descOpen, setDescOpen] = useState(false);
-  // Daftar bab ala Novelovia: 10/halaman HP, 20 desktop,
-  // pagination tengah di bawah.
-  const [chapterPage, setChapterPage] = useState(1);
-  const [isDesktop, setIsDesktop] = useState(false);
+  // Daftar bab ala Novelovia: semua bab hasil filter tampil,
+  // scroll di dalam kotaknya (bounded), tanpa pagination.
+  const chapterListRef = useRef<HTMLDivElement | null>(null);
   const [backdropFailed, setBackdropFailed] = useState<string | null>(null);
 
+  // Cari bab / ganti novel: kotak daftar bab balik ke atas,
+  // jangan tertinggal di posisi scroll hasil filter lama.
   useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1024px)");
-    const apply = () => setIsDesktop(mq.matches);
-    apply();
-    mq.addEventListener("change", apply);
-    return () => mq.removeEventListener("change", apply);
-  }, []);
-  useEffect(() => {
-    setChapterPage(1);
+    if (chapterListRef.current) chapterListRef.current.scrollTop = 0;
   }, [slug, chapterQuery]);
 
   useEffect(() => {
@@ -1900,16 +1894,6 @@ export function AkspenNovelDetailClient({ slug }: { slug: string }) {
     formatChapterTitle(chapter.label, chapter.number, chapter.title)
       .toLowerCase()
       .includes(chapterQuery.trim().toLowerCase()),
-  );
-  const chapterPageSize = isDesktop ? 20 : 10;
-  const chapterPages = Math.max(
-    1,
-    Math.ceil(filteredChapters.length / chapterPageSize),
-  );
-  const currentChapterPage = Math.min(chapterPage, chapterPages);
-  const visibleChapters = filteredChapters.slice(
-    (currentChapterPage - 1) * chapterPageSize,
-    currentChapterPage * chapterPageSize,
   );
   // Backdrop header = cover novel itu sendiri diblur +
   // digelapkan (layout Novelovia); cover kosong/rusak jatuh ke
@@ -2195,168 +2179,102 @@ export function AkspenNovelDetailClient({ slug }: { slug: string }) {
           ) : filteredChapters.length === 0 ? (
             <p className="aks-meta mt-4">Tidak ada bab yang cocok.</p>
           ) : (
-            <>
-              <div className="mt-4">
-                {[
-                  visibleChapters.slice(0, 10),
-                  visibleChapters.slice(10, 20),
-                ].map((half, halfIndex) =>
-                  half.length === 0 ? null : (
-                    <table
-                      key={halfIndex}
-                      className={`w-full table-fixed border-t border-ink/10 dark:border-white/10 ${halfIndex === 1 ? "hidden lg:table" : ""}`}
-                    >
-                      <colgroup>
-                        <col />
-                        <col className="w-[84px] min-[480px]:w-[132px]" />
-                        <col className="w-7" />
-                      </colgroup>
-                      <tbody>
-                        {half.map((chapter) => (
-                          <tr
-                            key={chapter.id}
-                            onClick={(e) => {
-                              if (
-                                !chapter.published ||
-                                previewStatus ||
-                                (e.target as HTMLElement).closest("a")
-                              ) {
-                                return;
-                              }
-                              router.push(
-                                `/novel/${encodeURIComponent(slug)}/chapter/${chapter.number}`,
-                              );
-                            }}
-                            className={`group border-b border-ink/[0.07] transition-colors dark:border-white/[0.07] ${
-                              chapter.published && !previewStatus
-                                ? "cursor-pointer hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
-                                : ""
-                            }`}
-                          >
-                            <td className="px-2 py-3">
-                              {chapter.published && !previewStatus ? (
-                                <Link
-                                  href={`/novel/${encodeURIComponent(slug)}/chapter/${chapter.number}`}
-                                  className="block truncate text-[15px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright"
-                                >
-                                  {formatChapterTitle(
-                                    chapter.label,
-                                    chapter.number,
-                                    chapter.title,
-                                  )}
-                                </Link>
-                              ) : (
-                                <span className="block truncate text-[15px] font-semibold leading-snug text-ink dark:text-white">
-                                  {formatChapterTitle(
-                                    chapter.label,
-                                    chapter.number,
-                                    chapter.title,
-                                  )}
-                                </span>
-                              )}
-                              <span className="aks-meta mt-0.5 block truncate tabular-nums">
-                                {[
-                                  chapter.wordCount
-                                    ? `${formatCompactCount(chapter.wordCount)} kata`
-                                    : "",
-                                  chapter.commentsCount
-                                    ? `${formatCompactCount(chapter.commentsCount)} komentar`
-                                    : "",
-                                  dateText(
-                                    chapter.publishedAt ?? chapter.updatedAt,
-                                  ),
-                                ]
-                                  .filter(Boolean)
-                                  .join(" · ")}
-                              </span>
-                            </td>
-                            <td className="px-1 py-3 text-right">
-                              {chapter.published ? (
-                                <span className="aks-badge bg-ink/[0.05] text-ink/55 dark:bg-white/[0.07] dark:text-white/55">
-                                  Gratis
-                                </span>
-                              ) : (
-                                <span className="aks-badge bg-ink/[0.05] text-ink/55 dark:bg-white/[0.07] dark:text-white/55">
-                                  Belum Terbit
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-3 pr-2 text-right">
-                              <span
-                                aria-hidden="true"
-                                className="inline-block font-semibold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright"
-                              >
-                                {"→"}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  ),
-                )}
-              </div>
-              {chapterPages > 1 && (
-                <nav
-                  aria-label="Daftar bab"
-                  className="mt-4 flex flex-wrap items-center justify-center gap-1"
-                >
-                  {(
-                    [
-                      { label: "«", aria: "Halaman pertama", page: 1, disabled: currentChapterPage <= 1, edge: true },
-                      { label: "‹", aria: "Halaman sebelumnya", page: currentChapterPage - 1, disabled: currentChapterPage <= 1, edge: false },
-                    ] as const
-                  ).map((btn) => (
-                    <button
-                      key={btn.label}
-                      type="button"
-                      aria-label={btn.aria}
-                      disabled={btn.disabled}
-                      onClick={() => setChapterPage(btn.page)}
-                      className={`${btn.edge ? "hidden min-[480px]:flex" : "flex"} min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-2 text-sm font-semibold tabular-nums text-ink/70 transition hover:bg-ink/[0.04] disabled:opacity-35 dark:text-white/70 dark:hover:bg-white/[0.06]`}
-                    >
-                      {btn.label}
-                    </button>
-                  ))}
-                  {paginationWindow(currentChapterPage, chapterPages).map(
-                    (n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        aria-current={
-                          n === currentChapterPage ? "page" : undefined
+            <div
+              ref={chapterListRef}
+              tabIndex={0}
+              role="region"
+              aria-label="Daftar bab, gulir di dalam kotak untuk melihat semua bab"
+              className="mt-4 max-h-[min(440px,62dvh)] overflow-y-auto overscroll-contain pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice lg:max-h-[min(600px,72dvh)]"
+            >
+              <table className="w-full table-fixed border-t border-ink/10 dark:border-white/10">
+                <colgroup>
+                  <col />
+                  <col className="w-[84px] min-[480px]:w-[132px]" />
+                  <col className="w-7" />
+                </colgroup>
+                <tbody>
+                  {filteredChapters.map((chapter) => (
+                    <tr
+                      key={chapter.id}
+                      onClick={(e) => {
+                        if (
+                          !chapter.published ||
+                          previewStatus ||
+                          (e.target as HTMLElement).closest("a")
+                        ) {
+                          return;
                         }
-                        onClick={() => setChapterPage(n)}
-                        className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-2 text-sm font-semibold tabular-nums transition ${
-                          n === currentChapterPage
-                            ? "bg-ice-calm text-white"
-                            : "text-ink/70 hover:bg-ink/[0.04] dark:text-white/70 dark:hover:bg-white/[0.06]"
-                        }`}
-                      >
-                        {n}
-                      </button>
-                    ),
-                  )}
-                  {(
-                    [
-                      { label: "›", aria: "Halaman berikutnya", page: currentChapterPage + 1, disabled: currentChapterPage >= chapterPages, edge: false },
-                      { label: "»", aria: "Halaman terakhir", page: chapterPages, disabled: currentChapterPage >= chapterPages, edge: true },
-                    ] as const
-                  ).map((btn) => (
-                    <button
-                      key={btn.label}
-                      type="button"
-                      aria-label={btn.aria}
-                      disabled={btn.disabled}
-                      onClick={() => setChapterPage(btn.page)}
-                      className={`${btn.edge ? "hidden min-[480px]:flex" : "flex"} min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-2 text-sm font-semibold tabular-nums text-ink/70 transition hover:bg-ink/[0.04] disabled:opacity-35 dark:text-white/70 dark:hover:bg-white/[0.06]`}
+                        router.push(
+                          `/novel/${encodeURIComponent(slug)}/chapter/${chapter.number}`,
+                        );
+                      }}
+                      className={`group border-b border-ink/[0.07] transition-colors dark:border-white/[0.07] ${
+                        chapter.published && !previewStatus
+                          ? "cursor-pointer hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
+                          : ""
+                      }`}
                     >
-                      {btn.label}
-                    </button>
+                      <td className="px-2 py-3">
+                        {chapter.published && !previewStatus ? (
+                          <Link
+                            href={`/novel/${encodeURIComponent(slug)}/chapter/${chapter.number}`}
+                            className="block truncate text-[15px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright"
+                          >
+                            {formatChapterTitle(
+                              chapter.label,
+                              chapter.number,
+                              chapter.title,
+                            )}
+                          </Link>
+                        ) : (
+                          <span className="block truncate text-[15px] font-semibold leading-snug text-ink dark:text-white">
+                            {formatChapterTitle(
+                              chapter.label,
+                              chapter.number,
+                              chapter.title,
+                            )}
+                          </span>
+                        )}
+                        <span className="aks-meta mt-0.5 block truncate tabular-nums">
+                          {[
+                            chapter.wordCount
+                              ? `${formatCompactCount(chapter.wordCount)} kata`
+                              : "",
+                            chapter.commentsCount
+                              ? `${formatCompactCount(chapter.commentsCount)} komentar`
+                              : "",
+                            dateText(
+                              chapter.publishedAt ?? chapter.updatedAt,
+                            ),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      </td>
+                      <td className="px-1 py-3 text-right">
+                        {chapter.published ? (
+                          <span className="aks-badge bg-ink/[0.05] text-ink/55 dark:bg-white/[0.07] dark:text-white/55">
+                            Gratis
+                          </span>
+                        ) : (
+                          <span className="aks-badge bg-ink/[0.05] text-ink/55 dark:bg-white/[0.07] dark:text-white/55">
+                            Belum Terbit
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 pr-2 text-right">
+                        <span
+                          aria-hidden="true"
+                          className="inline-block font-semibold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright"
+                        >
+                          {"→"}
+                        </span>
+                      </td>
+                    </tr>
                   ))}
-                </nav>
-              )}
-            </>
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
       </div>
@@ -2369,14 +2287,6 @@ export function AkspenNovelDetailClient({ slug }: { slug: string }) {
   );
 }
 
-/** Jendela nomor halaman pagination (maks 7, elipsis tidak
- *  dipakai: geser jendela mengikuti halaman aktif). */
-function paginationWindow(current: number, pages: number): number[] {
-  const size = Math.min(7, pages);
-  let start = Math.max(1, current - 3);
-  start = Math.min(start, pages - size + 1);
-  return Array.from({ length: size }, (_, i) => start + i);
-}
 
 /** Bookmark (tombol lebar samping Baca) + Bagikan (ikon tepi
  *  kanan) baris tombol detail, layout Novelovia. */
@@ -2478,6 +2388,7 @@ export function AkspenNovelReaderClient({
   const [chapterSheetOpen, setChapterSheetOpen] = useState(false);
   const [chapterQuery, setChapterQuery] = useState("");
   const [chapterList, setChapterList] = useState<AkspenNovelChapterMeta[]>([]);
+  const chapterSheetListRef = useRef<HTMLElement | null>(null);
   const [scrollPercent, setScrollPercent] = useState(0);
   const [barVisible, setBarVisible] = useState(true);
 
@@ -2514,6 +2425,28 @@ export function AkspenNovelReaderClient({
       .catch(() => { if (!cancelled) setChapterList([]); });
     return () => { cancelled = true; };
   }, [slug]);
+
+  // Sheet Daftar Bab dibuka: daftarnya (kotak scroll sendiri,
+  // judul + cari diam di atas) langsung digeser ke bab aktif
+  // di tengah kotak. Hanya saat buka / daftar baru termuat,
+  // bukan saat user mengetik pencarian.
+  useEffect(() => {
+    if (!chapterSheetOpen) return;
+    const frame = requestAnimationFrame(() => {
+      const list = chapterSheetListRef.current;
+      const active = list?.querySelector<HTMLElement>(
+        '[aria-current="page"]',
+      );
+      if (!list || !active) return;
+      const listRect = list.getBoundingClientRect();
+      const activeRect = active.getBoundingClientRect();
+      list.scrollTop +=
+        activeRect.top -
+        listRect.top -
+        (list.clientHeight - activeRect.height) / 2;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [chapterSheetOpen, chapterList, number]);
 
   useEffect(() => {
     let cancelled = false;
@@ -2780,16 +2713,16 @@ export function AkspenNovelReaderClient({
       {chapterSheetOpen && createPortal(
         <>
           <div aria-hidden="true" className="aks-fade-in fixed inset-0 z-[70] bg-ink/45 dark:bg-black/65" onClick={() => setChapterSheetOpen(false)} />
-          <div role="dialog" aria-modal="true" aria-label="Daftar Bab" className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-lg border-t border-ink/10 bg-white/70 p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/70 sm:mx-auto sm:w-full sm:max-w-md sm:rounded-lg sm:border">
-            <div className="flex items-start justify-between gap-3">
+          <div role="dialog" aria-modal="true" aria-label="Daftar Bab" className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] flex max-h-[85dvh] flex-col overflow-hidden rounded-t-lg border-t border-ink/10 bg-white/90 p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/90 sm:mx-auto sm:w-full sm:max-w-md sm:rounded-lg sm:border">
+            <div className="flex shrink-0 items-start justify-between gap-3">
               <h2 className="aks-h2">Daftar Bab</h2>
               <button type="button" aria-label="Tutup daftar bab" autoFocus onClick={() => setChapterSheetOpen(false)} className="aks-icon-btn shrink-0 text-lg">×</button>
             </div>
-            {chapterList.length === 0 && <p className="aks-empty-sub py-3">Belum ada bab terbit.</p>}
+            {chapterList.length === 0 && <p className="aks-empty-sub shrink-0 py-3">Belum ada bab terbit.</p>}
             {chapterList.length > 20 && (
-              <input value={chapterQuery} onChange={(e) => setChapterQuery(e.target.value)} placeholder="Cari nomor atau judul bab…" aria-label="Cari nomor atau judul bab" className="aks-input mt-3" />
+              <input value={chapterQuery} onChange={(e) => setChapterQuery(e.target.value)} placeholder="Cari nomor atau judul bab…" aria-label="Cari nomor atau judul bab" className="aks-input mt-3 shrink-0" />
             )}
-            <nav aria-label="Daftar Bab" className="mt-2">
+            <nav ref={chapterSheetListRef} aria-label="Daftar Bab" className="mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
               {chapterList.filter((c) => { const q = chapterQuery.trim().toLowerCase(); return !q || String(c.number).includes(q) || formatChapterTitle(c.label, c.number, c.title).toLowerCase().includes(q); }).map((c) => (
                 <Link key={c.number} href={`/novel/${encodeURIComponent(slug)}/chapter/${c.number}`} aria-current={c.number === number ? "page" : undefined} onClick={() => setChapterSheetOpen(false)}
                   className={`flex min-h-[44px] items-center justify-between gap-3 rounded-md px-3 py-2 text-sm transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04] ${c.number === number ? "font-semibold text-ice-deep dark:text-ice-bright" : "font-medium text-ink/80 dark:text-white/80"}`}>
@@ -2804,7 +2737,7 @@ export function AkspenNovelReaderClient({
       {comfortOpen && createPortal(
         <>
           <div aria-hidden="true" className="aks-fade-in fixed inset-0 z-[70] bg-ink/45 dark:bg-black/65" onClick={() => setComfortOpen(false)} />
-          <div role="dialog" aria-modal="true" aria-label="Kenyamanan membaca" className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-lg border-t border-ink/10 bg-white/70 p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/70 sm:mx-auto sm:w-full sm:max-w-md sm:rounded-lg sm:border">
+          <div role="dialog" aria-modal="true" aria-label="Kenyamanan membaca" className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-lg border-t border-ink/10 bg-white/90 p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/90 sm:mx-auto sm:w-full sm:max-w-md sm:rounded-lg sm:border">
             <div className="flex items-start justify-between gap-3">
               <h2 className="aks-h2">Kenyamanan membaca</h2>
               <button type="button" aria-label="Tutup kenyamanan membaca" autoFocus onClick={() => setComfortOpen(false)} className="aks-icon-btn shrink-0 text-lg">×</button>

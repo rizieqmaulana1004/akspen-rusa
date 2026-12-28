@@ -707,7 +707,7 @@
      aks-card-pad for content. Backdrops dim with ink/45 (dark
      black/60) — the same dim as ModalShell. */
   .aks-panel {
-    @apply rounded-lg border border-ink/10 bg-white shadow-lift dark:border-white/10 dark:bg-graphite-surface;
+    @apply rounded-lg border border-ink/10 bg-white/90 shadow-lift dark:border-white/10 dark:bg-graphite-surface/90;
   }
   .aks-backdrop {
     @apply fixed inset-0 bg-ink/50 backdrop-blur-lg dark:bg-black/65;
@@ -1411,7 +1411,9 @@
     }
   }
   /* SEMUA modal / dropdown / popover / menu / drawer / sheet:
-     permukaan 70% + blur (Rizieq, 2026-12-26 — menu editor
+     permukaan 90% + blur (Rizieq, 2026-12-28 — popup 70%
+     tidak kelihatan isinya; sebelumnya 70% sejak 2026-12-26,
+     menu editor
      tembus terbaca teks di belakangnya). Satu aturan pusat
      !important supaya tidak ada permukaan yang lolos dengan
      /85 /90 /95 /98 sendiri-sendiri, dan blur-nya tidak
@@ -1421,7 +1423,8 @@
      blur dinaikkan ke 64px + brightness wash — terang
      dicerahkan, gelap digelapkan — supaya isi di belakang
      jadi bidang rata, bukan bayangan huruf. Opacity permukaan
-     tetap 70% sesuai keputusan Rizieq. Panel yang hidup di
+     sekarang 90% (Rizieq, 2026-12-28; popup promosi gambar
+     pengecualian, tetap seperti awal). Panel yang hidup di
      dalam header pill WAJIB portal keluar (AnchoredPanel):
      backdrop-filter header adalah backdrop-root, blur panel
      di dalamnya cuma mengaburkan isi pill, bukan halaman.
@@ -1430,7 +1433,7 @@
   .aks-dropdown, .aks-popover, .aks-modal-panel:not(.aks-modal-bare),
   .aks-drawer-panel, .aks-drawer-panel-right,
   [role="menu"], [role="listbox"] {
-    background-color: rgb(255 255 255 / 0.7) !important;
+    background-color: rgb(255 255 255 / 0.9) !important;
     -webkit-backdrop-filter: blur(64px) saturate(1.6) brightness(1.12) !important;
     backdrop-filter: blur(64px) saturate(1.6) brightness(1.12) !important;
   }
@@ -1438,11 +1441,11 @@
   .dark .aks-modal-panel:not(.aks-modal-bare),
   .dark .aks-drawer-panel, .dark .aks-drawer-panel-right,
   .dark [role="menu"], .dark [role="listbox"] {
-    background-color: rgb(24 28 36 / 0.7) !important;
+    background-color: rgb(24 28 36 / 0.9) !important;
     -webkit-backdrop-filter: blur(64px) saturate(1.3) brightness(0.58) !important;
     backdrop-filter: blur(64px) saturate(1.3) brightness(0.58) !important;
   }
-  /* Teks sekunder di permukaan 70%: ink/35–60 di atas kaca
+  /* Teks sekunder di permukaan popup 90%: ink/35–60 di atas kaca
      tembus kontrasnya jatuh di bawah ambang baca (audit
      2026-12-27). Di dalam panel/menu/popup saja, teks redup
      dinaikkan ke ink/80 (gelap: white/82); di halaman biasa
@@ -1540,7 +1543,8 @@
     color: rgb(255 255 255 / 0.62) !important;
   }
   /* Chrome melayang yang bukan menu/modal (pill header, bottom
-     nav, bar Filter): permukaan sama 70%, blur 40px + wash
+     nav, bar Filter): TETAP 70% (bukan popup; keputusan popup
+     90% 2026-12-28 tidak menyentuh chrome), blur 40px + wash
      supaya teks halaman yang lewat di bawahnya tidak terbaca
      bentuknya (audit 2026-12-27). */
   .aks-glass-chrome {

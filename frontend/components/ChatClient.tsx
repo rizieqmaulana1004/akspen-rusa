@@ -1180,7 +1180,7 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
                   {menuOpen && (
                     <div
                       role="menu"
-                      className="aks-dropdown absolute right-0 top-full z-20 mt-1 w-52 max-w-[calc(100vw-2rem)] rounded-lg border border-ink/10 bg-white/70 p-1.5 shadow-lg backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/70"
+                      className="aks-dropdown absolute right-0 top-full z-20 mt-1 w-52 max-w-[calc(100vw-2rem)] rounded-lg border border-ink/10 bg-white/90 p-1.5 shadow-lg backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/90"
                     >
                       {canToggleStatus && (
                         <button

@@ -54,6 +54,10 @@ type akspenMaterial struct {
 	// langsung terbit). Publik hanya melihat materi yang
 	// scheduled_at-nya null atau sudah lewat.
 	ScheduledAt *time.Time `json:"scheduled_at"`
+	// BookmarkedByMe: state penonton login (000129), hanya
+	// terisi di daftar/detail publik (optionalAuth); tamu dan
+	// respons admin selalu false.
+	BookmarkedByMe bool `json:"bookmarked_by_me"`
 }
 
 // akspenMaterialCols mengandaikan alias m = akspen_materials dan
@@ -149,6 +153,10 @@ func (s *server) listAkspenMaterials(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	if err := s.markAkspenMaterialBookmarks(r, materials); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	types, err := queryAkspenMaterialTypes(r.Context(), s.pool, true)
 	if err != nil {
 		s.serverError(w, err)
@@ -183,7 +191,12 @@ func (s *server) getAkspenMaterial(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"material": m})
+	one := []akspenMaterial{m}
+	if err := s.markAkspenMaterialBookmarks(r, one); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"material": one[0]})
 }
 
 type akspenMaterialBody struct {

@@ -41,7 +41,18 @@ import { LegalLinks } from "@/components/LegalPage";
 import { FramedAvatar, NameBadges } from "@/components/AchievementBadge";
 import { PendingLink } from "@/components/PendingLink";
 import { fetchMe, isAdminRole, resolveCoverUrl } from "@/lib/api";
-import { fetchMateriAccess } from "@/lib/akspen";
+import {
+  akspenImageUrl,
+  fetchAkspenMaterialBookmarksPage,
+  fetchMateriAccess,
+} from "@/lib/akspen";
+import { fetchAkspenNovelBookmarksPage } from "@/lib/akspenNovel";
+import {
+  materialBookmarkItem,
+  mergeAkspenBookmarks,
+  novelBookmarkItem,
+  type AkspenBookmarkItem,
+} from "@/lib/akspenBookmarks";
 import { variantImageSrc, variantSrcSet } from "@/lib/optimizedImage";
 import { useAuth } from "@/lib/auth";
 import { shouldShowMobileBottomNav } from "@/lib/mobileNav";
@@ -108,6 +119,7 @@ const ICONS = {
     </>
   ),
   logout: <path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3M16 17l5-5-5-5M21 12H9" />,
+  bookmark: <path d="M6 3h12v18l-6-4.5L6 21z" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   search: (
     <>
@@ -282,6 +294,172 @@ function ShellAvatar({
 
 const menuItemClass =
   "flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 text-sm font-semibold text-ink/85 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/85 dark:hover:bg-white/[0.06] dark:hover:text-white [&>svg]:h-[18px] [&>svg]:w-[18px] [&>svg]:text-ink/65 dark:[&>svg]:text-white/65";
+
+/* ---------- bookmark di card profil ---------- */
+/* Rizieq, 2026-12-28: "bookmark taro di profil card loh bukan
+   di halaman profil. dan bikin bukan cuma novel aja yang bisa
+   di simpen, tapi materi juga". Satu daftar gabungan novel +
+   materi urut terbaru disimpan, baris label-only + ikon jenis,
+   scroll-in-box terbatas supaya card tidak memanjang. Komponen
+   hanya ter-mount saat card dibuka, jadi fetch hanya saat itu
+   (bukan beban tiap halaman) dan selalu segar tiap dibuka. */
+
+function ProfileBookmarks({ onNavigate }: { onNavigate: () => void }) {
+  const [items, setItems] = useState<AkspenBookmarkItem[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [partial, setPartial] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setItems(null);
+    setFailed(false);
+    setPartial(false);
+    Promise.allSettled([
+      fetchAkspenNovelBookmarksPage({ limit: 60, offset: 0 }),
+      fetchAkspenMaterialBookmarksPage({ limit: 60, offset: 0 }),
+    ]).then(([novels, materials]) => {
+      if (cancelled) return;
+      if (novels.status === "rejected" && materials.status === "rejected") {
+        setFailed(true);
+        return;
+      }
+      setPartial(
+        novels.status === "rejected" || materials.status === "rejected",
+      );
+      const merged = mergeAkspenBookmarks([
+        ...(novels.status === "fulfilled"
+          ? novels.value.novels.map(novelBookmarkItem)
+          : []),
+        ...(materials.status === "fulfilled"
+          ? materials.value.materials.map((m) =>
+              materialBookmarkItem(m, akspenImageUrl),
+            )
+          : []),
+      ]);
+      setItems(merged);
+      setTotal(
+        (novels.status === "fulfilled" ? novels.value.total : 0) +
+          (materials.status === "fulfilled" ? materials.value.total : 0),
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
+
+  return (
+    <div
+      role="group"
+      aria-label="Bookmark"
+      className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10"
+    >
+      <div className="flex min-h-[32px] items-center gap-2 px-2.5">
+        <NavIcon path={ICONS.bookmark} className="h-[18px] w-[18px] text-ink/65 dark:text-white/65" />
+        <span className="text-sm font-bold text-ink dark:text-white">
+          Bookmark
+        </span>
+        {items !== null && total > 0 && (
+          <span className="rounded-full bg-ice-soft px-2 py-0.5 text-[11px] font-bold tabular-nums text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+            {total}
+          </span>
+        )}
+      </div>
+      {failed ? (
+        <div className="px-2.5 pb-2">
+          <p role="alert" className="text-[13px] leading-5 text-ink/70 dark:text-white/70">
+            Bookmark belum bisa dimuat.
+          </p>
+          <button
+            type="button"
+            data-menu-item
+            role="menuitem"
+            onClick={() => setReloadKey((k) => k + 1)}
+            className="mt-1 inline-flex min-h-[44px] items-center text-sm font-bold text-ice-deep dark:text-ice-bright"
+          >
+            Coba Lagi
+          </button>
+        </div>
+      ) : items === null ? (
+        <div aria-busy="true" className="space-y-1 px-2.5 pb-2">
+          <span className="sr-only" role="status">
+            Memuat bookmark…
+          </span>
+          {Array.from({ length: 3 }, (_, i) => (
+            <div key={i} aria-hidden="true" className="flex items-center gap-2.5 py-1.5">
+              <span className="aks-skeleton h-9 w-9 shrink-0 rounded-lg" />
+              <span className="min-w-0 flex-1">
+                <span className="aks-skeleton block h-3.5 w-4/5" />
+                <span className="aks-skeleton mt-1.5 block h-3 w-2/5" />
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : items.length === 0 ? (
+        <p className="px-2.5 pb-2.5 text-[13px] leading-5 text-ink/65 dark:text-white/65">
+          Belum ada bookmark. Simpan novel atau materi buat dibaca
+          lagi di sini.
+        </p>
+      ) : (
+        <>
+          <div className="max-h-[216px] overflow-y-auto overscroll-contain">
+            {items.map((item) => (
+              <Link
+                key={`${item.kind}:${item.slug}`}
+                data-menu-item
+                role="menuitem"
+                href={item.href}
+                onClick={onNavigate}
+                aria-label={`${item.kind === "novel" ? "Novel" : "Materi"}: ${item.title}`}
+                className="flex min-h-[52px] w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 transition-colors duration-150 hover:bg-ink/[0.04] dark:hover:bg-white/[0.06]"
+              >
+                <span
+                  aria-hidden="true"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                >
+                  <NavIcon
+                    path={item.kind === "novel" ? ICONS.novel : ICONS.materi}
+                    className="h-[18px] w-[18px]"
+                  />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold leading-snug text-ink/90 dark:text-white/90">
+                    {item.title}
+                  </span>
+                  <span className="block truncate text-[12px] leading-snug text-ink/70 dark:text-white/70">
+                    {item.kind === "novel" ? "Novel" : "Materi"}
+                    {item.subtitle ? ` · ${item.subtitle}` : ""}
+                  </span>
+                </span>
+              </Link>
+            ))}
+          </div>
+          {partial ? (
+            <div className="flex items-center gap-2 px-2.5 pb-1">
+              <p role="alert" className="min-w-0 flex-1 text-[12px] leading-4 text-ink/65 dark:text-white/65">
+                Sebagian bookmark belum bisa dimuat.
+              </p>
+              <button
+                type="button"
+                data-menu-item
+                role="menuitem"
+                onClick={() => setReloadKey((k) => k + 1)}
+                className="inline-flex min-h-[44px] shrink-0 items-center text-[13px] font-bold text-ice-deep dark:text-ice-bright"
+              >
+                Coba Lagi
+              </button>
+            </div>
+          ) : total > items.length ? (
+            <p className="px-2.5 pb-2 pt-1 text-[12px] leading-4 text-ink/70 dark:text-white/70">
+              Menampilkan {items.length} terbaru dari {total} bookmark.
+            </p>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
 
 /* ---------- desktop inline nav ---------- */
 /* The main destinations, visible without opening anything.
@@ -1127,6 +1305,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                         </div>
                       )}
                     </Link>
+
+                    <ProfileBookmarks onNavigate={() => setOpenMenu(null)} />
 
                     {/* Account entries. AKSPEN RUSA has no
                         monetization doors here. */}
