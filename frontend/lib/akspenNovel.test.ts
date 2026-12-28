@@ -5,9 +5,11 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import {
   novelGenreLabel,
+  novelLanguageLabel,
   sortAkspenNovels,
   toAkspenAuthorProfile,
   toAkspenNovel,
+  toAkspenNovelAdminReview,
   toAkspenNovelList,
   toChapter,
   toChapterList,
@@ -221,4 +223,64 @@ test("klien API persis kontrak: endpoint + metode", () => {
   assert.match(client, /admin\/akspen-novels\/\$\{encodeURIComponent\(slug\)\}\/takedown/);
   assert.match(client, /admin\/akspen-novels\/\$\{encodeURIComponent\(slug\)\}\/restore/);
   assert.doesNotMatch(client, /adminSetAkspenNovelPublished/);
+});
+
+test("penilaian admin: admin_review terparse, absen = null", () => {
+  const novel = toAkspenNovel({
+    slug: "hujan",
+    title: "Hujan",
+    language: "en",
+    admin_review: {
+      rubric: [
+        { aspect: "Alur & Konflik", score: 18, max: 20 },
+        { aspect: "Tokoh", score: 16, max: 20 },
+      ],
+      total: 34,
+      max_total: 40,
+      strengths: "Alurnya rapi.",
+      problems: "Dialog kaku.",
+      suggestions: "Longgarkan dialog.",
+      reviewer_name: "Admin Sari",
+      published: true,
+      updated_at: "2026-12-28T00:00:00Z",
+    },
+  });
+  assert.ok(novel?.adminReview);
+  assert.equal(novel.adminReview.total, 34);
+  assert.equal(novel.adminReview.maxTotal, 40);
+  assert.equal(novel.adminReview.rubric[0].aspect, "Alur & Konflik");
+  assert.equal(novel.adminReview.reviewerName, "Admin Sari");
+  assert.equal(novel.adminReview.published, true);
+  assert.equal(novelLanguageLabel(novel.language), "Bahasa Inggris");
+  assert.equal(novelLanguageLabel("id"), "Bahasa Indonesia");
+  // Tanpa admin_review / null = belum dinilai.
+  assert.equal(toAkspenNovel({ slug: "a", title: "A" })?.adminReview, null);
+  assert.equal(
+    toAkspenNovel({ slug: "a", title: "A", admin_review: null })
+      ?.adminReview,
+    null,
+  );
+  assert.equal(toAkspenNovelAdminReview(null), null);
+  // total/max_total absen jatuh ke jumlah rubrik.
+  const fallback = toAkspenNovelAdminReview({
+    rubric: [{ aspect: "Dialog", score: 12 }],
+    published: false,
+  });
+  assert.equal(fallback?.total, 12);
+  assert.equal(fallback?.maxTotal, 20);
+  assert.equal(fallback?.published, false);
+});
+
+test("klien penilaian admin: GET/PUT/DELETE admin-review", () => {
+  const client = readFileSync(
+    new URL("./akspenNovel.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    client,
+    /admin\/akspen-novels\/\$\{encodeURIComponent\(slug\)\}\/admin-review/,
+  );
+  assert.match(client, /adminGetAkspenNovelReview/);
+  assert.match(client, /adminSaveAkspenNovelReview[\s\S]*?method: "PUT"/);
+  assert.match(client, /adminDeleteAkspenNovelReview[\s\S]*?method: "DELETE"/);
 });
