@@ -23,6 +23,8 @@ export interface FollowedAuthor {
   penName: string;
   avatarUrl: string | null;
   followerCount: number | null;
+  followingCount: number | null;
+  followingByMe: boolean;
   novelsCount: number | null;
   followedAt: string | null;
   latestChapterPublishedAt: string | null;
@@ -132,6 +134,8 @@ export function toFollowedAuthor(raw: unknown): FollowedAuthor | null {
     penName: str(a.pen_name, a.penName),
     avatarUrl: str(a.avatar_url, a.avatarUrl) || null,
     followerCount: followerCountFrom(a),
+    followingCount: nullableNum(a.following_count, a.followingCount),
+    followingByMe: followingByMeFrom(a) ?? false,
     novelsCount: nullableNum(
       a.novels_count,
       a.novelsCount,

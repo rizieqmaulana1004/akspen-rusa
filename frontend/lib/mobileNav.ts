@@ -81,6 +81,9 @@ export function shouldShowMobileBottomNav(
   // Tanya AI full layar kayak WhatsApp: composer chat memegang
   // zona jempol, bottom nav tidak tampil (Rizieq, 2026-12-26).
   if (pathname === "/tools/tanya-ai") return false;
+  // Tentang Kami punya navbar sendiri (logo + Home/Visi &
+  // Misi/Admin/Explore), bottom nav utama jangan dobel.
+  if (pathname === "/tentang" || pathname.startsWith("/tentang/")) return false;
   if (AUTH_PATHS.has(pathname)) return false;
   return true;
 }

@@ -77,7 +77,7 @@ const CONTENT: GuideContent = {
       title: "Profil",
       intro: "Profil Anda adalah cermin perjalanan belajar Anda di komunitas ini.",
       bullets: [
-        "**Pencapaian, bukan popularitas.** Profil menampilkan badge, jumlah kelulusan ujian praktik, dan rating penilaian keseluruhan Anda. Tidak ada pengikut, mengikuti, ataupun postingan.",
+        "**Pencapaian, bukan popularitas.** Profil menampilkan badge, jumlah kelulusan ujian praktik, dan rating penilaian keseluruhan Anda. Ada angka Mengikuti dan Pengikut penulis; ketuk angkanya buat lihat daftarnya. Tidak ada postingan.",
         "**Pintu ke menu lain.** Menu profil juga memuat jalan menuju Misi dan Pengaturan, serta panel Admin bagi yang berhak mengaksesnya.",
       ],
     },

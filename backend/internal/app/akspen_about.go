@@ -82,6 +82,9 @@ type akspenAboutSection struct {
 }
 
 type akspenAboutConfig struct {
+	// Animation: animasi latar full layar /tentang/*
+	// (sakura bawaan, pola hero Beranda).
+	Animation     string                `json:"animation"`
 	HeroKicker    string                `json:"hero_kicker"`
 	HeroTitle     string                `json:"hero_title"`
 	HeroSubtitle  string                `json:"hero_subtitle"`
@@ -132,6 +135,7 @@ type akspenAboutConfig struct {
 // persis dengan seed migrasi 000132.
 func defaultAkspenAbout() akspenAboutConfig {
 	return akspenAboutConfig{
+		Animation:     "sakura",
 		HeroKicker:    "Tentang Kami",
 		HeroTitle:     "AKSPEN RUSA",
 		HeroSubtitle:  "Komunitas Aksara Pena Seluruh Indonesia",
@@ -196,7 +200,7 @@ func defaultAkspenAbout() akspenAboutConfig {
 func normalizeAkspenAbout(c *akspenAboutConfig) {
 	trim := func(s *string) { *s = strings.TrimSpace(*s) }
 	for _, p := range []*string{
-		&c.HeroKicker, &c.HeroTitle, &c.HeroSubtitle, &c.HeroImageURL,
+		&c.Animation, &c.HeroKicker, &c.HeroTitle, &c.HeroSubtitle, &c.HeroImageURL,
 		&c.HeroImageAlt, &c.SloganLine1, &c.SloganLine2, &c.IntroTitle,
 		&c.IntroBody, &c.VisiTitle, &c.VisiBody, &c.MisiTitle,
 		&c.LogoTitle, &c.LogoImageURL, &c.LogoImageAlt, &c.CTATitle,
@@ -206,6 +210,9 @@ func normalizeAkspenAbout(c *akspenAboutConfig) {
 		&c.ExploreTitle, &c.ExploreIntro,
 	} {
 		trim(p)
+	}
+	if c.Animation == "" {
+		c.Animation = "sakura"
 	}
 	if c.MisiItems == nil {
 		c.MisiItems = []akspenAboutMisiItem{}
@@ -278,6 +285,11 @@ func validAkspenAboutLink(link string) bool {
 func validateAkspenAbout(c *akspenAboutConfig) string {
 	over := func(s string, max int) bool {
 		return utf8.RuneCountInString(s) > max
+	}
+	switch c.Animation {
+	case "sakura", "hujan", "salju", "bintang", "kembang-api", "mati":
+	default:
+		return "invalid_about_animation"
 	}
 	if c.HeroTitle == "" || over(c.HeroKicker, 80) ||
 		over(c.HeroTitle, 120) || over(c.HeroSubtitle, 200) ||

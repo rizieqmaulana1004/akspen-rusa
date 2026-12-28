@@ -17,6 +17,11 @@ import { ModalShell } from "@/components/ModalShell";
 import { AchievementsSection } from "@/components/AchievementsSection";
 import { AuthorNovelsSection } from "@/components/AkspenNovel";
 import { FollowAuthorButton } from "@/components/FollowAuthor";
+import {
+  fetchUserFollowList,
+  type FollowedAuthor,
+} from "@/lib/akspenFollow";
+import { profileHref } from "@/lib/profileHref";
 import { FramedAvatar, NameBadges } from "@/components/AchievementBadge";
 import { StateBlock } from "@/components/UiPrimitives";
 import { useAuth } from "@/lib/auth";
@@ -73,6 +78,150 @@ function EmptyNote({ children }: { children: ReactNode }) {
   );
 }
 
+/** Daftar Pengikut/Mengikuti: popup solid tengah, scroll di
+ *  kotak, baris membuka profil, tombol Ikuti/Mengikuti di
+ *  tiap baris (unfollow langsung dari daftar). */
+function FollowListPopup({
+  userId,
+  kind,
+  onClose,
+}: {
+  userId: string;
+  kind: "followers" | "following";
+  onClose: () => void;
+}) {
+  const [rows, setRows] = useState<FollowedAuthor[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const title = kind === "followers" ? "Pengikut" : "Mengikuti";
+
+  useEffect(() => {
+    let cancelled = false;
+    setRows(null);
+    setFailed(false);
+    fetchUserFollowList(userId, kind)
+      .then((data) => {
+        if (!cancelled) setRows(data);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, kind, reloadKey]);
+
+  return (
+    <ModalShell label={title} onClose={onClose}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg font-extrabold text-ink dark:text-white">
+          {title}
+        </h2>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Tutup"
+          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-ink/60 transition-colors hover:bg-ink/[0.05] hover:text-ink dark:text-white/60 dark:hover:bg-white/[0.08] dark:hover:text-white"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" className="h-5 w-5">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </div>
+      {failed ? (
+        <div className="py-6 text-center">
+          <p role="alert" className="text-sm font-semibold text-ink/70 dark:text-white/70">
+            Daftar {title.toLowerCase()} belum bisa dimuat.
+          </p>
+          <button
+            type="button"
+            onClick={() => setReloadKey((k) => k + 1)}
+            className="aks-btn-secondary mt-3"
+          >
+            Coba Lagi
+          </button>
+        </div>
+      ) : rows === null ? (
+        <div aria-busy="true" className="space-y-1 py-2">
+          <span className="sr-only" role="status">
+            Memuat daftar {title.toLowerCase()}…
+          </span>
+          {Array.from({ length: 4 }, (_, i) => (
+            <div key={i} aria-hidden="true" className="flex items-center gap-3 py-2">
+              <span className="aks-skeleton h-11 w-11 shrink-0 rounded-full" />
+              <span className="min-w-0 flex-1">
+                <span className="aks-skeleton block h-3.5 w-3/5" />
+                <span className="aks-skeleton mt-1.5 block h-3 w-2/5" />
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : rows.length === 0 ? (
+        <p className="py-8 text-center text-sm leading-6 text-ink/60 dark:text-white/60">
+          {kind === "followers"
+            ? "Belum ada pengikut."
+            : "Belum mengikuti penulis. Ketuk ikon orang+ di samping nama penulis buat dapat kabar bab barunya."}
+        </p>
+      ) : (
+        <div className="aks-scroll-visible -mx-1 max-h-[min(520px,62dvh)] overflow-y-auto overscroll-contain px-1">
+          {rows.map((author) => {
+            const name = author.penName || author.displayName;
+            return (
+              <div
+                key={author.id}
+                className="flex min-h-[60px] items-center gap-3 border-b border-ink/[0.06] py-2 last:border-b-0 dark:border-white/[0.08]"
+              >
+                <Link
+                  href={profileHref(author.username, author.id)}
+                  onClick={onClose}
+                  aria-label={`Profil ${name}`}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-lg transition-opacity hover:opacity-80"
+                >
+                  {author.avatarUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={author.avatarUrl}
+                      alt=""
+                      className="h-11 w-11 shrink-0 rounded-full object-cover"
+                    />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ice-soft text-sm font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                    >
+                      {name.trim().slice(0, 1).toUpperCase() || "?"}
+                    </span>
+                  )}
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-bold leading-snug text-ink dark:text-white">
+                      {name}
+                    </span>
+                    <span className="block truncate text-[12px] leading-snug text-ink/60 dark:text-white/60">
+                      {[
+                        author.username ? `@${author.username}` : "",
+                        author.novelsCount !== null
+                          ? `${author.novelsCount} novel`
+                          : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ") || "Member AKSPEN RUSA"}
+                    </span>
+                  </span>
+                </Link>
+                <FollowAuthorButton
+                  authorId={author.id}
+                  authorName={name}
+                  initialFollowing={author.followingByMe}
+                />
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </ModalShell>
+  );
+}
+
 export function PublicProfileClient({ userId }: { userId: string }) {
   const router = useRouter();
   const { href: creatorHref } = useStudioHost();
@@ -86,6 +235,9 @@ export function PublicProfileClient({ userId }: { userId: string }) {
   const [bannerFailed, setBannerFailed] = useState(false);
   const [bannerMenuOpen, setBannerMenuOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [followList, setFollowList] = useState<
+    "followers" | "following" | null
+  >(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
   const [deleteConfirm, setDeleteConfirm] = useState("");
@@ -400,6 +552,32 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             />
           </div>
         )}
+        {/* Mengikuti/Pengikut ala IG (Rizieq, 2026-12-29):
+            angka di profil, klik membuka daftar popup solid.
+            Bukan lagi di card dropdown profil. */}
+        <div className="mt-4 flex items-center gap-7">
+          {(
+            [
+              ["following", profile.stats.following, "Mengikuti"],
+              ["followers", profile.stats.followers, "Pengikut"],
+            ] as const
+          ).map(([kind, value, label]) => (
+            <button
+              key={kind}
+              type="button"
+              onClick={() => setFollowList(kind)}
+              aria-haspopup="dialog"
+              className="flex min-h-[44px] items-baseline gap-1.5 rounded-lg text-left transition-opacity hover:opacity-75"
+            >
+              <span className="text-[17px] font-extrabold tabular-nums text-ink dark:text-white">
+                {formatCount(value, lang)}
+              </span>
+              <span className="text-sm font-medium text-ink/60 dark:text-white/60">
+                {label}
+              </span>
+            </button>
+          ))}
+        </div>
         {/* Statistik belajar saja: lulus praktik, rating, badge
             jalur materi, pencapaian. Jumlah pengikut tampil di
             samping tombol Ikuti, bukan di grid ini. */}
@@ -481,6 +659,14 @@ export function PublicProfileClient({ userId }: { userId: string }) {
 
       <AchievementsSection isSelf={isSelf} summary={profile.achievements} />
       </div>
+
+      {followList && (
+        <FollowListPopup
+          userId={profile.id}
+          kind={followList}
+          onClose={() => setFollowList(null)}
+        />
+      )}
 
       {isSelf && deleteOpen && (
         <ModalShell

@@ -67,7 +67,20 @@ export interface AkspenAboutExploreLink {
   sort_order: number;
 }
 
+export const AKSPEN_ABOUT_ANIMATIONS = [
+  "sakura",
+  "hujan",
+  "salju",
+  "bintang",
+  "kembang-api",
+  "mati",
+] as const;
+
+export type AkspenAboutAnimation =
+  (typeof AKSPEN_ABOUT_ANIMATIONS)[number];
+
 export interface AkspenAboutConfig {
+  animation: AkspenAboutAnimation;
   hero_kicker: string;
   hero_title: string;
   hero_subtitle: string;
@@ -109,6 +122,7 @@ export interface AkspenAboutConfig {
 }
 
 export const DEFAULT_AKSPEN_ABOUT: AkspenAboutConfig = {
+  animation: "sakura",
   hero_kicker: "Tentang Kami",
   hero_title: "AKSPEN RUSA",
   hero_subtitle: "Komunitas Aksara Pena Seluruh Indonesia",
@@ -190,6 +204,10 @@ const bool = (v: unknown, fallback: boolean) =>
   typeof v === "boolean" ? v : fallback;
 const sortOrder = (v: unknown, idx: number) =>
   typeof v === "number" && Number.isFinite(v) ? v : (idx + 1) * 10;
+const aboutAnimation = (v: unknown): AkspenAboutAnimation =>
+  (AKSPEN_ABOUT_ANIMATIONS as readonly string[]).includes(v as string)
+    ? (v as AkspenAboutAnimation)
+    : "sakura";
 const exploreIcon = (v: unknown): AkspenAboutExploreIcon =>
   (AKSPEN_ABOUT_EXPLORE_ICONS as readonly string[]).includes(v as string)
     ? (v as AkspenAboutExploreIcon)
@@ -202,6 +220,7 @@ export function normalizeAkspenAbout(
   const d = DEFAULT_AKSPEN_ABOUT;
   const c = raw ?? {};
   return {
+    animation: aboutAnimation(c.animation),
     hero_kicker: str(c.hero_kicker, d.hero_kicker),
     hero_title: str(c.hero_title, d.hero_title) || d.hero_title,
     hero_subtitle: str(c.hero_subtitle, d.hero_subtitle),

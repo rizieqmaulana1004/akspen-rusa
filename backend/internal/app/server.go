@@ -266,6 +266,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// optionalAuth only lets owner/staff see a suspended
 			// account's profile. Same per-IP public rate limit.
 			r.With(s.optionalAuth).Get("/users/{id}/profile", s.userProfile)
+			r.With(s.optionalAuth, s.rateLimit("akspen-novels-read", 300, time.Minute, ipKey)).Get("/users/{id}/followers", s.listUserFollowers)
+			r.With(s.optionalAuth, s.rateLimit("akspen-novels-read", 300, time.Minute, ipKey)).Get("/users/{id}/following", s.listUserFollowing)
 			r.With(s.optionalAuth).Get("/users/{id}/portfolio", s.featureGone)
 			// Public reading lists (000065): a user's public shelves
 			// + one list's novels. Private lists 404 for non-owners
@@ -1638,6 +1640,7 @@ var errorMessagesID = map[string]string{
 	"invalid_share_theme":              "Tema kartu bagikan tidak valid. Pilih tema yang tersedia.",
 	"invalid_share_layout":             "Tata letak kartu bagikan tidak valid. Pilih tata letak yang tersedia.",
 	"invalid_image_url":                "Gambar harus berasal dari unggahan AKSPEN RUSA. Unggah kembali gambar tersebut.",
+	"invalid_about_animation":          "Animasi halaman Tentang tidak dikenal.",
 	"invalid_about_image":              "Gambar Tentang Kami harus berasal dari unggahan AKSPEN RUSA. Unggah kembali gambar tersebut.",
 	"invalid_about_link":               "Link tombol Tentang Kami harus diawali https:// atau path internal (/...).",
 	"cover_too_large":                  "Gambar terlalu besar. Ukuran maksimal 5 MB.",

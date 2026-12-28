@@ -72,6 +72,9 @@ test("isi bawaan persis poster + fakta dasar", () => {
 
 test("normalize: config kosong/rusak jatuh ke bawaan, section terurut", () => {
   assert.deepEqual(normalizeAkspenAbout(null).misi_items.length, 3);
+  assert.equal(normalizeAkspenAbout(null).animation, "sakura");
+  assert.equal(normalizeAkspenAbout({ animation: "aneh" as never }).animation, "sakura");
+  assert.equal(normalizeAkspenAbout({ animation: "mati" }).animation, "mati");
   const c = normalizeAkspenAbout({
     hero_title: "",
     sections: [

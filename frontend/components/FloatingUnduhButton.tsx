@@ -21,7 +21,7 @@ import { stripLocalePrefix } from "@/lib/locale";
 const DISMISS_KEY = "akspen-unduh-float-dismissed-at";
 const DISMISS_MS = 3 * 24 * 60 * 60 * 1000;
 
-const HIDDEN_PREFIXES = ["/unduh", "/admin", "/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/tools/tanya-ai", "/chat"];
+const HIDDEN_PREFIXES = ["/unduh", "/admin", "/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/tools/tanya-ai", "/chat", "/tentang"];
 
 export function FloatingUnduhButton() {
   const pathname = stripLocalePrefix(usePathname() ?? "/");

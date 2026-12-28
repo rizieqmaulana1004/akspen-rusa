@@ -20,9 +20,20 @@ import {
   adminGetAkspenAbout,
   adminPutAkspenAbout,
   adminUploadAkspenAboutImage,
+  AKSPEN_ABOUT_ANIMATIONS,
+  type AkspenAboutAnimation,
   type AkspenAboutConfig,
   type AkspenAboutExploreIcon,
 } from "@/lib/akspenAbout";
+
+const ANIMASI_LABEL: Record<AkspenAboutAnimation, string> = {
+  sakura: "Sakura",
+  hujan: "Hujan",
+  salju: "Salju",
+  bintang: "Bintang",
+  "kembang-api": "Kembang Api",
+  mati: "Mati",
+};
 
 const IKON_EXPLORE_LABEL: Record<AkspenAboutExploreIcon, string> = {
   instagram: "Instagram",
@@ -301,6 +312,22 @@ export function AdminTentangKami() {
           {notice}
         </p>
       ) : null}
+
+      <Kotak judul="Animasi Halaman Tentang" keterangan="Animasi latar full layar di semua halaman /tentang (Home, Visi & Misi, Admin, Explore). Sakura adalah bawaan. Tampil setelah disimpan.">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Pilih animasi halaman Tentang">
+          {AKSPEN_ABOUT_ANIMATIONS.map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={config.animation === value}
+              className={`${btn} ${config.animation === value ? "bg-ice-calm text-white ring-ice-calm" : "bg-white/70 text-ink/70 ring-ink/10 hover:text-ink dark:bg-white/[0.08] dark:text-white/70 dark:ring-white/15 dark:hover:text-white"}`}
+              onClick={() => ubah({ animation: value })}
+            >
+              {ANIMASI_LABEL[value]}
+            </button>
+          ))}
+        </div>
+      </Kotak>
 
       <Kotak judul="Home · Kepala Halaman" keterangan="Bagian navy paling atas /tentang/home: label kecil, judul besar, subjudul, slogan, dan gambar/emblem.">
         <div className="grid gap-3 sm:grid-cols-2">

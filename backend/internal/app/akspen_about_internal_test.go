@@ -188,3 +188,26 @@ func TestValidateAkspenAbout(t *testing.T) {
 		t.Fatalf("too many misi: %s", code)
 	}
 }
+
+func TestAkspenAboutAnimation(t *testing.T) {
+	c := defaultAkspenAbout()
+	if c.Animation != "sakura" {
+		t.Fatalf("animasi bawaan = %q, want sakura", c.Animation)
+	}
+	// Config lama tanpa field animation: kosong -> sakura.
+	c.Animation = ""
+	normalizeAkspenAbout(&c)
+	if c.Animation != "sakura" || validateAkspenAbout(&c) != "" {
+		t.Fatalf("kosong harus jadi sakura valid: %q", c.Animation)
+	}
+	for _, ok := range []string{"sakura", "hujan", "salju", "bintang", "kembang-api", "mati"} {
+		c.Animation = ok
+		if code := validateAkspenAbout(&c); code != "" {
+			t.Fatalf("animasi %q ditolak: %s", ok, code)
+		}
+	}
+	c.Animation = "petir"
+	if code := validateAkspenAbout(&c); code != "invalid_about_animation" {
+		t.Fatalf("animasi asing: %s", code)
+	}
+}

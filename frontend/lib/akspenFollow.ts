@@ -39,7 +39,21 @@ export async function setAuthorFollowing(
   return toAuthorFollowResult(data, nextFollowing);
 }
 
-/** Penulis yang saya ikuti, buat card dropdown profil. */
+/** Daftar Pengikut/Mengikuti profil (ala IG, popup profil). */
+export async function fetchUserFollowList(
+  userId: string,
+  kind: "followers" | "following",
+): Promise<FollowedAuthor[]> {
+  const data = await authFetch<unknown>(
+    `/api/v1/users/${encodeURIComponent(userId)}/${kind}?limit=60`,
+  );
+  return toFollowedAuthors(data).map((author) => ({
+    ...author,
+    avatarUrl: resolveCoverUrl(author.avatarUrl),
+  }));
+}
+
+/** Penulis yang saya ikuti (cache ikon orang+). */
 export async function fetchMyFollowing(): Promise<FollowedAuthor[]> {
   const data = await authFetch<unknown>("/api/v1/me/following");
   return toFollowedAuthors(data).map((author) => ({

@@ -48,10 +48,6 @@ import {
 } from "@/lib/akspen";
 import { fetchAkspenNovelBookmarksPage } from "@/lib/akspenNovel";
 import {
-  fetchMyFollowing,
-  type FollowedAuthor,
-} from "@/lib/akspenFollow";
-import {
   materialBookmarkItem,
   mergeAkspenBookmarks,
   novelBookmarkItem,
@@ -472,133 +468,6 @@ function ProfileBookmarks({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
-/* ---------- penulis diikuti di card profil ---------- */
-/* Rizieq, 2026-12-29: daftar penulis yang diikuti tinggal di
-   card dropdown profil, pola sama dengan Bookmark di atasnya
-   (label-only, scroll-in-box, hanya ter-mount saat card
-   dibuka jadi fetch hanya saat itu). Baris membuka profil
-   penulisnya. */
-
-function ProfileFollowing({ onNavigate }: { onNavigate: () => void }) {
-  const [authors, setAuthors] = useState<FollowedAuthor[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    setAuthors(null);
-    setFailed(false);
-    fetchMyFollowing()
-      .then((rows) => {
-        if (!cancelled) setAuthors(rows);
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [reloadKey]);
-
-  return (
-    <div
-      role="group"
-      aria-label="Penulis Diikuti"
-      className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10"
-    >
-      <div className="flex min-h-[32px] items-center gap-2 px-2.5">
-        <NavIcon path={ICONS.community} className="h-[18px] w-[18px] text-ink/65 dark:text-white/65" />
-        <span className="text-sm font-bold text-ink dark:text-white">
-          Penulis Diikuti
-        </span>
-        {authors !== null && authors.length > 0 && (
-          <span className="rounded-full bg-ice-soft px-2 py-0.5 text-[11px] font-bold tabular-nums text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-            {authors.length}
-          </span>
-        )}
-      </div>
-      {failed ? (
-        <div className="px-2.5 pb-2">
-          <p role="alert" className="text-[13px] leading-5 text-ink/70 dark:text-white/70">
-            Penulis diikuti belum bisa dimuat.
-          </p>
-          <button
-            type="button"
-            data-menu-item
-            role="menuitem"
-            onClick={() => setReloadKey((k) => k + 1)}
-            className="mt-1 inline-flex min-h-[44px] items-center text-sm font-bold text-ice-deep dark:text-ice-bright"
-          >
-            Coba Lagi
-          </button>
-        </div>
-      ) : authors === null ? (
-        <div aria-busy="true" className="space-y-1 px-2.5 pb-2">
-          <span className="sr-only" role="status">
-            Memuat penulis diikuti…
-          </span>
-          {Array.from({ length: 2 }, (_, i) => (
-            <div key={i} aria-hidden="true" className="flex items-center gap-2.5 py-1.5">
-              <span className="aks-skeleton h-9 w-9 shrink-0 rounded-full" />
-              <span className="min-w-0 flex-1">
-                <span className="aks-skeleton block h-3.5 w-3/5" />
-                <span className="aks-skeleton mt-1.5 block h-3 w-2/5" />
-              </span>
-            </div>
-          ))}
-        </div>
-      ) : authors.length === 0 ? (
-        <p className="px-2.5 pb-2.5 text-[13px] leading-5 text-ink/65 dark:text-white/65">
-          Belum mengikuti penulis. Ketuk ikon orang+ di samping
-          nama penulis buat dapat kabar bab barunya.
-        </p>
-      ) : (
-        <div className="max-h-[216px] overflow-y-auto overscroll-contain">
-          {authors.map((author) => (
-            <Link
-              key={author.id}
-              data-menu-item
-              role="menuitem"
-              href={profileHref(author.username, author.id)}
-              onClick={onNavigate}
-              aria-label={`Profil penulis ${author.penName || author.displayName}`}
-              className="flex min-h-[52px] w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 transition-colors duration-150 hover:bg-ink/[0.04] dark:hover:bg-white/[0.06]"
-            >
-              <ShellAvatar
-                displayName={author.penName || author.displayName}
-                avatarUrl={author.avatarUrl}
-                className="h-9 w-9 bg-ice-soft text-[13px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold leading-snug text-ink/90 dark:text-white/90">
-                  {author.penName || author.displayName}
-                </span>
-                <span className="block truncate text-[12px] leading-snug text-ink/70 dark:text-white/70">
-                  {[
-                    author.username ? `@${author.username}` : "",
-                    author.novelsCount !== null
-                      ? `${author.novelsCount} novel`
-                      : "",
-                    author.latestChapterPublishedAt
-                      ? `bab terbaru ${new Date(author.latestChapterPublishedAt).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}`
-                      : author.latestNovelTitle
-                        ? author.latestChapterNumber
-                          ? `${author.latestNovelTitle} · Bab ${author.latestChapterNumber}`
-                          : author.latestNovelTitle
-                        : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ") || "Penulis"}
-                </span>
-              </span>
-            </Link>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 /* ---------- desktop inline nav ---------- */
 /* The main destinations, visible without opening anything.
    Phones/tablets below lg use the bottom nav with the same
@@ -931,6 +800,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   // surfaces keep their own bottom edge instead. Staff get the
   // bar like members.
   const showBottomNav = shouldShowMobileBottomNav(internalPathname);
+  // Tentang Kami: navbar utama diganti navbar Tentang saja
+  // (di TentangKami), jangan double (Rizieq, 2026-12-29).
+  const isTentang =
+    internalPathname === "/tentang" ||
+    internalPathname.startsWith("/tentang/");
   const router = useRouter();
   // Route guard (audit P1-4): guests on protected routes
   // redirect to login instead of rendering a broken shell /
@@ -1213,7 +1087,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           inert={!headerShown}
           onFocusCapture={() => setHeaderVisible(true)}
           style={{ transform: headerShown ? "translateY(0)" : "translateY(-110%)" }}
-          className={`sticky top-0 z-50 pt-[env(safe-area-inset-top)] will-change-transform motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out ${headerShown ? "" : "pointer-events-none"}`}
+          className={`${isTentang ? "hidden" : "sticky"} top-0 z-50 pt-[env(safe-area-inset-top)] will-change-transform motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out ${headerShown ? "" : "pointer-events-none"}`}
         >
           <div
             className={`mx-2 mt-2 flex h-14 min-w-0 items-center gap-0.5 rounded-full border border-ink/10 bg-white/70 aks-glass-chrome px-2.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite/70 sm:gap-1.5 sm:px-4 lg:mt-3 lg:px-5 ${
@@ -1450,8 +1324,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 
                     <ProfileBookmarks onNavigate={() => setOpenMenu(null)} />
 
-                    <ProfileFollowing onNavigate={() => setOpenMenu(null)} />
-
                     {/* Account entries. AKSPEN RUSA has no
                         monetization doors here. */}
                     <div role="group" className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10">
@@ -1541,7 +1413,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {guardPlaceholder ?? children}
           </div>
         </main>
-        <SlimFooter />
+        {isTentang ? null : <SlimFooter />}
       </div>
 
       {showBottomNav && <MobileBottomNav />}

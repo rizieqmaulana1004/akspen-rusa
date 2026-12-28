@@ -340,3 +340,118 @@ func (s *server) runAkspenDueChapterNotify(ctx context.Context) (int, error) {
 func akspenChapterNotifyHref(slug string, number int) string {
 	return "/novel/" + slug + "/chapter/" + strconv.Itoa(number)
 }
+
+// GET /users/{id}/followers + /users/{id}/following — daftar
+// ala IG di halaman profil (Rizieq, 2026-12-29): publik seperti
+// profilnya, klik angka Mengikuti/Pengikut membuka daftar ini.
+// Baris membawa following_by_me viewer supaya tombol
+// Ikuti/Mengikuti (unfollow) bisa langsung dari daftar.
+type akspenFollowListRow struct {
+	ID             string     `json:"id"`
+	DisplayName    string     `json:"display_name"`
+	Username       *string    `json:"username"`
+	PenName        string     `json:"pen_name"`
+	AvatarURL      *string    `json:"avatar_url"`
+	FollowerCount  int64      `json:"follower_count"`
+	FollowingCount int64      `json:"following_count"`
+	NovelsCount    int64      `json:"novels_count"`
+	FollowingByMe  bool       `json:"following_by_me"`
+	FollowedAt     time.Time  `json:"followed_at"`
+	LatestChapter  *time.Time `json:"latest_chapter_published_at"`
+}
+
+func (s *server) listUserFollow(w http.ResponseWriter, r *http.Request, followers bool) {
+	ownerID, ok := s.resolveAkspenAuthorID(w, r)
+	if !ok {
+		return
+	}
+	viewer, signedIn := userFromContext(r.Context())
+	var viewerArg any
+	if signedIn {
+		viewerArg = viewer.ID
+	}
+	limit, offset := akspenPagination(r)
+	// followers: baris = pengikut owner; following: baris =
+	// penulis yang owner ikuti.
+	joinOn, whereCol := "f.follower_id", "f.author_id"
+	if !followers {
+		joinOn, whereCol = "f.author_id", "f.follower_id"
+	}
+	var total int64
+	if err := s.pool.QueryRow(r.Context(), `
+		SELECT COUNT(*) FROM follows f
+		  JOIN users u ON u.id = `+joinOn+`
+		 WHERE `+whereCol+` = $1
+		   AND u.deleted_at IS NULL AND u.suspended_at IS NULL`,
+		ownerID).Scan(&total); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	rows, err := s.pool.Query(r.Context(), `
+		SELECT u.id::text, u.display_name, u.username::text,
+		       u.pen_name, u.avatar_url,
+		       (SELECT COUNT(*) FROM follows f2
+		         WHERE f2.author_id = u.id) AS follower_count,
+		       (SELECT COUNT(*) FROM follows f3
+		         WHERE f3.follower_id = u.id) AS following_count,
+		       (SELECT COUNT(*) FROM novels n
+		          JOIN akspen_novel_publications p ON p.novel_id = n.id
+		         WHERE n.author_id = u.id
+		           AND `+akspenPublishedNovel+`
+		           AND EXISTS (SELECT 1 FROM chapters c
+		                         JOIN akspen_chapter_publications cp
+		                           ON cp.chapter_id = c.id
+		                        WHERE c.novel_id = n.id
+		                          AND `+akspenVisibleChapter+`)) AS novels_count,
+		       EXISTS (SELECT 1 FROM follows f4
+		                WHERE f4.follower_id = $2::uuid
+		                  AND f4.author_id = u.id) AS following_by_me,
+		       f.created_at,
+		       (SELECT MAX(cp.published_at) FROM chapters c
+		          JOIN novels n ON n.id = c.novel_id
+		          JOIN akspen_novel_publications p ON p.novel_id = n.id
+		          JOIN akspen_chapter_publications cp
+		            ON cp.chapter_id = c.id
+		         WHERE n.author_id = u.id
+		           AND `+akspenPublishedNovel+`
+		           AND `+akspenVisibleChapter+`) AS latest_chapter
+		  FROM follows f
+		  JOIN users u ON u.id = `+joinOn+`
+		 WHERE `+whereCol+` = $1
+		   AND u.deleted_at IS NULL AND u.suspended_at IS NULL
+		 ORDER BY f.created_at DESC
+		 LIMIT $3 OFFSET $4`, ownerID, viewerArg, limit, offset)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	authors := []akspenFollowListRow{}
+	for rows.Next() {
+		var a akspenFollowListRow
+		if err := rows.Scan(&a.ID, &a.DisplayName, &a.Username,
+			&a.PenName, &a.AvatarURL, &a.FollowerCount, &a.FollowingCount,
+			&a.NovelsCount, &a.FollowingByMe, &a.FollowedAt,
+			&a.LatestChapter); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		authors = append(authors, a)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"authors": authors, "total": total,
+		"limit": limit, "offset": offset,
+	})
+}
+
+func (s *server) listUserFollowers(w http.ResponseWriter, r *http.Request) {
+	s.listUserFollow(w, r, true)
+}
+
+func (s *server) listUserFollowing(w http.ResponseWriter, r *http.Request) {
+	s.listUserFollow(w, r, false)
+}
