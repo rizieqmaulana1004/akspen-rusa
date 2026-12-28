@@ -533,7 +533,7 @@ export function PostCard({
               <div
                 role="menu"
                 aria-label={t.moreActions}
-                className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+4px)] z-popover w-56 max-w-[calc(100vw-32px)] rounded-lg border border-ink/10 bg-white/90 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/90"
+                className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+4px)] z-popover w-56 max-w-[calc(100vw-32px)] rounded-lg border border-ink/10 bg-white p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface"
               >
                 {post.mine ? (
                   <button

@@ -16,7 +16,7 @@ test("notifikasi A: panel blur, ikon kategori, unread ice, footer pengaturan", (
   assert.match(bell, /rounded-\[18px\]/);
   const panel = read("components/AnchoredPanel.tsx");
   assert.match(panel, /createPortal/);
-  assert.match(panel, /bg-white\/90[^"]*backdrop-blur-xl/);
+  assert.match(panel, /bg-white [^"]*backdrop-blur-xl/);
   assert.match(bell, /notifIcon\(n\.kind\)/);
   assert.match(bell, /bg-ice-soft\/50[^"]*font-semibold/);
   assert.match(bell, /rounded-full bg-ice-calm/);

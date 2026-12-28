@@ -309,7 +309,7 @@ export function TanyaAi() {
                       setDraft(s);
                       inputRef.current?.focus();
                     }}
-                    className="inline-flex min-h-[44px] items-center rounded-full border border-ice/35 bg-white/85 px-3.5 py-2 text-[13px] font-semibold text-ice-deep shadow-sm transition hover:bg-white dark:border-ice/25 dark:bg-graphite-surface/90 dark:text-ice-bright"
+                    className="inline-flex min-h-[44px] items-center rounded-full border border-ice/35 bg-white/85 px-3.5 py-2 text-[13px] font-semibold text-ice-deep shadow-sm transition hover:bg-white dark:border-ice/25 dark:bg-graphite-surface dark:text-ice-bright"
                   >
                     {s}
                   </button>

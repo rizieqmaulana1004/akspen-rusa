@@ -1522,7 +1522,7 @@ export function AkspenNovelComments({
                   <div
                     role="menu"
                     aria-label="Aksi komentar"
-                    className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+4px)] z-30 w-44 max-w-[calc(100vw-32px)] rounded-2xl border border-ink/10 bg-white/90 p-1.5 shadow-lift backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/90"
+                    className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+4px)] z-30 w-44 max-w-[calc(100vw-32px)] rounded-2xl border border-ink/10 bg-white p-1.5 shadow-lift backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface"
                   >
                     <button
                       type="button"
@@ -2184,7 +2184,7 @@ export function AkspenNovelDetailClient({ slug }: { slug: string }) {
               tabIndex={0}
               role="region"
               aria-label="Daftar bab, gulir di dalam kotak untuk melihat semua bab"
-              className="mt-4 max-h-[min(440px,62dvh)] overflow-y-auto overscroll-contain pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice lg:max-h-[min(600px,72dvh)]"
+              className="aks-scroll-visible mt-4 max-h-[min(440px,62dvh)] overscroll-contain pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice lg:max-h-[min(600px,72dvh)]"
             >
               <table className="w-full table-fixed border-t border-ink/10 dark:border-white/10">
                 <colgroup>
@@ -2713,7 +2713,7 @@ export function AkspenNovelReaderClient({
       {chapterSheetOpen && createPortal(
         <>
           <div aria-hidden="true" className="aks-fade-in fixed inset-0 z-[70] bg-ink/45 dark:bg-black/65" onClick={() => setChapterSheetOpen(false)} />
-          <div role="dialog" aria-modal="true" aria-label="Daftar Bab" className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] flex max-h-[85dvh] flex-col overflow-hidden rounded-t-lg border-t border-ink/10 bg-white/90 p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/90 sm:mx-auto sm:w-full sm:max-w-md sm:rounded-lg sm:border">
+          <div role="dialog" aria-modal="true" aria-label="Daftar Bab" className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] flex max-h-[85dvh] flex-col overflow-hidden rounded-t-lg border-t border-ink/10 bg-white p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface sm:mx-auto sm:w-full sm:max-w-md sm:rounded-lg sm:border">
             <div className="flex shrink-0 items-start justify-between gap-3">
               <h2 className="aks-h2">Daftar Bab</h2>
               <button type="button" aria-label="Tutup daftar bab" autoFocus onClick={() => setChapterSheetOpen(false)} className="aks-icon-btn shrink-0 text-lg">×</button>
@@ -2722,7 +2722,7 @@ export function AkspenNovelReaderClient({
             {chapterList.length > 20 && (
               <input value={chapterQuery} onChange={(e) => setChapterQuery(e.target.value)} placeholder="Cari nomor atau judul bab…" aria-label="Cari nomor atau judul bab" className="aks-input mt-3 shrink-0" />
             )}
-            <nav ref={chapterSheetListRef} aria-label="Daftar Bab" className="mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+            <nav ref={chapterSheetListRef} aria-label="Daftar Bab" className="aks-scroll-visible mt-2 min-h-0 flex-1 overscroll-contain pr-1">
               {chapterList.filter((c) => { const q = chapterQuery.trim().toLowerCase(); return !q || String(c.number).includes(q) || formatChapterTitle(c.label, c.number, c.title).toLowerCase().includes(q); }).map((c) => (
                 <Link key={c.number} href={`/novel/${encodeURIComponent(slug)}/chapter/${c.number}`} aria-current={c.number === number ? "page" : undefined} onClick={() => setChapterSheetOpen(false)}
                   className={`flex min-h-[44px] items-center justify-between gap-3 rounded-md px-3 py-2 text-sm transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04] ${c.number === number ? "font-semibold text-ice-deep dark:text-ice-bright" : "font-medium text-ink/80 dark:text-white/80"}`}>
@@ -2737,7 +2737,7 @@ export function AkspenNovelReaderClient({
       {comfortOpen && createPortal(
         <>
           <div aria-hidden="true" className="aks-fade-in fixed inset-0 z-[70] bg-ink/45 dark:bg-black/65" onClick={() => setComfortOpen(false)} />
-          <div role="dialog" aria-modal="true" aria-label="Kenyamanan membaca" className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-lg border-t border-ink/10 bg-white/90 p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface/90 sm:mx-auto sm:w-full sm:max-w-md sm:rounded-lg sm:border">
+          <div role="dialog" aria-modal="true" aria-label="Kenyamanan membaca" className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-lg border-t border-ink/10 bg-white p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] backdrop-blur-2xl dark:border-white/10 dark:bg-graphite-surface sm:mx-auto sm:w-full sm:max-w-md sm:rounded-lg sm:border">
             <div className="flex items-start justify-between gap-3">
               <h2 className="aks-h2">Kenyamanan membaca</h2>
               <button type="button" aria-label="Tutup kenyamanan membaca" autoFocus onClick={() => setComfortOpen(false)} className="aks-icon-btn shrink-0 text-lg">×</button>

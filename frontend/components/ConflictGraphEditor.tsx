@@ -141,7 +141,7 @@ const labelClass = "aks-label";
 // pills (daftar bab/judul/tersimpan/⋯) and ends above the
 // bottom toolbar; HP bottom sheet sits above that toolbar too.
 const panelClass =
-  "aks-popover aks-fade-in absolute right-3 top-[calc(3.625rem+env(safe-area-inset-top))] z-40 max-h-[calc(100%-8.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[320px] max-w-[min(calc(100%-24px),calc(100vw-24px))] overflow-y-auto overscroll-contain rounded-[24px] border border-ice-deep/15 bg-white/90 p-4 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite-surface/90 max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-[calc(6.5rem+env(safe-area-inset-bottom))] max-sm:max-h-[min(55%,calc(100dvh-10.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] max-sm:w-auto";
+  "aks-popover aks-fade-in absolute right-3 top-[calc(3.625rem+env(safe-area-inset-top))] z-40 max-h-[calc(100%-8.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[320px] max-w-[min(calc(100%-24px),calc(100vw-24px))] overflow-y-auto overscroll-contain rounded-[24px] border border-ice-deep/15 bg-white p-4 shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite-surface max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-[calc(6.5rem+env(safe-area-inset-bottom))] max-sm:max-h-[min(55%,calc(100dvh-10.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] max-sm:w-auto";
 
 function RailTool({
   label,
@@ -1083,7 +1083,7 @@ export function ConflictGraphEditor({
         {(connectFromId || connectDrag) && (
           <p
             role="status"
-            className="aks-toast-centered pointer-events-none absolute left-1/2 top-[calc(3.625rem+env(safe-area-inset-top))] z-40 max-w-[min(calc(100%-24px),calc(100vw-24px))] -translate-x-1/2 rounded-full border border-ice-deep/15 bg-white/90 px-4 py-2 text-center text-[13px] font-semibold text-ice-deep shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite/90 dark:text-ice-bright"
+            className="aks-toast-centered pointer-events-none absolute left-1/2 top-[calc(3.625rem+env(safe-area-inset-top))] z-40 max-w-[min(calc(100%-24px),calc(100vw-24px))] -translate-x-1/2 rounded-full border border-ice-deep/15 bg-white px-4 py-2 text-center text-[13px] font-semibold text-ice-deep shadow-lift backdrop-blur dark:border-white/10 dark:bg-graphite dark:text-ice-bright"
           >
             {connectDrag ? t.wrGraphDragHint : t.wrGraphConnectHint}
           </p>

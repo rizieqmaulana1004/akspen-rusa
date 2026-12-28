@@ -410,7 +410,7 @@ test("editor polish A+B+C: pill blur toolbar, drawer, focus chrome", () => {
   assert.ok(editor.includes("bg-white/85 px-2 shadow-[0_12px_32px_-16px"), "header blur");
   // B drawer: blur backdrop, rounded on phone, attached desktop.
   assert.ok(editor.includes("bg-navy-deeper/50 backdrop-blur-sm"), "drawer backdrop blur");
-  assert.ok(editor.includes("rounded-[28px] border border-ink/[0.06] bg-white/90"), "drawer floating blur phone");
+  assert.ok(editor.includes("rounded-[28px] border border-ink/[0.06] bg-white "), "drawer floating blur phone");
   assert.ok(editor.includes("lg:w-[340px]"), "drawer floating card desktop");
   assert.ok(editor.includes("mx-2 mt-2 flex min-h-[52px]"), "header floating pill");
   assert.ok(editor.includes("aks-drawer-panel-right absolute inset-y-2 right-2"), "right panel floating");
@@ -452,8 +452,8 @@ test("struktur konflik + dokumen pribadi tema pill blur", () => {
   assert.ok(graph.includes('filter="url(#nv-node-shadow)"'), "node soft shadow");
   assert.ok(graph.includes("selected || connectSource || connectTarget ? 2 : 1"), "thin node stroke");
   // Panel + hint blur membulat.
-  assert.ok(graph.includes("rounded-[24px] border border-ice-deep/15 bg-white/90"), "node panel blur");
-  assert.ok(graph.includes("rounded-full border border-ice-deep/15 bg-white/90 px-4 py-2"), "connect hint pill blur");
+  assert.ok(graph.includes("rounded-[24px] border border-ice-deep/15 bg-white "), "node panel blur");
+  assert.ok(graph.includes("rounded-full border border-ice-deep/15 bg-white px-4 py-2"), "connect hint pill blur");
   assert.ok(!graph.includes("rounded-lg"), "no square graph chrome");
   // Header struktur: judul + status pill.
   assert.ok(editor.includes("flex-1 rounded-full px-4"), "structure title pill");
@@ -468,7 +468,7 @@ test("sidebar elegan + animasi halus ala iPhone", () => {
   const editor = read("components/WriteEditorClient.tsx");
   const css = read("app/globals.css");
   // Sidebar: panel blur membulat, pemilih pill, + Tambah pill ringkas.
-  assert.ok(editor.includes("bg-white/90 text-ink shadow-lift backdrop-blur-xl"), "drawer blur panel");
+  assert.ok(editor.includes("bg-white text-ink shadow-lift backdrop-blur-xl"), "drawer blur panel");
   assert.ok(editor.includes("min-h-[44px] w-full rounded-full border border-transparent bg-ink/[0.04]"), "novel picker pill");
   assert.ok(editor.includes("min-h-[42px] w-full items-center justify-center gap-1.5 rounded-full bg-ice-calm"), "+ Tambah pill ringkas");
   // Badge status pill lembut, baris bab membulat.

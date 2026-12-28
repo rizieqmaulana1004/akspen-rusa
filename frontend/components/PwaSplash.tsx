@@ -30,8 +30,8 @@ const PIECES = [
 // bukan blok navy. Nilai sama persis .aks-modal-panel di
 // globals.css supaya splash dan popup satu bahasa visual.
 const SPLASH_CSS = `
-.akspen-splash{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:rgb(255 255 255 / 0.9);-webkit-backdrop-filter:blur(64px) saturate(1.6) brightness(1.12);backdrop-filter:blur(64px) saturate(1.6) brightness(1.12);pointer-events:none;animation:akspen-splash-out .35s ease-in 1.75s both}
-html.dark .akspen-splash{background:rgb(24 28 36 / 0.9);-webkit-backdrop-filter:blur(64px) saturate(1.3) brightness(0.58);backdrop-filter:blur(64px) saturate(1.3) brightness(0.58)}
+.akspen-splash{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:rgb(255 255 255);pointer-events:none;animation:akspen-splash-out .35s ease-in 1.75s both}
+html.dark .akspen-splash{background:rgb(24 28 36)}
 html.akspen-splash-done .akspen-splash{display:none}
 .akspen-splash-piece{position:absolute;inset:0;animation:akspen-splash-piece .95s cubic-bezier(.22,1,.36,1) both}
 .akspen-splash-word{animation:akspen-splash-word .55s ease-out 1.05s both}

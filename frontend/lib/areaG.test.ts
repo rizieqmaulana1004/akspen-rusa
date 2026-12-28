@@ -210,7 +210,7 @@ test("tanpa budaya, audio/TTS, link/embed keluar di UI member", () => {
   for (const slug of AREA_G_SLUGS) {
     assert.ok(ui.includes(`"${slug}"`), slug);
   }
-  // Popup frosted 90% blur lewat DictionaryPopup + filter seragam.
+  // Popup solid 100% lewat DictionaryPopup + filter seragam.
   assert.ok(ui.includes("DictionaryPopup"));
   assert.ok(ui.includes("ToolFilterBar"));
 });

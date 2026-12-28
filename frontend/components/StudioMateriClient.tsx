@@ -1023,7 +1023,7 @@ export function StudioMateriClient() {
                   trigger: menuBtnRef.current,
                 })
               }
-              className="aks-popover aks-panel-in absolute right-2 top-[calc(100%+0.5rem)] z-30 w-52 overflow-hidden rounded-[20px] border border-ink/10 bg-white/90 p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/90"
+              className="aks-popover aks-panel-in absolute right-2 top-[calc(100%+0.5rem)] z-30 w-52 overflow-hidden rounded-[20px] border border-ink/10 bg-white p-1.5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised"
             >
               {[
                 { label: "Detail materi", run: () => setMeta(!meta) },
@@ -1045,7 +1045,7 @@ export function StudioMateriClient() {
           </>
         ) : null}
       </header>
-      <p className="mx-auto mt-2 max-w-[calc(100vw-2rem)] shrink-0 break-words rounded-full bg-white/80 px-3 py-1 text-center text-[12px] font-semibold tabular-nums text-ink/60 shadow-sm backdrop-blur dark:bg-graphite-raised/90 dark:text-white/60 sm:hidden">{`${words} kata${dirty ? " · belum tersimpan" : ""}`}</p>
+      <p className="mx-auto mt-2 max-w-[calc(100vw-2rem)] shrink-0 break-words rounded-full bg-white/80 px-3 py-1 text-center text-[12px] font-semibold tabular-nums text-ink/60 shadow-sm backdrop-blur dark:bg-graphite-raised dark:text-white/60 sm:hidden">{`${words} kata${dirty ? " · belum tersimpan" : ""}`}</p>
       </div>
       {/* Notice/error editor tetap terlihat walau chrome hide
           saat scroll (area C): di luar container chrome. */}
@@ -1066,7 +1066,7 @@ export function StudioMateriClient() {
             className="absolute inset-0 z-10 cursor-default bg-ink/[0.04] dark:bg-black/20"
             onClick={() => setMeta(false)}
           />
-          <aside ref={metaPanelRef} role="dialog" aria-label="Detail Materi" tabIndex={-1} className="aks-popover aks-panel-in absolute right-[max(0.75rem,calc(50vw_-_490px))] top-24 z-20 max-h-[calc(100%-7rem)] w-[min(86vw,340px)] space-y-3 overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white/90 p-4 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/90">
+          <aside ref={metaPanelRef} role="dialog" aria-label="Detail Materi" tabIndex={-1} className="aks-popover aks-panel-in absolute right-[max(0.75rem,calc(50vw_-_490px))] top-24 z-20 max-h-[calc(100%-7rem)] w-[min(86vw,340px)] space-y-3 overflow-y-auto overscroll-contain rounded-[24px] border border-ink/10 bg-white p-4 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-reader text-[18px] font-bold">Detail Materi</h2>
               <button

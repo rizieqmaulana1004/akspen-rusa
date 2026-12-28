@@ -95,7 +95,7 @@ export function AnchoredPanel({
       aria-label={label}
       onKeyDown={onKeyDown}
       style={style ?? { visibility: "hidden" }}
-      className={`aks-dropdown fixed z-[70] border border-ink/10 bg-white/90 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface/90 ${className}`}
+      className={`aks-dropdown fixed z-[70] border border-ink/10 bg-white shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] backdrop-blur-xl dark:border-white/10 dark:bg-graphite-surface ${className}`}
     >
       {children}
     </div>,

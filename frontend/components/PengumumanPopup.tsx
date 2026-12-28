@@ -211,6 +211,7 @@ export function PengumumanPopup() {
       onClose={tutup}
       frosted={!bergambar}
       barePanel={bergambar}
+      panelClassName={bergambar ? undefined : "aks-promo-panel max-w-md"}
       backdropClassName={bergambar ? "bg-ink/25 backdrop-blur-[2px] dark:bg-black/35" : undefined}
       closeOnBack
     >

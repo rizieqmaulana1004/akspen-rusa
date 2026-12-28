@@ -260,7 +260,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               <div
                 role="menu"
                 aria-label={t.moreActions}
-                className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+4px)] z-50 w-56 max-w-[calc(100vw-32px)] rounded-lg border border-ink/10 bg-white/90 p-1.5 text-ink backdrop-blur-xl shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface/90 dark:text-white"
+                className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+4px)] z-50 w-56 max-w-[calc(100vw-32px)] rounded-lg border border-ink/10 bg-white p-1.5 text-ink backdrop-blur-xl shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface dark:text-white"
               >
                 {isSelf ? (
                   <>

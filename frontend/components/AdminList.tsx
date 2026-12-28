@@ -153,7 +153,7 @@ export function AdminList({
             setVisible((v) => Math.min(v + PAGE, filtered.length));
         }}>
         <table className="w-full border-collapse text-left text-sm">
-          <thead className="sticky top-0 z-10 bg-ice-soft/85 backdrop-blur-xl dark:bg-graphite-raised/90">
+          <thead className="sticky top-0 z-10 bg-ice-soft/85 backdrop-blur-xl dark:bg-graphite-raised">
             <tr>
               <th scope="col" className="px-3.5 py-2.5 text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60">{labelHeader}</th>
               <th scope="col" className="px-3.5 py-2.5 text-right text-[12px] font-bold uppercase tracking-[0.05em] text-ink/60 dark:text-white/60">Aksi</th>
