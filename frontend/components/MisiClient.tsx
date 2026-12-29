@@ -14,6 +14,10 @@ import {
   practiceStatusLabel,
   type BadgePath,
 } from "@/lib/akspenUjian";
+import {
+  fetchAkspenMaterialProgress,
+  type AkspenMaterialProgress,
+} from "@/lib/akspen";
 import { useAuth } from "@/lib/auth";
 import { TamuCta } from "@/components/TamuCta";
 import {
@@ -219,6 +223,9 @@ export function MisiClient() {
   const [error, setError] = useState(false);
   const [paths, setPaths] = useState<BadgePath[] | null>(null);
   const [pathsError, setPathsError] = useState(false);
+  const [materiProgress, setMateriProgress] =
+    useState<AkspenMaterialProgress | null>(null);
+  const [materiProgressError, setMateriProgressError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -226,6 +233,14 @@ export function MisiClient() {
     let cancelled = false;
     setError(false);
     setPathsError(false);
+    setMateriProgressError(false);
+    fetchAkspenMaterialProgress()
+      .then((data) => {
+        if (!cancelled) setMateriProgress(data);
+      })
+      .catch(() => {
+        if (!cancelled) setMateriProgressError(true);
+      });
     fetchMyAchievements()
       .then((data) => {
         if (!cancelled) setMine(data);
@@ -302,6 +317,57 @@ export function MisiClient() {
           </div>
         )}
       </header>
+
+      <section aria-labelledby="progres-materi" className="mt-10">
+        <h2 id="progres-materi" className="aks-section-title">Progres Materi</h2>
+        {materiProgressError ? (
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <p role="alert" className="text-sm font-semibold text-danger">
+              Progres materi belum bisa dimuat.
+            </p>
+            <button type="button" className="aks-btn-secondary aks-btn-sm" onClick={() => setReloadKey((k) => k + 1)}>
+              Muat Ulang
+            </button>
+          </div>
+        ) : !materiProgress ? (
+          <p className="mt-4 text-sm font-semibold text-ink/60 dark:text-white/60">
+            Memuat progres materi…
+          </p>
+        ) : (
+          <div className="mt-4 max-w-2xl rounded-[24px] border border-ink/10 bg-white/70 p-5 shadow-lift backdrop-blur-xl dark:border-white/10 dark:bg-graphite-raised/70">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="text-sm font-bold tabular-nums text-ink dark:text-white">
+                {`Materi selesai ${materiProgress.completed} dari ${materiProgress.total}`}
+              </p>
+              <p className="text-sm font-bold tabular-nums text-ice-deep dark:text-ice-bright">
+                {`${materiProgress.total > 0 ? Math.floor((materiProgress.completed / materiProgress.total) * 100) : 0}%`}
+              </p>
+            </div>
+            <div
+              className="mt-3 h-2 overflow-hidden rounded-full bg-ink/[0.07] dark:bg-white/[0.08]"
+              role="progressbar"
+              aria-valuenow={
+                materiProgress.total > 0
+                  ? Math.min(100, Math.max(0, Math.floor((materiProgress.completed / materiProgress.total) * 100)))
+                  : 0
+              }
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Progres materi selesai dipelajari"
+            >
+              <div
+                className="h-full rounded-full bg-ice transition-[width] duration-500 ease-out"
+                style={{
+                  width: `${materiProgress.total > 0 ? Math.min(100, (materiProgress.completed / materiProgress.total) * 100) : 0}%`,
+                }}
+              />
+            </div>
+            <Link href="/materi" className="aks-btn-secondary aks-btn-sm mt-4">
+              Lanjut Belajar
+            </Link>
+          </div>
+        )}
+      </section>
 
       <section aria-labelledby="jalur-badge" className="mt-10">
         <h2 id="jalur-badge" className="aks-section-title">Jalur Badge</h2>

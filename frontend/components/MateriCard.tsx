@@ -74,6 +74,7 @@ export function MateriCard({ materi }: { materi: AkspenMaterial }) {
     materi.theme.trim(),
     materi.level.trim(),
     duration ? `durasi ${duration}` : "",
+    materi.completed_by_me ? "sudah selesai dipelajari" : "",
     "Lihat Detail",
   ]
     .filter(Boolean)
@@ -91,6 +92,14 @@ export function MateriCard({ materi }: { materi: AkspenMaterial }) {
             alt=""
             className="aks-novel-cover aspect-[2/3] w-full"
           />
+          {materi.completed_by_me ? (
+            <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-ice-calm px-2 py-1 text-[11px] font-bold leading-none text-white shadow-lift">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3 shrink-0">
+                <path d="m5 13 4 4L19 7" />
+              </svg>
+              Selesai
+            </span>
+          ) : null}
         </span>
         <span className="flex flex-1 flex-col px-3 pb-3 pt-2.5">
           <span className="line-clamp-3 min-h-[2.625rem] break-words text-[15px] font-semibold leading-snug text-ink dark:text-white">

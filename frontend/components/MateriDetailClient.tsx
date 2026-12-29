@@ -273,6 +273,13 @@ export function MateriDetailClient({ slug }: { slug: string }) {
                   {MATERI_AUTHOR}
                 </span>
               </p>
+              {materi.completed_by_me ? (
+                <p className="mt-3">
+                  <span className="inline-flex items-center rounded-full bg-ice-calm px-3 py-1.5 text-[13px] font-bold leading-none text-white">
+                    ✓ Sudah Dipelajari
+                  </span>
+                </p>
+              ) : null}
               <div className="mt-8 hidden lg:block">{renderActions(true)}</div>
             </div>
           </div>

@@ -414,6 +414,13 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.With(s.requireAuth, s.rateLimit("akspen-material-bookmark", 120, time.Minute, userKey)).
 			Delete("/akspen-materials/{slug}/bookmark", s.unbookmarkAkspenMaterial)
 
+		// Selesai dibaca materi: ringkasan progres dari Tes
+		// Pemahaman yang pernah diluluskan (tanpa tombol/tabel
+		// manual), member saja; rute statis completions
+		// didahulukan chi atas {slug} publik di atas.
+		r.With(s.requireAuth, s.rateLimit("akspen-material-completions-read", 300, time.Minute, userKey)).
+			Get("/akspen-materials/completions", s.getAkspenMaterialCompletions)
+
 		// Novel gratis sesama member (000127): baca bab, publish/
 		// unpublish karya Studio sendiri, like/bookmark/rating,
 		// komentar per bab. Semua gratis, tanpa koin.

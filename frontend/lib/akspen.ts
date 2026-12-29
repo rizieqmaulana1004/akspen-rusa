@@ -45,6 +45,10 @@ export interface AkspenMaterial {
   scheduled_at?: string | null;
   /** State penonton login (000129); tamu/absen = belum disimpan. */
   bookmarked_by_me?: boolean;
+  /** Selesai dipelajari penonton login: diturunkan backend
+   *  dari Tes Pemahaman yang lulus (otomatis, tanpa tandai
+   *  manual); tamu/absen = belum. */
+  completed_by_me?: boolean;
 }
 
 /** Label jadwal publish bila masih di masa depan, else null. */
@@ -358,6 +362,35 @@ export async function setAkspenMaterialBookmark(
     : nextActive;
 }
 
+/* ---------- selesai dipelajari materi (otomatis) ---------- */
+
+/** Progres belajar saya: materi selesai dari total materi terbit. */
+export interface AkspenMaterialProgress {
+  completed: number;
+  total: number;
+}
+
+/**
+ * Jumlah materi selesai saya + total materi (login member).
+ * Selesai = Tes Pemahaman lulus, dihitung backend; tidak ada
+ * tandai manual dari frontend.
+ */
+export async function fetchAkspenMaterialProgress(): Promise<AkspenMaterialProgress> {
+  const data = await authFetch<Record<string, unknown>>(
+    "/api/v1/akspen-materials/completions",
+  );
+  const num = (v: unknown) =>
+    typeof v === "number" && Number.isFinite(v)
+      ? Math.max(0, Math.floor(v))
+      : 0;
+  const total = num(data?.total);
+  return {
+    // Selesai tidak pernah melebihi total yang dilaporkan server.
+    completed: total > 0 ? Math.min(num(data?.completed), total) : num(data?.completed),
+    total,
+  };
+}
+
 export async function fetchAkspenHome(): Promise<AkspenHomeConfig> {
   const data = await publicGet<{ config: AkspenHomeConfig }>(
     "/api/v1/akspen-home",
@@ -407,6 +440,7 @@ export type AkspenMaterialInput = Partial<
     | "material_type"
     | "material_type_id"
     | "bookmarked_by_me"
+    | "completed_by_me"
   >
 >;
 

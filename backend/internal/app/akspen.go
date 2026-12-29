@@ -58,6 +58,11 @@ type akspenMaterial struct {
 	// terisi di daftar/detail publik (optionalAuth); tamu dan
 	// respons admin selalu false.
 	BookmarkedByMe bool `json:"bookmarked_by_me"`
+	// CompletedByMe: selesai dibaca penonton login, diturunkan
+	// dari Tes Pemahaman yang pernah diluluskan
+	// (akspen_material_completions.go); materi tanpa tes, tamu,
+	// dan respons admin selalu false.
+	CompletedByMe bool `json:"completed_by_me"`
 }
 
 // akspenMaterialCols mengandaikan alias m = akspen_materials dan
@@ -157,6 +162,10 @@ func (s *server) listAkspenMaterials(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	if err := s.markAkspenMaterialCompletions(r, materials); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	types, err := queryAkspenMaterialTypes(r.Context(), s.pool, true)
 	if err != nil {
 		s.serverError(w, err)
@@ -193,6 +202,10 @@ func (s *server) getAkspenMaterial(w http.ResponseWriter, r *http.Request) {
 	}
 	one := []akspenMaterial{m}
 	if err := s.markAkspenMaterialBookmarks(r, one); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := s.markAkspenMaterialCompletions(r, one); err != nil {
 		s.serverError(w, err)
 		return
 	}

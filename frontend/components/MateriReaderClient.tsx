@@ -19,6 +19,7 @@ import { MateriUjian } from "@/components/MateriUjian";
 import { MateriWatermark } from "@/components/MateriWatermark";
 import { useAkspenMaterial } from "@/components/useAkspenMaterial";
 import { akspenImageUrl } from "@/lib/akspen";
+import { useAuth } from "@/lib/auth";
 import { MATERI_AUTHOR, materiDurationLabel, materiWordCount } from "@/lib/akspenMateri";
 import { formatCompactCount } from "@/lib/compactCount";
 import { recordMateriOpened } from "@/lib/pwaLocal";
@@ -89,6 +90,10 @@ function MateriReaderImage({
 
 export function MateriReaderClient({ slug }: { slug: string }) {
   const { materi, blocks, loading, error, reload } = useAkspenMaterial(slug);
+  const { user } = useAuth();
+  // Selesai dipelajari itu otomatis: completed_by_me dari
+  // backend (Tes Pemahaman lulus), tanpa tombol tandai manual.
+  const completed = materi?.completed_by_me ?? false;
   const [fontStep, setFontStep] = useState(1);
 
   // Ukuran huruf pilihan pembaca diingat antar materi/kunjungan.
@@ -346,6 +351,21 @@ export function MateriReaderClient({ slug }: { slug: string }) {
           </p>
         </div>
       </article>
+
+      {/* Petunjuk selesai otomatis: akhir artikel, sebelum
+          kartu Tes & Praktik. Hanya member login yang belum
+          selesai dan materinya memang punya Tes Pemahaman;
+          tanpa tombol manual. Sudah lulus = tanda kecil saja. */}
+      {user && completed ? (
+        <p className="mt-8 text-center text-sm font-bold text-ice-deep dark:text-ice-bright">
+          ✓ Sudah Dipelajari
+        </p>
+      ) : user && hasQuiz ? (
+        <p className="mt-8 text-center text-sm font-medium text-ink/60 dark:text-white/60">
+          Selesaikan Tes Pemahaman untuk menandai materi ini selesai
+          dipelajari
+        </p>
+      ) : null}
 
       {/* MateriUjian: popup Tes Pemahaman (dibuka tombol bar
           bawah), popup Ujian Praktik dari hasil tes, dan kartu
