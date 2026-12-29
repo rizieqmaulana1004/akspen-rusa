@@ -174,8 +174,8 @@ function GoogleMark() {
 }
 
 /**
- * Tombol Masuk/Daftar dengan Google + pemisah "atau dengan
- * email". Hanya tampil bila backend menyatakan Google aktif
+ * Tombol Masuk/Daftar dengan Google di bawah tombol utama,
+ * dengan pemisah "atau" di antaranya. Hanya tampil bila backend menyatakan Google aktif
  * (GET /api/v1/auth/google/config enabled); belum aktif /
  * gagal cek = tidak tampil sama sekali, form email tetap
  * jalan seperti biasa. Klik = navigasi penuh ke start
@@ -201,6 +201,13 @@ function GoogleAuthButton({
   if (!enabled) return null;
   return (
     <div>
+      <div aria-hidden="true" className="mb-5 flex items-center gap-3">
+        <span className="h-px flex-1 bg-ink/10 dark:bg-white/10" />
+        <span className="text-[12px] font-semibold text-ink/50 dark:text-white/50">
+          atau
+        </span>
+        <span className="h-px flex-1 bg-ink/10 dark:bg-white/10" />
+      </div>
       <button
         type="button"
         onClick={() => {
@@ -211,13 +218,6 @@ function GoogleAuthButton({
         <GoogleMark />
         {mode === "login" ? "Masuk dengan Google" : "Daftar dengan Google"}
       </button>
-      <div aria-hidden="true" className="mt-5 flex items-center gap-3">
-        <span className="h-px flex-1 bg-ink/10 dark:bg-white/10" />
-        <span className="text-[12px] font-semibold text-ink/50 dark:text-white/50">
-          atau dengan email
-        </span>
-        <span className="h-px flex-1 bg-ink/10 dark:bg-white/10" />
-      </div>
     </div>
   );
 }
@@ -492,7 +492,6 @@ function LoginForm({
             message={googleErrorMessage(googleError)}
           />
         ) : null}
-        <GoogleAuthButton mode="login" next={next} />
         <div>
           <label htmlFor="email" className="aks-label">
             {t.email}
@@ -552,6 +551,7 @@ function LoginForm({
         >
           {submitting ? t.submitting : t.login}
         </button>
+        <GoogleAuthButton mode="login" next={next} />
         {error === "authAccountSuspended" && (
           <div className="space-y-3 rounded-2xl border border-ink/10 p-4 dark:border-white/10">
             <p className="font-semibold">{t.appealTitle}</p>
@@ -742,7 +742,6 @@ function RegisterForm({ next }: { next: string }) {
         <VerifyNotice email={verifyNotice} next={next} />
       ) : (
         <form onSubmit={onSubmit} className="mt-6 space-y-5" noValidate>
-          <GoogleAuthButton mode="register" next={next} />
           <div>
             <label htmlFor="full-name" className="aks-label">
               {t.fullName}
@@ -860,6 +859,7 @@ function RegisterForm({ next }: { next: string }) {
           >
             {submitting ? t.submitting : t.register}
           </button>
+          <GoogleAuthButton mode="register" next={next} />
           <p className="aks-meta text-center leading-6">
             {t.registerLegalNoteBefore}
             <Link href="/syarat-ketentuan" target="_blank" className="aks-link">
