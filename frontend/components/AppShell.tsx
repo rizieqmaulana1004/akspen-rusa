@@ -666,6 +666,11 @@ function SlimFooter() {
                 href: "/tentang/home",
                 label: lang === "id" ? "Tentang Kami" : "About Us",
               },
+              { href: "/privasi", label: "Privasi" },
+              {
+                href: "/syarat-ketentuan",
+                label: "Syarat & Ketentuan",
+              },
             ].map((link) => (
               <Link
                 key={link.href}
@@ -702,8 +707,11 @@ function SlimFooter() {
     { href: "/novel", label: t.navNovelMember },
     { href: "/tools", label: t.navToolsBelajar },
     { href: "/studio/writer", label: t.navStudioNulis },
-    // Semua dokumen legal masuk satu halaman /legal; footer
-    // cukup satu link "Legal" (Rizieq, 2026-12-20).
+    // Privasi + Syarat & Ketentuan punya halaman publik
+    // tersendiri (/privasi, /syarat-ketentuan) untuk Google
+    // OAuth branding; dokumen lain tetap satu halaman /legal.
+    { href: "/privasi", label: "Privasi" },
+    { href: "/syarat-ketentuan", label: "Syarat & Ketentuan" },
     { href: "/legal", label: "Legal" },
     { href: "/kredit-lisensi", label: "Kredit dan Lisensi" },
   ];

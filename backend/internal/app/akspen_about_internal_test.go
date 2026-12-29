@@ -53,8 +53,8 @@ func TestDefaultAkspenAboutIsiPoster(t *testing.T) {
 			t.Fatalf("makna logo missing %q in:\n%s", want, logo)
 		}
 	}
-	if !strings.Contains(c.IntroBody, "belajar bahasa dan kepenulisan/sastra") ||
-		!strings.Contains(c.IntroBody, "novel member secara gratis") {
+	if !strings.Contains(c.IntroBody, "komunitas kepenulisan dan bahasa") ||
+		!strings.Contains(c.IntroBody, "novel sesama member secara gratis") {
 		t.Fatalf("intro = %q", c.IntroBody)
 	}
 	if c.CTAButtonLink != "https://www.instagram.com/akspen.rusa/" ||

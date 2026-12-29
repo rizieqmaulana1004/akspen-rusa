@@ -47,8 +47,8 @@ test("isi bawaan persis poster + fakta dasar", () => {
   ]) {
     assert.ok(logo.includes(want), `makna logo hilang: ${want}`);
   }
-  assert.ok(c.intro_body.includes("belajar bahasa dan kepenulisan/sastra"));
-  assert.ok(c.intro_body.includes("novel member secara gratis"));
+  assert.ok(c.intro_body.includes("komunitas kepenulisan dan bahasa"));
+  assert.ok(c.intro_body.includes("novel sesama member secara gratis"));
   assert.equal(c.cta_button_link, "https://www.instagram.com/akspen.rusa/");
   assert.ok(c.cta_text.includes("@akspen.rusa"));
   // Halaman terpisah: judul bawaan + admin KOSONG (nama admin

@@ -196,6 +196,20 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/auth/refresh", s.refresh)
 			r.Post("/auth/logout", s.logout)
 		})
+		// Google OAuth AKSPEN (google_auth.go +
+		// akspen_google_oauth.go): config/start/callback/
+		// exchange hidup; pending/complete Novelovia sengaja
+		// tidak didaftarkan (akun baru dibuat otomatis member
+		// di callback). Start/callback/exchange bucket IP
+		// sendiri supaya spam OAuth tidak mengunci login biasa.
+		r.With(s.rateLimit("auth-google-config", 120, time.Minute, ipKey)).
+			Get("/auth/google/config", s.googleConfig)
+		r.With(s.rateLimit("auth-google-start", 30, time.Minute, ipKey)).
+			Get("/auth/google/start", s.googleStart)
+		r.With(s.rateLimit("auth-google-callback", 30, time.Minute, ipKey)).
+			Get("/auth/google/callback", s.googleCallback)
+		r.With(s.rateLimit("auth-google-exchange", 30, time.Minute, ipKey)).
+			Post("/auth/google/exchange", s.googleExchange)
 
 		r.With(s.requireAuth, s.rateLimit("me", 300, time.Minute, userKey)).Get("/me", s.me)
 		r.With(s.requireAuth, s.rateLimit("achievements", 60, time.Minute, userKey)).Get("/me/achievements", s.myAchievements)
@@ -1100,6 +1114,11 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// handler), key write-only terenkripsi.
 			r.Get("/admin/akspen-r2-config", s.adminGetAkspenR2Config)
 			r.With(s.auditStaff("akspen_r2_config.update", "akspen_r2_config")).Put("/admin/akspen-r2-config", s.adminPutAkspenR2Config)
+			// Config Google OAuth: Super User saja (guard di
+			// handler), secret write-only terenkripsi, PUT
+			// diaudit tanpa body.
+			r.Get("/admin/akspen-google-config", s.adminGetAkspenGoogleConfig)
+			r.With(s.auditStaff("akspen_google_config.update", "akspen_google_config")).Put("/admin/akspen-google-config", s.adminPutAkspenGoogleConfig)
 			// Migrasi gambar lama lokal -> R2: Super User saja
 			// (guard di handler), audit in-handler dengan angka
 			// laporan (tanpa auditStaff supaya tidak dobel).
@@ -1391,6 +1410,13 @@ func requestTimeoutForPath(method, path string) time.Duration {
 		// melanjutkan sisanya (resume).
 		return 95 * time.Second
 	}
+	if method == http.MethodGet &&
+		strings.HasSuffix(path, "/auth/google/callback") {
+		// Callback Google: tukar code + verifikasi tokeninfo
+		// dua panggilan upstream berurutan (klien 10 detik
+		// per panggilan); 15 detik bisa memotong di tengah.
+		return 30 * time.Second
+	}
 	if strings.HasSuffix(path, "/export") ||
 		strings.HasSuffix(path, "/posts/image") ||
 		strings.HasSuffix(path, "/portfolio/image") ||
@@ -1477,6 +1503,7 @@ var errorMessagesID = map[string]string{
 	"invalid_session":                  "Sesi tes sudah tidak berlaku. Muat ulang soal lalu coba lagi.",
 	"invalid_parent":                   "Komentar induk tidak ditemukan.",
 	"google_not_configured":            "Masuk dengan Google belum aktif.",
+	"invalid_google_config":            "Konfigurasi Google tidak valid. Periksa Client ID dan Client Secret-nya.",
 	"invalid_google_token":             "Token Google tidak valid. Coba masuk kembali.",
 	"google_token_expired":             "Sesi Google sudah kedaluwarsa. Coba masuk kembali.",
 	"invalid_google_code":              "Kode masuk Google tidak valid. Coba masuk kembali.",
@@ -1628,6 +1655,7 @@ var errorMessagesID = map[string]string{
 	"price_changed":                    "Harga Bab ini baru saja berubah. Periksa harga terbarunya.",
 	"insufficient_balance":             "Saldo Koin belum mencukupi.",
 	"own_novel":                        "Tindakan tersebut tidak dapat dilakukan pada Novel sendiri.",
+	"character_not_found":              "Tokoh tidak ditemukan.",
 	"bible_entry_not_found":            "Data Dunia Cerita tidak ditemukan.",
 	"version_not_found":                "Versi naskah tidak ditemukan.",
 	"anchor_not_found":                 "Teks yang ditandai sudah berubah atau tidak ditemukan di Bab ini.",

@@ -198,6 +198,9 @@ export interface AuthResponse {
   /** Dev-only (non-production backend): raw verification token so
    *  local flows can complete without a mailer. Never log/store. */
   verificationToken?: string;
+  /** Google exchange only: internal path from before
+   *  the OAuth detour (backend field "next"). */
+  nextPath?: string;
 }
 
 export class ApiError extends Error {
@@ -325,6 +328,7 @@ interface ApiAuth {
   expires_in: number;
   email_verified?: boolean;
   verification_token?: string;
+  next?: string;
 }
 
 // Flat placeholder tone per canonical genre — literal classes for Tailwind.
@@ -496,6 +500,7 @@ function toAuth(api: ApiAuth): AuthResponse {
     expiresIn: api.expires_in,
     emailVerified: api.email_verified ?? api.user.email_verified ?? false,
     verificationToken: api.verification_token,
+    nextPath: api.next,
   };
 }
 
@@ -905,6 +910,39 @@ export async function login(email: string, password: string): Promise<AuthRespon
   const data = await fetchJson<ApiAuth>("/api/v1/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
+  });
+  const auth = toAuth(data);
+  saveSession(auth);
+  return auth;
+}
+
+// ---------------------------------------------------------------------------
+// Masuk/Daftar dengan Google (kontrak: lib/googleAuth.ts)
+// ---------------------------------------------------------------------------
+
+/** Tombol Google hanya tampil bila backend mengaktifkannya.
+ *  Gagal/endpoint belum ada = false (tombol sembunyi), bukan
+ *  error di wajah member. */
+export async function fetchGoogleAuthEnabled(): Promise<boolean> {
+  try {
+    const data = await fetchJson<{ enabled?: unknown }>(
+      "/api/v1/auth/google/config",
+    );
+    return data?.enabled === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Tukar kode sekali pakai dari callback Google jadi sesi,
+ *  persis pola login email: cookie httpOnly dari backend +
+ *  saveSession untuk cache profil. */
+export async function exchangeGoogleLoginCode(
+  code: string,
+): Promise<AuthResponse> {
+  const data = await fetchJson<ApiAuth>("/api/v1/auth/google/exchange", {
+    method: "POST",
+    body: JSON.stringify({ code }),
   });
   const auth = toAuth(data);
   saveSession(auth);

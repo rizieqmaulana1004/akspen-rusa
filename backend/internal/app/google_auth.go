@@ -1,13 +1,21 @@
 package app
 
-// Google OAuth authorization-code flow (000059).
+// Google OAuth authorization-code flow (000059), diaktifkan
+// AKSPEN dengan konfigurasi dinamis panel Super User
+// (akspen_google_oauth.go; env lama jadi fallback).
 //
 //   GET  /auth/google/config    {enabled}
 //   GET  /auth/google/start     302 to Google (signed state)
 //   GET  /auth/google/callback  code -> token -> tokeninfo verify
-//   GET  /auth/google/pending   pending registration details
-//   POST /auth/google/complete  finish registration (username etc)
 //   POST /auth/google/exchange  one-time login code -> session
+//
+// googlePendingInfo/googleComplete (pendaftaran dua langkah
+// Novelovia) sengaja TIDAK didaftarkan sebagai route AKSPEN:
+// akun Google baru langsung dibuat member (reader/author,
+// createAccountTx) di callback dengan username unik otomatis
+// dari email/nama, lalu menerima login code yang sama seperti
+// akun lama. Handler-nya tetap ada supaya tidak ada kode mati
+// yang setengah terhubung; menghidupkannya = daftarkan route.
 //
 // Security shape:
 //   - state is HMAC-signed (account_type, next, referral, expiry,
@@ -16,23 +24,23 @@ package app
 //   - the id_token is verified through Google's tokeninfo
 //     endpoint (aud = our client id, iss = Google, exp, and
 //     email_verified must be true) — no unverified claims.
-//   - an existing email account WITHOUT a google_sub is never
-//     auto-linked: callback redirects to /login?google_error=
-//     email_exists and the person signs in with their password.
-//     (Auto-linking on email match is an account-takeover vector
-//     when the original account was registered with someone
-//     else's address.)
-//   - sessions are never put in a redirect URL: existing Google
-//     users get a 2-minute single-use code (hashed at rest) that
+//   - akun lama ber-email sama hanya ditautkan (google_sub
+//     diisi) bila email Google terverifikasi (ditegakkan di
+//     atas) DAN akun lama itu sendiri sudah email-verified.
+//     Akun lama belum verified tidak pernah auto-link:
+//     callback redirect /login?google_error=email_exists dan
+//     orangnya masuk pakai kata sandi (auto-link pada email
+//     yang belum terbukti miliknya = vektor ambil alih akun).
+//     Akun tertaut sub Google lain / terhapus juga email_exists.
+//   - akun suspended ditolak (account_suspended) di callback
+//     maupun exchange, termasuk jalur tautkan.
+//   - sessions are never put in a redirect URL: every success
+//     gets a 2-minute single-use code (hashed at rest) that
 //     the frontend exchanges over POST.
-//   - new Google identities park in google_pending_registrations
-//     (hashed token, 15 minutes) until the register form is
-//     completed; the account is created password-less with the
-//     email already verified by Google.
 //
-// Unconfigured (any of GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET /
-// GOOGLE_REDIRECT_URL missing): config reports enabled=false and
-// start answers 503 google_not_configured.
+// Belum terkonfigurasi (panel + env sama-sama kosong / saklar
+// panel mati): config reports enabled=false and start answers
+// 503 google_not_configured.
 
 import (
 	"context"
@@ -120,29 +128,31 @@ type googleState struct {
 	Nonce        string `json:"nonce"`
 }
 
-func (s *server) googleStateKey() []byte {
+func (s *server) googleStateKey(clientSecret string) []byte {
 	sum := sha256.Sum256([]byte("novelovia-google-state|" +
-		s.cfg.JWTSecret + "|" + s.cfg.GoogleClientSecret))
+		s.cfg.JWTSecret + "|" + clientSecret))
 	return sum[:]
 }
 
-func (s *server) signGoogleState(st googleState) (string, error) {
+func (s *server) signGoogleState(
+	cfg googleEffectiveConfig, st googleState) (string, error) {
 	payload, err := json.Marshal(st)
 	if err != nil {
 		return "", err
 	}
 	body := b64url(payload)
-	mac := hmac.New(sha256.New, s.googleStateKey())
+	mac := hmac.New(sha256.New, s.googleStateKey(cfg.ClientSecret))
 	mac.Write([]byte(body))
 	return body + "." + b64url(mac.Sum(nil)), nil
 }
 
-func (s *server) verifyGoogleState(raw string) (googleState, bool) {
+func (s *server) verifyGoogleState(
+	cfg googleEffectiveConfig, raw string) (googleState, bool) {
 	body, sig, ok := strings.Cut(raw, ".")
 	if !ok || body == "" || sig == "" {
 		return googleState{}, false
 	}
-	mac := hmac.New(sha256.New, s.googleStateKey())
+	mac := hmac.New(sha256.New, s.googleStateKey(cfg.ClientSecret))
 	mac.Write([]byte(body))
 	got, err := base64.RawURLEncoding.DecodeString(sig)
 	if err != nil || !hmac.Equal(got, mac.Sum(nil)) {
@@ -166,9 +176,9 @@ func (s *server) verifyGoogleState(raw string) (googleState, bool) {
 
 // --- Config / start ---------------------------------------------------------
 
-func (s *server) googleConfig(w http.ResponseWriter, _ *http.Request) {
+func (s *server) googleConfig(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"enabled": s.cfg.GoogleEnabled(),
+		"enabled": s.effectiveGoogleConfig(r.Context()).enabled(),
 	})
 }
 
@@ -176,7 +186,8 @@ func (s *server) googleConfig(w http.ResponseWriter, _ *http.Request) {
 // account_type defaults to reader (a plain "sign in with Google"
 // button); the register page passes the chosen type explicitly.
 func (s *server) googleStart(w http.ResponseWriter, r *http.Request) {
-	if !s.cfg.GoogleEnabled() {
+	cfg := s.effectiveGoogleConfig(r.Context())
+	if !cfg.enabled() {
 		writeError(w, http.StatusServiceUnavailable, "google_not_configured")
 		return
 	}
@@ -200,7 +211,7 @@ func (s *server) googleStart(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	state, err := s.signGoogleState(googleState{
+	state, err := s.signGoogleState(cfg, googleState{
 		AccountType:  accountType,
 		Next:         sanitizeNextPath(q.Get("next")),
 		ReferralCode: referral,
@@ -213,8 +224,8 @@ func (s *server) googleStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	params := url.Values{
-		"client_id":     {s.cfg.GoogleClientID},
-		"redirect_uri":  {s.cfg.GoogleRedirectURL},
+		"client_id":     {cfg.ClientID},
+		"redirect_uri":  {cfg.RedirectURL},
 		"response_type": {"code"},
 		"scope":         {"openid email profile"},
 		"state":         {state},
@@ -238,12 +249,12 @@ type googleIdentity struct {
 // and verifies it via tokeninfo. Any failure is one opaque error:
 // the callback never reveals which check failed.
 func (s *server) exchangeGoogleCode(ctx context.Context,
-	code string) (googleIdentity, error) {
+	cfg googleEffectiveConfig, code string) (googleIdentity, error) {
 	form := url.Values{
 		"code":          {code},
-		"client_id":     {s.cfg.GoogleClientID},
-		"client_secret": {s.cfg.GoogleClientSecret},
-		"redirect_uri":  {s.cfg.GoogleRedirectURL},
+		"client_id":     {cfg.ClientID},
+		"client_secret": {cfg.ClientSecret},
+		"redirect_uri":  {cfg.RedirectURL},
 		"grant_type":    {"authorization_code"},
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
@@ -312,7 +323,7 @@ func (s *server) exchangeGoogleCode(ctx context.Context,
 		exp = n
 	}
 	email := strings.ToLower(strings.TrimSpace(info.Email))
-	if info.Aud != s.cfg.GoogleClientID ||
+	if info.Aud != cfg.ClientID ||
 		(info.Iss != "accounts.google.com" &&
 			info.Iss != "https://accounts.google.com") ||
 		exp <= time.Now().Unix() || !verified ||
@@ -342,10 +353,18 @@ func (s *server) googleRedirectErrorBase(w http.ResponseWriter,
 		http.StatusFound)
 }
 
+// accountSuspendedNow: suspended_at terisi dan masa
+// suspended_until (bila ada) belum lewat.
+func accountSuspendedNow(suspendedAt, suspendedUntil sql.NullTime) bool {
+	return suspendedAt.Valid &&
+		!(suspendedUntil.Valid && time.Now().After(suspendedUntil.Time))
+}
+
 // googleCallback: GET /auth/google/callback?code=&state=
 // Browser flow: every outcome is a redirect to the frontend.
 func (s *server) googleCallback(w http.ResponseWriter, r *http.Request) {
-	if !s.cfg.GoogleEnabled() {
+	cfg := s.effectiveGoogleConfig(r.Context())
+	if !cfg.enabled() {
 		writeError(w, http.StatusServiceUnavailable, "google_not_configured")
 		return
 	}
@@ -354,7 +373,7 @@ func (s *server) googleCallback(w http.ResponseWriter, r *http.Request) {
 		s.googleRedirectError(w, r, "access_denied")
 		return
 	}
-	state, ok := s.verifyGoogleState(q.Get("state"))
+	state, ok := s.verifyGoogleState(cfg, q.Get("state"))
 	if !ok || q.Get("code") == "" {
 		s.googleRedirectError(w, r, "invalid_state")
 		return
@@ -364,16 +383,41 @@ func (s *server) googleCallback(w http.ResponseWriter, r *http.Request) {
 		base = state.Origin
 	}
 	ctx := r.Context()
-	identity, err := s.exchangeGoogleCode(ctx, q.Get("code"))
+	identity, err := s.exchangeGoogleCode(ctx, cfg, q.Get("code"))
 	if err != nil {
 		s.googleRedirectErrorBase(w, r, base, "exchange_failed")
 		return
 	}
+	// Username otomatis bisa kalah balapan unik dengan
+	// pendaftaran bersamaan: coba lagi transaksi utuh dengan
+	// kandidat berikutnya, jangan gagalkan loginnya.
+	for attempt := 0; attempt < 5; attempt++ {
+		redirect, retry, err := s.googleCallbackTx(
+			ctx, identity, state, base, attempt)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if retry {
+			continue
+		}
+		http.Redirect(w, r, redirect, http.StatusFound)
+		return
+	}
+	s.googleRedirectErrorBase(w, r, base, "exchange_failed")
+}
 
+// googleCallbackTx satu percobaan transaksi callback: akun
+// tertaut sub -> login code; email sama + aman -> tautkan
+// lalu login code; identitas baru -> buat member otomatis
+// lalu login code. retry=true hanya untuk username_taken
+// hasil balapan (transaksi sudah rollback).
+func (s *server) googleCallbackTx(ctx context.Context,
+	identity googleIdentity, state googleState, base string,
+	attempt int) (string, bool, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		s.serverError(w, err)
-		return
+		return "", false, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	// Opportunistic cleanup so the token tables never grow stale
@@ -382,6 +426,29 @@ func (s *server) googleCallback(w http.ResponseWriter, r *http.Request) {
 		`DELETE FROM google_pending_registrations WHERE expires_at <= now()`)
 	_, _ = tx.Exec(ctx,
 		`DELETE FROM google_login_codes WHERE expires_at <= now()`)
+
+	loginRedirect := func(userID string) (string, bool, error) {
+		raw, hash, err := newRefreshToken()
+		if err != nil {
+			return "", false, err
+		}
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO google_login_codes (code_hash, user_id, next_path, expires_at)
+			 VALUES ($1, $2, $3, $4)`,
+			hash, userID, state.Next,
+			time.Now().Add(googleCodeTTL)); err != nil {
+			return "", false, err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return "", false, err
+		}
+		return base + "/auth/google?code=" + url.QueryEscape(raw) +
+			"&next=" + url.QueryEscape(state.Next), false, nil
+	}
+	errorRedirect := func(code string) (string, bool, error) {
+		return base + "/login?google_error=" + url.QueryEscape(code),
+			false, nil
+	}
 
 	var existingID string
 	var suspendedAt, suspendedUntil, deletedAt sql.NullTime
@@ -392,86 +459,150 @@ func (s *server) googleCallback(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		// Known Google identity: one-time login code.
 		if deletedAt.Valid {
-			s.googleRedirectErrorBase(w, r, base, "email_exists")
-			return
+			return errorRedirect("email_exists")
 		}
-		if suspendedAt.Valid &&
-			!(suspendedUntil.Valid && time.Now().After(suspendedUntil.Time)) {
-			s.googleRedirectErrorBase(w, r, base, "account_suspended")
-			return
+		if accountSuspendedNow(suspendedAt, suspendedUntil) {
+			return errorRedirect("account_suspended")
 		}
-		raw, hash, err := newRefreshToken()
-		if err != nil {
-			s.serverError(w, err)
-			return
-		}
-		if _, err := tx.Exec(ctx,
-			`INSERT INTO google_login_codes (code_hash, user_id, next_path, expires_at)
-			 VALUES ($1, $2, $3, $4)`,
-			hash, existingID, state.Next,
-			time.Now().Add(googleCodeTTL)); err != nil {
-			s.serverError(w, err)
-			return
-		}
-		if err := tx.Commit(ctx); err != nil {
-			s.serverError(w, err)
-			return
-		}
-		http.Redirect(w, r, base+
-			"/auth/google?code="+url.QueryEscape(raw)+
-			"&next="+url.QueryEscape(state.Next), http.StatusFound)
-		return
+		return loginRedirect(existingID)
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		s.serverError(w, err)
-		return
+		return "", false, err
 	}
 
-	// Unknown Google identity. If the email already belongs to an
-	// account, never auto-link (see file header).
-	var emailExists bool
-	if err := tx.QueryRow(ctx,
-		`SELECT EXISTS (SELECT 1 FROM users WHERE email = $1)`,
-		identity.Email).Scan(&emailExists); err != nil {
-		s.serverError(w, err)
-		return
+	// Unknown Google identity. Akun lama ber-email sama hanya
+	// ditautkan bila aman: email Google terverifikasi (sudah
+	// ditegakkan exchangeGoogleCode) DAN akun lama sudah
+	// email-verified, belum tertaut sub lain, tidak terhapus,
+	// tidak suspended. Selain itu email_exists, tidak pernah
+	// auto-link diam-diam. FOR UPDATE mengunci barisnya
+	// supaya dua callback bersamaan tidak saling menimpa.
+	var emailID, accountEmail string
+	var emailGoogleSub sql.NullString
+	var emailVerifiedAt sql.NullTime
+	err = tx.QueryRow(ctx,
+		`SELECT id::text, email::text, google_sub,
+		        email_verified_at, suspended_at, suspended_until,
+		        deleted_at
+		   FROM users WHERE email = $1 OR pending_email = $1
+		   FOR UPDATE`, identity.Email).
+		Scan(&emailID, &accountEmail, &emailGoogleSub,
+			&emailVerifiedAt, &suspendedAt, &suspendedUntil, &deletedAt)
+	if err == nil {
+		// Cocok hanya di pending_email (ganti email belum
+		// terkonfirmasi) bukan bukti kepemilikan: jangan tautkan.
+		if deletedAt.Valid || emailGoogleSub.Valid ||
+			!emailVerifiedAt.Valid ||
+			!strings.EqualFold(accountEmail, identity.Email) {
+			return errorRedirect("email_exists")
+		}
+		if accountSuspendedNow(suspendedAt, suspendedUntil) {
+			return errorRedirect("account_suspended")
+		}
+		tag, err := tx.Exec(ctx,
+			`UPDATE users SET google_sub = $1
+			  WHERE id = $2 AND google_sub IS NULL`,
+			identity.Sub, emailID)
+		if err != nil {
+			return "", false, err
+		}
+		if tag.RowsAffected() != 1 {
+			return errorRedirect("email_exists")
+		}
+		return loginRedirect(emailID)
 	}
-	if emailExists {
-		s.googleRedirectErrorBase(w, r, base, "email_exists")
-		return
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return "", false, err
 	}
 
-	raw, hash, err := newRefreshToken()
+	// Identitas benar-benar baru: buat member otomatis
+	// (reader/author lewat createAccountTx), email sudah
+	// terverifikasi Google, username unik dari email/nama.
+	username, err := s.uniqueGoogleUsername(
+		ctx, tx, identity, attempt)
 	if err != nil {
-		s.serverError(w, err)
-		return
+		return "", false, err
 	}
-	if _, err := tx.Exec(ctx,
-		`INSERT INTO google_pending_registrations
-		   (token_hash, google_sub, email, full_name, account_type,
-		    referral_code, next_path, expires_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-		 ON CONFLICT (google_sub) DO UPDATE SET
-		   token_hash = EXCLUDED.token_hash,
-		   email = EXCLUDED.email,
-		   full_name = EXCLUDED.full_name,
-		   account_type = EXCLUDED.account_type,
-		   referral_code = EXCLUDED.referral_code,
-		   next_path = EXCLUDED.next_path,
-		   expires_at = EXCLUDED.expires_at,
-		   created_at = now()`,
-		hash, identity.Sub, identity.Email, identity.Name,
-		state.AccountType, state.ReferralCode, state.Next,
-		time.Now().Add(googlePendingTTL)); err != nil {
-		s.serverError(w, err)
-		return
+	referral := state.ReferralCode
+	if referral != "" {
+		// Kode referral basi/salah tidak boleh menggagalkan
+		// pembuatan akun: buang diam-diam (applyReferralTx
+		// menolak kode tak dikenal).
+		var known bool
+		if err := tx.QueryRow(ctx,
+			`SELECT EXISTS (SELECT 1 FROM users
+			  WHERE referral_code = $1 AND deleted_at IS NULL
+			    AND suspended_at IS NULL
+			    AND role NOT IN ('admin', 'super_admin'))`,
+			referral).Scan(&known); err != nil {
+			return "", false, err
+		}
+		if !known {
+			referral = ""
+		}
 	}
-	if err := tx.Commit(ctx); err != nil {
-		s.serverError(w, err)
-		return
+	sub := identity.Sub
+	u, code, err := s.createAccountTx(ctx, tx, newAccountParams{
+		AccountType:       "reader",
+		FullName:          identity.Name,
+		Username:          username,
+		Email:             identity.Email,
+		GoogleSub:         &sub,
+		EmailVerified:     true,
+		PreferredLanguage: "id",
+		ReferralCode:      referral,
+	})
+	if err != nil {
+		return "", false, err
 	}
-	http.Redirect(w, r, base+
-		"/register?google_token="+url.QueryEscape(raw), http.StatusFound)
+	switch code {
+	case "":
+		return loginRedirect(u.ID)
+	case "username_taken":
+		return "", true, nil
+	default:
+		// email_taken / google_account_exists hasil balapan:
+		// akunnya sudah ada, masuk lewat jalur biasa.
+		return errorRedirect("email_exists")
+	}
+}
+
+// uniqueGoogleUsername memilih kandidat username pertama yang
+// belum dipakai, mulai dari offset attempt (percobaan ulang
+// sesudah balapan unik tidak memilih kandidat yang sama).
+func (s *server) uniqueGoogleUsername(ctx context.Context,
+	tx pgx.Tx, identity googleIdentity, attempt int) (string, error) {
+	base := googleUsernameBase(identity.Email, identity.Name)
+	for i := attempt; i < attempt+100; i++ {
+		candidate := googleUsernameCandidate(base, i)
+		if !validUsername(candidate) {
+			continue
+		}
+		var taken bool
+		if err := tx.QueryRow(ctx,
+			`SELECT EXISTS (SELECT 1 FROM users WHERE username = $1)`,
+			candidate).Scan(&taken); err != nil {
+			return "", err
+		}
+		if !taken {
+			return candidate, nil
+		}
+	}
+	// 100 kandidat berurutan penuh (praktis mustahil): sufiks
+	// acak dari token yang sama dengan login code.
+	raw, _, err := newRefreshToken()
+	if err != nil {
+		return "", err
+	}
+	suffix := strings.ToLower(raw)
+	if len(suffix) > 8 {
+		suffix = suffix[:8]
+	}
+	trimmed := base
+	if len(trimmed)+len(suffix)+1 > 30 {
+		trimmed = strings.TrimRight(trimmed[:30-len(suffix)-1], "_")
+	}
+	return trimmed + "_" + suffix, nil
 }
 
 // --- Pending / complete / exchange ------------------------------------------
@@ -535,7 +666,7 @@ type googleCompleteBody struct {
 // account (password NULL, email verified by Google) under the
 // same username/payment rules as password registration.
 func (s *server) googleComplete(w http.ResponseWriter, r *http.Request) {
-	if !s.cfg.GoogleEnabled() {
+	if !s.effectiveGoogleConfig(r.Context()).enabled() {
 		writeError(w, http.StatusServiceUnavailable, "google_not_configured")
 		return
 	}
@@ -652,7 +783,7 @@ type googleExchangeBody struct {
 // one-time callback code for a session. Single use: the row is
 // marked used in the same transaction that issues tokens.
 func (s *server) googleExchange(w http.ResponseWriter, r *http.Request) {
-	if !s.cfg.GoogleEnabled() {
+	if !s.effectiveGoogleConfig(r.Context()).enabled() {
 		writeError(w, http.StatusServiceUnavailable, "google_not_configured")
 		return
 	}

@@ -431,7 +431,7 @@ test("navbar: Beranda/Materi/Tools/Studio Sastra, tanpa Event", () => {
   // Tentang/Panduan/Hubungi kami/Studio/Legal, tanpa kolom
   // sitemap dan tanpa deretan link legal terpisah.
   assert.ok(
-    shell.includes('href: "/panduan#tentang"'),
+    shell.includes('href: "/tentang/home"'),
     "footer Tentang link missing",
   );
   assert.ok(

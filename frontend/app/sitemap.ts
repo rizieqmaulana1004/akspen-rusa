@@ -8,7 +8,8 @@
 // turun ke entri statis — API mati tidak boleh membuat
 // sitemap 500. /materi/[slug]/baca sengaja tidak masuk:
 // canonical-nya detail, isi sama jangan indeks ganda.
-// /legal/[doc] juga tidak: itu redirect ke /legal#doc.
+// /legal/[doc] juga tidak: redirect ke /syarat-ketentuan,
+// /privasi, atau /legal#doc.
 
 import type { MetadataRoute } from "next";
 import { API_URL } from "@/lib/api";
@@ -32,6 +33,8 @@ const STATIC_PATHS: { path: string; priority: number }[] = [
   { path: "/tentang/explore", priority: 0.5 },
   { path: "/panduan", priority: 0.5 },
   { path: "/panduan/studio", priority: 0.5 },
+  { path: "/privasi", priority: 0.4 },
+  { path: "/syarat-ketentuan", priority: 0.4 },
   { path: "/legal", priority: 0.4 },
   { path: "/kredit-lisensi", priority: 0.4 },
 ];

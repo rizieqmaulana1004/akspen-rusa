@@ -25,6 +25,7 @@ import { AdminNovelModeration } from "@/components/AdminNovelModeration";
 import { AdminEmail } from "@/components/AdminEmail";
 import { AdminAiConfig, AdminKamus, AdminToolsConfig } from "@/components/AdminToolsAi";
 import { AdminR2Config } from "@/components/AdminR2Config";
+import { AdminGoogleConfig } from "@/components/AdminGoogleConfig";
 import { AdminMateriList } from "@/components/AdminMateriList";
 import { AdminBeranda } from "@/components/AdminNovelsSections";
 import { AdminTentangKami } from "@/components/AdminTentangKami";
@@ -1130,6 +1131,9 @@ export function AdminBankData() {
                 {/* Penyimpanan Gambar (R2) ikut panel khusus Super
                     User ini; backend endpoint-nya super_admin. */}
                 <AdminR2Config />
+                {/* Masuk dengan Google (OAuth) juga khusus Super
+                    User; Secret write-only di backend. */}
+                <AdminGoogleConfig />
               </div>
             ) : null}
             {izinSiap && panel === "beranda" ? <AdminBeranda /> : null}

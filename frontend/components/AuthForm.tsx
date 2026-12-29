@@ -9,8 +9,10 @@
 // bukan platform komersial. Semua terkirim dalam satu
 // POST /api/v1/auth/register; akun baru jadi member biasa
 // (account_type "reader" dikirim diam-diam demi kompatibilitas
-// backend lama). Masuk dan daftar hanya dengan email + kata
-// sandi.
+// backend lama). Masuk dan daftar dengan email + kata sandi,
+// atau dengan Google bila backend mengaktifkannya (tombol
+// hanya tampil saat GET /api/v1/auth/google/config enabled;
+// backend auto-create akun untuk identitas Google baru).
 //
 // Error klien disimpan sebagai KEY kamus; pesan error dari
 // server ditampilkan apa adanya (backend mengirim pesan bahasa
@@ -31,11 +33,14 @@ import {
   type ReactNode,
 } from "react";
 import {
+  API_URL,
   ApiError,
   checkUsernameAvailable,
+  fetchGoogleAuthEnabled,
   resendVerification,
   submitSuspensionAppeal,
 } from "@/lib/api";
+import { googleErrorMessage, googleStartPath } from "@/lib/googleAuth";
 import {
   authErrorField,
   authErrorKey,
@@ -141,6 +146,79 @@ function ErrorBanner({
     >
       {text}
     </p>
+  );
+}
+
+/** Logo "G" Google empat warna (path resmi Google Identity). */
+function GoogleMark() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 48 48" className="h-5 w-5 shrink-0">
+      <path
+        fill="#FFC107"
+        d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.7-.4-3.9z"
+      />
+      <path
+        fill="#FF3D00"
+        d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"
+      />
+      <path
+        fill="#4CAF50"
+        d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"
+      />
+      <path
+        fill="#1976D2"
+        d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.7-.4-3.9z"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Tombol Masuk/Daftar dengan Google + pemisah "atau dengan
+ * email". Hanya tampil bila backend menyatakan Google aktif
+ * (GET /api/v1/auth/google/config enabled); belum aktif /
+ * gagal cek = tidak tampil sama sekali, form email tetap
+ * jalan seperti biasa. Klik = navigasi penuh ke start
+ * backend (302 ke Google), bukan fetch.
+ */
+function GoogleAuthButton({
+  mode,
+  next,
+}: {
+  mode: "login" | "register";
+  next: string;
+}) {
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    fetchGoogleAuthEnabled().then((ok) => {
+      if (!cancelled) setEnabled(ok);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  if (!enabled) return null;
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => {
+          window.location.assign(`${API_URL}${googleStartPath(next)}`);
+        }}
+        className="aks-btn-secondary min-h-[52px] w-full bg-white text-[15px] shadow-lift dark:bg-graphite-surface"
+      >
+        <GoogleMark />
+        {mode === "login" ? "Masuk dengan Google" : "Daftar dengan Google"}
+      </button>
+      <div aria-hidden="true" className="mt-5 flex items-center gap-3">
+        <span className="h-px flex-1 bg-ink/10 dark:bg-white/10" />
+        <span className="text-[12px] font-semibold text-ink/50 dark:text-white/50">
+          atau dengan email
+        </span>
+        <span className="h-px flex-1 bg-ink/10 dark:bg-white/10" />
+      </div>
+    </div>
   );
 }
 
@@ -324,7 +402,14 @@ function VerifyNotice({ email, next }: { email: string; next: string }) {
 }
 
 
-function LoginForm({ next }: { next: string }) {
+function LoginForm({
+  next,
+  googleError,
+}: {
+  next: string;
+  /** Kode ?google_error= dari callback Google, bila ada. */
+  googleError: string | null;
+}) {
   const { t } = useI18n();
   const { login } = useAuth();
   const router = useRouter();
@@ -401,6 +486,13 @@ function LoginForm({ next }: { next: string }) {
       }
     >
       <form onSubmit={onSubmit} className="mt-6 space-y-5" noValidate>
+        {googleError ? (
+          <ErrorBanner
+            errorKey={null}
+            message={googleErrorMessage(googleError)}
+          />
+        ) : null}
+        <GoogleAuthButton mode="login" next={next} />
         <div>
           <label htmlFor="email" className="aks-label">
             {t.email}
@@ -523,7 +615,7 @@ function serverMessage(err: unknown): string | null {
 
 function RegisterForm({ next }: { next: string }) {
   const { t } = useI18n();
-  const { register } = useAuth();
+  const { register, updateUser } = useAuth();
   const router = useRouter();
   const { href: localizedHref } = useStudioHost();
 
@@ -539,7 +631,6 @@ function RegisterForm({ next }: { next: string }) {
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
-
   useEffect(() => {
     document.title = `${t.tabRegister} — AKSPEN RUSA`;
   }, [t]);
@@ -651,6 +742,7 @@ function RegisterForm({ next }: { next: string }) {
         <VerifyNotice email={verifyNotice} next={next} />
       ) : (
         <form onSubmit={onSubmit} className="mt-6 space-y-5" noValidate>
+          <GoogleAuthButton mode="register" next={next} />
           <div>
             <label htmlFor="full-name" className="aks-label">
               {t.fullName}
@@ -665,7 +757,7 @@ function RegisterForm({ next }: { next: string }) {
                 setFullName(e.target.value);
                 clearField("fullName");
               }}
-              className="aks-input"
+              className="aks-input disabled:opacity-60"
               aria-invalid={Boolean(fieldErrors.fullName)}
               aria-describedby={
                 fieldErrors.fullName ? "full-name-error" : "full-name-hint"
@@ -703,7 +795,7 @@ function RegisterForm({ next }: { next: string }) {
                 setEmail(e.target.value);
                 clearField("email");
               }}
-              className="aks-input"
+              className="aks-input disabled:opacity-60"
               aria-invalid={Boolean(fieldErrors.email)}
               aria-describedby={fieldErrors.email ? "email-error" : undefined}
               required
@@ -764,17 +856,17 @@ function RegisterForm({ next }: { next: string }) {
           <button
             type="submit"
             disabled={submitting || usernameStatus === "checking"}
-            className="aks-btn-primary w-full disabled:opacity-50"
+            className="aks-btn-primary min-h-[52px] w-full disabled:opacity-50"
           >
             {submitting ? t.submitting : t.register}
           </button>
           <p className="aks-meta text-center leading-6">
             {t.registerLegalNoteBefore}
-            <Link href="/legal/terms" target="_blank" className="aks-link">
+            <Link href="/syarat-ketentuan" target="_blank" className="aks-link">
               {t.legalTerms}
             </Link>
             {t.legalAgreeAnd}
-            <Link href="/legal/privacy" target="_blank" className="aks-link">
+            <Link href="/privasi" target="_blank" className="aks-link">
               {t.legalPrivacy}
             </Link>
             {t.legalAgreeAfter}
@@ -808,9 +900,13 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
   }, [loading, user?.id]);
   if (loading || redirecting) return <PageLoader />;
   if (mode === "login") {
-    return <LoginForm next={next} />;
+    return (
+      <LoginForm next={next} googleError={searchParams.get("google_error")} />
+    );
   }
-  return <RegisterForm next={next} />;
+  return (
+    <RegisterForm next={next} />
+  );
 }
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {

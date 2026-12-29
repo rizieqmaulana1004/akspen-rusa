@@ -1,12 +1,12 @@
 "use client";
 
-// Legal: satu halaman /legal memuat semua dokumen (Syarat
-// Layanan, Kebijakan Privasi, DMCA & Hak Cipta, Pedoman
-// Komunitas) sebagai accordion — footer cukup satu link
-// "Legal" (Rizieq, 2026-12-20), bukan deretan link legal.
-// Deep-link lama /legal/<doc> redirect ke /legal#<doc> dan
-// accordion dokumen itu terbuka otomatis. Isi dokumen utuh
-// dari legalContent; versi yang tampil adalah yang berlaku.
+// Legal: satu halaman /legal memuat semua dokumen sebagai
+// accordion. Syarat & Ketentuan dan Kebijakan Privasi juga
+// punya halaman publik tersendiri (/syarat-ketentuan,
+// /privasi, URL Google OAuth branding) dengan isi yang sama
+// persis (sumber tunggal lib/akspenPolicy); deep-link lama
+// /legal/terms dan /legal/privacy redirect ke sana, sedangkan
+// /legal/dmca dan /legal/community ke /legal#<doc>.
 
 import Link from "@/components/LocaleLink";
 import { useEffect, useState } from "react";
@@ -97,12 +97,12 @@ export function LegalIndex() {
         title="Legal"
         sub={
           id
-            ? "Syarat Layanan, Kebijakan Privasi, DMCA & Hak Cipta, dan Pedoman Komunitas. Versi di halaman ini yang sedang berlaku."
+            ? "Syarat & Ketentuan, Kebijakan Privasi, DMCA & Hak Cipta, dan Pedoman Komunitas. Versi di halaman ini yang sedang berlaku."
             : "AKSPEN RUSA's Terms of Service, Privacy Policy, DMCA & Copyright, and Community Guidelines — the version shown here is the one currently in force."
         }
       />
       <p className="mt-2 text-sm leading-6 text-ink/65 dark:text-white/65">
-        Sumber data dan lisensi dataset ada di <Link href="/kredit-lisensi" className="font-semibold underline">Kredit dan Lisensi</Link>.
+        Halaman tersendiri: <Link href="/syarat-ketentuan" className="font-semibold underline">Syarat &amp; Ketentuan</Link> dan <Link href="/privasi" className="font-semibold underline">Kebijakan Privasi</Link>. Sumber data dan lisensi dataset ada di <Link href="/kredit-lisensi" className="font-semibold underline">Kredit dan Lisensi</Link>.
       </p>
       <div className="mt-2">
         {LEGAL_DOCS.map((doc, i) => {
