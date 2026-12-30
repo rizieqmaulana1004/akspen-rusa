@@ -1,11 +1,12 @@
 "use client";
 
 // Anti-copas AKSPEN RUSA: perlindungan kasual di sisi klien untuk
-// seluruh halaman, KECUALI area admin (/admin) dan editor Studio
-// (/studio/*, termasuk Studio Materi + Studio Sastra) agar admin
-// dan penulis tetap bisa menyeleksi/menyalin teks yang sedang
-// mereka edit sendiri (Rizieq, 2026-12-26: di dalam editor kok
-// tidak bisa di-select).
+// seluruh halaman, KECUALI area admin (/admin), editor Studio
+// (/studio/*, termasuk Studio Materi + Studio Sastra), dan wizard
+// Novel AI (/novel-ai) agar admin dan penulis tetap bisa
+// menyeleksi/menyalin teks yang sedang mereka edit/buat sendiri
+// (Rizieq, 2026-12-26: di dalam editor kok tidak bisa di-select;
+// bab hasil Novel AI memang buat disalin member).
 //
 // Yang diblokir di luar admin: salin/potong (copy/cut), menu klik
 // kanan, seleksi teks, seret teks/gambar, dan pintasan Ctrl/Cmd+C/X.
@@ -22,7 +23,7 @@ import { useEffect, useRef, useState } from "react";
 const PESAN = "Konten AKSPEN RUSA tidak bisa disalin. Silakan baca langsung di sini ya.";
 
 function isExemptPath(pathname: string): boolean {
-  return /^\/(?:(?:id|en)\/)?(?:admin|studio)(?:\/|$)/.test(pathname);
+  return /^\/(?:(?:id|en)\/)?(?:admin|studio|novel-ai)(?:\/|$)/.test(pathname);
 }
 
 function isEditable(target: EventTarget | null): boolean {

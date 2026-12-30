@@ -483,6 +483,11 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			Post("/akspen-ai/chat", s.akspenAIChat)
 		r.With(s.requireAuth, s.rateLimit("akspen-ai-chat", 10, time.Minute, userKey)).
 			Post("/akspen-ai/analyze", s.akspenAIAnalyze)
+		// Novel AI web (akspen_ai_novel.go): outline + bab
+		// utuh member login, kuota harian bersama Tanya AI;
+		// step bab beranggaran panjang (requestTimeoutForPath).
+		r.With(s.requireAuth, s.rateLimit("akspen-ai-chat", 10, time.Minute, userKey)).
+			Post("/akspen-ai/novel", s.akspenAINovel)
 		r.With(s.requireAuth, s.rateLimit("akspen-ai-history", 120, time.Minute, userKey)).
 			Get("/akspen-ai/history", s.akspenAIHistory)
 
@@ -1461,11 +1466,32 @@ func requestTimeoutForPath(method, path string) time.Duration {
 		// memperpanjang deadline koneksinya sendiri.
 		return akspenBotCoverTotalTimeout + 20*time.Second
 	}
-	if strings.HasSuffix(path, "/akspen-ai/chat") || strings.HasSuffix(path, "/akspen-ai/analyze") ||
-		(method == http.MethodPost && strings.HasSuffix(path, "/bot/analyze")) {
-		// Proxy AI (web + bot): provider utama bisa 20-40
-		// detik (thread baru), generator premium menulis bab
-		// 700-1000 kata; anggaran total backend 85 detik, di
+	if method == http.MethodPost && strings.HasSuffix(path, "/bot/analyze") {
+		// Tools AI bot: kind biasa anggaran totalnya 85
+		// detik, tapi gen-novel-bab (satu bab utuh
+		// 1000-3000 kata) memakai anggaran panjang 240
+		// detik (akspenAILongTotalTimeout) dan handler
+		// memperpanjang deadline koneksinya sendiri, sama
+		// pola dengan cover. Path ini tidak tahu kind-nya,
+		// jadi jendelanya mengikuti kind terpanjang; kind
+		// lain tetap dipotong anggaran AI-nya sendiri.
+		return akspenAILongTotalTimeout + 20*time.Second
+	}
+	if method == http.MethodPost && strings.HasSuffix(path, "/akspen-ai/novel") {
+		// Novel AI web: step outline anggaran AI-nya normal
+		// (85 detik), tapi step bab (satu bab utuh
+		// 1000-3000 kata) memakai anggaran panjang 240
+		// detik (akspenAILongTotalTimeout) dan handler
+		// memperpanjang deadline koneksinya sendiri, sama
+		// pola dengan /bot/analyze. Path ini tidak tahu
+		// step-nya, jadi jendelanya mengikuti step
+		// terpanjang (260 detik); outline tetap dipotong
+		// anggaran AI-nya sendiri.
+		return akspenAILongTotalTimeout + 20*time.Second
+	}
+	if strings.HasSuffix(path, "/akspen-ai/chat") || strings.HasSuffix(path, "/akspen-ai/analyze") {
+		// Proxy AI web: provider utama bisa 20-40 detik
+		// (thread baru); anggaran total backend 85 detik, di
 		// bawah batas proxy ~100 detik.
 		return 95 * time.Second
 	}
@@ -1555,7 +1581,12 @@ var errorMessagesID = map[string]string{
 	"invalid_tools_api_config":         "Konfigurasi API Tools belum valid. Periksa alamat panel dan tokennya.",
 	"invalid_tools_api_query":          "Jenis kamus tidak dikenal. Pilih idiom, kosakata, IPA, atau konjugasi.",
 	"invalid_entry":                    "Entri kamus belum valid. Periksa kata dan penjelasannya.",
-	"invalid_tema":                     "Tema terlalu panjang.",
+	"invalid_tema":                     "Tema wajib diisi, maksimal 200 karakter.",
+	"invalid_step":                     "Langkah tidak dikenal. Pilih outline atau bab.",
+	"invalid_genre":                    "Genre wajib diisi, maksimal 100 karakter.",
+	"invalid_judul":                    "Judul wajib diisi, maksimal 200 karakter.",
+	"invalid_outline":                  "Outline wajib diisi untuk menulis bab, maksimal 12000 karakter.",
+	"invalid_words":                    "Target kata bab harus 1000 sampai 3000 kata.",
 	"invalid_text":                     "Teks analisis harus 50 sampai 12000 karakter.",
 	"analysis_not_found":               "Pengajuan analisis tidak ditemukan.",
 	"analysis_queue_full":              "Antrean analisis adminmu sudah penuh (maksimal 3 menunggu). Tunggu hasil sebelumnya dulu.",

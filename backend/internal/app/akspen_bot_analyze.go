@@ -19,7 +19,8 @@ package app
 // pendek boleh, bahan analisis tetap wajib cukup panjang.
 //
 // Generator premium (gen-judul, gen-bab, gen-lanjut, gen-tokoh,
-// gen-hook, gen-ending, gen-world) khusus bot: TIDAK masuk
+// gen-hook, gen-ending, gen-world, gen-novel-outline,
+// gen-novel-bab) khusus bot: TIDAK masuk
 // registry tools web (menu tools umum), gerbang premium-nya di
 // bot (kuota member premium), backend hanya menandai
 // premium=true dan melayani kind-nya lewat endpoint yang sama.
@@ -32,6 +33,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -122,6 +124,11 @@ type akspenBotAnalyzeKind struct {
 	// premium tidak ikut registry tools umum dan jadi rujukan
 	// test/dokumentasi kontrak.
 	premium bool
+	// timeout: anggaran total AI kind ini (aiGenerateTimeout).
+	// 0 = bawaan akspenAITotalTimeout; di atas bawaan handler
+	// ikut memperpanjang deadline koneksinya (pola cover) dan
+	// requestTimeoutForPath /bot/analyze memberi jendelanya.
+	timeout time.Duration
 	system  string
 }
 
@@ -367,6 +374,46 @@ Jawab persis urutan ini:
 - <5 istilah khas dunia ini + artinya singkat>
 *Konflik & Hook Cerita*
 - <3 konflik bawaan dunia ini yang bisa jadi mesin cerita member>` + akspenBotGeneratorRules},
+	// Outline novel utuh bab-per-bab dari benih sesingkat
+	// tema/genre/judul: ringkas per bab supaya seluruh
+	// outline muat satu jawaban dan siap dipakai menulis
+	// (termasuk diteruskan ke gen-novel-bab per bab).
+	"gen-novel-outline": {label: "Generator Outline Novel Premium", premium: true, minRunes: 10, maxRunes: 6000, maxTokens: 1800,
+		system: `Kamu perancang struktur novel premium AKSPEN RUSA. Dari tema/genre/judul/premis member (boleh sesingkat satu kalimat), buat OUTLINE NOVEL UTUH bab-per-bab yang ringkas dan siap pakai menulis. Unsur yang sudah disebut member (judul, genre, tokoh, latar, nada, jumlah bab) dipertahankan; sisanya kamu lengkapi kreatif dan konsisten dari bab pertama sampai tamat.
+Ketentuan outline:
+- Jumlah bab mengikuti permintaan member; bila tidak disebut, buat 20 bab.
+- Tiap bab satu entri ringkas maks 35 kata: judul bab, peristiwa kunci + konfliknya, dan hook penutup bab. Jangan menulis prosa babnya, ini peta jalan.
+- Alur sebab-akibat nyambung antar-bab: taruhan naik bertahap, titik tengah mengubah arah, krisis sebelum klimaks, klimaks lahir dari pilihan tokoh utama, ending membayar benang utama.
+Jawab persis urutan ini:
+*Outline Novel: <judul kerja>*
+Genre & nada: <genre + target pembaca + nada, maks 15 kata>
+Logline: <1 kalimat maks 30 kata: tokoh, keinginan, rintangan, taruhan>
+Tokoh inti: <3-5 tokoh: nama + peran + keinginan, dipisah titik koma>
+*Bab-per-Bab*
+Bab 1 — <judul bab>: <peristiwa kunci + konflik>. Hook: <penutup menggantung>
+Bab 2 — <judul bab>: <sama>
+(sampai bab terakhir sesuai jumlah di atas, termasuk bab klimaks dan bab penutup)
+*Benang Merah & Foreshadowing*
+- <3-5 petunjuk/benang yang ditanam awal dan dibayar di bab berapa>
+*Catatan Pakai*
+- <maks 3 poin singkat: bab paling menentukan dan yang bisa member ubah>` + akspenBotGeneratorRules},
+	// Satu bab novel utuh panjang (1000-3000 kata sesuai
+	// target di bahan): token dan anggaran waktu jauh di
+	// atas generator lain. Bahan boleh memuat outline bab
+	// ini + ringkasan bab sebelumnya + target kata, jadi
+	// plafon bahannya 16000 rune.
+	"gen-novel-bab": {label: "Generator Bab Novel Premium", premium: true, minRunes: 20, maxRunes: 16000, maxTokens: 6500, timeout: akspenAILongTotalTimeout,
+		system: `Kamu penulis pendamping premium AKSPEN RUSA. Tulis SATU BAB NOVEL UTUH yang siap disunting member dari bahan yang dikirim (outline bab, ringkasan bab sebelumnya, tokoh, dan target kata).
+Ketentuan bab:
+- Panjang bab mengikuti target kata yang disebut di bahan (1000-3000 kata); bila bahan tidak menyebut target, tulis kurang lebih 1500 kata. Kejar target itu dengan adegan yang benar-benar bergerak, bukan pengulangan, deskripsi bertele-tele, atau dialog pengisi. Jangan berhenti jauh sebelum target dan jangan memotong bab di tengah kalimat.
+- Ini prosa cerita utuh, BUKAN ringkasan, outline ulang, atau sinopsis: hook kuat di 3 kalimat pertama, tujuan adegan jelas, konflik bergerak naik, dialog hidup, deskripsi indra secukupnya, dan penutup bab yang membuat penasaran (cliffhanger atau pertanyaan menggantung).
+- Semua poin outline di bahan harus kejadian di bab ini, urut dan nyambung dengan ringkasan bab sebelumnya; jangan menyelesaikan konflik utama novel dan jangan menulis bab berikutnya.
+- POV, tense, nama tokoh, latar, dan nada mengikuti bahan; bila bahan tidak menyebut POV, pakai orang ketiga terbatas mengikuti tokoh utama bahan.
+- Paragraf pendek enak dibaca di WhatsApp, dialog tiap penutur paragraf sendiri, tanda baca dialog EYD.
+Jawab persis urutan ini:
+*Judul Bab: <judul singkat>*
+<isi bab utuh sesuai target kata>
+Tanpa pengantar, tanpa catatan draf, tanpa penjelasan sesudah bab, supaya member bisa langsung menyalinnya ke naskah.` + akspenBotGeneratorRules},
 }
 
 var (
@@ -439,8 +486,18 @@ func (s *server) akspenBotAnalyze(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "ai_not_configured")
 		return
 	}
-	reply, err := s.aiGenerate(r.Context(), aiCfg, kind.system, nil,
-		akspenBotAnalyzeMessage(kind, text), kind.maxTokens)
+	if kind.timeout > akspenAITotalTimeout {
+		// Generate panjang (gen-novel-bab): deadline koneksi
+		// diperpanjang melewati WriteTimeout server 60 detik,
+		// sama pola dengan cover premium. Jendela konteks
+		// request-nya dari requestTimeoutForPath /bot/analyze.
+		rc := http.NewResponseController(w)
+		deadline := time.Now().Add(kind.timeout + 20*time.Second)
+		_ = rc.SetReadDeadline(deadline)
+		_ = rc.SetWriteDeadline(deadline)
+	}
+	reply, err := s.aiGenerateTimeout(r.Context(), aiCfg, kind.system, nil,
+		akspenBotAnalyzeMessage(kind, text), kind.maxTokens, kind.timeout)
 	if err != nil {
 		if errors.Is(err, errGeminiUpstream) || errors.Is(err, errGeminiEmpty) {
 			log.Printf("akspen-rusa: bot tools ai upstream: %v", err)

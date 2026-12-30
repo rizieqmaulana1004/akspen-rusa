@@ -711,14 +711,23 @@ function AdminToolsApiConfig({ tanpaJudul = false }: { tanpaJudul?: boolean }) {
   );
 }
 
+/** Label jenis provider di kartu & nama cadangan. Jenis yang
+ *  dikenal: gemini, adaption; sisanya OpenAI kompatibel. */
+function aiProviderLabel(provider: string): string {
+  if (provider === "gemini") return "Gemini";
+  if (provider === "adaption") return "Adaption";
+  return "OpenAI kompatibel";
+}
+
 function aiProviderName(provider: string, baseUrl: string): string {
   const host = baseUrl.toLowerCase();
+  if (host.includes("adaptionlabs")) return "Adaption";
   if (host.includes("sumopod")) return "SumoPod";
   if (host.includes("zephrouter")) return "Zephrouter";
   if (host.includes("openrouter")) return "OpenRouter";
   if (host.includes("groq")) return "Groq";
   if (host.includes("dunianaskah")) return "Muse2API";
-  return provider === "gemini" ? "Gemini" : "OpenAI kompatibel";
+  return aiProviderLabel(provider);
 }
 
 /** Satu provider AI di daftar bebas urutan. `id` dari server
@@ -762,6 +771,7 @@ const AI_PRESETS: { label: string; name: string; provider: string; model: string
   { label: "Groq", name: "Groq", provider: "openai", model: "openai/gpt-oss-20b", base_url: "https://api.groq.com/openai/v1" },
   { label: "Zephrouter", name: "Zephrouter", provider: "openai", model: "glm-4.7-flash", base_url: "https://api.zephrouter.com/v1" },
   { label: "Muse2API", name: "Muse2API", provider: "openai", model: "muse-chat", base_url: "https://api.dunianaskah.my.id/v1" },
+  { label: "Adaption", name: "Adaption", provider: "adaption", model: "qwen-SEA-LION-v5-397b-a17b-plus", base_url: "https://api.prod.adaptionlabs.ai/api/v1" },
 ];
 
 export function AdminAiConfig() {
@@ -820,7 +830,11 @@ export function AdminAiConfig() {
       uid: nextUid(),
       id: typeof p.id === "string" ? p.id : "",
       name: p.name ?? "",
-      provider: p.provider === "gemini" ? "gemini" : "openai",
+      // Jenis dikenal dipertahankan apa adanya (adaption tidak
+      // boleh jatuh jadi openai); jenis tak dikenal = openai.
+      provider: p.provider === "gemini" || p.provider === "adaption"
+        ? p.provider
+        : "openai",
       model: p.model ?? "",
       base_url: p.base_url ?? "",
       api_key: "",
@@ -1122,7 +1136,7 @@ export function AdminAiConfig() {
                       {nama} · {p.model.trim() || "model belum diisi"}
                     </p>
                     <p className="mt-0.5 break-all text-[13px] leading-5 text-ink/55 dark:text-white/55">
-                      {p.provider === "gemini" ? "Gemini" : "OpenAI kompatibel"}
+                      {aiProviderLabel(p.provider)}
                       {p.base_url.trim() ? ` · ${p.base_url.trim()}` : ""}
                     </p>
                   </div>
@@ -1212,10 +1226,11 @@ export function AdminAiConfig() {
           </div>
           <p className="mt-2 text-[13px] leading-5 text-ink/55 dark:text-white/55">
             Preset hanya mengisi form. Tempel API key-nya, lalu terapkan dan simpan konfigurasi.
+            Adaption buat nulis novel: bisa tambah banyak key sebagai provider terpisah, dicoba berurutan sesuai daftar.
           </p>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <label className="block"><span className="aks-label">Nama (opsional)</span>
-              <input className="aks-input mt-1.5 w-full" placeholder="cth. Muse2API / SumoPod"
+              <input className="aks-input mt-1.5 w-full" placeholder="cth. Adaption / Muse2API / SumoPod"
                 value={editForm.name} autoComplete="off"
                 onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} /></label>
             <div><span className="aks-label">Jenis</span>
@@ -1224,13 +1239,22 @@ export function AdminAiConfig() {
                 options={[
                   { value: "gemini", label: "Gemini" },
                   { value: "openai", label: "OpenAI kompatibel" },
+                  { value: "adaption", label: "Adaption" },
                 ]} /></div>
             <label className="block"><span className="aks-label">Model</span>
-              <input className="aks-input mt-1.5 w-full" placeholder="gemini-3.5-flash-lite"
+              <input className="aks-input mt-1.5 w-full"
+                placeholder={editForm.provider === "adaption"
+                  ? "qwen-SEA-LION-v5-397b-a17b-plus"
+                  : editForm.provider === "gemini"
+                    ? "gemini-3.5-flash-lite"
+                    : "cth. glm-5.3-flash / muse-chat"}
                 value={editForm.model} autoComplete="off"
                 onChange={(e) => setEditForm({ ...editForm, model: e.target.value })} /></label>
             <label className="block"><span className="aks-label">Base URL (opsional)</span>
-              <input className="aks-input mt-1.5 w-full" placeholder="https://api.openai.com/v1"
+              <input className="aks-input mt-1.5 w-full"
+                placeholder={editForm.provider === "adaption"
+                  ? "https://api.prod.adaptionlabs.ai/api/v1"
+                  : "https://api.openai.com/v1"}
                 value={editForm.base_url} inputMode="url" autoComplete="off"
                 onChange={(e) => setEditForm({ ...editForm, base_url: e.target.value })} /></label>
             <label className="block sm:col-span-2"><span className="aks-label">

@@ -56,7 +56,7 @@ func defaultAkspenTools() []akspenToolSetting {
 type akspenAIProvider struct {
 	ID       string `json:"id"`
 	Name     string `json:"name,omitempty"`
-	Provider string `json:"provider"` // gemini | openai
+	Provider string `json:"provider"` // gemini | openai | adaption
 	Model    string `json:"model"`
 	BaseURL  string `json:"base_url,omitempty"`
 	APIKey   string `json:"api_key,omitempty"` // write-only
@@ -76,7 +76,7 @@ type akspenAIConfig struct {
 	// ada, ini sumber kebenaran; field legacy di bawah adalah
 	// cermin 3 provider enabled pertama untuk rollback/kompat.
 	Providers  []akspenAIProvider `json:"providers,omitempty"`
-	Provider   string             `json:"provider"` // gemini | openai
+	Provider   string             `json:"provider"` // gemini | openai | adaption
 	Model      string             `json:"model"`
 	APIKey     string             `json:"api_key,omitempty"` // write-only
 	BaseURL    string             `json:"base_url,omitempty"`
@@ -416,6 +416,18 @@ func (s *server) adminPutAkspenAIConfig(w http.ResponseWriter, r *http.Request) 
 	s.adminGetAkspenAIConfig(w, r)
 }
 
+// validAIProviderType: tipe provider yang dikenal rantai AI
+// (aiGenerateOne). "adaption" = Adaption Labs /responses,
+// "openai" = OpenAI-compatible /chat/completions, "gemini" =
+// Gemini generateContent.
+func validAIProviderType(provider string) bool {
+	switch provider {
+	case "gemini", "openai", "adaption":
+		return true
+	}
+	return false
+}
+
 func validAIProviderID(id string) bool {
 	if id == "" || len(id) > 64 {
 		return false
@@ -508,7 +520,7 @@ func (s *server) buildAIConfigFromProviders(ctx context.Context,
 			APIKey:   strings.TrimSpace(in.APIKey),
 			Enabled:  aiBoolPtr(aiProviderEnabled(in)),
 		}
-		if (p.Provider != "gemini" && p.Provider != "openai") ||
+		if !validAIProviderType(p.Provider) ||
 			p.Model == "" || len(p.Model) > 120 ||
 			utf8.RuneCountInString(p.Name) > 60 ||
 			len(p.APIKey) > 512 || len(p.BaseURL) > 300 ||
@@ -599,7 +611,7 @@ func buildAIConfigFromLegacy(ctx context.Context,
 	body.Model = strings.TrimSpace(body.Model)
 	body.APIKey = strings.TrimSpace(body.APIKey)
 	body.BaseURL = strings.TrimSpace(body.BaseURL)
-	if (body.Provider != "gemini" && body.Provider != "openai") ||
+	if !validAIProviderType(body.Provider) ||
 		body.Model == "" || len(body.Model) > 120 ||
 		body.DailyLimit < 0 || body.DailyLimit > 1000 ||
 		len(body.APIKey) > 512 || len(body.BaseURL) > 300 || !validAIBaseURL(body.BaseURL) ||
@@ -610,8 +622,8 @@ func buildAIConfigFromLegacy(ctx context.Context,
 	body.FallbackModel = strings.TrimSpace(body.FallbackModel)
 	body.FallbackAPIKey = strings.TrimSpace(body.FallbackAPIKey)
 	body.FallbackBaseURL = strings.TrimSpace(body.FallbackBaseURL)
-	if (body.FallbackProvider != "" && body.FallbackProvider != "gemini" &&
-		body.FallbackProvider != "openai") ||
+	if (body.FallbackProvider != "" &&
+		!validAIProviderType(body.FallbackProvider)) ||
 		len(body.FallbackModel) > 120 || len(body.FallbackAPIKey) > 512 ||
 		len(body.FallbackBaseURL) > 300 || !validAIBaseURL(body.FallbackBaseURL) ||
 		strings.HasPrefix(body.FallbackAPIKey, aiStoredKeyPrefix) ||
@@ -622,8 +634,8 @@ func buildAIConfigFromLegacy(ctx context.Context,
 	body.Fallback2Model = strings.TrimSpace(body.Fallback2Model)
 	body.Fallback2APIKey = strings.TrimSpace(body.Fallback2APIKey)
 	body.Fallback2BaseURL = strings.TrimSpace(body.Fallback2BaseURL)
-	if (body.Fallback2Provider != "" && body.Fallback2Provider != "gemini" &&
-		body.Fallback2Provider != "openai") ||
+	if (body.Fallback2Provider != "" &&
+		!validAIProviderType(body.Fallback2Provider)) ||
 		len(body.Fallback2Model) > 120 || len(body.Fallback2APIKey) > 512 ||
 		len(body.Fallback2BaseURL) > 300 || !validAIBaseURL(body.Fallback2BaseURL) ||
 		strings.HasPrefix(body.Fallback2APIKey, aiStoredKeyPrefix) ||

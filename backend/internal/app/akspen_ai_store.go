@@ -92,6 +92,7 @@ func (st pgAkspenAIStore) recentMessages(ctx context.Context,
 		SELECT id::text, role, content, related_materials, created_at
 		  FROM akspen_ai_messages
 		 WHERE user_id = $1 AND content NOT LIKE '[tools-ai]%'
+		   AND content NOT LIKE '[novel-ai]%'
 		 ORDER BY created_at DESC, id DESC
 		 LIMIT $2`, userID, limit)
 	if err != nil {

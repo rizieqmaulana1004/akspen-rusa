@@ -187,10 +187,11 @@ func TestAkspenBotCoverHandler(t *testing.T) {
 		t.Errorf("body 502 = %s, want ai_image_unavailable + prompt cover",
 			rec.Body.String())
 	}
-	// Jendela request bot AI: analyze 95 detik, cover
-	// anggaran gambarnya sendiri, bukan 15 detik bawaan.
-	if got := requestTimeoutForPath(http.MethodPost, "/api/v1/bot/analyze"); got != 95*time.Second {
-		t.Errorf("timeout analyze = %v, want 95s", got)
+	// Jendela request bot AI: analyze mengikuti anggaran
+	// panjang gen-novel-bab (240 detik + 20), cover anggaran
+	// gambarnya sendiri, bukan 15 detik bawaan.
+	if got := requestTimeoutForPath(http.MethodPost, "/api/v1/bot/analyze"); got != akspenAILongTotalTimeout+20*time.Second {
+		t.Errorf("timeout analyze = %v, want anggaran panjang + 20s", got)
 	}
 	if got := requestTimeoutForPath(http.MethodPost, "/api/v1/bot/cover"); got != akspenBotCoverTotalTimeout+20*time.Second {
 		t.Errorf("timeout cover = %v, want anggaran cover + 20s", got)

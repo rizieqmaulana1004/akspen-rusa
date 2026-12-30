@@ -25,6 +25,7 @@ var akspenBotAIToolSlugs = []string{
 var akspenBotPremiumGenSlugs = []string{
 	"gen-judul", "gen-bab", "gen-lanjut", "gen-tokoh",
 	"gen-hook", "gen-ending", "gen-world",
+	"gen-novel-outline", "gen-novel-bab",
 }
 
 func TestAkspenBotAnalyzeKinds(t *testing.T) {
@@ -93,6 +94,10 @@ func TestAkspenBotAnalyzeKinds(t *testing.T) {
 		"gen-hook":   {"10 Hook", "3 Paragraf Pembuka"},
 		"gen-ending": {"3 Opsi Ending", "Ditanam"},
 		"gen-world":  {"Sistem Kuasa", "Glosarium", "Faksi"},
+		"gen-novel-outline": {"Bab-per-Bab", "Logline",
+			"Benang Merah"},
+		"gen-novel-bab": {"SATU BAB NOVEL UTUH", "1000-3000 kata",
+			"Judul Bab"},
 	}
 	for slug, wants := range genWant {
 		for _, want := range wants {
@@ -104,6 +109,27 @@ func TestAkspenBotAnalyzeKinds(t *testing.T) {
 	// Bab 700-1000 kata butuh token jauh di atas tools biasa.
 	if got := akspenBotAnalyzeKinds["gen-bab"].maxTokens; got < 2000 {
 		t.Errorf("gen-bab maxTokens=%d, draft bab bakal terpotong", got)
+	}
+	// Outline novel ringkas bab-per-bab; bab novel utuh
+	// 1000-3000 kata butuh token + bahan + anggaran waktu
+	// jauh di atas generator lain.
+	if got := akspenBotAnalyzeKinds["gen-novel-outline"].maxTokens; got != 1800 {
+		t.Errorf("gen-novel-outline maxTokens=%d, want 1800", got)
+	}
+	novelBab := akspenBotAnalyzeKinds["gen-novel-bab"]
+	if novelBab.maxTokens != 6500 || novelBab.maxRunes != 16000 {
+		t.Errorf("gen-novel-bab tokens=%d maxRunes=%d, want 6500/16000",
+			novelBab.maxTokens, novelBab.maxRunes)
+	}
+	if novelBab.timeout != akspenAILongTotalTimeout {
+		t.Errorf("gen-novel-bab timeout=%v, want anggaran panjang %v",
+			novelBab.timeout, akspenAILongTotalTimeout)
+	}
+	// Kind lain tetap anggaran bawaan (timeout 0).
+	for name, kind := range akspenBotAnalyzeKinds {
+		if name != "gen-novel-bab" && kind.timeout != 0 {
+			t.Errorf("kind %q timeout=%v, want bawaan", name, kind.timeout)
+		}
 	}
 }
 
@@ -192,6 +218,10 @@ func TestAkspenBotAnalyzeValidation(t *testing.T) {
 		{"gen-hook sah", `{"kind":"gen-hook","text":"Premis: detektif yang bisa mendengar kebohongan memburu pembunuh berantai."}`, http.StatusServiceUnavailable},
 		{"gen-ending sah", `{"kind":"gen-ending","text":"Konflik: dua saudara berebut takhta, yang satu menyimpan rahasia kelahiran."}`, http.StatusServiceUnavailable},
 		{"gen-world sah", `{"kind":"gen-world","text":"dunia terapung di atas awan"}`, http.StatusServiceUnavailable},
+		{"gen-novel-outline sah", `{"kind":"gen-novel-outline","text":"romansa fantasi, penjaga mercusuar"}`, http.StatusServiceUnavailable},
+		{"gen-novel-bab sah", `{"kind":"gen-novel-bab","text":"Outline bab 1: tokoh tiba di kota asing. Target 2000 kata."}`, http.StatusServiceUnavailable},
+		{"gen-novel-outline kependekan", `{"kind":"gen-novel-outline","text":"cinta"}`, http.StatusBadRequest},
+		{"gen-novel-bab kepanjangan", `{"kind":"gen-novel-bab","text":"` + strings.Repeat("a", 16001) + `"}`, http.StatusBadRequest},
 		{"gen-bab kependekan", `{"kind":"gen-bab","text":"bab satu"}`, http.StatusBadRequest},
 		{"gen-lanjut kependekan", `{"kind":"gen-lanjut","text":"Ia pergi."}`, http.StatusBadRequest},
 	}

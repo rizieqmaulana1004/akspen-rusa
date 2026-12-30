@@ -208,6 +208,14 @@ export function ToolsIndex() {
           ? a.name.localeCompare(b.name, "id")
           : b.name.localeCompare(a.name, "id"));
   const jelajahPolos = !query && !categoryFilter && sort === "bawaan";
+  // Novel AI premium bukan tool /tools/[slug] (halamannya
+  // sendiri di /novel-ai), jadi kartunya unggulan terpisah di
+  // atas daftar: tampil saat jelajah polos, atau saat pencarian
+  // memang mengarah ke sana.
+  const showNovelAi =
+    jelajahPolos ||
+    (!query && categoryFilter === "Kepenulisan") ||
+    /novel|premium|bab/.test(query.trim().toLowerCase());
   const favoriteTools = favorites
     .map((slug) => tools.find((t) => t.slug === slug))
     .filter((t): t is ToolDef => Boolean(t));
@@ -253,7 +261,35 @@ export function ToolsIndex() {
           countLabel={`${visible.length} tools`}
         />
       </div>
-      {visible.length === 0 ? (
+      {showNovelAi ? (
+        <Link href="/novel-ai"
+          className="aks-card group mt-6 flex items-center gap-3.5 p-4 transition hover:-translate-y-0.5 sm:gap-4 sm:p-5">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-ice-calm text-white sm:h-14 sm:w-14">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6 sm:h-7 sm:w-7">
+              <path d="M12 3l1.9 4.6L18.5 9l-4.6 1.4L12 15l-1.9-4.6L5.5 9l4.6-1.4L12 3zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z" />
+            </svg>
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="text-[15px] font-bold leading-tight sm:text-base">Novel AI</span>
+              <span className="rounded-full bg-ice-calm px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                Premium AI
+              </span>
+            </span>
+            <span className="mt-1 block text-[13px] leading-5 text-ink/65 dark:text-white/65">
+              Tema, genre, judul, outline, lalu AI menuliskan satu bab
+              utuh 1.000–3.000 kata buat kamu.
+            </span>
+          </span>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"
+            className="h-5 w-5 shrink-0 text-ice-deep transition group-hover:translate-x-0.5 dark:text-ice-bright">
+            <path d="M9 5l7 7-7 7" />
+          </svg>
+        </Link>
+      ) : null}
+      {visible.length === 0 && !showNovelAi ? (
         <div className="aks-empty mt-8">
           <h2 className="aks-page-title">Tools tidak ditemukan</h2>
           <p className="aks-page-sub">Coba kata lain atau lepas filter kategori.</p>

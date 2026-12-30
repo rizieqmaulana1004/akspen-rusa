@@ -57,6 +57,11 @@ const (
 	// geminiDefaultBaseURL host Gemini API asli; override hanya
 	// untuk test (config.GeminiBaseURL).
 	geminiDefaultBaseURL = "https://generativelanguage.googleapis.com"
+	// adaptionDefaultBaseURL host Adaption Labs (provider
+	// "adaption", endpoint /responses gaya OpenAI Responses);
+	// panel admin boleh meng-override lewat base_url yang
+	// tetap wajib lolos validAIBaseURL.
+	adaptionDefaultBaseURL = "https://api.prod.adaptionlabs.ai/api/v1"
 )
 
 // errAkspenAIDailyLimit: kuota harian member sudah habis.
@@ -627,6 +632,16 @@ func (c geminiClient) generate(ctx context.Context, system string,
 // tidak lagi 50 detik yang dibagi rata bertiga.
 const akspenAITotalTimeout = 85 * time.Second
 
+// akspenAILongTotalTimeout: anggaran total varian panjang
+// (aiGenerateTimeout) untuk generate yang memang lama, saat
+// ini gen-novel-bab bot (satu bab utuh 1000-3000 kata).
+// Pemanggilnya wajib ikut memperpanjang jendela request-nya
+// (requestTimeoutForPath /bot/analyze 260 detik + deadline
+// koneksi handler), dan klien providernya varian panjang
+// (aiGuardedHTTPLongClient) supaya tidak dipotong plafon
+// klien biasa 95 detik.
+const akspenAILongTotalTimeout = 240 * time.Second
+
 // aiProviderChain menyusun slot provider yang LENGKAP
 // (provider+model+key non-kosong sesudah trim) sesuai urutan
 // coba. Daftar providers (bila ada) adalah sumbernya: yang
@@ -698,15 +713,33 @@ func aiAttemptBudget(remaining time.Duration, attemptsLeft int) time.Duration {
 	return budget
 }
 
-// aiGenerate mencoba rantai provider dalam satu anggaran total.
+// aiGenerate mencoba rantai provider dalam satu anggaran total
+// bawaan (akspenAITotalTimeout).
 func (s *server) aiGenerate(ctx context.Context, cfg akspenAIConfig,
 	system string, history []akspenAIMessage, message string,
 	maxTokens int) (string, error) {
+	return s.aiGenerateTimeout(ctx, cfg, system, history, message,
+		maxTokens, akspenAITotalTimeout)
+}
+
+// aiGenerateTimeout sama dengan aiGenerate tapi anggaran
+// totalnya ditentukan pemanggil (<=0 = bawaan). Urutan coba
+// tetap urutan rantai panel persis: provider gagal/lambat
+// lanjut ke slot berikutnya dalam sisa anggaran yang sama.
+// Anggaran di atas bawaan memakai klien provider varian
+// panjang supaya plafon klien biasa tidak memotong attempt.
+func (s *server) aiGenerateTimeout(ctx context.Context, cfg akspenAIConfig,
+	system string, history []akspenAIMessage, message string,
+	maxTokens int, totalTimeout time.Duration) (string, error) {
 	chain := aiProviderChain(cfg)
 	if len(chain) == 0 {
 		return "", errGeminiUpstream
 	}
-	ctx, cancel := context.WithTimeout(ctx, akspenAITotalTimeout)
+	if totalTimeout <= 0 {
+		totalTimeout = akspenAITotalTimeout
+	}
+	long := totalTimeout > akspenAITotalTimeout
+	ctx, cancel := context.WithTimeout(ctx, totalTimeout)
 	defer cancel()
 	deadline, _ := ctx.Deadline()
 	var err error
@@ -718,7 +751,7 @@ func (s *server) aiGenerate(ctx context.Context, cfg akspenAIConfig,
 		}
 		attemptCtx, attemptCancel := context.WithTimeout(ctx, budget)
 		reply, err = s.aiGenerateOne(attemptCtx, slot, system,
-			history, message, maxTokens)
+			history, message, maxTokens, long)
 		attemptCancel()
 		if err == nil {
 			return reply, nil
@@ -733,9 +766,25 @@ func (s *server) aiGenerate(ctx context.Context, cfg akspenAIConfig,
 	return "", err
 }
 
+// aiHTTPDoer memisahkan percobaan provider dari klien terjaga
+// produksi supaya unit test bisa memakai server lokal tanpa
+// melonggarkan anti-SSRF (pola akspenBotCoverHTTPDoer).
+type aiHTTPDoer interface {
+	Do(*http.Request) (*http.Response, error)
+}
+
+// aiGuardedClientFor memilih klien terjaga sesuai anggaran:
+// varian panjang hanya untuk aiGenerateTimeout di atas bawaan.
+func aiGuardedClientFor(long bool) *http.Client {
+	if long {
+		return aiGuardedHTTPLongClient()
+	}
+	return aiGuardedHTTPClient()
+}
+
 func (s *server) aiGenerateOne(ctx context.Context, cfg akspenAIConfig,
 	system string, history []akspenAIMessage, message string,
-	maxTokens int) (string, error) {
+	maxTokens int, long bool) (string, error) {
 	// Base URL dari panel admin wajib https publik (anti-SSRF),
 	// termasuk nilai lama yang tersimpan sebelum validasi ini:
 	// yang tidak lolos tidak pernah dihubungi, rantai cadangan
@@ -747,7 +796,11 @@ func (s *server) aiGenerateOne(ctx context.Context, cfg akspenAIConfig,
 			errGeminiUpstream)
 	}
 	if cfg.Provider == "openai" {
-		return openAIGenerate(ctx, cfg, system, history, message, maxTokens)
+		return openAIGenerate(ctx, cfg, system, history, message, maxTokens, long)
+	}
+	if cfg.Provider == "adaption" {
+		return adaptionGenerate(ctx, cfg, system, history, message,
+			maxTokens, aiGuardedClientFor(long))
 	}
 	base := strings.TrimSuffix(strings.TrimSpace(cfg.BaseURL), "/")
 	if base == "" {
@@ -756,11 +809,17 @@ func (s *server) aiGenerateOne(ctx context.Context, cfg akspenAIConfig,
 	if base == "" {
 		base = geminiDefaultBaseURL
 	}
-	httpClient := &http.Client{Timeout: 95 * time.Second}
+	// Klien biasa 95 detik; anggaran panjang butuh plafon di
+	// atasnya (250 detik) supaya konteks attempt yang memotong.
+	clientTimeout := 95 * time.Second
+	if long {
+		clientTimeout = 250 * time.Second
+	}
+	httpClient := &http.Client{Timeout: clientTimeout}
 	if strings.TrimSpace(cfg.BaseURL) != "" {
 		// Base URL panel: dialer mem-pin IP publik hasil
 		// resolve + redirect hanya https publik.
-		httpClient = aiGuardedHTTPClient()
+		httpClient = aiGuardedClientFor(long)
 	}
 	client := geminiClient{apiKey: cfg.APIKey, model: cfg.Model,
 		baseURL: base, httpClient: httpClient}
@@ -769,7 +828,7 @@ func (s *server) aiGenerateOne(ctx context.Context, cfg akspenAIConfig,
 
 func openAIGenerate(ctx context.Context, cfg akspenAIConfig,
 	system string, history []akspenAIMessage, message string,
-	maxTokens int) (string, error) {
+	maxTokens int, long bool) (string, error) {
 	if maxTokens <= 0 {
 		maxTokens = 512
 	}
@@ -807,7 +866,7 @@ func openAIGenerate(ctx context.Context, cfg akspenAIConfig,
 	req.Header.Set("Authorization", "Bearer "+cfg.APIKey)
 	// Selalu klien terjaga: base URL panel sudah divalidasi di
 	// aiGenerateOne, host bawaan api.openai.com publik.
-	resp, err := aiGuardedHTTPClient().Do(req)
+	resp, err := aiGuardedClientFor(long).Do(req)
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", errGeminiUpstream, err)
 	}
@@ -827,6 +886,110 @@ func openAIGenerate(ctx context.Context, cfg akspenAIConfig,
 		return "", errGeminiEmpty
 	}
 	reply := strings.TrimSpace(parsed.Choices[0].Message.Content)
+	if reply == "" {
+		return "", errGeminiEmpty
+	}
+	return reply, nil
+}
+
+// adaptionGenerate memanggil Adaption Labs POST {base}/responses
+// (gaya OpenAI Responses): system prompt lewat instructions,
+// riwayat + pesan baru sebagai input user/assistant,
+// store=false supaya percakapan member tidak disimpan di sisi
+// provider. Base URL panel sudah divalidasi validAIBaseURL di
+// aiGenerateOne dan request selalu lewat klien terjaga
+// anti-SSRF (varian panjang untuk anggaran panjang); kosong =
+// host bawaan adaptionDefaultBaseURL. Key hanya header
+// Authorization, badan error upstream tidak diteruskan/dilog.
+func adaptionGenerate(ctx context.Context, cfg akspenAIConfig,
+	system string, history []akspenAIMessage, message string,
+	maxTokens int, client aiHTTPDoer) (string, error) {
+	if maxTokens <= 0 {
+		maxTokens = 512
+	}
+	base := strings.TrimSuffix(strings.TrimSpace(cfg.BaseURL), "/")
+	if base == "" {
+		base = adaptionDefaultBaseURL
+	}
+	input := make([]map[string]string, 0, len(history)+1)
+	for _, m := range history {
+		role := "user"
+		if m.Role == "assistant" {
+			role = "assistant"
+		}
+		input = append(input, map[string]string{
+			"role": role, "content": m.Content})
+	}
+	input = append(input, map[string]string{
+		"role": "user", "content": message})
+	payload := map[string]any{
+		"model":             cfg.Model,
+		"instructions":      system,
+		"input":             input,
+		"max_output_tokens": maxTokens,
+		"temperature":       0.7,
+		"store":             false,
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		base+"/responses", bytes.NewReader(raw))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+cfg.APIKey)
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", errGeminiUpstream, err)
+	}
+	defer resp.Body.Close()
+	// Plafon di atas provider teks lain: bab panjang 6500 token
+	// plus item output non-teks (reasoning) bisa jauh lebih
+	// besar dari jawaban chat biasa.
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", errGeminiUpstream, err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("%w: status %d", errGeminiUpstream,
+			resp.StatusCode)
+	}
+	return adaptionParseReply(body)
+}
+
+// adaptionParseReply membaca teks jawaban respons /responses:
+// output_text tingkat atas menang bila terisi; selain itu teks
+// digabung dari output[].content[] bertipe output_text/text
+// (item reasoning dan tipe lain dilewati). Tanpa teks sama
+// sekali = errGeminiEmpty, JSON rusak = errGeminiUpstream.
+func adaptionParseReply(body []byte) (string, error) {
+	var parsed struct {
+		OutputText string `json:"output_text"`
+		Output     []struct {
+			Content []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"output"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return "", fmt.Errorf("%w: respons tidak terbaca", errGeminiUpstream)
+	}
+	if reply := strings.TrimSpace(parsed.OutputText); reply != "" {
+		return reply, nil
+	}
+	var text strings.Builder
+	for _, item := range parsed.Output {
+		for _, part := range item.Content {
+			if part.Type == "output_text" || part.Type == "text" {
+				text.WriteString(part.Text)
+			}
+		}
+	}
+	reply := strings.TrimSpace(text.String())
 	if reply == "" {
 		return "", errGeminiEmpty
 	}

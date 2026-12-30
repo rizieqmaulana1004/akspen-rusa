@@ -324,23 +324,34 @@ func aiDialContext(ctx context.Context, network, addr string) (net.Conn, error) 
 // admin dan host bawaan provider publik (pool koneksi dipakai
 // ulang). Redirect hanya ke https publik (maks 3), dial selalu
 // lewat aiDialContext.
-var aiGuardedClient = newAIGuardedHTTPClient()
+var aiGuardedClient = newAIGuardedHTTPClient(95*time.Second, 90*time.Second)
 
 func aiGuardedHTTPClient() *http.Client { return aiGuardedClient }
 
-func newAIGuardedHTTPClient() *http.Client {
+// aiGuardedHTTPLongClient: varian anggaran panjang untuk
+// generate yang memang lama (gen-novel-bab, anggaran total
+// akspenAILongTotalTimeout 240 detik). Tanpa varian ini klien
+// biasa (95 detik, header 90 detik) memotong bab panjang di
+// tengah walau konteks attempt masih punya jatah. Aturan
+// anti-SSRF-nya persis sama, hanya plafon waktunya di atas
+// anggaran panjang supaya konteks attempt yang memotong.
+var aiGuardedLongClient = newAIGuardedHTTPClient(250*time.Second, 245*time.Second)
+
+func aiGuardedHTTPLongClient() *http.Client { return aiGuardedLongClient }
+
+func newAIGuardedHTTPClient(timeout, headerTimeout time.Duration) *http.Client {
 	return &http.Client{
-		// Di atas anggaran total AI 85 detik: konteks attempt
-		// yang memotong, bukan klien ini.
-		Timeout: 95 * time.Second,
+		// Di atas anggaran total AI pemanggilnya: konteks
+		// attempt yang memotong, bukan klien ini.
+		Timeout: timeout,
 		Transport: &http.Transport{
 			DialContext:         aiDialContext,
 			ForceAttemptHTTP2:   true,
 			TLSHandshakeTimeout: 10 * time.Second,
-			// 90 detik: provider non-streaming (mis. muse2api)
-			// baru mengirim header sesudah jawaban jadi, bisa
+			// Provider non-streaming (mis. muse2api) baru
+			// mengirim header sesudah jawaban jadi, bisa
 			// 40-75 detik; 40 detik lama memotongnya di tengah.
-			ResponseHeaderTimeout: 90 * time.Second,
+			ResponseHeaderTimeout: headerTimeout,
 			MaxIdleConns:          10,
 			IdleConnTimeout:       90 * time.Second,
 		},
