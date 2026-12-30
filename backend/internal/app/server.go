@@ -331,6 +331,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// timeout pendek + fallback subset lokal bila panel
 			// mati/belum dikonfigurasi (akspen_tools_api.go).
 			r.With(s.optionalAuth, s.rateLimit("akspen-tools-api", 300, time.Minute, ipKey)).
+				Get("/tools/registry", s.listToolsRegistry)
+			r.With(s.optionalAuth, s.rateLimit("akspen-tools-api", 300, time.Minute, ipKey)).
 				Get("/tools/entries", s.listToolsEntries)
 			r.With(s.optionalAuth, s.rateLimit("akspen-tools-api", 300, time.Minute, ipKey)).
 				Get("/tools/entries/{type}/{term}", s.getToolsEntry)
@@ -478,6 +480,11 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			Post("/akspen-ai/analyze", s.akspenAIAnalyze)
 		r.With(s.requireAuth, s.rateLimit("akspen-ai-history", 120, time.Minute, userKey)).
 			Get("/akspen-ai/history", s.akspenAIHistory)
+
+		// Analisis bot WA Rinara-MD: token bersama env
+		// AKSPEN_BOT_TOKEN, AI web yang sama (akspen_bot_analyze.go).
+		r.With(s.rateLimit("akspen-bot-analyze", 10, time.Minute, ipKey)).
+			Post("/bot/analyze", s.akspenBotAnalyze)
 
 		// Analisis Admin (000120, akspen_analysis_admin.go):
 		// member mengajukan analisis bab/dialog/narasi ke AI/
