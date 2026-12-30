@@ -26,6 +26,35 @@ package app
 //     -> 429 ai_daily_limit_reached (kuota bersama Nara)
 //     -> 502 ai_upstream_error, 503 ai_not_configured
 //
+// Mode agen (mirip Antigravity), endpoint yang sama:
+//     {mode:"agent", instruction (chat bebas, wajib),
+//      operation:"auto"|"buat-bab"|"edit-bab"|"lanjut-bab",
+//      chapters:1-5, words (per bab), chapter_number,
+//      selection, draft_excerpt}
+//     -> 200 {reply, mode:"agent", operation, plan, files_read,
+//             tool_events, changes, created_chapters, usage,
+//             context} — agen membaca konteks karya, membuat
+//             rencana, lalu MENULIS LANGSUNG: buat-bab menyimpan
+//             1-5 draf bab baru berurutan (bab hasil baru ikut
+//             konteks bab berikutnya), edit-bab menyimpan hasil
+//             edit bab aktif (bab yang sedang terbit masuk
+//             chapter_pending_edits, versi live tidak diubah),
+//             lanjut-bab menambahkan sambungan ke bab aktif /
+//             draf perubahannya. changes membawa before/after
+//             utuh + diff buat tampilan diff & undo frontend.
+//             Gagal di tengah multi-bab: bab yang sudah tersimpan
+//             tetap dibalas 200 dengan partial:true.
+//     Undo: {action:"undo", undo:{created:[nomor...],
+//             edited:{chapter_number, before}}}
+//     -> 200 {reply, undone, deleted, skipped,
+//             restored_chapter} — draf bab buatan agen dihapus
+//             (snapshot Sampah Studio dulu, pola
+//             deleteAuthorChapter; bab yang sudah terbit/
+//             terjadwal dilewati), before edit dipulihkan.
+//             Tanpa kuota AI, tanpa syarat AI terkonfigurasi.
+//     Kuota agen: 1 reserve per bab yang digenerate, reserve
+//     bab yang gagal generate/simpan dikembalikan (refund).
+//
 // Provider: rantai panel admin yang sama (termasuk adapter
 // Adaption), tidak ada key baru di sini. Penanda kuota
 // "[studio-ai]" disaring dari riwayat chat (akspen_ai_store.go).
@@ -37,6 +66,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -60,6 +90,21 @@ const (
 	akspenAIStudioDocRunes         = 12000
 	akspenAIStudioBibleRunes       = 8000
 	akspenAIStudioSynopsisRunes    = 2000
+	// Mode agen: instruksi chat bebas boleh lebih panjang dari
+	// arahan aksi lama; multi-bab dibatasi 5 per perintah.
+	akspenAIStudioAgentMaxInstructionRunes = 4000
+	akspenAIStudioAgentMaxChapters         = 5
+	// Edit bab utuh: isi bab dikirim penuh ke AI, jadi bab yang
+	// kelewat panjang ditolak (minta penulis memilih teks yang
+	// mau diedit) daripada diam-diam memotong awal bab.
+	akspenAIStudioAgentMaxEditRunes = 24000
+	// Plafon anggaran total agen (multi-bab berurutan). Jendela
+	// requestTimeoutForPath tetap 260 detik, jadi handler agen
+	// melepas konteksnya dari deadline middleware (WithoutCancel
+	// + anggaran sendiri) dan memperpanjang deadline koneksi;
+	// bab yang sudah jadi tersimpan satu per satu, jadi putus
+	// di tengah tidak menghilangkan hasil yang sudah beres.
+	akspenAIStudioAgentMaxTotalTimeout = 20 * time.Minute
 )
 
 type akspenAIStudioAction struct {
@@ -149,6 +194,11 @@ type akspenAIStudioContext struct {
 	PrevBody     string
 	Bible        string
 	Documents    string
+	// Buat mode agen: nomor bab aktif + label sumber yang
+	// benar-benar terbaca (files_read di respons).
+	ActiveNumber int
+	BibleLabels  []string
+	DocLabels    []string
 }
 
 func akspenAIStudioTruncate(s string, maxRunes int, tail bool) string {
@@ -313,6 +363,7 @@ func (s *server) akspenAIStudioLoadContext(ctx context.Context,
 		return c, err
 	}
 	if err == nil {
+		c.ActiveNumber = activeNumber
 		if pBody != nil {
 			c.ChapterBody = *pBody
 			if pTitle != nil {
@@ -363,6 +414,7 @@ func (s *server) akspenAIStudioLoadContext(ctx context.Context,
 		if normalizeBibleKind(kind) == "term" {
 			label = "Istilah"
 		}
+		c.BibleLabels = append(c.BibleLabels, name)
 		bible.WriteString("- [" + label + "] " + name)
 		if strings.TrimSpace(summary) != "" {
 			bible.WriteString(": " + strings.TrimSpace(summary))
@@ -396,6 +448,7 @@ func (s *server) akspenAIStudioLoadContext(ctx context.Context,
 		if strings.TrimSpace(body) == "" {
 			continue
 		}
+		c.DocLabels = append(c.DocLabels, title)
 		docs.WriteString("[" + kind + "] " + title + ":\n" +
 			akspenAIStudioFlattenDoc(body) + "\n\n")
 	}
@@ -508,24 +561,37 @@ func akspenAIStudioParseChapter(reply string) (string, string) {
 	return title, sanitizeChapterBody(body)
 }
 
+// akspenAIStudioCreatedChapter adalah draf bab baru yang baru
+// tersimpan; Body tidak ikut JSON (changes agen yang membawanya
+// sebagai after), bentuk JSON-nya sama dengan created_chapter
+// aksi bab-berikutnya yang sudah ada.
+type akspenAIStudioCreatedChapter struct {
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+	Words  int    `json:"words"`
+	Status string `json:"status"`
+	Body   string `json:"-"`
+}
+
 // akspenAIStudioSaveDraftChapter menyimpan hasil bab-berikutnya
 // sebagai draf bab baru nomor terakhir+1, serial di baris novel
 // (pola createChapter). Tidak pernah langsung terbit; penulis
 // edit/terbitkan sendiri dari editor.
 func (s *server) akspenAIStudioSaveDraftChapter(ctx context.Context,
-	novelID, reply string) (map[string]any, error) {
+	novelID, reply string) (akspenAIStudioCreatedChapter, error) {
 	title, body := akspenAIStudioParseChapter(reply)
 	if strings.TrimSpace(body) == "" {
-		return nil, errors.New("hasil bab kosong")
+		return akspenAIStudioCreatedChapter{},
+			errors.New("hasil bab kosong")
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return nil, err
+		return akspenAIStudioCreatedChapter{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err := tx.Exec(ctx,
 		`SELECT id FROM novels WHERE id = $1 FOR UPDATE`, novelID); err != nil {
-		return nil, err
+		return akspenAIStudioCreatedChapter{}, err
 	}
 	var number int
 	words := countChapterWords(body)
@@ -542,20 +608,1317 @@ func (s *server) akspenAIStudioSaveDraftChapter(ctx context.Context,
 		     WHERE novel_id = $1))
 		 RETURNING number`, novelID, title, body, words).Scan(&number)
 	if err != nil {
-		return nil, err
+		return akspenAIStudioCreatedChapter{}, err
 	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE novels SET updated_at = now() WHERE id = $1`,
 		novelID); err != nil {
-		return nil, err
+		return akspenAIStudioCreatedChapter{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return nil, err
+		return akspenAIStudioCreatedChapter{}, err
 	}
-	return map[string]any{
-		"number": number, "title": title, "words": words,
-		"status": "draft",
+	return akspenAIStudioCreatedChapter{
+		Number: number, Title: title, Words: words,
+		Status: "draft", Body: body,
 	}, nil
+}
+
+// --- Mode agen -------------------------------------------------
+//
+// Agen nulis mirip Antigravity di endpoint yang sama: penulis
+// ngobrol bebas, agen membaca konteks karya dari server,
+// menyusun rencana, lalu menulis langsung ke naskah (draf bab
+// baru / edit bab aktif / sambungan bab aktif) dan melaporkan
+// plan + files_read + tool_events + changes (before/after +
+// diff) supaya UI bisa menampilkan proses dan menawarkan undo.
+
+type akspenAIStudioUndoEdited struct {
+	ChapterNumber int     `json:"chapter_number"`
+	Before        *string `json:"before"`
+}
+
+type akspenAIStudioUndo struct {
+	Created []int                     `json:"created"`
+	Edited  *akspenAIStudioUndoEdited `json:"edited"`
+}
+
+// akspenAIStudioRequest adalah badan permintaan endpoint ini:
+// field aksi lama + field mode agen + undo, satu decode strict.
+type akspenAIStudioRequest struct {
+	Action        string              `json:"action"`
+	Mode          string              `json:"mode"`
+	Operation     string              `json:"operation"`
+	Chapters      int                 `json:"chapters"`
+	ChapterNumber int                 `json:"chapter_number"`
+	Selection     string              `json:"selection"`
+	DraftExcerpt  string              `json:"draft_excerpt"`
+	Instruction   string              `json:"instruction"`
+	Words         int                 `json:"words"`
+	Undo          *akspenAIStudioUndo `json:"undo"`
+}
+
+type akspenAIStudioPlanStep struct {
+	Title  string `json:"title"`
+	Status string `json:"status"` // done | failed
+	Detail string `json:"detail"`
+}
+
+type akspenAIStudioFileRead struct {
+	Kind  string `json:"kind"` // bab | tokoh | dokumen
+	Label string `json:"label"`
+}
+
+type akspenAIStudioToolEvent struct {
+	Tool   string `json:"tool"` // read_context | write_chapter | edit_chapter
+	Label  string `json:"label"`
+	Status string `json:"status"` // done | failed
+	Detail string `json:"detail"`
+}
+
+type akspenAIStudioDiff struct {
+	Added         int    `json:"added"`
+	Removed       int    `json:"removed"`
+	BeforeExcerpt string `json:"before_excerpt"`
+	AfterExcerpt  string `json:"after_excerpt"`
+}
+
+type akspenAIStudioChange struct {
+	Type          string             `json:"type"` // created | edited
+	ChapterNumber int                `json:"chapter_number"`
+	Title         string             `json:"title"`
+	Words         int                `json:"words"`
+	Before        string             `json:"before"`
+	After         string             `json:"after"`
+	Diff          akspenAIStudioDiff `json:"diff"`
+	// Status simpan: draft (bab baru / bab draf diedit langsung)
+	// atau pending_edit (bab terbit: hasil masuk draf perubahan,
+	// versi live pembaca tidak berubah).
+	Status      string `json:"status"`
+	PendingEdit bool   `json:"pending_edit"`
+}
+
+// akspenAIStudioAgentJob adalah hasil resolusi permintaan agen:
+// operasi final sesudah deteksi auto + jumlah bab + nomor bab
+// target, siap dieksekusi handler.
+type akspenAIStudioAgentJob struct {
+	Operation     string // buat-bab | edit-bab | lanjut-bab
+	Chapters      int    // 1-5 buat-bab; selalu 1 edit/lanjut
+	ChapterNumber int    // target edit/lanjut; 0 = bab terakhir
+	Clamped       bool   // instruksi minta >5 bab, dibatasi 5
+}
+
+var (
+	// "buat 3 bab", "tuliskan dua bab", "tambah bab" ...
+	akspenAIStudioAgentCreateRe = regexp.MustCompile(
+		`\b(buat|bikin|tulis|tambah|generate|hasilkan)\w*\s+` +
+			`(satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|\d+)?\s*bab\b`)
+	akspenAIStudioAgentCountRe = regexp.MustCompile(
+		`\b(satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|\d+)\s+bab\b`)
+	akspenAIStudioAgentEditRe = regexp.MustCompile(
+		`\b(edit|revisi|perbaiki|ubah|ganti|rapikan|perhalus|koreksi|` +
+			`singkat|padatkan|pendekkan|tulis ulang|rewrite)\w*\b`)
+	akspenAIStudioAgentContinueRe = regexp.MustCompile(
+		`\b(lanjut|sambung|terus|perpanjang)\w*\b|` +
+			`\b(tambah|sisip)\w*\s+(adegan|paragraf|dialog|isi|bagian)\b`)
+	akspenAIStudioAgentChapterNoRe = regexp.MustCompile(
+		`\bbab\s+(?:ke[-\s]?)?(\d{1,6})\b`)
+)
+
+var akspenAIStudioAgentNumberWords = map[string]int{
+	"satu": 1, "dua": 2, "tiga": 3, "empat": 4, "lima": 5,
+	"enam": 6, "tujuh": 7, "delapan": 8, "sembilan": 9,
+	"sepuluh": 10,
+}
+
+func akspenAIStudioAgentCountOf(word string) int {
+	if n, ok := akspenAIStudioAgentNumberWords[word]; ok {
+		return n
+	}
+	n, _ := strconv.Atoi(word)
+	return n
+}
+
+// akspenAIStudioResolveAgent memvalidasi + meresolusi permintaan
+// agen. operation "auto"/"" dideteksi sederhana dari instruksi:
+// pola buat-bab menang dulu ("buat bab baru, ubah POV-nya" tetap
+// buat), lalu edit, lalu lanjut; tanpa kata kunci: ada teks
+// terpilih -> edit, selain itu buat bab berikutnya. Jumlah bab
+// dari field chapters bila diisi, kalau tidak dari instruksi
+// ("buat 3 bab"), dibatasi 1-5. Nomor bab edit/lanjut dari field
+// chapter_number, kalau kosong dari instruksi ("edit bab 5").
+// Mengembalikan kode error 400 ("" bila beres).
+func akspenAIStudioResolveAgent(operation, instruction string,
+	chapters, chapterNumber int, hasSelection bool) (
+	akspenAIStudioAgentJob, string) {
+	var job akspenAIStudioAgentJob
+	operation = strings.TrimSpace(operation)
+	switch operation {
+	case "", "auto", "buat-bab", "edit-bab", "lanjut-bab":
+	default:
+		return job, "invalid_operation"
+	}
+	if chapters < 0 || chapters > akspenAIStudioAgentMaxChapters {
+		return job, "invalid_chapters"
+	}
+	if chapterNumber < 0 {
+		return job, "invalid_chapter_number"
+	}
+	lower := strings.ToLower(instruction)
+	if operation == "" || operation == "auto" {
+		switch {
+		case akspenAIStudioAgentCreateRe.MatchString(lower) ||
+			strings.Contains(lower, "bab baru") ||
+			strings.Contains(lower, "bab berikutnya") ||
+			strings.Contains(lower, "bab selanjutnya"):
+			operation = "buat-bab"
+		case akspenAIStudioAgentEditRe.MatchString(lower):
+			operation = "edit-bab"
+		case akspenAIStudioAgentContinueRe.MatchString(lower):
+			operation = "lanjut-bab"
+		case hasSelection:
+			operation = "edit-bab"
+		default:
+			operation = "buat-bab"
+		}
+	}
+	job.Operation = operation
+	job.ChapterNumber = chapterNumber
+	if operation == "buat-bab" {
+		job.Chapters = chapters
+		if job.Chapters == 0 {
+			job.Chapters = 1
+			if m := akspenAIStudioAgentCountRe.
+				FindStringSubmatch(lower); m != nil {
+				if n := akspenAIStudioAgentCountOf(m[1]); n > 0 {
+					job.Chapters = n
+				}
+			}
+		}
+		if job.Chapters > akspenAIStudioAgentMaxChapters {
+			job.Chapters = akspenAIStudioAgentMaxChapters
+			job.Clamped = true
+		}
+		return job, ""
+	}
+	// Edit/lanjut selalu satu bab aktif; field chapters diabaikan
+	// supaya UI yang selalu mengirimnya tidak menggagalkan chat.
+	job.Chapters = 1
+	if job.ChapterNumber == 0 {
+		if m := akspenAIStudioAgentChapterNoRe.
+			FindStringSubmatch(lower); m != nil {
+			job.ChapterNumber, _ = strconv.Atoi(m[1])
+		}
+	}
+	return job, ""
+}
+
+// akspenAIStudioAgentPlanTitles adalah judul langkah rencana
+// agen sebelum eksekusi (detail + status diisi saat jalan).
+func akspenAIStudioAgentPlanTitles(job akspenAIStudioAgentJob,
+	activeLabel string) []string {
+	titles := []string{"Baca konteks karya"}
+	switch job.Operation {
+	case "buat-bab":
+		for i := 1; i <= job.Chapters; i++ {
+			titles = append(titles, "Tulis bab baru "+
+				itoa(i)+" dari "+itoa(job.Chapters))
+		}
+	case "edit-bab":
+		titles = append(titles, "Edit "+activeLabel)
+	case "lanjut-bab":
+		titles = append(titles, "Lanjutkan "+activeLabel)
+	}
+	return append(titles, "Ringkas perubahan")
+}
+
+// akspenAIStudioAgentFilesRead mendaftar sumber konteks yang
+// benar-benar terbaca server buat ditampilkan UI.
+func akspenAIStudioAgentFilesRead(
+	c akspenAIStudioContext) []akspenAIStudioFileRead {
+	files := []akspenAIStudioFileRead{}
+	if c.ChapterTitle != "" {
+		files = append(files, akspenAIStudioFileRead{
+			Kind: "bab", Label: c.ChapterTitle})
+	}
+	if c.PrevTitle != "" {
+		files = append(files, akspenAIStudioFileRead{
+			Kind: "bab", Label: c.PrevTitle})
+	}
+	for _, name := range c.BibleLabels {
+		files = append(files, akspenAIStudioFileRead{
+			Kind: "tokoh", Label: name})
+	}
+	for _, title := range c.DocLabels {
+		files = append(files, akspenAIStudioFileRead{
+			Kind: "dokumen", Label: title})
+	}
+	return files
+}
+
+// akspenAIStudioAgentDiff menghitung kata bertambah/berkurang
+// per paragraf (multiset paragraf): sambungan murni terbaca
+// added = kata baru, removed 0; revisi terbaca dua arah. Cuplikan
+// adalah paragraf pertama yang berubah di tiap sisi.
+func akspenAIStudioAgentDiff(before, after string) akspenAIStudioDiff {
+	paragraphs := func(s string) []string {
+		var out []string
+		for _, p := range strings.Split(s, "\n") {
+			if p = strings.TrimSpace(p); p != "" {
+				out = append(out, p)
+			}
+		}
+		return out
+	}
+	beforeParas, afterParas := paragraphs(before), paragraphs(after)
+	counts := map[string]int{}
+	for _, p := range beforeParas {
+		counts[p]++
+	}
+	var diff akspenAIStudioDiff
+	for _, p := range afterParas {
+		if counts[p] > 0 {
+			counts[p]--
+			continue
+		}
+		diff.Added += len(strings.Fields(p))
+		if diff.AfterExcerpt == "" {
+			diff.AfterExcerpt = akspenAIStudioSquash(p, 280)
+		}
+	}
+	for p, n := range counts {
+		if n > 0 {
+			diff.Removed += n * len(strings.Fields(p))
+		}
+	}
+	afterCounts := map[string]int{}
+	for _, p := range afterParas {
+		afterCounts[p]++
+	}
+	for _, p := range beforeParas {
+		if afterCounts[p] > 0 {
+			afterCounts[p]--
+			continue
+		}
+		if diff.BeforeExcerpt == "" {
+			diff.BeforeExcerpt = akspenAIStudioSquash(p, 280)
+		}
+		break
+	}
+	return diff
+}
+
+// akspenAIStudioAgentPerChapterTimeout: anggaran satu generate
+// bab, pola yang sama dengan aksi lama (target >=1000 kata atau
+// bab edit panjang memakai anggaran panjang).
+func akspenAIStudioAgentPerChapterTimeout(words int) time.Duration {
+	if words >= 1000 {
+		return akspenAILongTotalTimeout
+	}
+	return akspenAITotalTimeout
+}
+
+// akspenAIStudioAgentTotalTimeout: anggaran total agen =
+// per-bab x jumlah bab, dibatasi plafon multi-bab.
+func akspenAIStudioAgentTotalTimeout(chapters, words int) time.Duration {
+	total := akspenAIStudioAgentPerChapterTimeout(words) *
+		time.Duration(chapters)
+	if total > akspenAIStudioAgentMaxTotalTimeout {
+		total = akspenAIStudioAgentMaxTotalTimeout
+	}
+	return total
+}
+
+var akspenAIStudioAgentSystems = map[string]string{
+	"buat-bab": `Kamu agen penulis di Studio Sastra AKSPEN RUSA. Penulis memberi instruksi chat bebas; konteks karya, tokoh, worldbuilding, dan bab-bab sebelumnya (termasuk bab yang baru dibuat agen di perintah ini) ada di bahan. Tulis SATU BAB BARU berikutnya yang utuh dan siap disunting, mengikuti instruksi penulis sebagai perintah utama selama tidak bertentangan dengan kontinuitas karya.
+Ketentuan:
+- Prosa cerita utuh, BUKAN ringkasan/outline: hook kuat, konflik bergerak, dialog hidup, penutup membuat penasaran. Jangan menyelesaikan konflik utama novel kecuali instruksi memintanya.
+- Nyambung langsung dari akhir bab aktif/terakhir dan daftar bab; jangan mengulang peristiwa lama dan jangan menulis dua bab sekaligus.
+- POV, tense, nama tokoh, istilah, aturan dunia, dan nada persis naskah penulis; hanya tokoh/peristiwa dari konteks.
+- Panjang mengikuti target kata di bahan; paragraf pendek, dialog tiap penutur paragraf sendiri, tanda baca dialog EYD.
+Jawab persis urutan ini:
+*Judul Bab: <judul singkat>*
+<isi bab utuh sesuai target kata>
+Tanpa pengantar dan tanpa catatan sesudah bab.`,
+	"edit-bab": `Kamu agen editor di Studio Sastra AKSPEN RUSA. Penulis memberi instruksi chat bebas untuk mengedit bab aktifnya; konteks karya, tokoh, worldbuilding, dan teks bab aktif ada di bahan. Kerjakan persis instruksi penulis pada teks yang diminta (teks terpilih bila ada, selain itu seluruh bab aktif).
+Ketentuan:
+- Pertahankan peristiwa, POV, tense, nama tokoh, dan suara khas penulis kecuali instruksi meminta mengubahnya.
+- Konsisten dengan tokoh, istilah, dan aturan dunia di konteks; jangan menambah peristiwa/tokoh baru di luar instruksi.
+- Ejaan dan tanda baca dialog EYD; paragraf pendek, dialog tiap penutur paragraf sendiri.
+Jawab HANYA teks hasil editnya (teks terpilih saja bila yang diedit teks terpilih; isi bab utuh tanpa judul bila yang diedit seluruh bab), tanpa pengantar dan tanpa penjelasan perubahan, supaya bisa langsung disimpan menggantikan teks asal.`,
+	"lanjut-bab": `Kamu agen penulis di Studio Sastra AKSPEN RUSA. Penulis memberi instruksi chat bebas untuk melanjutkan bab aktifnya; konteks karya, tokoh, worldbuilding, dan teks bab aktif ada di bahan. Tulis sambungan langsung bab aktif mengikuti instruksi penulis sebagai perintah utama selama tidak bertentangan dengan kontinuitas karya.
+Ketentuan:
+- Sambung mulus dari akhir teks bab aktif: gaya, POV, tense, nama tokoh, latar, dan nada persis naskah penulis. Jangan mengulang atau meringkas kalimat terakhir.
+- Gerakkan adegan maju dengan tindakan/keputusan/konflik baru; akhiri di titik yang membuat penasaran, jangan menamatkan cerita kecuali instruksi memintanya.
+- Panjang mengikuti target kata di bahan; paragraf pendek, dialog tiap penutur paragraf sendiri, tanda baca dialog EYD.
+Jawab HANYA teks lanjutannya, tanpa judul dan tanpa pengantar, supaya bisa langsung ditambahkan ke akhir bab.`,
+}
+
+// akspenAIStudioAgentChapter adalah bab target edit/lanjut
+// beserta keadaan terbitnya, dibaca server (bukan dari klien).
+type akspenAIStudioAgentChapter struct {
+	ID               string
+	Number           int
+	Title            string // judul efektif (pending bila ada)
+	Body             string // isi efektif (pending bila ada)
+	LiveTitle        string
+	LiveBody         string
+	AuthorNote       string
+	HasPending       bool
+	LiveVisible      bool // sedang terbaca pembaca sekarang
+	Scheduled        bool // terjadwal, belum terbaca
+	Quarantined      bool
+	ModerationHidden bool
+}
+
+var errAkspenAIStudioChapterNotFound = errors.New("chapter not found")
+var errAkspenAIStudioConflict = errors.New("chapter changed concurrently")
+
+// akspenAIStudioAgentLoadChapter memuat bab target (nomor 0 =
+// bab terakhir). LiveVisible mengikuti dua lapisan terbit:
+// lapisan AKSPEN (akspen_chapter_publications jatuh tempo +
+// novel published) dan flag warisan is_published yang sedang
+// live. Bab live tidak pernah diubah langsung oleh agen.
+func (s *server) akspenAIStudioAgentLoadChapter(ctx context.Context,
+	novelID string, number int) (akspenAIStudioAgentChapter, error) {
+	var ch akspenAIStudioAgentChapter
+	query := `SELECT c.id::text, c.number, c.title, c.body,
+	        c.author_note, c.is_published, c.scheduled_at,
+	        c.is_quarantined, c.moderation_hidden_at IS NOT NULL,
+	        p.title, p.body, p.author_note,
+	        cp.published_at, np.status
+	   FROM chapters c
+	   LEFT JOIN chapter_pending_edits p ON p.chapter_id = c.id
+	   LEFT JOIN akspen_chapter_publications cp
+	     ON cp.chapter_id = c.id
+	   LEFT JOIN akspen_novel_publications np
+	     ON np.novel_id = c.novel_id
+	  WHERE c.novel_id = $1 AND c.deleted_at IS NULL `
+	args := []any{novelID}
+	if number > 0 {
+		query += `AND c.number = $2 `
+		args = append(args, number)
+	}
+	query += `ORDER BY c.sort_order DESC, c.number DESC LIMIT 1`
+	var legacyPublished bool
+	var legacyScheduledAt, akspenPublishedAt *time.Time
+	var pTitle, pBody, pNote, novelStatus *string
+	err := s.pool.QueryRow(ctx, query, args...).Scan(
+		&ch.ID, &ch.Number, &ch.LiveTitle, &ch.LiveBody,
+		&ch.AuthorNote, &legacyPublished, &legacyScheduledAt,
+		&ch.Quarantined, &ch.ModerationHidden,
+		&pTitle, &pBody, &pNote, &akspenPublishedAt, &novelStatus)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ch, errAkspenAIStudioChapterNotFound
+	}
+	if err != nil {
+		return ch, err
+	}
+	now := time.Now()
+	legacyLive := chapterSchedule{published: legacyPublished,
+		scheduledAt: legacyScheduledAt}.liveVisible(now)
+	akspenLive := akspenPublishedAt != nil &&
+		!akspenPublishedAt.After(now) &&
+		novelStatus != nil && *novelStatus == "published" &&
+		!ch.ModerationHidden && !ch.Quarantined &&
+		strings.TrimSpace(ch.LiveBody) != ""
+	ch.LiveVisible = legacyLive || akspenLive
+	ch.Scheduled = !ch.LiveVisible &&
+		((akspenPublishedAt != nil && akspenPublishedAt.After(now)) ||
+			(legacyPublished && legacyScheduledAt != nil &&
+				legacyScheduledAt.After(now)))
+	ch.Title, ch.Body = ch.LiveTitle, ch.LiveBody
+	if pBody != nil {
+		ch.HasPending = true
+		ch.Body = *pBody
+		if pTitle != nil {
+			ch.Title = *pTitle
+		}
+		if pNote != nil {
+			ch.AuthorNote = *pNote
+		}
+	}
+	return ch, nil
+}
+
+// akspenAIStudioAgentSaveEdit menyimpan hasil edit/lanjut dalam
+// satu transaksi terkunci baris bab. Bab yang sedang terbit:
+// hasil masuk chapter_pending_edits (pola pending_edit.go),
+// versi live pembaca utuh. Bab draf/terjadwal: isi ditulis
+// langsung dan draf perubahan lama dibuang (tergantikan).
+// baseIsDraft=true berarti before berasal dari cuplikan draf
+// editor yang belum tersimpan, jadi cek konflik terhadap isi
+// server dilewati (penulis sendiri yang memegang draf itu).
+func (s *server) akspenAIStudioAgentSaveEdit(ctx context.Context,
+	novelID, userID string, number int, before, after string,
+	baseIsDraft bool) (pending bool, title string, err error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false, "", err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var chapterID, liveTitle, liveBody, authorNote string
+	var legacyPublished, quarantined, moderationHidden bool
+	var legacyScheduledAt, akspenPublishedAt *time.Time
+	var novelStatus *string
+	err = tx.QueryRow(ctx,
+		`SELECT c.id::text, c.title, c.body, c.author_note,
+		        c.is_published, c.scheduled_at, c.is_quarantined,
+		        c.moderation_hidden_at IS NOT NULL,
+		        cp.published_at, np.status
+		   FROM chapters c
+		   LEFT JOIN akspen_chapter_publications cp
+		     ON cp.chapter_id = c.id
+		   LEFT JOIN akspen_novel_publications np
+		     ON np.novel_id = c.novel_id
+		  WHERE c.novel_id = $1 AND c.number = $2
+		    AND c.deleted_at IS NULL
+		  FOR UPDATE OF c`, novelID, number).Scan(
+		&chapterID, &liveTitle, &liveBody, &authorNote,
+		&legacyPublished, &legacyScheduledAt, &quarantined,
+		&moderationHidden, &akspenPublishedAt, &novelStatus)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, "", errAkspenAIStudioChapterNotFound
+	}
+	if err != nil {
+		return false, "", err
+	}
+	pendingEdit, err := loadPendingEdit(ctx, tx, chapterID, true)
+	if err != nil {
+		return false, "", err
+	}
+	effectiveBody := liveBody
+	if pendingEdit != nil {
+		effectiveBody = pendingEdit.Body
+		if pendingEdit.AuthorNote != "" {
+			authorNote = pendingEdit.AuthorNote
+		}
+	}
+	if !baseIsDraft && effectiveBody != before {
+		return false, "", errAkspenAIStudioConflict
+	}
+	now := time.Now()
+	liveVisible := chapterSchedule{published: legacyPublished,
+		scheduledAt: legacyScheduledAt}.liveVisible(now) ||
+		(akspenPublishedAt != nil && !akspenPublishedAt.After(now) &&
+			novelStatus != nil && *novelStatus == "published" &&
+			!moderationHidden && !quarantined &&
+			strings.TrimSpace(liveBody) != "")
+	if liveVisible {
+		if err := upsertPendingEditBody(ctx, tx, chapterID,
+			liveTitle, after, authorNote, userID); err != nil {
+			return false, "", err
+		}
+		pending = true
+	} else {
+		if _, err := tx.Exec(ctx,
+			`UPDATE chapters SET body = $2, word_count = $3,
+			        updated_at = now()
+			  WHERE id = $1`, chapterID, after,
+			countChapterWords(after)); err != nil {
+			return false, "", err
+		}
+		if _, err := tx.Exec(ctx,
+			`DELETE FROM chapter_pending_edits
+			  WHERE chapter_id = $1`, chapterID); err != nil {
+			return false, "", err
+		}
+		if err := maybeAutosaveSnapshot(ctx, tx, chapterID,
+			liveTitle, after, userID); err != nil {
+			return false, "", err
+		}
+	}
+	if err := touchNovelTx(ctx, tx, novelID); err != nil {
+		return false, "", err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, "", err
+	}
+	return pending, liveTitle, nil
+}
+
+// akspenAIStudioValidateUndo memvalidasi badan undo murni
+// (tanpa DB) supaya bisa diuji unit: nomor bab buatan 1-5 nomor
+// unik 1..100000, edited wajib nomor + before hadir (boleh
+// kosong bila bab asalnya kosong) maks 200000 rune, dan minimal
+// satu dari created/edited terisi.
+func akspenAIStudioValidateUndo(
+	undo *akspenAIStudioUndo) string {
+	if undo == nil {
+		return "invalid_undo"
+	}
+	if len(undo.Created) > akspenAIStudioAgentMaxChapters {
+		return "invalid_undo"
+	}
+	seen := map[int]bool{}
+	for _, n := range undo.Created {
+		if n < 1 || n > 100000 || seen[n] {
+			return "invalid_undo"
+		}
+		seen[n] = true
+	}
+	if undo.Edited != nil {
+		if undo.Edited.ChapterNumber < 1 ||
+			undo.Edited.ChapterNumber > 100000 ||
+			undo.Edited.Before == nil ||
+			utf8.RuneCountInString(*undo.Edited.Before) > 200000 {
+			return "invalid_undo"
+		}
+	}
+	if undo.Edited != nil && seen[undo.Edited.ChapterNumber] {
+		return "invalid_undo"
+	}
+	if len(undo.Created) == 0 && undo.Edited == nil {
+		return "invalid_undo"
+	}
+	return ""
+}
+
+// akspenAIStudioUndoAgent menjalankan undo satu transaksi:
+// draf bab buatan agen dihapus (snapshot Sampah Studio dulu,
+// pola deleteAuthorChapter; bab terbit/terjadwal/ber-unlock
+// dilewati, bukan dihapus), before edit dipulihkan ke tempat
+// yang sama dengan tempat agen menyimpannya (draf perubahan
+// bila ada, selain itu isi bab langsung).
+func (s *server) akspenAIStudioUndoAgent(w http.ResponseWriter,
+	r *http.Request, u user, novelID string,
+	undo *akspenAIStudioUndo) {
+	if code := akspenAIStudioValidateUndo(undo); code != "" {
+		akspenAIStudioWriteError(w, http.StatusBadRequest, code)
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	deleted := []int{}
+	skipped := []int{}
+	for _, number := range undo.Created {
+		var chapterID string
+		var legacyPublished, hasUnlocks, hasPublication bool
+		err := tx.QueryRow(ctx,
+			`SELECT c.id::text, c.is_published,
+			        EXISTS (SELECT 1 FROM chapter_unlocks cu
+			                 WHERE cu.chapter_id = c.id),
+			        EXISTS (SELECT 1
+			                  FROM akspen_chapter_publications cp
+			                 WHERE cp.chapter_id = c.id)
+			   FROM chapters c
+			  WHERE c.novel_id = $1 AND c.number = $2
+			    AND c.deleted_at IS NULL
+			  FOR UPDATE OF c`, novelID, number).Scan(
+			&chapterID, &legacyPublished, &hasUnlocks,
+			&hasPublication)
+		if errors.Is(err, pgx.ErrNoRows) {
+			skipped = append(skipped, number)
+			continue
+		}
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if legacyPublished || hasUnlocks || hasPublication {
+			skipped = append(skipped, number)
+			continue
+		}
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO akspen_studio_trash
+			   (user_id, novel_slug, novel_title, chapter_number,
+			    title, body)
+			 SELECT $2, n.slug, n.title, c.number,
+			        COALESCE(p.title, c.title),
+			        COALESCE(p.body, c.body)
+			   FROM chapters c JOIN novels n ON n.id = c.novel_id
+			   LEFT JOIN chapter_pending_edits p
+			     ON p.chapter_id = c.id
+			  WHERE c.id = $1`, chapterID, u.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if _, err := tx.Exec(ctx,
+			`DELETE FROM chapters WHERE id = $1`,
+			chapterID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		deleted = append(deleted, number)
+	}
+	restored := 0
+	if undo.Edited != nil {
+		number := undo.Edited.ChapterNumber
+		before := sanitizeChapterBody(*undo.Edited.Before)
+		var chapterID, liveTitle, liveBody, authorNote string
+		err := tx.QueryRow(ctx,
+			`SELECT id::text, title, body, author_note
+			   FROM chapters
+			  WHERE novel_id = $1 AND number = $2
+			    AND deleted_at IS NULL
+			  FOR UPDATE`, novelID, number).Scan(
+			&chapterID, &liveTitle, &liveBody, &authorNote)
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeError(w, http.StatusNotFound, "chapter_not_found")
+			return
+		}
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		pendingEdit, err := loadPendingEdit(ctx, tx, chapterID, true)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		switch {
+		case pendingEdit != nil && before == liveBody:
+			// Before persis versi live: draf perubahan agen
+			// cukup dibuang, bab kembali seperti semula.
+			if _, err := tx.Exec(ctx,
+				`DELETE FROM chapter_pending_edits
+				  WHERE chapter_id = $1`, chapterID); err != nil {
+				s.serverError(w, err)
+				return
+			}
+		case pendingEdit != nil:
+			if err := upsertPendingEditBody(ctx, tx, chapterID,
+				liveTitle, before, authorNote, u.ID); err != nil {
+				s.serverError(w, err)
+				return
+			}
+		default:
+			if _, err := tx.Exec(ctx,
+				`UPDATE chapters SET body = $2, word_count = $3,
+				        updated_at = now()
+				  WHERE id = $1`, chapterID, before,
+				countChapterWords(before)); err != nil {
+				s.serverError(w, err)
+				return
+			}
+			if err := maybeAutosaveSnapshot(ctx, tx, chapterID,
+				liveTitle, before, u.ID); err != nil {
+				s.serverError(w, err)
+				return
+			}
+		}
+		restored = number
+	}
+	if err := touchNovelTx(ctx, tx, novelID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := akspenUnpublishIfNoVisibleChaptersTx(ctx, tx,
+		novelID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	undone := len(skipped) == 0
+	var reply strings.Builder
+	reply.WriteString("Undo selesai.")
+	if len(deleted) > 0 {
+		reply.WriteString(" Draf bab " + akspenAIStudioJoinNumbers(
+			deleted) + " dihapus (tersimpan di Sampah Studio).")
+	}
+	if restored > 0 {
+		reply.WriteString(" Bab " + itoa(restored) +
+			" dikembalikan ke isi sebelum edit agen.")
+	}
+	if len(skipped) > 0 {
+		reply.WriteString(" Bab " + akspenAIStudioJoinNumbers(
+			skipped) + " tidak dihapus karena sudah terbit/" +
+			"terjadwal atau sudah tidak ada.")
+	}
+	resp := map[string]any{
+		"reply": reply.String(), "undone": undone,
+		"deleted": deleted, "skipped": skipped,
+	}
+	if restored > 0 {
+		resp["restored_chapter"] = restored
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func akspenAIStudioJoinNumbers(numbers []int) string {
+	parts := make([]string, len(numbers))
+	for i, n := range numbers {
+		parts[i] = itoa(n)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// akspenAIStudioWriteError mengirim error berkode khusus AI
+// Studio dengan pesan Indonesianya sendiri (kode-kode ini belum
+// ada di errorMessagesID server.go, dan pesan bawaan generik
+// tidak menjelaskan isian mana yang salah).
+func akspenAIStudioWriteError(w http.ResponseWriter, status int,
+	code string) {
+	messages := map[string]string{
+		"invalid_instruction": "Instruksi untuk agen wajib diisi, " +
+			"maksimal 4000 karakter.",
+		"invalid_selection": "Teks terpilih atau cuplikan draf " +
+			"tidak cocok dengan isi bab. Muat ulang babnya, " +
+			"lalu coba lagi.",
+		"invalid_operation": "Operasi agen tidak dikenal. Pilih " +
+			"auto, buat-bab, edit-bab, atau lanjut-bab.",
+		"invalid_chapters": "Jumlah bab sekali perintah harus " +
+			"1 sampai 5 bab.",
+		"invalid_chapter_number": "Nomor bab tidak valid.",
+		"invalid_undo": "Data undo tidak valid. Kirim nomor bab " +
+			"buatan agen dan/atau isi bab sebelum edit.",
+		"invalid_mode": "Mode AI Studio tidak dikenal. Kosongkan " +
+			"mode untuk aksi biasa, atau isi agent untuk mode agen.",
+	}
+	msg, ok := messages[code]
+	if !ok {
+		writeError(w, status, code)
+		return
+	}
+	writeErrorFields(w, status, code, map[string]any{
+		"message": msg,
+	})
+}
+
+// akspenAIStudioAgent menjalankan mode agen: validasi, baca
+// konteks, rencana, generate + simpan berurutan dengan kuota
+// 1 reserve per bab (refund bab yang gagal), lalu laporan
+// plan/files_read/tool_events/changes. Gagal sesudah minimal
+// satu bab tersimpan dibalas 200 partial supaya hasil yang
+// sudah beres (dan bisa di-undo) tidak hilang dari UI.
+func (s *server) akspenAIStudioAgent(w http.ResponseWriter,
+	r *http.Request, u user, novelID string,
+	req akspenAIStudioRequest) {
+	instruction := strings.TrimSpace(req.Instruction)
+	if instruction == "" || utf8.RuneCountInString(instruction) >
+		akspenAIStudioAgentMaxInstructionRunes {
+		akspenAIStudioWriteError(w, http.StatusBadRequest, "invalid_instruction")
+		return
+	}
+	selection := strings.TrimSpace(req.Selection)
+	if utf8.RuneCountInString(selection) >
+		akspenAIStudioMaxSelectionRunes {
+		akspenAIStudioWriteError(w, http.StatusBadRequest, "invalid_selection")
+		return
+	}
+	draftExcerpt := strings.TrimSpace(req.DraftExcerpt)
+	if utf8.RuneCountInString(draftExcerpt) >
+		akspenAIStudioMaxDraftRunes {
+		akspenAIStudioWriteError(w, http.StatusBadRequest, "invalid_selection")
+		return
+	}
+	job, code := akspenAIStudioResolveAgent(req.Operation,
+		instruction, req.Chapters, req.ChapterNumber,
+		selection != "")
+	if code != "" {
+		akspenAIStudioWriteError(w, http.StatusBadRequest, code)
+		return
+	}
+	words := req.Words
+	if job.Operation != "edit-bab" {
+		if words == 0 {
+			words = 1000
+		}
+		if words < akspenAIStudioMinWords ||
+			words > akspenAIStudioMaxWords {
+			writeError(w, http.StatusBadRequest, "invalid_words")
+			return
+		}
+	}
+	aiCfg := s.effectiveAIConfig(r.Context())
+	if !aiConfigured(aiCfg) {
+		writeError(w, http.StatusServiceUnavailable,
+			"ai_not_configured")
+		return
+	}
+	ctx := r.Context()
+	studioCtx, err := s.akspenAIStudioLoadContext(ctx, novelID,
+		job.ChapterNumber)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+
+	// Bab target edit/lanjut dibaca penuh dari server; before
+	// inilah yang nanti dibalas buat diff/undo. Cuplikan draf
+	// editor yang lebih panjang dari isi server dianggap draf
+	// belum tersimpan yang paling baru dan jadi basisnya.
+	var target akspenAIStudioAgentChapter
+	var before string
+	baseIsDraft := false
+	if job.Operation != "buat-bab" {
+		target, err = s.akspenAIStudioAgentLoadChapter(ctx,
+			novelID, job.ChapterNumber)
+		if errors.Is(err, errAkspenAIStudioChapterNotFound) {
+			writeError(w, http.StatusNotFound, "chapter_not_found")
+			return
+		}
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if (target.Quarantined || target.ModerationHidden) &&
+			!isAdmin(u) {
+			writeError(w, http.StatusForbidden,
+				"chapter_taken_down")
+			return
+		}
+		before = target.Body
+		if utf8.RuneCountInString(draftExcerpt) >
+			utf8.RuneCountInString(before) {
+			before = draftExcerpt
+			baseIsDraft = true
+		}
+		if job.Operation == "edit-bab" {
+			if selection != "" &&
+				!strings.Contains(before, selection) {
+				writeError(w, http.StatusBadRequest,
+					"invalid_selection")
+				return
+			}
+			if selection == "" && strings.TrimSpace(before) == "" {
+				writeError(w, http.StatusBadRequest,
+					"invalid_selection")
+				return
+			}
+			if selection == "" && utf8.RuneCountInString(before) >
+				akspenAIStudioAgentMaxEditRunes {
+				writeErrorFields(w, http.StatusBadRequest,
+					"chapter_too_long_for_edit",
+					map[string]any{"message": "Bab ini terlalu " +
+						"panjang untuk diedit utuh oleh agen. " +
+						"Pilih teks yang mau diedit, lalu " +
+						"perintahkan lagi."})
+				return
+			}
+			// Isi penuh bab masuk bahan (konteks biasa hanya
+			// ekornya), supaya hasil edit tidak kehilangan awal.
+			studioCtx.ChapterBody = before
+			studioCtx.ChapterTitle = "Bab " + itoa(target.Number) +
+				" — " + strings.TrimSpace(target.Title)
+			studioCtx.ActiveNumber = target.Number
+		}
+	}
+
+	activeLabel := studioCtx.ChapterTitle
+	if activeLabel == "" {
+		activeLabel = "bab aktif"
+	}
+	planTitles := akspenAIStudioAgentPlanTitles(job, activeLabel)
+	plan := make([]akspenAIStudioPlanStep, 0, len(planTitles))
+	filesRead := akspenAIStudioAgentFilesRead(studioCtx)
+	toolEvents := []akspenAIStudioToolEvent{{
+		Tool: "read_context", Label: "Baca konteks karya",
+		Status: "done",
+		Detail: itoa(len(studioCtx.ChapterList)) + " bab, " +
+			itoa(len(studioCtx.BibleLabels)) + " tokoh/istilah, " +
+			itoa(len(studioCtx.DocLabels)) + " dokumen",
+	}}
+	plan = append(plan, akspenAIStudioPlanStep{
+		Title: planTitles[0], Status: "done",
+		Detail: toolEvents[0].Detail,
+	})
+	changes := []akspenAIStudioChange{}
+	createdChapters := []akspenAIStudioCreatedChapter{}
+
+	// Anggaran total panjang multi-bab: lepas dari deadline
+	// middleware 260 detik, pakai anggaran sendiri, dan
+	// panjangkan deadline koneksi mengikuti anggaran itu.
+	budgetWords := words
+	if job.Operation == "edit-bab" {
+		budgetWords = countChapterWords(before)
+		if selection != "" {
+			budgetWords = countChapterWords(selection)
+		}
+	}
+	totalTimeout := akspenAIStudioAgentTotalTimeout(
+		job.Chapters, budgetWords)
+	agentCtx, cancel := context.WithTimeout(
+		context.WithoutCancel(ctx), totalTimeout+30*time.Second)
+	defer cancel()
+	rc := http.NewResponseController(w)
+	deadline := time.Now().Add(totalTimeout + 30*time.Second)
+	_ = rc.SetReadDeadline(deadline)
+	_ = rc.SetWriteDeadline(deadline)
+
+	store := s.aiStore()
+	limit := aiCfg.DailyLimit
+	used := 0
+	reserve := func(label string) (string, error) {
+		id, u2, err := store.reserveUserMessage(agentCtx, u.ID,
+			"[studio-ai] AI Studio Agen: "+label, limit)
+		if err == nil {
+			used = u2
+		}
+		return id, err
+	}
+	refund := func(id string) {
+		if id == "" {
+			return
+		}
+		refundCtx, refundCancel := context.WithTimeout(
+			context.Background(), 5*time.Second)
+		defer refundCancel()
+		if derr := store.deleteMessage(refundCtx, id); derr != nil {
+			log.Printf("akspen-rusa: studio ai agen refund "+
+				"kuota gagal: %v", derr)
+		}
+	}
+	generate := func(message string, maxTokens int) (string, error) {
+		perChapter := akspenAIStudioAgentPerChapterTimeout(
+			budgetWords)
+		if remaining := time.Until(deadline) - 10*time.Second; remaining < perChapter {
+			perChapter = remaining
+		}
+		if perChapter <= 0 {
+			return "", errGeminiUpstream
+		}
+		return s.aiGenerateTimeout(agentCtx, aiCfg,
+			akspenAIStudioAgentSystems[job.Operation], nil,
+			message, maxTokens, perChapter)
+	}
+	maxTokensFor := func(targetWords int) int {
+		n := targetWords*2 + 600
+		if n < 1800 {
+			n = 1800
+		}
+		if n > 6500 {
+			n = 6500
+		}
+		return n
+	}
+	// Gagal total (belum ada yang tersimpan): pola error lama.
+	failTotal := func(err error) {
+		if errors.Is(err, errAkspenAIDailyLimit) {
+			w.Header().Set("Retry-After",
+				strconv.Itoa(int(
+					akspenAISecondsToMidnightJakarta(time.Now()))))
+			writeErrorFields(w, http.StatusTooManyRequests,
+				"ai_daily_limit_reached", map[string]any{
+					"usage": akspenAIUsageOf(limit, limit),
+				})
+			return
+		}
+		if errors.Is(err, errGeminiUpstream) ||
+			errors.Is(err, errGeminiEmpty) {
+			log.Printf("akspen-rusa: studio ai agen upstream: %v",
+				err)
+			writeError(w, http.StatusBadGateway,
+				"ai_upstream_error")
+			return
+		}
+		s.serverError(w, err)
+	}
+
+	partial := false
+	partialError := ""
+	if job.Operation == "buat-bab" {
+		for i := 1; i <= job.Chapters; i++ {
+			stepTitle := planTitles[i]
+			userMsgID, err := reserve("buat-bab " + itoa(i) +
+				"/" + itoa(job.Chapters))
+			if err != nil {
+				if len(createdChapters) == 0 {
+					failTotal(err)
+					return
+				}
+				partial, partialError = true, "ai_daily_limit_reached"
+				if !errors.Is(err, errAkspenAIDailyLimit) {
+					partialError = "ai_upstream_error"
+				}
+				plan = append(plan, akspenAIStudioPlanStep{
+					Title: stepTitle, Status: "failed",
+					Detail: "Berhenti: kuota/layanan AI tidak " +
+						"bisa melanjutkan bab ini.",
+				})
+				break
+			}
+			message := akspenAIStudioMessage("bab-berikutnya",
+				studioCtx, selection, draftExcerpt, instruction,
+				words) +
+				"\nTUGAS AGEN: tulis bab baru ke-" + itoa(i) +
+				" dari " + itoa(job.Chapters) +
+				" bab yang diminta penulis dalam perintah ini. " +
+				"Bab-bab sebelumnya, termasuk yang baru dibuat " +
+				"agen, sudah ada di konteks di atas."
+			reply, err := generate(message, maxTokensFor(words))
+			if err != nil {
+				refund(userMsgID)
+				if len(createdChapters) == 0 {
+					failTotal(err)
+					return
+				}
+				partial, partialError = true, "ai_upstream_error"
+				plan = append(plan, akspenAIStudioPlanStep{
+					Title: stepTitle, Status: "failed",
+					Detail: "Generate gagal; kuota bab ini " +
+						"dikembalikan.",
+				})
+				break
+			}
+			created, serr := s.akspenAIStudioSaveDraftChapter(
+				agentCtx, novelID, reply)
+			if serr != nil {
+				refund(userMsgID)
+				log.Printf("akspen-rusa: studio ai agen simpan "+
+					"draf bab gagal: %v", serr)
+				if len(createdChapters) == 0 {
+					s.serverError(w, serr)
+					return
+				}
+				partial, partialError = true, "ai_upstream_error"
+				plan = append(plan, akspenAIStudioPlanStep{
+					Title: stepTitle, Status: "failed",
+					Detail: "Hasil bab gagal disimpan; kuota " +
+						"bab ini dikembalikan.",
+				})
+				break
+			}
+			createdChapters = append(createdChapters, created)
+			label := "Bab " + itoa(created.Number) + " — " +
+				created.Title
+			changes = append(changes, akspenAIStudioChange{
+				Type: "created", ChapterNumber: created.Number,
+				Title: created.Title, Words: created.Words,
+				Before: "", After: created.Body,
+				Diff:   akspenAIStudioAgentDiff("", created.Body),
+				Status: "draft",
+			})
+			toolEvents = append(toolEvents, akspenAIStudioToolEvent{
+				Tool: "write_chapter", Label: "Tulis " + label,
+				Status: "done",
+				Detail: itoa(created.Words) +
+					" kata, tersimpan sebagai draf",
+			})
+			plan = append(plan, akspenAIStudioPlanStep{
+				Title: stepTitle, Status: "done",
+				Detail: label + " (" + itoa(created.Words) +
+					" kata) tersimpan sebagai draf.",
+			})
+			// Bab hasil baru ikut konteks bab berikutnya.
+			studioCtx.PrevTitle = studioCtx.ChapterTitle
+			studioCtx.PrevBody = akspenAIStudioTruncate(
+				studioCtx.ChapterBody,
+				akspenAIStudioPrevTailRunes, true)
+			studioCtx.ChapterList = append(
+				studioCtx.ChapterList, label)
+			studioCtx.Summaries = akspenAIStudioTruncate(
+				studioCtx.Summaries+label+":\n  Awal: "+
+					akspenAIStudioSquash(created.Body, 320)+
+					"\n  Akhir: "+akspenAIStudioSquash(
+					akspenAIStudioTruncate(created.Body, 700,
+						true), 420)+"\n", 14000, true)
+			studioCtx.ChapterTitle = label
+			studioCtx.ChapterBody = akspenAIStudioTruncate(
+				created.Body, akspenAIStudioChapterTailRunes, true)
+			studioCtx.ActiveNumber = created.Number
+			filesRead = append(filesRead, akspenAIStudioFileRead{
+				Kind: "bab", Label: label})
+		}
+	} else {
+		userMsgID, err := reserve(job.Operation + " bab " +
+			itoa(target.Number))
+		if err != nil {
+			failTotal(err)
+			return
+		}
+		action := "revisi"
+		task := "\nTUGAS AGEN: edit bab aktif sesuai instruksi " +
+			"penulis di atas."
+		if selection != "" {
+			task += " Yang diedit hanya teks terpilih penulis; " +
+				"jawab hanya hasil edit teks terpilih itu."
+		} else {
+			task += " Jawab isi bab utuh hasil edit, tanpa judul."
+		}
+		if job.Operation == "lanjut-bab" {
+			action = "lanjut"
+			task = "\nTUGAS AGEN: lanjutkan bab aktif sesuai " +
+				"instruksi penulis di atas; jawab hanya teks " +
+				"sambungannya."
+		}
+		messageDraft := draftExcerpt
+		if baseIsDraft && job.Operation == "edit-bab" {
+			// Basis edit sudah isi penuh di teks bab aktif;
+			// cuplikan yang sama tidak dikirim dua kali.
+			messageDraft = ""
+		}
+		message := akspenAIStudioMessage(action, studioCtx,
+			selection, messageDraft, instruction, words) + task
+		reply, err := generate(message, maxTokensFor(budgetWords))
+		if err != nil {
+			refund(userMsgID)
+			failTotal(err)
+			return
+		}
+		var after string
+		switch {
+		case job.Operation == "lanjut-bab":
+			continuation := sanitizeChapterBody(
+				strings.TrimSpace(reply))
+			if continuation == "" {
+				refund(userMsgID)
+				failTotal(errGeminiEmpty)
+				return
+			}
+			after = strings.TrimRight(before, " \t\r\n") +
+				"\n\n" + continuation
+			if strings.TrimSpace(before) == "" {
+				after = continuation
+			}
+		case selection != "":
+			edited := sanitizeChapterBody(strings.TrimSpace(reply))
+			if edited == "" {
+				refund(userMsgID)
+				failTotal(errGeminiEmpty)
+				return
+			}
+			after = strings.Replace(before, selection, edited, 1)
+		default:
+			_, edited := akspenAIStudioParseChapter(reply)
+			after = edited
+			if strings.TrimSpace(after) == "" {
+				refund(userMsgID)
+				failTotal(errGeminiEmpty)
+				return
+			}
+		}
+		pending, title, serr := s.akspenAIStudioAgentSaveEdit(
+			agentCtx, novelID, u.ID, target.Number, before, after,
+			baseIsDraft)
+		if serr != nil {
+			refund(userMsgID)
+			if errors.Is(serr, errAkspenAIStudioConflict) {
+				writeErrorFields(w, http.StatusConflict, "conflict",
+					map[string]any{"message": "Bab ini berubah " +
+						"di tempat lain saat agen bekerja. " +
+						"Muat ulang babnya, lalu perintahkan " +
+						"lagi. Kuota percobaan ini tidak " +
+						"terpotong."})
+				return
+			}
+			if errors.Is(serr,
+				errAkspenAIStudioChapterNotFound) {
+				writeError(w, http.StatusNotFound,
+					"chapter_not_found")
+				return
+			}
+			s.serverError(w, serr)
+			return
+		}
+		status := "draft"
+		detail := "tersimpan langsung di bab draf"
+		if target.Scheduled {
+			detail = "tersimpan langsung; bab terjadwal ini " +
+				"akan terbit dengan isi hasil agen"
+		}
+		if pending {
+			status = "pending_edit"
+			detail = "tersimpan sebagai draf perubahan; versi " +
+				"terbit yang dibaca pembaca belum berubah"
+		}
+		label := "Bab " + itoa(target.Number) + " — " + title
+		changes = append(changes, akspenAIStudioChange{
+			Type: "edited", ChapterNumber: target.Number,
+			Title: title, Words: countChapterWords(after),
+			Before: before, After: after,
+			Diff:        akspenAIStudioAgentDiff(before, after),
+			Status:      status,
+			PendingEdit: pending,
+		})
+		toolLabel := "Edit " + label
+		if job.Operation == "lanjut-bab" {
+			toolLabel = "Lanjutkan " + label
+		}
+		toolEvents = append(toolEvents, akspenAIStudioToolEvent{
+			Tool: "edit_chapter", Label: toolLabel,
+			Status: "done", Detail: detail,
+		})
+		plan = append(plan, akspenAIStudioPlanStep{
+			Title: planTitles[1], Status: "done",
+			Detail: label + " " + detail + ".",
+		})
+	}
+
+	plan = append(plan, akspenAIStudioPlanStep{
+		Title: planTitles[len(planTitles)-1], Status: "done",
+		Detail: itoa(len(changes)) + " perubahan tersimpan.",
+	})
+
+	var reply strings.Builder
+	switch job.Operation {
+	case "buat-bab":
+		totalWords := 0
+		numbers := make([]int, len(createdChapters))
+		for i, created := range createdChapters {
+			totalWords += created.Words
+			numbers[i] = created.Number
+		}
+		reply.WriteString("Selesai. " + itoa(len(createdChapters)) +
+			" bab draf baru tersimpan (Bab " +
+			akspenAIStudioJoinNumbers(numbers) + ", total " +
+			itoa(totalWords) + " kata). Belum diterbitkan; " +
+			"periksa dan sunting dulu di editor.")
+		if job.Clamped {
+			reply.WriteString(" Sekali perintah agen membuat " +
+				"maksimal " + itoa(akspenAIStudioAgentMaxChapters) +
+				" bab, jadi sisanya perintahkan lagi.")
+		}
+		if partial {
+			reply.WriteString(" Agen berhenti di tengah jalan " +
+				"sebelum semua bab selesai; bab yang sudah " +
+				"tersimpan tetap aman dan kuota bab yang gagal " +
+				"sudah dikembalikan.")
+		}
+	case "edit-bab", "lanjut-bab":
+		change := changes[0]
+		verb := "diedit"
+		if job.Operation == "lanjut-bab" {
+			verb = "dilanjutkan"
+		}
+		reply.WriteString("Selesai. Bab " +
+			itoa(change.ChapterNumber) + " — " + change.Title +
+			" sudah " + verb + " dan tersimpan (" +
+			itoa(change.Words) + " kata, +" +
+			itoa(change.Diff.Added) + "/-" +
+			itoa(change.Diff.Removed) + " kata).")
+		if change.PendingEdit {
+			reply.WriteString(" Bab ini sedang terbit, jadi " +
+				"hasilnya disimpan sebagai draf perubahan: " +
+				"pembaca masih membaca versi terbit sampai " +
+				"kamu menerapkan perubahan ini dari editor.")
+		}
+	}
+
+	resp := map[string]any{
+		"reply":            reply.String(),
+		"mode":             "agent",
+		"operation":        job.Operation,
+		"plan":             plan,
+		"files_read":       filesRead,
+		"tool_events":      toolEvents,
+		"changes":          changes,
+		"created_chapters": createdChapters,
+		"usage":            akspenAIUsageOf(used, limit),
+		"context": map[string]any{
+			"title":         studioCtx.Title,
+			"chapter_title": studioCtx.ChapterTitle,
+			"chapters":      len(studioCtx.ChapterList),
+			"has_bible":     studioCtx.Bible != "",
+			"has_documents": studioCtx.Documents != "",
+		},
+	}
+	if len(createdChapters) > 0 {
+		resp["created_chapter"] = createdChapters[0]
+	}
+	if partial {
+		resp["partial"] = true
+		resp["partial_error"] = partialError
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *server) akspenAIStudio(w http.ResponseWriter, r *http.Request) {
@@ -576,20 +1939,31 @@ func (s *server) akspenAIStudio(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
+	// Badan permintaan memuat field aksi lama, mode agen, dan
+	// undo (before bab utuh bisa besar, jadi plafonnya 2 MiB).
+	var body akspenAIStudioRequest
+	if !decodeStrict(w, r, &body, 2<<20, false) {
+		return
+	}
+	// Undo tidak memakai AI: tetap jalan walau AI belum
+	// terkonfigurasi, dan tidak memotong kuota.
+	if strings.TrimSpace(body.Action) == "undo" {
+		s.akspenAIStudioUndoAgent(w, r, u, novelID, body.Undo)
+		return
+	}
+	if strings.TrimSpace(body.Mode) == "agent" ||
+		strings.TrimSpace(body.Action) == "agent" {
+		s.akspenAIStudioAgent(w, r, u, novelID, body)
+		return
+	}
+	if strings.TrimSpace(body.Mode) != "" {
+		akspenAIStudioWriteError(w, http.StatusBadRequest,
+			"invalid_mode")
+		return
+	}
 	aiCfg := s.effectiveAIConfig(r.Context())
 	if !aiConfigured(aiCfg) {
 		writeError(w, http.StatusServiceUnavailable, "ai_not_configured")
-		return
-	}
-	var body struct {
-		Action        string `json:"action"`
-		ChapterNumber int    `json:"chapter_number"`
-		Selection     string `json:"selection"`
-		DraftExcerpt  string `json:"draft_excerpt"`
-		Instruction   string `json:"instruction"`
-		Words         int    `json:"words"`
-	}
-	if !decodeStrict(w, r, &body, 256<<10, false) {
 		return
 	}
 	action := strings.TrimSpace(body.Action)
