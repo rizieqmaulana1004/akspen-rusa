@@ -6,6 +6,7 @@ package app
 // akspen_bot_integration_test.go bila TEST_DATABASE_URL ada.
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -46,20 +47,21 @@ func TestNormalizeAkspenBotPhone(t *testing.T) {
 }
 
 func TestAkspenBotTokenOK(t *testing.T) {
+	s := &server{}
 	t.Setenv("AKSPEN_BOT_TOKEN", "")
-	if configured, ok := akspenBotTokenOK("apa-pun"); configured || ok {
+	if configured, ok := s.akspenBotTokenOK(context.Background(), "apa-pun"); configured || ok {
 		t.Fatalf("env kosong: configured=%v ok=%v, want false,false",
 			configured, ok)
 	}
 	t.Setenv("AKSPEN_BOT_TOKEN", "token-rahasia-tes")
-	if configured, ok := akspenBotTokenOK("token-rahasia-tes"); !configured || !ok {
+	if configured, ok := s.akspenBotTokenOK(context.Background(), "token-rahasia-tes"); !configured || !ok {
 		t.Fatalf("token benar: configured=%v ok=%v", configured, ok)
 	}
-	if _, ok := akspenBotTokenOK(" token-rahasia-tes "); !ok {
+	if _, ok := s.akspenBotTokenOK(context.Background(), " token-rahasia-tes "); !ok {
 		t.Fatal("token benar ber-spasi tepi harus diterima")
 	}
 	for _, got := range []string{"", "salah", "token-rahasia-tes-x"} {
-		if configured, ok := akspenBotTokenOK(got); !configured || ok {
+		if configured, ok := s.akspenBotTokenOK(context.Background(), got); !configured || ok {
 			t.Fatalf("token %q: configured=%v ok=%v, want true,false",
 				got, configured, ok)
 		}
@@ -144,5 +146,44 @@ func TestAkspenBotInvalidPhone(t *testing.T) {
 		if rec.Code != http.StatusBadRequest || body["error"] != "invalid_phone" {
 			t.Errorf("%s: %d %v, want 400 invalid_phone", c.name, rec.Code, body)
 		}
+	}
+}
+
+func TestBotTokenPanelHelpers(t *testing.T) {
+	if !validBotToken("token-bot-1234567890") {
+		t.Fatal("token sah ditolak")
+	}
+	for _, bad := range []string{"", "pendek", "ada spasi di token ini",
+		aiStoredKeyPrefix + "AAAAAAAAAAAAAAAA"} {
+		if validBotToken(bad) {
+			t.Fatalf("token tidak sah diterima: %q", bad)
+		}
+	}
+	a, err := generateBotToken()
+	if err != nil || !validBotToken(a) {
+		t.Fatalf("generate: %q %v", a, err)
+	}
+	b, _ := generateBotToken()
+	if a == b {
+		t.Fatal("generate dua kali sama")
+	}
+	// Tersimpan terenkripsi, terbaca balik persis.
+	s := &server{}
+	s.cfg.JWTSecret = "jwt-tes"
+	enc, err := s.encryptAIStoredKey(botTokenSlot, a)
+	if err != nil || !strings.HasPrefix(enc, aiStoredKeyPrefix) ||
+		strings.Contains(enc, a) {
+		t.Fatalf("enkripsi token: %q %v", enc, err)
+	}
+	if got := s.decryptAIStoredKey(botTokenSlot, enc); got != a {
+		t.Fatalf("dekripsi token = %q", got)
+	}
+	resp := botTokenAdminResponse(a, "panel")
+	if resp["configured"] != true || resp["source"] != "panel" ||
+		resp["token"] != a {
+		t.Fatalf("respons panel: %v", resp)
+	}
+	if resp := botTokenAdminResponse("", "panel"); resp["configured"] != false {
+		t.Fatalf("respons kosong: %v", resp)
 	}
 }

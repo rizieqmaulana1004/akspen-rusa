@@ -7,8 +7,10 @@ package app
 // akspen_material_completions.go; verifikasi kata sandi:
 // verifyUserPassword di auth.go, sama persis dengan login).
 //
-// Autentikasi semua endpoint /bot/*: token bersama env
-// AKSPEN_BOT_TOKEN di server + env yang sama di bot, header
+// Autentikasi semua endpoint /bot/*: token bersama dari panel
+// admin Super User (akspen_bot_token.go; env AKSPEN_BOT_TOKEN
+// hanya fallback sebelum panel pernah disimpan) + env yang
+// sama di bot, header
 // X-Bot-Token (requireAkspenBotToken). Token belum diatur =
 // 503 bot_not_configured (fail-closed), token salah = 401
 // unauthorized. Bot adalah satu-satunya pemanggil; nomor WA
@@ -35,28 +37,14 @@ package app
 
 import (
 	"context"
-	"crypto/subtle"
 	"errors"
 	"log"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 )
-
-// akspenBotTokenOK memeriksa header X-Bot-Token terhadap env
-// AKSPEN_BOT_TOKEN. configured=false bila env kosong: endpoint
-// bot mati total (503), tidak pernah terbuka tanpa token.
-func akspenBotTokenOK(got string) (configured, ok bool) {
-	token := strings.TrimSpace(os.Getenv("AKSPEN_BOT_TOKEN"))
-	if token == "" {
-		return false, false
-	}
-	got = strings.TrimSpace(got)
-	return true, subtle.ConstantTimeCompare([]byte(got), []byte(token)) == 1
-}
 
 // requireAkspenBotToken adalah gerbang semua rute /bot/*,
 // dipasang paling luar sebelum rate limit: permintaan tanpa
@@ -64,7 +52,7 @@ func akspenBotTokenOK(got string) (configured, ok bool) {
 // ember kegagalan login tautan per email).
 func (s *server) requireAkspenBotToken(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		configured, ok := akspenBotTokenOK(r.Header.Get("X-Bot-Token"))
+		configured, ok := s.akspenBotTokenOK(r.Context(), r.Header.Get("X-Bot-Token"))
 		if !configured {
 			writeError(w, http.StatusServiceUnavailable, "bot_not_configured")
 			return

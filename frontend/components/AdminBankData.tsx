@@ -26,6 +26,7 @@ import { AdminEmail } from "@/components/AdminEmail";
 import { AdminAiConfig, AdminKamus, AdminToolsConfig } from "@/components/AdminToolsAi";
 import { AdminR2Config } from "@/components/AdminR2Config";
 import { AdminGoogleConfig } from "@/components/AdminGoogleConfig";
+import { AdminBotToken } from "@/components/AdminBotToken";
 import { AdminMateriList } from "@/components/AdminMateriList";
 import { AdminBeranda } from "@/components/AdminNovelsSections";
 import { AdminTentangKami } from "@/components/AdminTentangKami";
@@ -1134,6 +1135,9 @@ export function AdminBankData() {
                 {/* Masuk dengan Google (OAuth) juga khusus Super
                     User; Secret write-only di backend. */}
                 <AdminGoogleConfig />
+                {/* Token bot Rinara-MD: Super User lihat/salin/
+                    ganti/generate; backend super_admin. */}
+                <AdminBotToken />
               </div>
             ) : null}
             {izinSiap && panel === "beranda" ? <AdminBeranda /> : null}

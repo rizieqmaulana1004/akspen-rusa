@@ -60,6 +60,11 @@ type server struct {
 	// Transient DB failures arrive in bursts (one pooler hiccup
 	// fails every in-flight request). Log the first, then at most
 	// one summary per interval, instead of a wall of repeats.
+	// Cache token bot panel (akspen_bot_token.go).
+	botTokenMu         sync.Mutex
+	botTokenCache      string
+	botTokenCacheUntil time.Time
+
 	transientLogMu         sync.Mutex
 	transientLogLast       time.Time
 	transientLogSuppressed int
@@ -1161,6 +1166,11 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// diaudit tanpa body.
 			r.Get("/admin/akspen-google-config", s.adminGetAkspenGoogleConfig)
 			r.With(s.auditStaff("akspen_google_config.update", "akspen_google_config")).Put("/admin/akspen-google-config", s.adminPutAkspenGoogleConfig)
+			// Token bot Rinara-MD: Super User saja (guard di
+			// handler), GET menampilkan token untuk disalin ke
+			// bot jadi ikut diaudit; audit tanpa body/token.
+			r.With(s.auditStaff("akspen_bot_token.view", "akspen_bot_token")).Get("/admin/akspen-bot-token", s.adminGetAkspenBotToken)
+			r.With(s.auditStaff("akspen_bot_token.update", "akspen_bot_token")).Put("/admin/akspen-bot-token", s.adminPutAkspenBotToken)
 			// Migrasi gambar lama lokal -> R2: Super User saja
 			// (guard di handler), audit in-handler dengan angka
 			// laporan (tanpa auditStaff supaya tidak dobel).
