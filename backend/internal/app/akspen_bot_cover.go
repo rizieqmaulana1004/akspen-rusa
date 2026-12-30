@@ -18,10 +18,21 @@ package app
 //
 // Provider: rantai AI panel admin yang sama dengan Tanya AI
 // (effectiveAIConfig + aiProviderChain), hanya slot
-// OpenAI-compatible (provider "openai") yang dicoba, urut
-// utama -> cadangan, POST {base}/images/generations dengan
-// model slot itu, n=1, size 1024x1536 (rasio cover 2:3).
+// OpenAI-compatible (provider "openai") yang dicoba, slot
+// yang modelnya dikenal bisa gambar didahulukan (slot teks
+// seperti Groq/SumoPod GLM menjawab 404 di endpoint gambar
+// dan hanya membuang waktu), POST {base}/images/generations
+// n=1, size 1024x1536 (rasio cover 2:3).
 // Slot Gemini dilewati (bukan endpoint images/generations).
+//
+// muse2api (provider panel model "muse-chat"): endpoint
+// gambarnya menolak model chat (400, salah kind), model
+// gambarnya "muse-image" dan size-nya petunjuk rasio aspek
+// ("2:3"), bukan piksel. Generate sinkronnya juga bisa
+// melewati batas proxy Cloudflare Tunnel ~100 detik, jadi
+// slot muse memakai mode async muse2api ("async":true lalu
+// poll GET {base}/images/generations/{task_id}) dalam
+// anggaran cover sendiri yang lebih panjang dari AI chat.
 // Base URL panel tetap wajib https publik (validAIBaseURL) dan
 // request lewat klien terjaga anti-SSRF (aiGuardedHTTPClient),
 // sama seperti chat completions. Key hanya header
@@ -38,6 +49,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -63,6 +75,20 @@ const (
 	// akspenBotCoverMaxBodyBytes: plafon baca badan respons
 	// provider, di atas plafon b64 + bungkus JSON-nya.
 	akspenBotCoverMaxBodyBytes = 24 << 20
+	// akspenBotCoverTotalTimeout: anggaran TOTAL cover,
+	// lebih panjang dari AI chat (85 detik): generate gambar
+	// muse2api teramati 30-120 detik. Handler memperpanjang
+	// deadline koneksinya sendiri (WriteTimeout server 60
+	// detik) dan requestTimeoutForPath memberi jendela yang
+	// sama; bot menunggu sampai 300 detik.
+	akspenBotCoverTotalTimeout = 200 * time.Second
+	// akspenBotCoverSyncAttemptCap: plafon satu percobaan
+	// sinkron non-muse; provider gambar OpenAI-compatible
+	// yang sehat menjawab jauh di bawah ini, yang menggantung
+	// tidak boleh menghabiskan jatah slot gambar berikutnya.
+	akspenBotCoverSyncAttemptCap = 45 * time.Second
+	// akspenBotCoverPollInterval: jeda poll task async muse2api.
+	akspenBotCoverPollInterval = 3 * time.Second
 )
 
 // akspenBotCoverRequest adalah payload POST /bot/cover. Prompt
@@ -151,7 +177,51 @@ func akspenBotCoverSlots(cfg akspenAIConfig) []akspenAIConfig {
 		slot.BaseURL = base
 		out = append(out, slot)
 	}
+	// Slot yang modelnya dikenal bisa gambar didahulukan,
+	// urutan panel dipertahankan di dalam tiap kelompok
+	// (sort stabil): rantai panel isinya provider chat
+	// (Groq/SumoPod teks menjawab 404 di endpoint gambar),
+	// slot gambar tidak boleh antre di belakangnya.
+	sort.SliceStable(out, func(i, j int) bool {
+		return akspenBotCoverImageCapable(out[i].Model) &&
+			!akspenBotCoverImageCapable(out[j].Model)
+	})
 	return out
+}
+
+// akspenBotCoverImageModel memetakan model slot panel ke
+// model yang diterima endpoint images/generations provider
+// itu. muse2api: semua model muse-* selain muse-image adalah
+// model chat/video dan ditolak 400 di endpoint gambar, jadi
+// dipetakan ke muse-image (isMuse=true, jalur async).
+// Provider lain: model slot apa adanya.
+func akspenBotCoverImageModel(model string) (string, bool) {
+	m := strings.ToLower(strings.TrimSpace(model))
+	if strings.HasPrefix(m, "muse-") || m == "muse" {
+		return "muse-image", true
+	}
+	return model, false
+}
+
+// akspenBotCoverImageCapable: model yang dikenal bisa gambar
+// (termasuk muse-* yang dipetakan ke muse-image). Model teks
+// panel (gpt-oss, glm-*-flash, dll) tidak masuk daftar dan
+// dicoba terakhir saja, bukan dibuang: provider yang sama
+// bisa saja menambah endpoint gambar tanpa ganti nama model.
+func akspenBotCoverImageCapable(model string) bool {
+	m := strings.ToLower(strings.TrimSpace(model))
+	if _, isMuse := akspenBotCoverImageModel(m); isMuse {
+		return true
+	}
+	for _, hint := range []string{
+		"gpt-image", "dall-e", "flux", "imagen", "stable-diffusion",
+		"sdxl", "seedream", "qwen-image", "image-",
+	} {
+		if strings.Contains(m, hint) {
+			return true
+		}
+	}
+	return strings.HasSuffix(m, "-image")
 }
 
 // akspenBotCoverResult hasil satu provider yang berhasil:
@@ -171,21 +241,26 @@ type akspenBotCoverHTTPDoer interface {
 }
 
 // akspenBotCoverGenerate mencoba slot OpenAI-compatible satu
-// per satu dalam anggaran total yang sama dengan AI chat
-// (akspenAITotalTimeout, jatah per attempt aiAttemptBudget):
-// provider lambat/gagal tidak menghabiskan seluruh jendela,
-// cadangan tetap kebagian. Semua gagal (termasuk tidak ada
-// slot) = errAkspenBotCoverUnavailable.
+// per satu dalam anggaran cover sendiri
+// (akspenBotCoverTotalTimeout, jatah per attempt
+// aiAttemptBudget): provider lambat/gagal tidak menghabiskan
+// seluruh jendela, cadangan tetap kebagian. Percobaan sinkron
+// non-muse diplafon akspenBotCoverSyncAttemptCap. Semua gagal
+// (termasuk tidak ada slot) = errAkspenBotCoverUnavailable.
 func akspenBotCoverGenerate(ctx context.Context, slots []akspenAIConfig,
 	prompt string, client akspenBotCoverHTTPDoer) (akspenBotCoverResult, error) {
 	if len(slots) == 0 {
 		return akspenBotCoverResult{}, errAkspenBotCoverUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, akspenAITotalTimeout)
+	ctx, cancel := context.WithTimeout(ctx, akspenBotCoverTotalTimeout)
 	defer cancel()
 	deadline, _ := ctx.Deadline()
 	for i, slot := range slots {
 		budget := aiAttemptBudget(time.Until(deadline), len(slots)-i)
+		if _, isMuse := akspenBotCoverImageModel(slot.Model); !isMuse &&
+			budget > akspenBotCoverSyncAttemptCap {
+			budget = akspenBotCoverSyncAttemptCap
+		}
 		if budget <= 0 {
 			break
 		}
@@ -204,53 +279,21 @@ func akspenBotCoverGenerate(ctx context.Context, slots []akspenAIConfig,
 	return akspenBotCoverResult{}, errAkspenBotCoverUnavailable
 }
 
-// akspenBotCoverGenerateOne: satu POST images/generations.
-// Error yang dikembalikan hanya memuat status/kelas kegagalan,
-// tidak pernah badan upstream atau key.
-func akspenBotCoverGenerateOne(ctx context.Context, slot akspenAIConfig,
-	prompt string, client akspenBotCoverHTTPDoer) (akspenBotCoverResult, error) {
-	payload := map[string]any{
-		"model":  slot.Model,
-		"prompt": prompt,
-		"n":      1,
-		"size":   akspenBotCoverSize,
-	}
-	raw, err := json.Marshal(payload)
-	if err != nil {
-		return akspenBotCoverResult{}, err
-	}
-	base := strings.TrimSuffix(strings.TrimSpace(slot.BaseURL), "/")
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		base+"/images/generations", bytes.NewReader(raw))
-	if err != nil {
-		return akspenBotCoverResult{}, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+slot.APIKey)
-	resp, err := client.Do(req)
-	if err != nil {
-		return akspenBotCoverResult{}, err
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, akspenBotCoverMaxBodyBytes))
-	if err != nil {
-		return akspenBotCoverResult{}, err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return akspenBotCoverResult{},
-			errors.New("upstream status " + itoa(resp.StatusCode))
-	}
+// akspenBotCoverParseData membaca data[0] respons
+// images/generations (langsung atau result task async muse2api
+// yang bentuknya sama). URL menang atas b64: jauh lebih kecil
+// untuk diteruskan bot ke WhatsApp. Hanya https berhost yang
+// diterima sebagai URL.
+func akspenBotCoverParseData(raw json.RawMessage) (akspenBotCoverResult, error) {
 	var parsed struct {
 		Data []struct {
 			URL     string `json:"url"`
 			B64JSON string `json:"b64_json"`
 		} `json:"data"`
 	}
-	if err := json.Unmarshal(body, &parsed); err != nil || len(parsed.Data) == 0 {
+	if err := json.Unmarshal(raw, &parsed); err != nil || len(parsed.Data) == 0 {
 		return akspenBotCoverResult{}, errors.New("upstream respons tanpa data gambar")
 	}
-	// URL menang atas b64: jauh lebih kecil untuk diteruskan
-	// bot ke WhatsApp. Hanya https berhost yang diterima.
 	if imageURL := strings.TrimSpace(parsed.Data[0].URL); imageURL != "" {
 		if u, err := url.Parse(imageURL); err == nil &&
 			u.Scheme == "https" && u.Host != "" {
@@ -266,7 +309,119 @@ func akspenBotCoverGenerateOne(ctx context.Context, slot akspenAIConfig,
 	return akspenBotCoverResult{}, errors.New("upstream gambar tidak valid")
 }
 
+// akspenBotCoverDo: satu request ke provider, badan dibaca
+// berplafon. Error hanya memuat status/kelas kegagalan, tidak
+// pernah badan upstream atau key.
+func akspenBotCoverDo(ctx context.Context, slot akspenAIConfig, method,
+	path string, payload map[string]any,
+	client akspenBotCoverHTTPDoer) ([]byte, error) {
+	var bodyReader io.Reader
+	if payload != nil {
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			return nil, err
+		}
+		bodyReader = bytes.NewReader(raw)
+	}
+	base := strings.TrimSuffix(strings.TrimSpace(slot.BaseURL), "/")
+	req, err := http.NewRequestWithContext(ctx, method, base+path, bodyReader)
+	if err != nil {
+		return nil, err
+	}
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	req.Header.Set("Authorization", "Bearer "+slot.APIKey)
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, akspenBotCoverMaxBodyBytes))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, errors.New("upstream status " + itoa(resp.StatusCode))
+	}
+	return body, nil
+}
+
+// akspenBotCoverGenerateOne: satu percobaan images/generations
+// ke satu slot. Slot muse2api memakai mode async + polling
+// (generate sinkronnya bisa dipotong proxy Cloudflare Tunnel
+// ~100 detik di tengah jalan); provider lain sinkron biasa.
+func akspenBotCoverGenerateOne(ctx context.Context, slot akspenAIConfig,
+	prompt string, client akspenBotCoverHTTPDoer) (akspenBotCoverResult, error) {
+	model, isMuse := akspenBotCoverImageModel(slot.Model)
+	size := akspenBotCoverSize
+	if isMuse {
+		// muse2api membaca size sebagai petunjuk rasio aspek
+		// di prompt, bukan piksel.
+		size = "2:3"
+	}
+	payload := map[string]any{
+		"model":  model,
+		"prompt": prompt,
+		"n":      1,
+		"size":   size,
+	}
+	if isMuse {
+		payload["async"] = true
+	}
+	body, err := akspenBotCoverDo(ctx, slot, http.MethodPost,
+		"/images/generations", payload, client)
+	if err != nil {
+		return akspenBotCoverResult{}, err
+	}
+	if !isMuse {
+		return akspenBotCoverParseData(body)
+	}
+	// Respons async muse2api: task {id,status,result,error}.
+	// Sebagian versi bisa langsung selesai: result langsung
+	// dibaca tanpa poll.
+	var task struct {
+		ID     string          `json:"id"`
+		Status string          `json:"status"`
+		Result json.RawMessage `json:"result"`
+	}
+	if err := json.Unmarshal(body, &task); err != nil || task.ID == "" {
+		// Bukan bentuk task: mungkin respons gambar langsung.
+		return akspenBotCoverParseData(body)
+	}
+	for {
+		switch strings.ToLower(task.Status) {
+		case "succeeded", "completed", "success", "done":
+			return akspenBotCoverParseData(task.Result)
+		case "failed", "cancelled", "canceled", "error":
+			return akspenBotCoverResult{},
+				errors.New("upstream task gambar gagal")
+		}
+		select {
+		case <-ctx.Done():
+			return akspenBotCoverResult{}, ctx.Err()
+		case <-time.After(akspenBotCoverPollInterval):
+		}
+		pollBody, err := akspenBotCoverDo(ctx, slot, http.MethodGet,
+			"/images/generations/"+url.PathEscape(task.ID), nil, client)
+		if err != nil {
+			return akspenBotCoverResult{}, err
+		}
+		if err := json.Unmarshal(pollBody, &task); err != nil {
+			return akspenBotCoverResult{},
+				errors.New("upstream task tidak terbaca")
+		}
+	}
+}
+
 func (s *server) akspenBotCover(w http.ResponseWriter, r *http.Request) {
+	// Generate gambar bisa 30-120 detik: deadline koneksi
+	// diperpanjang melewati WriteTimeout server 60 detik,
+	// sama pola dengan upload audio (extendAudioDeadlines).
+	rc := http.NewResponseController(w)
+	deadline := time.Now().Add(akspenBotCoverTotalTimeout + 20*time.Second)
+	_ = rc.SetReadDeadline(deadline)
+	_ = rc.SetWriteDeadline(deadline)
 	var body akspenBotCoverRequest
 	if !decodeStrict(w, r, &body, 64<<10, false) {
 		return

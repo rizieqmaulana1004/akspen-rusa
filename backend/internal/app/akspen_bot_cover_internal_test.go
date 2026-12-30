@@ -187,11 +187,71 @@ func TestAkspenBotCoverHandler(t *testing.T) {
 		t.Errorf("body 502 = %s, want ai_image_unavailable + prompt cover",
 			rec.Body.String())
 	}
-	// Jendela request bot AI (analyze generator + cover) 95
-	// detik, bukan 15 detik bawaan.
-	for _, path := range []string{"/api/v1/bot/analyze", "/api/v1/bot/cover"} {
-		if got := requestTimeoutForPath(http.MethodPost, path); got != 95*time.Second {
-			t.Errorf("timeout %s = %v, want 95s", path, got)
-		}
+	// Jendela request bot AI: analyze 95 detik, cover
+	// anggaran gambarnya sendiri, bukan 15 detik bawaan.
+	if got := requestTimeoutForPath(http.MethodPost, "/api/v1/bot/analyze"); got != 95*time.Second {
+		t.Errorf("timeout analyze = %v, want 95s", got)
+	}
+	if got := requestTimeoutForPath(http.MethodPost, "/api/v1/bot/cover"); got != akspenBotCoverTotalTimeout+20*time.Second {
+		t.Errorf("timeout cover = %v, want anggaran cover + 20s", got)
+	}
+}
+
+func TestAkspenBotCoverMuseSlotFirstAndAsync(t *testing.T) {
+	// Rantai panel nyata: Groq teks, SumoPod teks, muse2api
+	// muse-chat. Slot muse harus dicoba pertama walau di
+	// panel urutan terakhir.
+	cfg := akspenAIConfig{Providers: []akspenAIProvider{
+		{ID: "1", Provider: "openai", Model: "openai/gpt-oss-20b",
+			BaseURL: "https://api.groq.com/openai/v1", APIKey: "k1"},
+		{ID: "2", Provider: "openai", Model: "glm-5.3-flash",
+			BaseURL: "https://ai.sumopod.com/v1", APIKey: "k2"},
+		{ID: "3", Provider: "openai", Model: "muse-chat",
+			BaseURL: "https://api.example.com/v1", APIKey: "k3"},
+	}}
+	slots := akspenBotCoverSlots(cfg)
+	if len(slots) != 3 || slots[0].Model != "muse-chat" {
+		t.Fatalf("slots = %+v, want muse-chat pertama", slots)
+	}
+	if model, isMuse := akspenBotCoverImageModel("muse-chat"); model != "muse-image" || !isMuse {
+		t.Errorf("mapping muse-chat = %q,%v want muse-image,true", model, isMuse)
+	}
+
+	// muse2api async: POST async:true model muse-image size
+	// 2:3 -> task queued, poll -> succeeded + result url.
+	var gotModel, gotSize string
+	var gotAsync bool
+	polls := 0
+	srv := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPost {
+				var body struct {
+					Model string `json:"model"`
+					Size  string `json:"size"`
+					Async bool   `json:"async"`
+				}
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				gotModel, gotSize, gotAsync = body.Model, body.Size, body.Async
+				_, _ = w.Write([]byte(`{"id":"task-1","status":"queued"}`))
+				return
+			}
+			polls++
+			if r.URL.Path != "/v1/images/generations/task-1" {
+				t.Errorf("poll path = %q", r.URL.Path)
+			}
+			_, _ = w.Write([]byte(`{"id":"task-1","status":"succeeded",` +
+				`"result":{"data":[{"url":"https://cdn.example.com/cover.webp"}]}}`))
+		}))
+	defer srv.Close()
+	slot := akspenAIConfig{Provider: "openai", Model: "muse-chat",
+		APIKey: "k", BaseURL: srv.URL + "/v1"}
+	result, err := akspenBotCoverGenerate(context.Background(),
+		[]akspenAIConfig{slot}, "p", http.DefaultClient)
+	if err != nil || result.ImageURL != "https://cdn.example.com/cover.webp" {
+		t.Fatalf("result=%+v err=%v, want url dari task async", result, err)
+	}
+	if gotModel != "muse-image" || gotSize != "2:3" || !gotAsync || polls != 1 {
+		t.Errorf("model=%q size=%q async=%v polls=%d, want muse-image/2:3/true/1",
+			gotModel, gotSize, gotAsync, polls)
 	}
 }

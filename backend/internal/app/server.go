@@ -1454,15 +1454,19 @@ func requestTimeoutForPath(method, path string) time.Duration {
 				strings.Contains(path, "/voice-samples/"))) {
 		return audioTransferWindow
 	}
+	if method == http.MethodPost && strings.HasSuffix(path, "/bot/cover") {
+		// Cover premium: generate gambar muse2api async
+		// teramati 30-120 detik, anggaran cover backend 200
+		// detik (akspenBotCoverTotalTimeout); handler juga
+		// memperpanjang deadline koneksinya sendiri.
+		return akspenBotCoverTotalTimeout + 20*time.Second
+	}
 	if strings.HasSuffix(path, "/akspen-ai/chat") || strings.HasSuffix(path, "/akspen-ai/analyze") ||
-		(method == http.MethodPost &&
-			(strings.HasSuffix(path, "/bot/analyze") ||
-				strings.HasSuffix(path, "/bot/cover"))) {
+		(method == http.MethodPost && strings.HasSuffix(path, "/bot/analyze")) {
 		// Proxy AI (web + bot): provider utama bisa 20-40
 		// detik (thread baru), generator premium menulis bab
-		// 700-1000 kata dan cover mencoba rantai provider
-		// gambar; anggaran total backend 85 detik, di bawah
-		// batas proxy ~100 detik.
+		// 700-1000 kata; anggaran total backend 85 detik, di
+		// bawah batas proxy ~100 detik.
 		return 95 * time.Second
 	}
 	if method == http.MethodPost &&
