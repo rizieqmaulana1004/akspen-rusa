@@ -1,11 +1,12 @@
 "use client";
 
-// Panel AI Studio Sastra: AI membaca konteks karya ini
-// (bab aktif + sebelumnya, tokoh & istilah, outline/
-// worldbuilding) dari server. Hasil hanya ditampilkan buat
-// disalin penulis; naskah di editor tidak diubah otomatis.
+// Panel AI Studio Sastra (agen nulis): AI membaca konteks
+// karya dari server. Aksi Bab Berikutnya langsung disimpan
+// server sebagai draf bab baru; penulis buka/edit/terbitkan
+// dari editor. Aksi lain hasilnya ditampilkan buat disalin.
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ModalShell } from "@/components/ModalShell";
 import {
   STUDIO_AI_ACTIONS,
@@ -28,8 +29,9 @@ export function StudioAiPanel({
   selectedText: string;
   onClose: () => void;
 }) {
+  const router = useRouter();
   const [action, setAction] = useState<StudioAiAction>(
-    selectedText.trim() ? "revisi" : "lanjut",
+    selectedText.trim() ? "revisi" : "bab-berikutnya",
   );
   const [words, setWords] = useState<number>(1000);
   const [instruction, setInstruction] = useState("");
@@ -40,6 +42,10 @@ export function StudioAiPanel({
   const [contextLabel, setContextLabel] = useState("");
   const [remaining, setRemaining] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
+  const [created, setCreated] = useState<{
+    number: number; title: string; words: number;
+  } | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(
@@ -56,6 +62,8 @@ export function StudioAiPanel({
     setError("");
     setResult("");
     setCopied(false);
+    setCreated(null);
+    setSaveFailed(false);
     setElapsed(0);
     const started = Date.now();
     timer.current = setInterval(
@@ -72,6 +80,8 @@ export function StudioAiPanel({
         words,
       });
       setResult(res.text);
+      setCreated(res.createdChapter);
+      setSaveFailed(res.saveFailed);
       setContextLabel(res.contextLabel);
       setRemaining(res.remaining);
     } catch (err) {
@@ -105,9 +115,9 @@ export function StudioAiPanel({
           AI Studio
         </h2>
         <p className="mt-1 text-sm text-ink/65 dark:text-white/65">
-          AI membaca karya ini: bab aktif &amp; sebelumnya, tokoh &amp;
-          istilah, outline/worldbuilding. Hasilnya kamu salin sendiri,
-          naskah tidak diubah otomatis.
+          Nara membaca karya ini: bab aktif &amp; sebelumnya, tokoh
+          &amp; istilah, outline/worldbuilding. Bab Berikutnya
+          langsung dibuatkan sebagai draf bab baru tersimpan.
           {selectedText.trim()
             ? " Teks terpilih ikut dikirim."
             : ""}
@@ -167,9 +177,69 @@ export function StudioAiPanel({
           className="mt-4 flex min-h-[48px] w-full items-center justify-center rounded-full bg-ice-deep px-4 text-sm font-bold text-white transition hover:bg-ice-calm active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {busy
-            ? `AI lagi nulis… ${elapsed} detik`
-            : `Buat ${active?.label ?? ""}`}
+            ? action === "bab-berikutnya"
+              ? `Nara lagi buatin bab baru… ${elapsed} detik`
+              : `Nara lagi nulis… ${elapsed} detik`
+            : action === "bab-berikutnya"
+              ? "Buatin Bab Baru"
+              : `Buat ${active?.label ?? ""}`}
         </button>
+
+        {busy && (
+          <ol className="mt-4 space-y-2 text-sm" aria-live="polite">
+            {[
+              "Membaca konteks karya, tokoh, dan worldbuilding",
+              action === "bab-berikutnya"
+                ? `Menulis bab baru ±${words.toLocaleString("id-ID")} kata`
+                : "Menulis hasil",
+              ...(action === "bab-berikutnya"
+                ? ["Menyimpan sebagai draf bab baru di Studio"]
+                : []),
+            ].map((step, i) => {
+              const activeStep = elapsed < 3 ? 0 : 1;
+              const done = i < activeStep;
+              const current = i === activeStep;
+              return (
+                <li key={step} className="flex items-center gap-2.5">
+                  <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${done ? "bg-ice-deep text-white" : current ? "animate-pulse bg-ice-deep/15 text-ice-deep dark:text-ice-bright" : "bg-ink/[0.06] text-ink/45 dark:bg-white/[0.08] dark:text-white/45"}`}>
+                    {done ? "✓" : i + 1}
+                  </span>
+                  <span className={current ? "font-semibold text-ink dark:text-white" : "text-ink/60 dark:text-white/60"}>
+                    {step}{current ? "…" : ""}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+
+        {created && (
+          <div className="mt-4 rounded-2xl border border-ice-deep/20 bg-ice-deep/[0.06] px-4 py-3.5 dark:border-white/10 dark:bg-white/[0.06]">
+            <p className="text-sm font-bold text-navy dark:text-white">
+              ✓ Draf Bab {created.number} tersimpan — {created.title}
+            </p>
+            <p className="mt-1 text-sm text-ink/65 dark:text-white/65">
+              {created.words.toLocaleString("id-ID")} kata, status draf.
+              Buka buat edit, lalu terbitkan dari editor kalau sudah pas.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                router.push(`/studio/write/${encodeURIComponent(slug)}/${created.number}`);
+              }}
+              className="mt-3 flex min-h-[48px] w-full items-center justify-center rounded-full bg-ice-deep px-4 text-sm font-bold text-white transition hover:bg-ice-calm active:scale-[0.98]"
+            >
+              Buka Bab {created.number} &amp; Edit
+            </button>
+          </div>
+        )}
+        {saveFailed && (
+          <p role="alert" className="mt-3 rounded-2xl bg-danger-soft px-3.5 py-3 text-sm font-medium text-danger dark:bg-danger/10">
+            Babnya jadi, tapi gagal tersimpan otomatis. Salin hasilnya
+            di bawah ke bab baru, ya.
+          </p>
+        )}
 
         {error && (
           <p role="alert" className="mt-3 rounded-2xl bg-danger-soft px-3.5 py-3 text-sm font-medium text-danger dark:bg-danger/10">

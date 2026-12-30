@@ -22,6 +22,8 @@ export interface StudioAiResult {
   text: string;
   remaining: number | null;
   contextLabel: string;
+  createdChapter: { number: number; title: string; words: number } | null;
+  saveFailed: boolean;
 }
 
 export async function requestStudioAi(
@@ -38,6 +40,8 @@ export async function requestStudioAi(
   const data = await authFetch<{
     reply?: string;
     usage?: { remaining?: number | null };
+    created_chapter?: { number?: number; title?: string; words?: number };
+    save_failed?: boolean;
     context?: {
       title?: string;
       chapter_title?: string;
@@ -77,6 +81,15 @@ export async function requestStudioAi(
         ? data.usage.remaining
         : null,
     contextLabel: parts.join(" · "),
+    createdChapter:
+      typeof data.created_chapter?.number === "number"
+        ? {
+            number: data.created_chapter.number,
+            title: data.created_chapter.title ?? "Bab Baru",
+            words: data.created_chapter.words ?? 0,
+          }
+        : null,
+    saveFailed: data.save_failed === true,
   };
 }
 

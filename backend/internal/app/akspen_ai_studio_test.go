@@ -83,3 +83,46 @@ func TestAkspenAIStudioRequestTimeout(t *testing.T) {
 		t.Errorf("POST studio-ai timeout = %v, mau 260s", got)
 	}
 }
+
+func TestAkspenAIStudioParseChapter(t *testing.T) {
+	title, body := akspenAIStudioParseChapter(
+		"*Judul Bab: Salju di Jalan Bersalju*\n\nHana berjalan pelan.")
+	if title != "Salju di Jalan Bersalju" ||
+		!strings.Contains(body, "Hana berjalan") ||
+		strings.Contains(body, "Judul Bab") {
+		t.Errorf("parse judul = %q / %q", title, body)
+	}
+	title, body = akspenAIStudioParseChapter("Isi tanpa judul.")
+	if title != "Bab Baru" || body != "Isi tanpa judul." {
+		t.Errorf("parse tanpa judul = %q / %q", title, body)
+	}
+}
+
+func TestAkspenAIStudioContextContinuity(t *testing.T) {
+	flat := akspenAIStudioFlattenDoc(
+		`{"format":"worldbuilding-v1","timeline":[{"title":"Salju pertama","note":"Hana tiba di Moskow"}],"places":[{"name":"Stasiun"}]}`)
+	for _, want := range []string{"Salju pertama", "Hana tiba", "Stasiun"} {
+		if !strings.Contains(flat, want) {
+			t.Errorf("flatten worldbuilding kehilangan %q: %q", want, flat)
+		}
+	}
+	if strings.Contains(flat, "worldbuilding-v1") {
+		t.Errorf("flatten masih JSON mentah: %q", flat)
+	}
+	style := akspenAIStudioStyleOf(
+		"Aku menatap salju. Aku tahu aku harus pergi.\n\"Ayo,\" kataku.")
+	if !strings.Contains(style, "orang pertama") {
+		t.Errorf("style POV = %q", style)
+	}
+	msg := akspenAIStudioMessage("bab-berikutnya",
+		akspenAIStudioContext{Title: "X",
+			Summaries: "Bab 1: Awal: tiba. Akhir: pergi.",
+			Style:     style}, "", "", "", 2000)
+	for _, want := range []string{"Ringkasan jejak SEMUA bab",
+		"ATURAN KONTINUITAS", "JANGAN mengarang tokoh",
+		"Gaya & POV"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("pesan konteks kehilangan %q", want)
+		}
+	}
+}

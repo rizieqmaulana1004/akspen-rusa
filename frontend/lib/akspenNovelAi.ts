@@ -19,6 +19,7 @@ import { ApiError, authFetch } from "./api";
 export const NOVEL_AI_TIMEOUT_MS = 300_000;
 
 export const NOVEL_AI_WORD_OPTIONS = [1000, 2000, 3000] as const;
+export const NOVEL_AI_CHAPTER_OPTIONS = [1, 3, 5, 10, 20] as const;
 export type NovelAiWordCount = (typeof NOVEL_AI_WORD_OPTIONS)[number];
 
 export interface NovelAiBrief {
@@ -91,27 +92,37 @@ async function postNovelAi(body: Record<string, unknown>): Promise<NovelAiResult
 
 /** Langkah outline otomatis: AI menyusun outline dari brief. */
 export function requestNovelAiOutline(
-  brief: NovelAiBrief,
+  brief: NovelAiBrief & { chapters?: number },
 ): Promise<NovelAiResult> {
   return postNovelAi({
     step: "outline",
     tema: brief.tema.trim(),
     genre: brief.genre.trim(),
     judul: brief.judul.trim(),
+    chapters: brief.chapters ?? 0,
   });
 }
 
 /** Langkah bab: AI menulis satu bab utuh dari outline final. */
 export function requestNovelAiBab(
-  brief: NovelAiBrief & { outline: string; jumlahKata: NovelAiWordCount },
+  brief: NovelAiBrief & {
+    outline: string;
+    jumlahKata: NovelAiWordCount;
+    chapterNumber?: number;
+    chapters?: number;
+    previous?: string;
+  },
 ): Promise<NovelAiResult> {
   return postNovelAi({
     step: "bab",
     tema: brief.tema.trim(),
     genre: brief.genre.trim(),
     judul: brief.judul.trim(),
-    outline: brief.outline.trim(),
+    outline: brief.outline.trim().slice(0, 12000),
     words: brief.jumlahKata,
+    chapter_number: brief.chapterNumber ?? 0,
+    chapters: brief.chapters ?? 0,
+    previous: (brief.previous ?? "").slice(-10000),
   });
 }
 

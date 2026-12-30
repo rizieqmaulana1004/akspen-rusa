@@ -141,7 +141,7 @@ func TestAkspenAINovelBabSuccess(t *testing.T) {
 		"Genre: romansa fantasi",
 		"Judul: Mercusuar Terakhir",
 		"Target kata bab ini: 2000 kata",
-		"Outline bab yang harus ditulis:",
+		"Outline novel (ambil bagian bab ini saja):",
 		"Rani tiba di kota asing",
 	} {
 		if !strings.Contains(message, want) {

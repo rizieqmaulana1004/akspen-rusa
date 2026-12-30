@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { useGenreOptions } from "@/lib/useGenreOptions";
 import {
+  NOVEL_AI_CHAPTER_OPTIONS,
   NOVEL_AI_WORD_OPTIONS,
   novelAiErrorMessage,
   requestNovelAiBab,
@@ -21,7 +22,7 @@ import {
 } from "@/lib/akspenNovelAi";
 import { LogoMark } from "@/components/Logo";
 
-const STEP_LABELS = ["Tema", "Genre", "Judul", "Outline", "Jumlah Kata"];
+const STEP_LABELS = ["Tema", "Genre", "Judul", "Outline", "Bab & Kata"];
 const TEMA_EXAMPLES = [
   "Penjaga mercusuar yang menerima surat dari masa depan",
   "Dua rival lomba masak yang terjebak di kota kecil",
@@ -90,7 +91,9 @@ export function NovelAiWizard() {
   const [outline, setOutline] = useState("");
   const [outlineFromAi, setOutlineFromAi] = useState(false);
   const [jumlahKata, setJumlahKata] = useState<NovelAiWordCount>(2000);
-  const [bab, setBab] = useState("");
+  const [jumlahBab, setJumlahBab] = useState<number>(5);
+  const [babs, setBabs] = useState<string[]>([]);
+  const [babKe, setBabKe] = useState(0);
   const [busy, setBusy] = useState<BusyKind>(null);
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState("");
@@ -141,6 +144,7 @@ export function NovelAiWizard() {
         tema,
         genre: genreFinal,
         judul,
+        chapters: jumlahBab,
       });
       setOutline(result.text);
       setOutlineFromAi(true);
@@ -157,27 +161,50 @@ export function NovelAiWizard() {
     setBusy("bab");
     setError("");
     setCopied(false);
+    // Berurutan satu-satu: tiap bab berikutnya menerima
+    // judul+akhir bab-bab sebelumnya supaya konteks nyambung.
+    // Gagal di tengah: bab yang sudah jadi tetap tersimpan,
+    // tombol yang sama melanjutkan dari bab berikutnya.
+    const done = [...babs];
     try {
-      const result = await requestNovelAiBab({
-        tema,
-        genre: genreFinal,
-        judul,
-        outline,
-        jumlahKata,
-      });
-      setBab(result.text);
-      if (result.remaining !== null) setRemaining(result.remaining);
+      while (done.length < jumlahBab) {
+        const n = done.length + 1;
+        setBabKe(n);
+        const previous = done
+          .map((text, i) => `Bab ${i + 1} (akhir): …${text.slice(-1200)}`)
+          .join("\n\n");
+        const result = await requestNovelAiBab({
+          tema,
+          genre: genreFinal,
+          judul,
+          outline,
+          jumlahKata,
+          chapterNumber: n,
+          chapters: jumlahBab,
+          previous,
+        });
+        done.push(result.text);
+        setBabs([...done]);
+        if (result.remaining !== null) setRemaining(result.remaining);
+      }
       setStep(6);
       topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (err) {
-      setError(novelAiErrorMessage(err));
+      setBabs([...done]);
+      setError(
+        done.length > 0
+          ? `${novelAiErrorMessage(err)} Bab 1–${done.length} sudah jadi dan tersimpan di halaman ini; ketuk Buat Bab lagi buat melanjutkan Bab ${done.length + 1}.`
+          : novelAiErrorMessage(err),
+      );
+      if (done.length > 0) setStep(6);
     } finally {
       setBusy(null);
+      setBabKe(0);
     }
   }
 
   async function salinBab() {
-    const text = `${judul.trim()}\n\n${bab.trim()}`;
+    const text = `${judul.trim()}\n\n${babs.map((b, i) => `Bab ${i + 1}\n\n${b.trim()}`).join("\n\n\n")}`;
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -211,7 +238,7 @@ export function NovelAiWizard() {
     setOutline("");
     setOutlineFromAi(false);
     setJumlahKata(2000);
-    setBab("");
+    setBabs([]);
     setError("");
     setCopied(false);
     topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -230,8 +257,8 @@ export function NovelAiWizard() {
       </div>
       <span aria-hidden="true" className="mt-2.5 block h-[2px] w-14 rounded-full bg-ice" />
       <p className="mt-2.5 max-w-2xl text-sm leading-6 text-ink/65 dark:text-white/65">
-        Lima langkah: tema, genre, judul, outline, jumlah kata. AI
-        menuliskan satu bab utuh buat kamu.
+        Lima langkah: tema, genre, judul, outline, jumlah bab &amp;
+        kata. AI menulis bab-babnya berurutan, konteksnya nyambung.
       </p>
       {remaining !== null ? (
         <p className="mt-2 text-[13px] font-semibold text-ice-deep dark:text-ice-bright">
@@ -284,7 +311,7 @@ export function NovelAiWizard() {
         ? "AI sedang menyusun outline dari tema, genre, dan judulmu…"
         : "Outline masih disusun. Bentar lagi, ya…"
       : elapsed < 30
-        ? "AI sedang menulis babmu…"
+        ? `AI sedang menulis Bab ${babKe || 1} dari ${jumlahBab}, nyambung dari bab sebelumnya…`
         : elapsed < 90
           ? "Bab panjang memang makan waktu. AI masih menulis, jangan tutup halaman ini…"
           : "Masih ditulis. Bab 2.000–3.000 kata bisa beberapa menit, tetap di halaman ini, ya…";
@@ -495,6 +522,21 @@ export function NovelAiWizard() {
             Tulis outline sendiri, atau biarkan AI menyusunnya dari
             tema, genre, dan judulmu.
           </p>
+          <p className="mt-4 text-sm font-semibold">Mau berapa bab?</p>
+          <div role="radiogroup" aria-label="Jumlah bab" className="mt-2 flex flex-wrap gap-2">
+            {NOVEL_AI_CHAPTER_OPTIONS.map((option) => (
+              <button
+                key={option}
+                type="button"
+                role="radio"
+                aria-checked={jumlahBab === option}
+                onClick={() => setJumlahBab(option)}
+                className={`aks-pill ${jumlahBab === option ? "aks-pill-active" : ""}`}
+              >
+                {option} bab
+              </button>
+            ))}
+          </div>
           <div role="radiogroup" aria-label="Cara membuat outline" className="mt-4 grid gap-2 sm:grid-cols-2">
             {(
               [
@@ -606,7 +648,7 @@ export function NovelAiWizard() {
               disabled={!outlineReady || Boolean(busy)}
               onClick={() => goTo(5)}
             >
-              Lanjut ke Jumlah Kata
+              Lanjut ke Bab & Kata
             </button>
           </div>
         </section>
@@ -615,12 +657,34 @@ export function NovelAiWizard() {
       {step === 5 ? (
         <section aria-labelledby="novel-ai-kata" className="aks-card aks-card-pad mt-5">
           <h2 id="novel-ai-kata" className="text-base font-bold">
-            5. Berapa panjang babnya?
+            5. Mau berapa bab, berapa panjang tiap bab?
           </h2>
           <p className="mt-1 text-sm leading-6 text-ink/65 dark:text-white/65">
-            Makin panjang, makin lama AI menulisnya. Bab 3.000 kata
-            bisa beberapa menit.
+            Bab dibuat berurutan satu-satu, tiap bab nyambung dari
+            akhir bab sebelumnya. Makin banyak bab, makin lama.
           </p>
+          <div role="radiogroup" aria-label="Jumlah bab" className="mt-4 grid grid-cols-5 gap-2">
+            {NOVEL_AI_CHAPTER_OPTIONS.map((option) => {
+              const selected = jumlahBab === option;
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => setJumlahBab(option)}
+                  className={`min-h-[44px] rounded-lg border px-2 py-3 text-center transition ${
+                    selected
+                      ? "border-ice-deep bg-ice-soft dark:border-ice-bright dark:bg-ice/15"
+                      : "border-ink/15 bg-white hover:border-ink/35 dark:border-white/20 dark:bg-graphite-surface dark:hover:border-white/40"
+                  }`}
+                >
+                  <span className="block text-lg font-extrabold leading-none">{option}</span>
+                  <span className="mt-1 block text-[11px] font-semibold text-ink/60 dark:text-white/60">bab</span>
+                </button>
+              );
+            })}
+          </div>
           <div role="radiogroup" aria-label="Jumlah kata" className="mt-4 grid grid-cols-3 gap-2">
             {NOVEL_AI_WORD_OPTIONS.map((option) => {
               const selected = jumlahKata === option;
@@ -703,7 +767,7 @@ export function NovelAiWizard() {
                   Menulis Bab…
                 </>
               ) : (
-                `Buat Bab ${jumlahKata.toLocaleString("id-ID")} Kata`
+                `Buat ${jumlahBab} Bab × ${jumlahKata.toLocaleString("id-ID")} Kata`
               )}
             </button>
           </div>
@@ -714,21 +778,31 @@ export function NovelAiWizard() {
         <section aria-labelledby="novel-ai-hasil" className="mt-5">
           <div className="aks-card aks-card-pad">
             <p className="aks-kicker">
-              {genreFinal} · target {jumlahKata.toLocaleString("id-ID")} kata · hasil{" "}
-              {countWords(bab).toLocaleString("id-ID")} kata
+              {genreFinal} · {babs.length} dari {jumlahBab} bab · hasil{" "}
+              {countWords(babs.join(" ")).toLocaleString("id-ID")} kata
             </p>
             <h2 id="novel-ai-hasil" className="aks-page-title mt-2">
               {judul.trim()}
             </h2>
             <span aria-hidden="true" className="mt-3 block h-[2px] w-14 rounded-full bg-ice" />
-            <div className="mt-5">
-              <ChapterText text={bab} />
-            </div>
+            {babs.map((text, i) => (
+              <div key={i} className="mt-6">
+                <h3 className="text-base font-bold">Bab {i + 1}</h3>
+                <div className="mt-3">
+                  <ChapterText text={text} />
+                </div>
+              </div>
+            ))}
           </div>
           <div className="mt-4 flex flex-col gap-2 sm:flex-row">
             <button type="button" className="aks-btn-primary flex-1" onClick={salinBab}>
-              {copied ? "Tersalin ✓" : "Salin Bab"}
+              {copied ? "Tersalin ✓" : `Salin ${babs.length} Bab`}
             </button>
+            {babs.length < jumlahBab ? (
+              <button type="button" className="aks-btn-secondary flex-1" disabled={Boolean(busy)} onClick={buatBab}>
+                Lanjutkan Bab {babs.length + 1}–{jumlahBab}
+              </button>
+            ) : null}
             <button type="button" className="aks-btn-secondary flex-1" onClick={buatLagi}>
               Buat Lagi
             </button>
@@ -752,7 +826,7 @@ export function NovelAiWizard() {
             <LogoMark className="mx-auto h-14 w-14" />
             <p className="mt-4 flex items-center justify-center gap-2 text-[15px] font-bold text-ink dark:text-white">
               <span aria-hidden="true" className="aks-spinner" />
-              {busy === "outline" ? "Menyusun outline…" : "Menulis bab…"}
+              {busy === "outline" ? "Menyusun outline…" : `Menulis Bab ${babKe || 1}/${jumlahBab}…`}
             </p>
             <p className="mt-2 text-sm leading-6 text-ink/65 dark:text-white/65">
               {busyMessage}

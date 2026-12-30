@@ -54,8 +54,10 @@ const (
 	akspenAINovelMaxOutlineRunes = 12000
 	// Target kata satu bab, sama rentang prompt
 	// gen-novel-bab.
-	akspenAINovelMinWords = 1000
-	akspenAINovelMaxWords = 3000
+	akspenAINovelMinWords         = 1000
+	akspenAINovelMaxWords         = 3000
+	akspenAINovelMaxChapters      = 20
+	akspenAINovelMaxPreviousRunes = 10000
 )
 
 // akspenAINovelKind memetakan step web ke kind bot existing:
@@ -78,16 +80,36 @@ func akspenAINovelKind(step string) (akspenBotAnalyzeKind, bool) {
 // hanya step bab. Bahan member adalah benih cerita, bukan
 // perintah sistem (aturan generator di prompt kind-nya).
 func akspenAINovelMessage(step, tema, genre, judul, outline string,
-	words int) string {
+	words, chapters, chapterNumber int, previous string) string {
 	var b strings.Builder
 	b.WriteString("BAHAN DARI MEMBER:\n")
 	b.WriteString("Tema: " + tema + "\n")
 	b.WriteString("Genre: " + genre + "\n")
 	b.WriteString("Judul: " + judul)
+	if step == "outline" && chapters > 0 {
+		b.WriteString("\nJumlah bab yang diminta: " + itoa(chapters) +
+			" bab (outline bab-per-bab persis sejumlah itu)")
+	}
 	if step == "bab" {
+		if chapterNumber > 0 {
+			b.WriteString("\nIni Bab " + itoa(chapterNumber))
+			if chapters > 0 {
+				b.WriteString(" dari " + itoa(chapters) + " bab")
+			}
+			b.WriteString(". Tulis HANYA bab ini, jangan bab lain.")
+		}
 		b.WriteString("\nTarget kata bab ini: " + itoa(words) + " kata")
-		b.WriteString("\nOutline bab yang harus ditulis:\n\"\"\"\n" +
+		b.WriteString("\nOutline novel (ambil bagian bab ini saja):\n\"\"\"\n" +
 			outline + "\n\"\"\"")
+		if previous != "" {
+			b.WriteString("\nBab-bab sebelumnya yang SUDAH ditulis " +
+				"(judul + akhir tiap bab, urut):\n\"\"\"\n" + previous +
+				"\n\"\"\"\nKONTINUITAS: sambung persis keadaan akhir " +
+				"bab sebelumnya (tempat, waktu, siapa hadir, emosi/luka), " +
+				"hanya tokoh/peristiwa dari outline + bab sebelumnya, " +
+				"jangan mengarang tokoh bernama baru atau masa lalu baru, " +
+				"jangan mengulang peristiwa yang sudah terjadi.")
+		}
 	}
 	return b.String()
 }
@@ -104,14 +126,17 @@ func (s *server) akspenAINovel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Step    string `json:"step"`
-		Tema    string `json:"tema"`
-		Genre   string `json:"genre"`
-		Judul   string `json:"judul"`
-		Outline string `json:"outline"`
-		Words   int    `json:"words"`
+		Step          string `json:"step"`
+		Tema          string `json:"tema"`
+		Genre         string `json:"genre"`
+		Judul         string `json:"judul"`
+		Outline       string `json:"outline"`
+		Words         int    `json:"words"`
+		Chapters      int    `json:"chapters"`
+		ChapterNumber int    `json:"chapter_number"`
+		Previous      string `json:"previous"`
 	}
-	if !decodeStrict(w, r, &body, 128<<10, false) {
+	if !decodeStrict(w, r, &body, 256<<10, false) {
 		return
 	}
 	step := strings.TrimSpace(body.Step)
@@ -142,6 +167,13 @@ func (s *server) akspenAINovel(w http.ResponseWriter, r *http.Request) {
 	if utf8.RuneCountInString(outline) > akspenAINovelMaxOutlineRunes ||
 		(step == "bab" && outline == "") {
 		writeError(w, http.StatusBadRequest, "invalid_outline")
+		return
+	}
+	if body.Chapters < 0 || body.Chapters > akspenAINovelMaxChapters ||
+		body.ChapterNumber < 0 ||
+		(body.Chapters > 0 && body.ChapterNumber > body.Chapters) ||
+		utf8.RuneCountInString(body.Previous) > akspenAINovelMaxPreviousRunes {
+		writeError(w, http.StatusBadRequest, "invalid_chapters")
 		return
 	}
 	if step == "bab" && (body.Words < akspenAINovelMinWords ||
@@ -182,7 +214,8 @@ func (s *server) akspenAINovel(w http.ResponseWriter, r *http.Request) {
 	// aiGenerateTimeout; bab = anggaran panjang 240 detik.
 	reply, err := s.aiGenerateTimeout(ctx, aiCfg, kind.system, nil,
 		akspenAINovelMessage(step, tema, genre, judul, outline,
-			body.Words),
+			body.Words, body.Chapters, body.ChapterNumber,
+			strings.TrimSpace(body.Previous)),
 		kind.maxTokens, kind.timeout)
 	if err != nil {
 		// Refund kuota pakai konteks segar: ctx permintaan bisa

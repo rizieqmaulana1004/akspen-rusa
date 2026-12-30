@@ -15,7 +15,10 @@ package app
 //             "bab-berikutnya",
 //      chapter_number, selection, draft_excerpt,
 //      instruction, words}
-//     -> 200 {reply, action, usage, context:{...}}
+//     -> 200 {reply, action, usage, context:{...},
+//             created_chapter?}  bab-berikutnya langsung
+//             disimpan sebagai draf bab baru (agen nulis),
+//             bukan cuma teks buat disalin
 //     -> 400 invalid_action/invalid_words/invalid_selection/
 //            invalid_instruction
 //     -> 401 unauthorized, 403 forbidden (editor tamu),
@@ -30,6 +33,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -51,10 +55,10 @@ const (
 	// Plafon konteks per sumber supaya prompt tetap waras di
 	// semua provider: bab aktif ekornya yang paling relevan,
 	// dokumen/bible dipotong merata.
-	akspenAIStudioChapterTailRunes = 9000
-	akspenAIStudioPrevTailRunes    = 3000
-	akspenAIStudioDocRunes         = 6000
-	akspenAIStudioBibleRunes       = 6000
+	akspenAIStudioChapterTailRunes = 16000
+	akspenAIStudioPrevTailRunes    = 5000
+	akspenAIStudioDocRunes         = 12000
+	akspenAIStudioBibleRunes       = 8000
 	akspenAIStudioSynopsisRunes    = 2000
 )
 
@@ -119,7 +123,7 @@ Bab <nomor> — <judul kerja>: <peristiwa kunci + konflik>. Hook: <penutup mengg
 Ketentuan:
 - Ini prosa cerita utuh, BUKAN ringkasan/outline: hook kuat di awal, tujuan adegan jelas, konflik bergerak naik, dialog hidup, penutup bab membuat penasaran.
 - Nyambung langsung dari akhir bab aktif dan daftar bab sebelumnya; jangan mengulang peristiwa lama, jangan menyelesaikan konflik utama novel, jangan menulis dua bab sekaligus.
-- POV, tense, nama tokoh, istilah, aturan dunia, dan nada persis naskah penulis. Ikuti arahan penulis bila ada.
+- POV, tense, nama tokoh, istilah, aturan dunia, dan nada persis naskah penulis. Hanya tokoh/peristiwa dari konteks; jangan mengarang tokoh bernama baru atau masa lalu baru. Ikuti arahan penulis bila ada.
 - Panjang mengikuti target kata di bahan; kejar dengan adegan yang bergerak, bukan pengulangan atau dialog pengisi. Jangan berhenti jauh sebelum target dan jangan memotong di tengah kalimat.
 - Paragraf pendek, dialog tiap penutur paragraf sendiri, tanda baca dialog EYD.
 Jawab persis urutan ini:
@@ -137,6 +141,8 @@ type akspenAIStudioContext struct {
 	Genre        string
 	Synopsis     string
 	ChapterList  []string
+	Summaries    string
+	Style        string
 	ChapterTitle string
 	ChapterBody  string
 	PrevTitle    string
@@ -157,6 +163,88 @@ func akspenAIStudioTruncate(s string, maxRunes int, tail bool) string {
 	return string(runes[:maxRunes]) + "…"
 }
 
+// akspenAIStudioSquash merapikan cuplikan jadi satu baris pendek.
+func akspenAIStudioSquash(s string, maxRunes int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	return akspenAIStudioTruncate(s, maxRunes, false)
+}
+
+// akspenAIStudioStyleOf membaca gaya/POV dari naskah asli:
+// kata ganti dominan, porsi dialog, panjang kalimat rata-rata.
+func akspenAIStudioStyleOf(body string) string {
+	if strings.TrimSpace(body) == "" {
+		return ""
+	}
+	lower := " " + strings.ToLower(body) + " "
+	count := func(words ...string) int {
+		n := 0
+		for _, w := range words {
+			n += strings.Count(lower, " "+w+" ")
+		}
+		return n
+	}
+	pov := "orang ketiga"
+	if a, d := count("aku", "saya", "ku"), count("dia", "ia", "mereka"); a > d && a >= 3 {
+		pov = "orang pertama (aku/saya)"
+	} else if count("kamu", "kau") > 5 {
+		pov = "orang kedua / sapaan kamu kuat"
+	}
+	paras := strings.Split(body, "\n")
+	dialog := 0
+	for _, para := range paras {
+		if strings.HasPrefix(strings.TrimSpace(para), "\"") {
+			dialog++
+		}
+	}
+	sentences := strings.Count(body, ".") + strings.Count(body, "!") +
+		strings.Count(body, "?")
+	avg := 0
+	if sentences > 0 {
+		avg = len(strings.Fields(body)) / sentences
+	}
+	return "POV terdeteksi: " + pov +
+		"; paragraf dialog " + itoa(dialog) + " dari " + itoa(len(paras)) +
+		"; rata-rata " + itoa(avg) + " kata/kalimat. Tiru persis " +
+		"ritme, diksi, dan tanda baca contoh bab aktif."
+}
+
+// akspenAIStudioFlattenDoc mengubah dokumen JSON terstruktur
+// (outline/worldbuilding incl. timeline) jadi teks berlabel
+// yang bisa dibaca model; JSON mentah bikin konteks kelewat.
+func akspenAIStudioFlattenDoc(body string) string {
+	body = strings.TrimSpace(body)
+	var v any
+	if err := json.Unmarshal([]byte(body), &v); err != nil {
+		return body
+	}
+	var lines []string
+	var walk func(key string, val any)
+	walk = func(key string, val any) {
+		switch t := val.(type) {
+		case map[string]any:
+			for k, sub := range t {
+				if k == "format" || k == "id" || k == "x" || k == "y" {
+					continue
+				}
+				walk(k, sub)
+			}
+		case []any:
+			for _, sub := range t {
+				walk(key, sub)
+			}
+		case string:
+			if strings.TrimSpace(t) != "" {
+				lines = append(lines, "- "+key+": "+strings.TrimSpace(t))
+			}
+		}
+	}
+	walk("", v)
+	if len(lines) == 0 {
+		return ""
+	}
+	return strings.Join(lines, "\n")
+}
+
 // akspenAIStudioLoadContext mengambil konteks karya dari DB.
 // chapterNumber 0 = bab terakhir menurut urutan studio.
 func (s *server) akspenAIStudioLoadContext(ctx context.Context,
@@ -172,22 +260,31 @@ func (s *server) akspenAIStudioLoadContext(ctx context.Context,
 		akspenAIStudioSynopsisRunes, false)
 
 	rows, err := s.pool.Query(ctx,
-		`SELECT number, title FROM chapters
+		`SELECT number, title, left(body, 700), right(body, 700)
+		   FROM chapters
 		  WHERE novel_id = $1 AND deleted_at IS NULL
 		  ORDER BY sort_order ASC, number ASC`, novelID)
 	if err != nil {
 		return c, err
 	}
+	var summaries strings.Builder
 	for rows.Next() {
 		var number int
-		var title string
-		if err := rows.Scan(&number, &title); err != nil {
+		var title, head, tail string
+		if err := rows.Scan(&number, &title, &head, &tail); err != nil {
 			rows.Close()
 			return c, err
 		}
-		c.ChapterList = append(c.ChapterList,
-			"Bab "+itoa(number)+" — "+strings.TrimSpace(title))
+		label := "Bab " + itoa(number) + " — " + strings.TrimSpace(title)
+		c.ChapterList = append(c.ChapterList, label)
+		// Ringkasan jejak tiap bab dari awal+akhir aslinya,
+		// supaya AI tahu peristiwa yang SUDAH terjadi dan
+		// tidak mengarang/mengulang masa lalu.
+		summaries.WriteString(label + ":\n  Awal: " +
+			akspenAIStudioSquash(head, 320) + "\n  Akhir: " +
+			akspenAIStudioSquash(tail, 420) + "\n")
 	}
+	c.Summaries = akspenAIStudioTruncate(summaries.String(), 14000, true)
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return c, err
@@ -224,6 +321,7 @@ func (s *server) akspenAIStudioLoadContext(ctx context.Context,
 		}
 		c.ChapterTitle = "Bab " + itoa(activeNumber) + " — " +
 			strings.TrimSpace(c.ChapterTitle)
+		c.Style = akspenAIStudioStyleOf(c.ChapterBody)
 		c.ChapterBody = akspenAIStudioTruncate(c.ChapterBody,
 			akspenAIStudioChapterTailRunes, true)
 		// Bab tepat sebelum bab aktif: ekornya saja buat
@@ -299,7 +397,7 @@ func (s *server) akspenAIStudioLoadContext(ctx context.Context,
 			continue
 		}
 		docs.WriteString("[" + kind + "] " + title + ":\n" +
-			strings.TrimSpace(body) + "\n\n")
+			akspenAIStudioFlattenDoc(body) + "\n\n")
 	}
 	docRows.Close()
 	if err := docRows.Err(); err != nil {
@@ -328,6 +426,28 @@ func akspenAIStudioMessage(action string, c akspenAIStudioContext,
 		b.WriteString("Daftar bab:\n" +
 			strings.Join(c.ChapterList, "\n") + "\n")
 	}
+	if c.Summaries != "" {
+		b.WriteString("Ringkasan jejak SEMUA bab (awal+akhir asli " +
+			"tiap bab, urut timeline cerita):\n" + c.Summaries + "\n")
+	}
+	if c.Style != "" {
+		b.WriteString("Gaya & POV penulis: " + c.Style + "\n")
+	}
+	b.WriteString("ATURAN KONTINUITAS WAJIB:\n" +
+		"- Hanya pakai tokoh, tempat, istilah, dan peristiwa yang " +
+		"ada di konteks ini. JANGAN mengarang tokoh bernama baru, " +
+		"keluarga/masa lalu tokoh, kekuatan, atau kejadian lama " +
+		"yang tidak tertulis; kalau belum diketahui, buat samar " +
+		"tanpa fakta baru.\n" +
+		"- Sambung persis keadaan akhir bab aktif: tempat, waktu, " +
+		"siapa yang hadir, luka/emosi/benda yang sedang dibawa. " +
+		"Jangan lompat tempat/waktu tanpa jembatan adegan.\n" +
+		"- Urutan timeline ringkasan bab adalah masa lalu yang " +
+		"sudah terjadi: jangan diulang, jangan dibalik, jangan " +
+		"dijadikan baru tahu kalau tokoh sudah tahu.\n" +
+		"- Sebelum menulis, cek diam-diam: nama ejaannya sama, " +
+		"POV sama, hubungan antar-tokoh sama, benang belum selesai " +
+		"tetap menggantung kecuali arahan penulis menyelesaikannya.\n")
 	if c.Bible != "" {
 		b.WriteString("Tokoh & istilah karya:\n" + c.Bible + "\n")
 	}
@@ -359,6 +479,83 @@ func akspenAIStudioMessage(action string, c akspenAIStudioContext,
 		b.WriteString("Target kata hasil: " + itoa(words) + " kata")
 	}
 	return b.String()
+}
+
+// akspenAIStudioParseChapter memisah judul dari format
+// "*Judul Bab: X*" baris pertama hasil AI. Tanpa format itu,
+// judul bawaan dipakai dan seluruh teks jadi isi.
+func akspenAIStudioParseChapter(reply string) (string, string) {
+	reply = strings.TrimSpace(reply)
+	title := "Bab Baru"
+	body := reply
+	if nl := strings.Index(reply, "\n"); nl > 0 {
+		first := strings.TrimSpace(reply[:nl])
+		clean := strings.Trim(first, "*# ")
+		if rest, ok := strings.CutPrefix(clean, "Judul Bab:"); ok {
+			if t := strings.TrimSpace(rest); t != "" {
+				title = t
+				body = strings.TrimSpace(reply[nl+1:])
+			}
+		}
+	}
+	title = stripChapterTitlePrefix(title)
+	if utf8.RuneCountInString(title) > 200 {
+		title = string([]rune(title)[:200])
+	}
+	if title == "" {
+		title = "Bab Baru"
+	}
+	return title, sanitizeChapterBody(body)
+}
+
+// akspenAIStudioSaveDraftChapter menyimpan hasil bab-berikutnya
+// sebagai draf bab baru nomor terakhir+1, serial di baris novel
+// (pola createChapter). Tidak pernah langsung terbit; penulis
+// edit/terbitkan sendiri dari editor.
+func (s *server) akspenAIStudioSaveDraftChapter(ctx context.Context,
+	novelID, reply string) (map[string]any, error) {
+	title, body := akspenAIStudioParseChapter(reply)
+	if strings.TrimSpace(body) == "" {
+		return nil, errors.New("hasil bab kosong")
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx,
+		`SELECT id FROM novels WHERE id = $1 FOR UPDATE`, novelID); err != nil {
+		return nil, err
+	}
+	var number int
+	words := countChapterWords(body)
+	err = tx.QueryRow(ctx,
+		`INSERT INTO chapters
+		   (novel_id, number, title, body, is_locked,
+		    unlock_cost_coins, is_published, word_count,
+		    chapter_label, sort_order)
+		 VALUES ($1,
+		   (SELECT COALESCE(MAX(number), 0) + 1 FROM chapters
+		     WHERE novel_id = $1),
+		   $2, $3, false, 0, false, $4, 'Bab',
+		   (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM chapters
+		     WHERE novel_id = $1))
+		 RETURNING number`, novelID, title, body, words).Scan(&number)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE novels SET updated_at = now() WHERE id = $1`,
+		novelID); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return map[string]any{
+		"number": number, "title": title, "words": words,
+		"status": "draft",
+	}, nil
 }
 
 func (s *server) akspenAIStudio(w http.ResponseWriter, r *http.Request) {
@@ -500,7 +697,7 @@ func (s *server) akspenAIStudio(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"reply":  reply,
 		"action": action,
 		"usage":  akspenAIUsageOf(used, limit),
@@ -511,5 +708,20 @@ func (s *server) akspenAIStudio(w http.ResponseWriter, r *http.Request) {
 			"has_bible":     studioCtx.Bible != "",
 			"has_documents": studioCtx.Documents != "",
 		},
-	})
+	}
+	// Agen nulis: bab berikutnya langsung jadi draf bab baru
+	// tersimpan, penulis tinggal buka/edit/terbitkan. Gagal
+	// simpan tidak membuang hasil AI: reply tetap dibalas
+	// dengan penanda save_failed supaya UI jujur.
+	if action == "bab-berikutnya" {
+		created, serr := s.akspenAIStudioSaveDraftChapter(ctx,
+			novelID, reply)
+		if serr != nil {
+			log.Printf("akspen-rusa: studio ai simpan draf bab gagal: %v", serr)
+			resp["save_failed"] = true
+		} else {
+			resp["created_chapter"] = created
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
