@@ -2,16 +2,14 @@ package app
 
 // Analisis Rinara-MD (bot WA): memakai AI web AKSPEN yang sama
 // (provider panel admin via aiGenerate), bot tidak pegang key
-// provider. Autentikasi token bersama env AKSPEN_BOT_TOKEN di
-// server + env yang sama di bot, header X-Bot-Token. Prompt
-// detail 450-650 kata tinggal di server.
+// provider. Autentikasi token bersama X-Bot-Token dijaga
+// requireAkspenBotToken di rute (akspen_bot.go). Prompt detail
+// 450-650 kata tinggal di server.
 
 import (
-	"crypto/subtle"
 	"errors"
 	"log"
 	"net/http"
-	"os"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -93,17 +91,6 @@ func akspenBotTextStats(text string) (words, sentences, paragraphs, dialog int) 
 }
 
 func (s *server) akspenBotAnalyze(w http.ResponseWriter, r *http.Request) {
-	token := strings.TrimSpace(os.Getenv("AKSPEN_BOT_TOKEN"))
-	if token == "" {
-		writeError(w, http.StatusServiceUnavailable, "bot_not_configured")
-		return
-	}
-	got := strings.TrimSpace(r.Header.Get("X-Bot-Token"))
-	if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
-		log.Printf("akspen-rusa: bot analisis ditolak: token tidak cocok (header terisi=%v)", got != "")
-		writeError(w, http.StatusUnauthorized, "unauthorized")
-		return
-	}
 	aiCfg := s.effectiveAIConfig(r.Context())
 	if !aiConfigured(aiCfg) {
 		log.Printf("akspen-rusa: bot analisis ditolak: AI web belum terkonfigurasi")
@@ -147,4 +134,3 @@ func (s *server) akspenBotAnalyze(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"reply": reply, "kind": body.Kind})
 }
-

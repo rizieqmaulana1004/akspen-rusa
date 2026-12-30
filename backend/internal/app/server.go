@@ -481,10 +481,38 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.With(s.requireAuth, s.rateLimit("akspen-ai-history", 120, time.Minute, userKey)).
 			Get("/akspen-ai/history", s.akspenAIHistory)
 
-		// Analisis bot WA Rinara-MD: token bersama env
-		// AKSPEN_BOT_TOKEN, AI web yang sama (akspen_bot_analyze.go).
-		r.With(s.rateLimit("akspen-bot-analyze", 10, time.Minute, ipKey)).
+		// Bot WA Rinara-MD (akspen_bot.go): token bersama env
+		// AKSPEN_BOT_TOKEN dicek paling luar (requireAkspenBotToken)
+		// sebelum rate limit, supaya permintaan tanpa token sah
+		// tidak menghabiskan jatah bot. Semua pemanggil sah datang
+		// dari satu IP bot, jadi batas per-IP di sini rem kasar;
+		// batas per member/akun ditegakkan di handler/DB (attempt
+		// quiz harian, kegagalan tautan per email).
+		r.With(s.requireAkspenBotToken,
+			s.rateLimit("akspen-bot-analyze", 10, time.Minute, ipKey)).
 			Post("/bot/analyze", s.akspenBotAnalyze)
+		// Tautan akun: endpoint kredensial, ketat di kegagalan —
+		// 5 gagal/15 menit per email (tebakan kata sandi satu akun
+		// berhenti) + 20 gagal/15 menit per IP bot + rem percobaan
+		// 120/jam per IP bot (biaya bcrypt). Sukses tidak menghabiskan
+		// ember kegagalan.
+		r.With(s.requireAkspenBotToken,
+			s.rateLimit("akspen-bot-link", 120, time.Hour, ipKey),
+			s.rateLimitFailures("akspen-bot-link-fail", 20, 15*time.Minute, ipKey),
+			s.rateLimitEmailFailures("akspen-bot-link-email", 5, 15*time.Minute, false)).
+			Post("/bot/link", s.akspenBotLink)
+		r.With(s.requireAkspenBotToken,
+			s.rateLimit("akspen-bot-unlink", 60, time.Hour, ipKey)).
+			Delete("/bot/link", s.akspenBotUnlink)
+		r.With(s.requireAkspenBotToken,
+			s.rateLimit("akspen-bot-me", 600, time.Minute, ipKey)).
+			Get("/bot/me", s.akspenBotMe)
+		r.With(s.requireAkspenBotToken,
+			s.rateLimit("akspen-bot-quiz-read", 300, time.Minute, ipKey)).
+			Get("/bot/quiz/{slug}", s.akspenBotQuiz)
+		r.With(s.requireAkspenBotToken,
+			s.rateLimit("akspen-bot-quiz-submit", 300, time.Hour, ipKey)).
+			Post("/bot/quiz/{slug}/submit", s.akspenBotQuizSubmit)
 
 		// Analisis Admin (000120, akspen_analysis_admin.go):
 		// member mengajukan analisis bab/dialog/narasi ke AI/
@@ -1524,6 +1552,9 @@ var errorMessagesID = map[string]string{
 	"password_change_required":         "Ganti kata sandi awal dari admin dulu sebelum melanjutkan.",
 	"email_unchanged":                  "Alamat email baru sama dengan email saat ini.",
 	"quiz_attempt_limit":               "Batas percobaan tes hari ini sudah tercapai. Coba lagi besok.",
+	"bot_not_configured":               "Bot WhatsApp belum aktif. Hubungi admin.",
+	"not_linked":                       "Nomor WhatsApp ini belum tertaut ke akun AKSPEN. Tautkan dulu lewat bot.",
+	"invalid_phone":                    "Nomor WhatsApp tidak valid.",
 	"upload_quota_exceeded":            "Kuota unggahan sudah penuh. Hapus unggahan lama atau hubungi admin.",
 	"quiz_not_found":                   "Materi ini belum punya quiz.",
 	"ai_not_configured":                "Tanya AI belum aktif. Admin perlu mengatur GEMINI_API_KEY di server dulu.",

@@ -11,25 +11,39 @@ package app
 // publik; hasil lulus materi yang dijadwalkan ulang admin
 // terhitung lagi saat materinya tampil lagi.
 
-import "net/http"
+import (
+	"context"
+	"net/http"
+)
 
-// GET /akspen-materials/completions — progres selesai dibaca
-// member yang login: completed = materi tampil publik yang
-// Tes Pemahamannya pernah diluluskan member, total = semua
-// materi tampil publik.
-func (s *server) getAkspenMaterialCompletions(w http.ResponseWriter, r *http.Request) {
-	viewer, _ := userFromContext(r.Context())
-	var completed, total int64
-	if err := s.pool.QueryRow(r.Context(), `
+// akspenMaterialProgress: progres selesai dibaca satu member —
+// completed = materi tampil publik yang Tes Pemahamannya pernah
+// diluluskan member, total = semua materi tampil publik.
+// Dipakai web (completions) dan bot WA (/bot/me) supaya angka
+// progresnya tidak pernah bercabang. userID kosong = belum
+// tertaut/tamu: completed 0, total tetap terhitung.
+func akspenMaterialProgress(ctx context.Context, q akspenExamQuerier,
+	userID string) (completed, total int64, err error) {
+	err = q.QueryRow(ctx, `
 		SELECT COUNT(*) FILTER (WHERE EXISTS (
 		         SELECT 1 FROM akspen_quiz_attempts qa
-		          WHERE qa.user_id = $1
+		          WHERE qa.user_id = NULLIF($1, '')::uuid
 		            AND qa.material_id = m.id
 		            AND qa.passed)),
 		       COUNT(*)
 		  FROM akspen_materials m
 		 WHERE `+akspenMaterialVisible,
-		viewer.ID).Scan(&completed, &total); err != nil {
+		userID).Scan(&completed, &total)
+	return completed, total, err
+}
+
+// GET /akspen-materials/completions — progres selesai dibaca
+// member yang login.
+func (s *server) getAkspenMaterialCompletions(w http.ResponseWriter, r *http.Request) {
+	viewer, _ := userFromContext(r.Context())
+	completed, total, err := akspenMaterialProgress(
+		r.Context(), s.pool, viewer.ID)
+	if err != nil {
 		s.serverError(w, err)
 		return
 	}

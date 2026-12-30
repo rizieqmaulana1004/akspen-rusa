@@ -798,31 +798,29 @@ func akspenProfileBadges(ctx context.Context, q akspenExamQuerier,
 
 // ---- Handler member -----------------------------------------------------
 
-// GET /akspen-materials/{slug}/quiz — soal tanpa kunci jawaban
-// + riwayat member. quiz:null bila materi belum punya soal.
-func (s *server) getAkspenMaterialQuiz(w http.ResponseWriter, r *http.Request) {
-	u, _ := userFromContext(r.Context())
-	ctx := r.Context()
-	materialID, err := akspenPublishedMaterialID(ctx, s.pool,
-		chi.URLParam(r, "slug"))
+// akspenQuizForUser adalah inti GET quiz per member: soal
+// tanpa kunci jawaban + sesi acak baru + riwayat member.
+// Dipakai handler web (getAkspenMaterialQuiz) dan bot WA
+// (akspenBotQuiz) supaya sesi/acaknya tidak bercabang.
+// quiz:null bila materi belum punya soal. Gagal klien kembali
+// sebagai (status, code), gagal server sebagai err.
+func (s *server) akspenQuizForUser(ctx context.Context,
+	userID, slug string) (map[string]any, int, string, error) {
+	materialID, err := akspenPublishedMaterialID(ctx, s.pool, slug)
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "material_not_found")
-		return
+		return nil, http.StatusNotFound, "material_not_found", nil
 	}
 	if err != nil {
-		s.serverError(w, err)
-		return
+		return nil, 0, "", err
 	}
 	quiz, err := loadAkspenQuiz(ctx, s.pool, materialID, false)
 	if err != nil {
-		s.serverError(w, err)
-		return
+		return nil, 0, "", err
 	}
 	_, passed, attempts, bestScore, err := akspenQuizState(
-		ctx, s.pool, u.ID, materialID)
+		ctx, s.pool, userID, materialID)
 	if err != nil {
-		s.serverError(w, err)
-		return
+		return nil, 0, "", err
 	}
 	var quizOut *akspenQuiz
 	sessionID := ""
@@ -859,7 +857,7 @@ func (s *server) getAkspenMaterialQuiz(w http.ResponseWriter, r *http.Request) {
 		_, _ = s.pool.Exec(ctx,
 			`DELETE FROM akspen_quiz_sessions
 			  WHERE user_id = $1 AND material_id = $2
-			    AND used_at IS NULL`, u.ID, materialID)
+			    AND used_at IS NULL`, userID, materialID)
 		_, _ = s.pool.Exec(ctx,
 			`DELETE FROM akspen_quiz_sessions
 			  WHERE id IN (SELECT id FROM akspen_quiz_sessions
@@ -870,26 +868,163 @@ func (s *server) getAkspenMaterialQuiz(w http.ResponseWriter, r *http.Request) {
 		err = s.pool.QueryRow(ctx,
 			`INSERT INTO akspen_quiz_sessions (user_id, material_id, option_order)
 			 VALUES ($1, $2, $3) RETURNING id::text`,
-			u.ID, materialID, orderJSON).Scan(&sessionID)
+			userID, materialID, orderJSON).Scan(&sessionID)
 		if err != nil {
-			s.serverError(w, err)
-			return
+			return nil, 0, "", err
 		}
 		quizOut = &quiz
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	return map[string]any{
 		"quiz": quizOut, "session_id": sessionID,
 		"my": map[string]any{
 			"attempts": attempts, "best_score": bestScore,
 			"passed": passed,
 		},
-	})
+	}, 0, "", nil
 }
 
-// POST /akspen-materials/{slug}/quiz/submit {answers:[int]} —
+// GET /akspen-materials/{slug}/quiz — quiz member yang login.
+func (s *server) getAkspenMaterialQuiz(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	payload, status, code, err := s.akspenQuizForUser(
+		r.Context(), u.ID, chi.URLParam(r, "slug"))
+	s.writeAkspenQuizResult(w, payload, status, code, err)
+}
+
+// writeAkspenQuizResult menulis hasil inti quiz (web + bot):
+// err = 500/503 serverError, code = error klien berkode,
+// selain itu payload 200 apa adanya.
+func (s *server) writeAkspenQuizResult(w http.ResponseWriter,
+	payload map[string]any, status int, code string, err error) {
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if code != "" {
+		writeError(w, status, code)
+		return
+	}
+	writeJSON(w, http.StatusOK, payload)
+}
+
+// submitAkspenQuizForUser adalah inti submit quiz per member:
 // dinilai server, dicatat sebagai attempt, lalu badge dicek.
-// Materi dikunci FOR SHARE supaya admin tidak mengganti soal di
-// tengah penilaian (PUT admin mengambil FOR UPDATE).
+// Dipakai handler web (submitAkspenMaterialQuiz) dan bot WA
+// (akspenBotQuizSubmit). Materi dikunci FOR SHARE supaya admin
+// tidak mengganti soal di tengah penilaian (PUT admin
+// mengambil FOR UPDATE). answers wajib non-nil (pemanggil
+// memeriksa); gagal klien kembali sebagai (status, code),
+// gagal server sebagai err.
+func (s *server) submitAkspenQuizForUser(ctx context.Context,
+	userID, slug string, answers []int,
+	sessionID string) (map[string]any, int, string, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, 0, "", err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var materialID string
+	err = tx.QueryRow(ctx,
+		`SELECT id::text FROM akspen_materials
+		  WHERE slug = $1 AND status = 'published'
+		  AND (scheduled_at IS NULL OR scheduled_at <= now()) FOR SHARE`,
+		slug).Scan(&materialID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, http.StatusNotFound, "material_not_found", nil
+	}
+	if err != nil {
+		return nil, 0, "", err
+	}
+	quiz, err := loadAkspenQuiz(ctx, tx, materialID, true)
+	if err != nil {
+		return nil, 0, "", err
+	}
+	if len(quiz.Questions) == 0 {
+		return nil, http.StatusNotFound, "quiz_not_found", nil
+	}
+	if code := validateAkspenAnswers(answers, quiz.Questions); code != "" {
+		return nil, http.StatusBadRequest, code, nil
+	}
+	// Batas attempt per materi per 24 jam: tanpa ini, skor
+	// per submit adalah oracle untuk menebak kunci satu soal
+	// demi satu (ubah satu jawaban, lihat skor berubah).
+	var attempts24h int
+	if err := tx.QueryRow(ctx,
+		`SELECT COUNT(*) FROM akspen_quiz_attempts
+		  WHERE user_id = $1 AND material_id = $2
+		    AND created_at > now() - interval '24 hours'`,
+		userID, materialID).Scan(&attempts24h); err != nil {
+		return nil, 0, "", err
+	}
+	if attempts24h >= akspenQuizMaxAttemptsPerDay {
+		return nil, http.StatusTooManyRequests, "quiz_attempt_limit", nil
+	}
+	// Jawaban member adalah posisi di urutan acak sesi;
+	// petakan balik ke indeks asli sebelum dinilai. Sesi wajib
+	// milik member+materi ini dan sekali pakai.
+	if !uuidRe.MatchString(sessionID) {
+		return nil, http.StatusBadRequest, "invalid_session", nil
+	}
+	var orderRaw []byte
+	err = tx.QueryRow(ctx,
+		`UPDATE akspen_quiz_sessions SET used_at = now()
+		  WHERE id = $1 AND user_id = $2 AND material_id = $3
+		    AND used_at IS NULL
+		    AND created_at > now() - interval '2 hours'
+		  RETURNING option_order`,
+		sessionID, userID, materialID).Scan(&orderRaw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, http.StatusBadRequest, "invalid_session", nil
+	}
+	if err != nil {
+		return nil, 0, "", err
+	}
+	var order [][]int
+	if json.Unmarshal(orderRaw, &order) != nil || len(order) != len(quiz.Questions) {
+		return nil, http.StatusBadRequest, "invalid_session", nil
+	}
+	mapped := make([]int, len(answers))
+	for i, pos := range answers {
+		if pos < 0 || pos >= len(order[i]) {
+			return nil, http.StatusBadRequest, "invalid_answers", nil
+		}
+		mapped[i] = order[i][pos]
+	}
+	correct, total, percent, passed := scoreAkspenQuiz(
+		mapped, quiz.Questions, quiz.PassScore)
+	answersJSON, _ := json.Marshal(answers)
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO akspen_quiz_attempts
+		   (user_id, material_id, score_percent, correct_count,
+		    total, passed, answers)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+		userID, materialID, percent, correct, total, passed,
+		answersJSON); err != nil {
+		return nil, 0, "", err
+	}
+	newBadges := []akspenNewBadge{}
+	if passed {
+		newBadges, err = awardAkspenBadges(ctx, tx, userID)
+		if err != nil {
+			return nil, 0, "", err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, 0, "", err
+	}
+	// correct_count sengaja TIDAK dikirim: hitungan benar
+	// persis adalah oracle tebakan kunci. Skor persen +
+	// lulus/tidak cukup untuk UX hasil tes.
+	_ = correct
+	return map[string]any{
+		"score_percent": percent,
+		"total":         total, "passed": passed,
+		"pass_score": quiz.PassScore, "new_badges": newBadges,
+	}, 0, "", nil
+}
+
+// POST /akspen-materials/{slug}/quiz/submit {answers,session_id}
+// — submit quiz member yang login.
 func (s *server) submitAkspenMaterialQuiz(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	var body struct {
@@ -903,126 +1038,10 @@ func (s *server) submitAkspenMaterialQuiz(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "invalid_answers")
 		return
 	}
-	ctx := r.Context()
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	var materialID string
-	err = tx.QueryRow(ctx,
-		`SELECT id::text FROM akspen_materials
-		  WHERE slug = $1 AND status = 'published'
-		  AND (scheduled_at IS NULL OR scheduled_at <= now()) FOR SHARE`,
-		chi.URLParam(r, "slug")).Scan(&materialID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "material_not_found")
-		return
-	}
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	quiz, err := loadAkspenQuiz(ctx, tx, materialID, true)
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	if len(quiz.Questions) == 0 {
-		writeError(w, http.StatusNotFound, "quiz_not_found")
-		return
-	}
-	if code := validateAkspenAnswers(body.Answers, quiz.Questions); code != "" {
-		writeError(w, http.StatusBadRequest, code)
-		return
-	}
-	// Batas attempt per materi per 24 jam: tanpa ini, skor
-	// per submit adalah oracle untuk menebak kunci satu soal
-	// demi satu (ubah satu jawaban, lihat skor berubah).
-	var attempts24h int
-	if err := tx.QueryRow(ctx,
-		`SELECT COUNT(*) FROM akspen_quiz_attempts
-		  WHERE user_id = $1 AND material_id = $2
-		    AND created_at > now() - interval '24 hours'`,
-		u.ID, materialID).Scan(&attempts24h); err != nil {
-		s.serverError(w, err)
-		return
-	}
-	if attempts24h >= akspenQuizMaxAttemptsPerDay {
-		writeError(w, http.StatusTooManyRequests, "quiz_attempt_limit")
-		return
-	}
-	// Jawaban member adalah posisi di urutan acak sesi;
-	// petakan balik ke indeks asli sebelum dinilai. Sesi wajib
-	// milik member+materi ini dan sekali pakai.
-	if !uuidRe.MatchString(body.SessionID) {
-		writeError(w, http.StatusBadRequest, "invalid_session")
-		return
-	}
-	var orderRaw []byte
-	err = tx.QueryRow(ctx,
-		`UPDATE akspen_quiz_sessions SET used_at = now()
-		  WHERE id = $1 AND user_id = $2 AND material_id = $3
-		    AND used_at IS NULL
-		    AND created_at > now() - interval '2 hours'
-		  RETURNING option_order`,
-		body.SessionID, u.ID, materialID).Scan(&orderRaw)
-	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusBadRequest, "invalid_session")
-		return
-	}
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	var order [][]int
-	if json.Unmarshal(orderRaw, &order) != nil || len(order) != len(quiz.Questions) {
-		writeError(w, http.StatusBadRequest, "invalid_session")
-		return
-	}
-	mapped := make([]int, len(body.Answers))
-	for i, pos := range body.Answers {
-		if pos < 0 || pos >= len(order[i]) {
-			writeError(w, http.StatusBadRequest, "invalid_answers")
-			return
-		}
-		mapped[i] = order[i][pos]
-	}
-	correct, total, percent, passed := scoreAkspenQuiz(
-		mapped, quiz.Questions, quiz.PassScore)
-	answersJSON, _ := json.Marshal(body.Answers)
-	if _, err := tx.Exec(ctx,
-		`INSERT INTO akspen_quiz_attempts
-		   (user_id, material_id, score_percent, correct_count,
-		    total, passed, answers)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-		u.ID, materialID, percent, correct, total, passed,
-		answersJSON); err != nil {
-		s.serverError(w, err)
-		return
-	}
-	newBadges := []akspenNewBadge{}
-	if passed {
-		newBadges, err = awardAkspenBadges(ctx, tx, u.ID)
-		if err != nil {
-			s.serverError(w, err)
-			return
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		s.serverError(w, err)
-		return
-	}
-	// correct_count sengaja TIDAK dikirim: hitungan benar
-	// persis adalah oracle tebakan kunci. Skor persen +
-	// lulus/tidak cukup untuk UX hasil tes.
-	_ = correct
-	writeJSON(w, http.StatusOK, map[string]any{
-		"score_percent": percent,
-		"total":         total, "passed": passed,
-		"pass_score": quiz.PassScore, "new_badges": newBadges,
-	})
+	payload, status, code, err := s.submitAkspenQuizForUser(
+		r.Context(), u.ID, chi.URLParam(r, "slug"),
+		body.Answers, body.SessionID)
+	s.writeAkspenQuizResult(w, payload, status, code, err)
 }
 
 // GET /akspen-materials/{slug}/practice — konfigurasi praktik
