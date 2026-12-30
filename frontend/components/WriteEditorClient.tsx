@@ -229,6 +229,7 @@ import { NameGeneratorPanel } from "@/components/NameGeneratorPanel";
 import { StudioEmptyState, useStudio2Text } from "@/components/StudioEmptyState";
 import { VersionHistoryPanel } from "@/components/VersionHistoryPanel";
 import { StudioAnalysisModal } from "@/components/StudioAnalysisModal";
+import { StudioAiPanel } from "@/components/StudioAiPanel";
 import { useAuth } from "@/lib/auth";
 import {
   DEFAULT_CHAPTER_LABEL,
@@ -2670,6 +2671,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   // bab utuh + teks terpilih saat menu diklik; modal mengirim
   // salinan itu, naskah di editor tidak diubah.
   const [analysisDoor, setAnalysisDoor] = useState<{
+    wholeText: string;
+    selectedText: string;
+  } | null>(null);
+  // Panel AI Studio (menu ⋯): snapshot teks bab + seleksi saat
+  // menu diklik; konteks karya diambil server dari DB.
+  const [studioAiDoor, setStudioAiDoor] = useState<{
     wholeText: string;
     selectedText: string;
   } | null>(null);
@@ -10180,6 +10187,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <span className="min-w-0 flex-1">{lang === "id" ? "Ekspor karya (PDF/DOCX/TXT/MD/EPUB)" : "Export work (PDF/DOCX/TXT/MD/EPUB)"}</span>
               </button>
               {pageKind !== "blank" && !isStructureDoc && (
+              <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); const sel = window.getSelection(); const selectedText = sel && editorRef.current && sel.anchorNode && editorRef.current.contains(sel.anchorNode) ? sel.toString().trim() : ""; const wholeText = serializeBody().split("\n").map((line) => stripMarkup(line).trim()).filter(Boolean).join("\n\n"); setStudioAiDoor({ wholeText, selectedText }); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
+                <span aria-hidden="true" className="w-6 shrink-0 text-center text-base">✦</span>
+                <span className="min-w-0 flex-1">{lang === "id" ? "AI Studio (tahu konteks karya)" : "Studio AI (knows this work)"}</span>
+              </button>
+              )}
+              {pageKind !== "blank" && !isStructureDoc && (
               <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); const sel = window.getSelection(); const selectedText = sel && editorRef.current && sel.anchorNode && editorRef.current.contains(sel.anchorNode) ? sel.toString().trim() : ""; const wholeText = serializeBody().split("\n").map((line) => stripMarkup(line).trim()).filter(Boolean).join("\n\n"); setAnalysisDoor({ wholeText, selectedText }); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
                 <span aria-hidden="true" className="w-6 shrink-0 text-center text-base">✦</span>
                 <span className="min-w-0 flex-1">{lang === "id" ? "Kirim Analisis Admin" : "Send for Admin Analysis"}</span>
@@ -10262,6 +10275,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           </button>
           )}
         </header>
+      )}
+
+      {studioAiDoor && (
+        <StudioAiPanel
+          slug={slug}
+          chapterNumber={pageKind === "chapter" ? chapterNumber : null}
+          wholeText={studioAiDoor.wholeText}
+          selectedText={studioAiDoor.selectedText}
+          onClose={() => setStudioAiDoor(null)}
+        />
       )}
 
       {analysisDoor && (

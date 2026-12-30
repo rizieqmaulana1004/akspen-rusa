@@ -488,6 +488,11 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// step bab beranggaran panjang (requestTimeoutForPath).
 		r.With(s.requireAuth, s.rateLimit("akspen-ai-chat", 10, time.Minute, userKey)).
 			Post("/akspen-ai/novel", s.akspenAINovel)
+		// AI Studio Sastra (akspen_ai_studio.go): panel AI
+		// editor berkkonteks karya/bab/tokoh/worldbuilding,
+		// pemilik/staff saja di handler, kuota bersama.
+		r.With(s.requireAuth, s.rateLimit("akspen-ai-chat", 10, time.Minute, userKey)).
+			Post("/author/novels/{slug}/studio-ai", s.akspenAIStudio)
 		r.With(s.requireAuth, s.rateLimit("akspen-ai-history", 120, time.Minute, userKey)).
 			Get("/akspen-ai/history", s.akspenAIHistory)
 
@@ -1477,7 +1482,8 @@ func requestTimeoutForPath(method, path string) time.Duration {
 		// lain tetap dipotong anggaran AI-nya sendiri.
 		return akspenAILongTotalTimeout + 20*time.Second
 	}
-	if method == http.MethodPost && strings.HasSuffix(path, "/akspen-ai/novel") {
+	if method == http.MethodPost && (strings.HasSuffix(path, "/akspen-ai/novel") ||
+		strings.HasSuffix(path, "/studio-ai")) {
 		// Novel AI web: step outline anggaran AI-nya normal
 		// (85 detik), tapi step bab (satu bab utuh
 		// 1000-3000 kata) memakai anggaran panjang 240
