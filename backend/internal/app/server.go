@@ -496,6 +496,12 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.With(s.requireAkspenBotToken,
 			s.rateLimit("akspen-bot-analyze", 10, time.Minute, ipKey)).
 			Post("/bot/analyze", s.akspenBotAnalyze)
+		// Cover premium (akspen_bot_cover.go): generate gambar
+		// jauh lebih mahal/lambat dari teks, rem per IP bot
+		// lebih ketat; kuota per member premium di bot.
+		r.With(s.requireAkspenBotToken,
+			s.rateLimit("akspen-bot-cover", 5, time.Minute, ipKey)).
+			Post("/bot/cover", s.akspenBotCover)
 		// Tautan akun: endpoint kredensial, ketat di kegagalan —
 		// 5 gagal/15 menit per email (tebakan kata sandi satu akun
 		// berhenti) + 20 gagal/15 menit per IP bot + rem percobaan
@@ -1448,9 +1454,14 @@ func requestTimeoutForPath(method, path string) time.Duration {
 				strings.Contains(path, "/voice-samples/"))) {
 		return audioTransferWindow
 	}
-	if strings.HasSuffix(path, "/akspen-ai/chat") || strings.HasSuffix(path, "/akspen-ai/analyze") {
-		// Proxy AI: provider utama bisa 20-40 detik (thread
-		// baru), anggaran total backend 85 detik; di bawah
+	if strings.HasSuffix(path, "/akspen-ai/chat") || strings.HasSuffix(path, "/akspen-ai/analyze") ||
+		(method == http.MethodPost &&
+			(strings.HasSuffix(path, "/bot/analyze") ||
+				strings.HasSuffix(path, "/bot/cover"))) {
+		// Proxy AI (web + bot): provider utama bisa 20-40
+		// detik (thread baru), generator premium menulis bab
+		// 700-1000 kata dan cover mencoba rantai provider
+		// gambar; anggaran total backend 85 detik, di bawah
 		// batas proxy ~100 detik.
 		return 95 * time.Second
 	}
@@ -1570,6 +1581,8 @@ var errorMessagesID = map[string]string{
 	"ai_not_configured":                "Tanya AI belum aktif. Admin perlu mengatur GEMINI_API_KEY di server dulu.",
 	"ai_daily_limit_reached":           "Kuota Tanya AI hari ini sudah habis. Coba lagi besok.",
 	"ai_upstream_error":                "Tanya AI sedang tidak bisa menjawab. Coba lagi beberapa saat lagi.",
+	"ai_image_unavailable":             "Generate cover sedang tidak bisa. Pakai prompt cover-nya untuk membuat gambar manual, atau coba lagi beberapa saat lagi.",
+	"invalid_cover_prompt":             "Bahan cover belum valid. Isi prompt, atau judul/sinopsis cerita, secukupnya.",
 	"invalid_message":                  "Pesan tidak boleh kosong dan maksimal 4000 karakter.",
 	"invalid_pass_score":               "Nilai kelulusan quiz harus antara 1 dan 100.",
 	"invalid_question":                 "Ada soal quiz yang belum valid. Periksa kembali soalnya.",

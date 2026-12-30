@@ -39,9 +39,21 @@ package app
 //                                 riset-sitasi-pustaka,
 //                                 kuis-pemahaman-teks,
 //                                 close-reading-klasik,
-//                                 gaya-penulis-klasik); batas
-//                                 teks per kind, lihat
+//                                 gaya-penulis-klasik) +
+//                                 generator premium khusus bot
+//                                 (gen-judul, gen-bab, gen-lanjut,
+//                                 gen-tokoh, gen-hook,
+//                                 gen-ending, gen-world; gerbang
+//                                 premium di bot); batas teks
+//                                 per kind, lihat
 //                                 akspen_bot_analyze.go
+//   POST   /bot/cover             {prompt} atau
+//                                 {title,genre,synopsis,style}
+//                                 -> {image_url,prompt} |
+//                                 {b64_json,prompt}; semua
+//                                 provider gagal 502
+//                                 ai_image_unavailable + prompt
+//                                 (akspen_bot_cover.go)
 //
 // Nomor dinormalisasi server (normalizeAkspenBotPhone) sebelum
 // disimpan/dicari, jadi "+62 812-...", "0812...", dan JID

@@ -20,9 +20,16 @@ var akspenBotAIToolSlugs = []string{
 	"close-reading-klasik", "gaya-penulis-klasik",
 }
 
+// Generator premium khusus bot: tidak masuk registry tools
+// umum, gerbang premium di bot.
+var akspenBotPremiumGenSlugs = []string{
+	"gen-judul", "gen-bab", "gen-lanjut", "gen-tokoh",
+	"gen-hook", "gen-ending", "gen-world",
+}
+
 func TestAkspenBotAnalyzeKinds(t *testing.T) {
-	for _, name := range append([]string{"analisis", "dialog", "narasi"},
-		akspenBotAIToolSlugs...) {
+	for _, name := range append(append([]string{"analisis", "dialog", "narasi"},
+		akspenBotAIToolSlugs...), akspenBotPremiumGenSlugs...) {
 		kind, ok := akspenBotAnalyzeKinds[name]
 		if !ok {
 			t.Errorf("kind %q belum terdaftar", name)
@@ -65,6 +72,39 @@ func TestAkspenBotAnalyzeKinds(t *testing.T) {
 			t.Errorf("%s minRunes=%d, bahan terlalu pendek untuk dinilai", name, got)
 		}
 	}
+	// Generator premium: tertandai premium, kind lain tidak,
+	// dan janji output tiap generator ada di prompt-nya.
+	for name, kind := range akspenBotAnalyzeKinds {
+		wantPremium := false
+		for _, slug := range akspenBotPremiumGenSlugs {
+			if name == slug {
+				wantPremium = true
+			}
+		}
+		if kind.premium != wantPremium {
+			t.Errorf("kind %q premium=%v, want %v", name, kind.premium, wantPremium)
+		}
+	}
+	genWant := map[string][]string{
+		"gen-judul":  {"10 Opsi Judul", "Logline", "3 Opsi Blurb"},
+		"gen-bab":    {"700-1000 kata", "Judul Bab"},
+		"gen-lanjut": {"300-500 kata", "Jawab HANYA teks lanjutannya"},
+		"gen-tokoh":  {"Profil Tokoh", "Arc tokoh"},
+		"gen-hook":   {"10 Hook", "3 Paragraf Pembuka"},
+		"gen-ending": {"3 Opsi Ending", "Ditanam"},
+		"gen-world":  {"Sistem Kuasa", "Glosarium", "Faksi"},
+	}
+	for slug, wants := range genWant {
+		for _, want := range wants {
+			if !strings.Contains(akspenBotAnalyzeKinds[slug].system, want) {
+				t.Errorf("%s prompt tanpa %q", slug, want)
+			}
+		}
+	}
+	// Bab 700-1000 kata butuh token jauh di atas tools biasa.
+	if got := akspenBotAnalyzeKinds["gen-bab"].maxTokens; got < 2000 {
+		t.Errorf("gen-bab maxTokens=%d, draft bab bakal terpotong", got)
+	}
 }
 
 func TestAkspenToolsRegistryKinds(t *testing.T) {
@@ -96,9 +136,17 @@ func TestAkspenToolsRegistryKinds(t *testing.T) {
 				tool.Slug, tool.Kind)
 		}
 	}
-	// Semua kind analyze terjangkau dari registry, dan slug
-	// tools AI memakai extra = slug-nya sendiri.
-	for name := range akspenBotAnalyzeKinds {
+	// Semua kind analyze terjangkau dari registry, kecuali
+	// generator premium khusus bot yang memang tidak boleh
+	// muncul di menu tools umum; slug tools AI memakai
+	// extra = slug-nya sendiri.
+	for name, kind := range akspenBotAnalyzeKinds {
+		if kind.premium {
+			if referenced[name] {
+				t.Errorf("kind premium %q bocor ke registry tools umum", name)
+			}
+			continue
+		}
 		if !referenced[name] {
 			t.Errorf("kind analyze %q tidak dirujuk registry", name)
 		}
@@ -135,6 +183,17 @@ func TestAkspenBotAnalyzeValidation(t *testing.T) {
 		{"prompt tanpa tema sah", `{"kind":"prompt-latihan","text":""}`, http.StatusServiceUnavailable},
 		{"koreksi pendek sah", `{"kind":"koreksi-kalimat","text":"I goes home."}`, http.StatusServiceUnavailable},
 		{"analisis sah", `{"kind":"analisis","text":"` + long + `"}`, http.StatusServiceUnavailable},
+		// Generator premium: bahan sah lolos validasi (503 AI
+		// belum terkonfigurasi), bahan kependekan ditolak.
+		{"gen-judul sah", `{"kind":"gen-judul","text":"Premis: gadis penjaga mercusuar menemukan surat dari masa depan."}`, http.StatusServiceUnavailable},
+		{"gen-bab sah", `{"kind":"gen-bab","text":"Outline: tokoh tiba di kota asing, bertemu rival, bab ditutup pengkhianatan."}`, http.StatusServiceUnavailable},
+		{"gen-lanjut sah", `{"kind":"gen-lanjut","text":"` + long + `"}`, http.StatusServiceUnavailable},
+		{"gen-tokoh sah", `{"kind":"gen-tokoh","text":"kapten kapal perempuan, fantasi"}`, http.StatusServiceUnavailable},
+		{"gen-hook sah", `{"kind":"gen-hook","text":"Premis: detektif yang bisa mendengar kebohongan memburu pembunuh berantai."}`, http.StatusServiceUnavailable},
+		{"gen-ending sah", `{"kind":"gen-ending","text":"Konflik: dua saudara berebut takhta, yang satu menyimpan rahasia kelahiran."}`, http.StatusServiceUnavailable},
+		{"gen-world sah", `{"kind":"gen-world","text":"dunia terapung di atas awan"}`, http.StatusServiceUnavailable},
+		{"gen-bab kependekan", `{"kind":"gen-bab","text":"bab satu"}`, http.StatusBadRequest},
+		{"gen-lanjut kependekan", `{"kind":"gen-lanjut","text":"Ia pergi."}`, http.StatusBadRequest},
 	}
 	for _, tc := range cases {
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/bot/analyze",
