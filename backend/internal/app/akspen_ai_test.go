@@ -105,7 +105,7 @@ type mockGemini struct {
 func newMockGemini(t *testing.T) *mockGemini {
 	t.Helper()
 	m := &mockGemini{status: http.StatusOK,
-		reply: "Diagnosis: dialogmu datar karena semua tokoh bicara sama.\nLangkah: bedakan diksi tiap tokoh."}
+		reply: "Dialogmu terasa datar karena semua tokoh bicara dengan gaya yang sama. Coba bedakan diksi tiap tokoh sesuai latar dan sifatnya."}
 	m.server = httptest.NewServer(http.HandlerFunc(
 		func(w http.ResponseWriter, r *http.Request) {
 			m.calls++
@@ -204,9 +204,9 @@ func TestAkspenAIChatSuccessWithRelatedMaterial(t *testing.T) {
 	system, _ := gemini.lastBody["systemInstruction"].(map[string]any)
 	parts, _ := system["parts"].([]any)
 	prompt, _ := parts[0].(map[string]any)["text"].(string)
-	for _, want := range []string{"Diagnosis", "Dialog Natural",
+	for _, want := range []string{"Jawab langsung", "Dialog Natural",
 		"dialog-natural", "Jangan menuliskan bab utuh",
-		"berbahasa Indonesia"} {
+		"Bahasa Indonesia santai", "DILARANG memakai format kaku"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("system prompt tidak memuat %q", want)
 		}

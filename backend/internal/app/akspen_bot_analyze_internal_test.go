@@ -45,6 +45,14 @@ func TestAkspenBotAnalyzeKinds(t *testing.T) {
 	if got := akspenBotAnalyzeKinds["tanya-ai"].minRunes; got > 3 {
 		t.Errorf("tanya-ai minRunes=%d, pertanyaan pendek harus boleh", got)
 	}
+	// Tanya AI jawab natural langsung, tanpa format kaku
+	// Diagnosis/Langkah (keputusan Rizieq 2026-12-30).
+	tanya := akspenBotAnalyzeKinds["tanya-ai"].system
+	if !strings.Contains(tanya, "Jawab natural") ||
+		!strings.Contains(tanya, "DILARANG format kaku") ||
+		strings.Contains(tanya, "Jawab dengan urutan ini") {
+		t.Errorf("prompt tanya-ai harus natural tanpa format Diagnosis/Langkah")
+	}
 	if got := akspenBotAnalyzeKinds["translate"].minRunes; got > 1 {
 		t.Errorf("translate minRunes=%d, satu kata harus boleh", got)
 	}
