@@ -29,7 +29,19 @@ package app
 //   POST   /bot/quiz/{slug}/submit {phone,answers,session_id}
 //                                 -> sama web {score_percent,total,
 //                                 passed,pass_score,new_badges}
-//   POST   /bot/analyze           (akspen_bot_analyze.go)
+//   POST   /bot/analyze           {kind,text} -> {reply,kind}
+//                                 kind: analisis/dialog/narasi +
+//                                 slug tools AI (tanya-ai,
+//                                 translate, prompt-latihan,
+//                                 judul-blurb, outline-beat,
+//                                 koreksi-kalimat,
+//                                 sinopsis-pitch-query,
+//                                 riset-sitasi-pustaka,
+//                                 kuis-pemahaman-teks,
+//                                 close-reading-klasik,
+//                                 gaya-penulis-klasik); batas
+//                                 teks per kind, lihat
+//                                 akspen_bot_analyze.go
 //
 // Nomor dinormalisasi server (normalizeAkspenBotPhone) sebelum
 // disimpan/dicari, jadi "+62 812-...", "0812...", dan JID
