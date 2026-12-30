@@ -100,11 +100,13 @@ func (s *server) akspenBotAnalyze(w http.ResponseWriter, r *http.Request) {
 	}
 	got := strings.TrimSpace(r.Header.Get("X-Bot-Token"))
 	if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
+		log.Printf("akspen-rusa: bot analisis ditolak: token tidak cocok (header terisi=%v)", got != "")
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 	aiCfg := s.effectiveAIConfig(r.Context())
 	if !aiConfigured(aiCfg) {
+		log.Printf("akspen-rusa: bot analisis ditolak: AI web belum terkonfigurasi")
 		writeError(w, http.StatusServiceUnavailable, "ai_not_configured")
 		return
 	}
