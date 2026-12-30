@@ -265,7 +265,7 @@ func TestAkspenAINovelQuotaLimit(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("outline pertama: %d", rec.Code)
 	}
-	// Kuota bersama Tanya AI: step berikutnya kena batas sama.
+	// Kuota bersama Nara: step berikutnya kena batas sama.
 	rec, body := aiNovelRequest(t, s, aiNovelBabPayload(), true)
 	if rec.Code != http.StatusTooManyRequests ||
 		body["error"] != "ai_daily_limit_reached" {

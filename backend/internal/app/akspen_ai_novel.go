@@ -4,7 +4,7 @@ package app
 // lalu bab utuh dari outline itu, memakai prompt kind bot
 // yang sudah ada (gen-novel-outline / gen-novel-bab di
 // akspen_bot_analyze.go, package yang sama) lewat provider
-// panel admin yang sama dengan Tanya AI / Tools AI.
+// panel admin yang sama dengan Nara / Tools AI.
 //
 // Kontrak API:
 //   POST /akspen-ai/novel   member
@@ -17,7 +17,7 @@ package app
 //     -> 502 ai_upstream_error        provider gagal/kosong
 //     -> 503 ai_not_configured        AI belum terkonfigurasi
 //
-// Kuota bersama Tanya AI: reserveUserMessage dengan penanda
+// Kuota bersama Nara: reserveUserMessage dengan penanda
 // "[novel-ai]" yang disaring dari riwayat/konteks chat
 // (akspen_ai_store.go). Gagal upstream -> kuota dikembalikan,
 // sama pola dengan akspen_ai_analyze.go.

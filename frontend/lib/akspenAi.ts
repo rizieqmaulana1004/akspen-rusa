@@ -1,4 +1,4 @@
-// Tanya AI AKSPEN (Tools Belajar): kontrak backend
+// Nara AKSPEN (Tools Belajar): kontrak backend
 //   POST /api/v1/akspen-ai/chat    { message } -> { reply, remaining }
 //   GET  /api/v1/akspen-ai/history -> riwayat chat member
 // History juga membawa `configured` bool: false = belum ada
@@ -116,7 +116,7 @@ export type KepenulisanAiToolKind =
   | "pov" | "blurb" | "outline";
 
 /** Tools AI (analisis bab/dialog/narasi, prompt latihan):
- *  kuota bersama Tanya AI. Error dilempar apa adanya supaya
+ *  kuota bersama Nara. Error dilempar apa adanya supaya
  *  UI fallback ke analisis lokal. */
 export async function runAkspenAiTool(
   kind: AkspenAiToolKind | KepenulisanAiToolKind,

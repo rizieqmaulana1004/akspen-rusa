@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { BerandaBelajar } from "@/components/BerandaBelajar";
 
 // Beranda belajar AKSPEN RUSA (pivot 2026-12-25): hero belajar,
-// materi terbaru, jalur badge, Tanya AI, praktik. Katalog novel
+// materi terbaru, jalur badge, Nara, praktik. Katalog novel
 // sudah dihapus total dari UI publik; URL jelajah lama
 // (/?genre=…, /?q=…, /?browse=1) mendarat di Materi, kata kunci
 // pencariannya ikut dibawa.

@@ -1,11 +1,11 @@
 "use client";
 
-// Tools Belajar (/tools): Tanya AI (POST /api/v1/akspen-ai/chat,
+// Tools Belajar (/tools): Nara (POST /api/v1/akspen-ai/chat,
 // GET /api/v1/akspen-ai/history; 503 = belum aktif), cek KBBI/
 // kata baku/sinonim + cek ejaan PUEBI/EYD (components/
 // KbbiTools), plus tools ringan client-side — hitung kata/
 // kalimat, cek kata berulang, prompt latihan acak. Teks di
-// tools lokal tidak dikirim ke mana pun; hanya pesan Tanya AI
+// tools lokal tidak dikirim ke mana pun; hanya pesan Nara
 // yang pergi ke server. Cek KBBI memakai dataset lokal di
 // server AKSPEN sendiri (tanpa API luar).
 
@@ -116,7 +116,7 @@ export function TanyaAi() {
         else
           setState({
             kind: "error",
-            message: "Riwayat Tanya AI belum bisa dimuat. Coba muat ulang halaman.",
+            message: "Riwayat Nara belum bisa dimuat. Coba muat ulang halaman.",
           });
       });
     return () => {
@@ -184,7 +184,7 @@ export function TanyaAi() {
         setState({ kind: "inactive" });
       } else if (err instanceof ApiError && err.status === 429) {
         setSendError(
-          "Kuota Tanya AI hari ini sudah habis. Coba lagi besok, atau lanjut latihan pakai tools lain.",
+          "Kuota Nara hari ini sudah habis. Coba lagi besok, atau lanjut latihan pakai tools lain.",
         );
         setRemaining(0);
       } else {
@@ -229,7 +229,7 @@ export function TanyaAi() {
           <LogoMark className="h-10 w-10 shrink-0" />
           <div className="min-w-0 flex-1 leading-tight">
             <h1 id="tanya-ai-title" className="truncate text-[16px] font-bold text-ink dark:text-white">
-              Tanya AI
+              Nara
             </h1>
             <p className="truncate text-[12px] font-medium text-ink/55 dark:text-white/55">
               {statusText}
@@ -247,13 +247,13 @@ export function TanyaAi() {
       <div
         ref={listRef}
         aria-live="polite"
-        aria-label="Percakapan Tanya AI"
+        aria-label="Percakapan Nara"
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
         <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-3 py-4 sm:px-4">
           {state.kind === "loading" ? (
             <p role="status" className="m-auto text-sm font-semibold text-ink/60 dark:text-white/60">
-              Memuat Tanya AI…
+              Memuat Nara…
             </p>
           ) : state.kind === "guest" ? (
             <div className="m-auto w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-lift dark:bg-graphite-surface">
@@ -274,7 +274,7 @@ export function TanyaAi() {
           ) : state.kind === "inactive" ? (
             <div className="m-auto w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-lift dark:bg-graphite-surface" role="status">
               <p className="text-[15px] font-bold text-ink dark:text-white">
-                Tanya AI belum aktif
+                Nara belum aktif
               </p>
               <p className="mt-1.5 text-sm leading-6 text-ink/65 dark:text-white/65">
                 Fitur ini sedang disiapkan admin. Sambil menunggu, materi

@@ -2,9 +2,9 @@ package app
 
 // Tools AI AKSPEN: Analisis Bab, Analisis Dialog, Analisis
 // Narasi, Prompt Latihan Acak memakai provider utama/cadangan
-// panel admin (aiGenerate, sama seperti Tanya AI). Hitungan
+// panel admin (aiGenerate, sama seperti Nara). Hitungan
 // pasti (kata/kalimat/porsi dialog) tetap lokal di frontend;
-// AI hanya penilaian kualitatif. Kuota bersama Tanya AI:
+// AI hanya penilaian kualitatif. Kuota bersama Nara:
 // reserveUserMessage dengan penanda "[tools-ai]" yang disaring
 // dari riwayat/konteks chat (akspen_ai_store.go). Gagal
 // upstream -> kuota dikembalikan, frontend fallback lokal.

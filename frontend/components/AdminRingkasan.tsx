@@ -304,7 +304,7 @@ export function AdminRingkasan({ pilih, boleh }: {
         <Kartu label="Badge Terbit" nilai={nilai(s.badge_terbit)} sub={subNilai(`${fmt(s.jalur_badge)} jalur badge`)} onClick={ke("jalur-badge")} />
       </div>
 
-      <Judul>Tanya AI & Lainnya</Judul>
+      <Judul>Nara & Lainnya</Judul>
       <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kartu label="Chat AI Hari Ini" nilai={nilai(s.ai_hari_ini)} sub={subNilai(`7 hari: ${fmt(s.ai_7hari)} dari ${fmt(s.ai_member_7hari)} member`)} onClick={ke("ai")} />
         <Kartu label="Email Belum Dibaca" nilai={nilai(s.email_belum_dibaca)} bahaya={(s.email_belum_dibaca ?? 0) > 0} onClick={ke("email")} />

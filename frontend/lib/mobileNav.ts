@@ -78,7 +78,7 @@ export function shouldShowMobileBottomNav(
       pathname.startsWith("/studio/materi/")
     );
   }
-  // Tanya AI full layar kayak WhatsApp: composer chat memegang
+  // Nara full layar kayak WhatsApp: composer chat memegang
   // zona jempol, bottom nav tidak tampil (Rizieq, 2026-12-26).
   if (pathname === "/tools/tanya-ai") return false;
   // Tentang Kami punya navbar sendiri (logo + Home/Visi &

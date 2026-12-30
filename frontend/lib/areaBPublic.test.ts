@@ -1,5 +1,5 @@
 // Area B publik (2026-12-27): popup/Beranda/Materi/Tools/
-// Tanya AI tamu/auth/navbar/SEO. Run: node --test lib/areaBPublic.test.ts
+// Nara tamu/auth/navbar/SEO. Run: node --test lib/areaBPublic.test.ts
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -53,7 +53,7 @@ test("popup reserve aspect + label centang 44", () => {
   assert.match(popup, /min-h-\[44px\][^"]*text-\[13px\]/);
 });
 
-test("hero satu aksi utama + Beranda tools ikon dan Tanya AI", () => {
+test("hero satu aksi utama + Beranda tools ikon dan Nara", () => {
   const home = read("components/BerandaBelajar.tsx");
   const hero = home.slice(home.indexOf("function HeroBelajar"), home.indexOf("function MateriTerbaru"));
   assert.equal((hero.match(/aks-btn-primary/g) ?? []).length, 1);

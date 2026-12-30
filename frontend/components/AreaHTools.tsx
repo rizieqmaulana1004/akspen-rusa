@@ -400,7 +400,7 @@ function AiAdminActions({
       </div>
       <p className="mt-2 text-[13px] leading-5 text-ink/55 dark:text-white/55">
         {user
-          ? "Hitungan otomatis selalu tampil. AI memakai batas harian yang sama dengan Tanya AI; admin menilai lewat antrean Riwayat Analisis. Teksmu tidak diubah."
+          ? "Hitungan otomatis selalu tampil. AI memakai batas harian yang sama dengan Nara; admin menilai lewat antrean Riwayat Analisis. Teksmu tidak diubah."
           : "Tanpa masuk: hasil cepat saja."}
       </p>
       {error ? (
@@ -1497,7 +1497,7 @@ export function KuisPemahamanTeksSection() {
         </div>
         <p className="mt-2 text-[13px] leading-5 text-ink/55 dark:text-white/55">
           {user
-            ? "Kuis cepat gratis, tanpa memakai jatah AI. Soal AI memakai batas harian yang sama dengan Tanya AI."
+            ? "Kuis cepat gratis, tanpa memakai jatah AI. Soal AI memakai batas harian yang sama dengan Nara."
             : "Kuis cepat bisa dipakai tanpa masuk. Soal tambahan AI perlu masuk dulu."}
         </p>
         {error ? (

@@ -32,7 +32,7 @@ type akspenToolRegistryItem struct {
 }
 
 var akspenToolsRegistry = []akspenToolRegistryItem{
-	{Slug: "tanya-ai", Category: "Belajar", Name: "Tanya AI", Desc: "Tanya materi kepenulisan dan bahasa.", Kind: "ai", Extra: "tanya-ai", URL: "https://akspenrusa.my.id/tools/tanya-ai"},
+	{Slug: "tanya-ai", Category: "Belajar", Name: "Nara", Desc: "Tanya Nara soal kepenulisan dan bahasa.", Kind: "ai", Extra: "tanya-ai", URL: "https://akspenrusa.my.id/tools/tanya-ai"},
 	{Slug: "kbbi", Category: "Bahasa Indonesia", Name: "Cek KBBI & Kata Baku", Desc: "Makna, kelas kata, dan bentuk baku.", Kind: "entries", Extra: "kosakata", URL: "https://akspenrusa.my.id/tools/kbbi"},
 	{Slug: "tesaurus", Category: "Bahasa Indonesia", Name: "Tesaurus", Desc: "Sinonim dan antonim satu kata.", Kind: "entries", Extra: "kosakata", URL: "https://akspenrusa.my.id/tools/tesaurus"},
 	{Slug: "kamus-bahasa", Category: "Bahasa Asing", Name: "Kamus Bahasa Dunia", Desc: "Arti, kelas kata, contoh, padanan.", Kind: "entries", Extra: "kosakata", URL: "https://akspenrusa.my.id/tools/kamus-bahasa"},

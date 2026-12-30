@@ -549,8 +549,8 @@ function KepenulisanShell({ toolId, children, buildRun, onPick, pickLabel }: {
         <p className="mt-2 text-[13px] leading-5 text-ink/55 dark:text-white/55">
           {user
             ? adminAvailable
-              ? "Hasil hitungan otomatis dan diagnosis tampil sebagai popup. AI memakai batas harian yang sama dengan Tanya AI; admin menilai lewat antrean. Hasil hanya penilaian, teksmu tidak diubah."
-              : "Hasil hitungan otomatis dan diagnosis tampil sebagai popup. Diagnosis AI memakai batas harian yang sama dengan Tanya AI dan tersimpan di Riwayat Analisis. Teksmu tidak diubah."
+              ? "Hasil hitungan otomatis dan diagnosis tampil sebagai popup. AI memakai batas harian yang sama dengan Nara; admin menilai lewat antrean. Hasil hanya penilaian, teksmu tidak diubah."
+              : "Hasil hitungan otomatis dan diagnosis tampil sebagai popup. Diagnosis AI memakai batas harian yang sama dengan Nara dan tersimpan di Riwayat Analisis. Teksmu tidak diubah."
             : "Tanpa masuk: Analisis Cepat saja, hitungan otomatis tanpa AI."}
         </p>
         {error && !popupOpen ? (

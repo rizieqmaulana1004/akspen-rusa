@@ -6,7 +6,7 @@
 // Isi ditulis jujur mengikuti fitur yang benar-benar ada:
 // akun email/nama/username, masuk dengan Google, materi dan
 // Tools Belajar, novel member gratis beserta komentar dan
-// rating, Tanya AI lewat provider pihak ketiga, cookie sesi,
+// rating, Nara lewat provider pihak ketiga, cookie sesi,
 // dan moderasi admin. Tidak ada koin, pembayaran, atau fitur
 // berbayar di AKSPEN RUSA, jadi tidak ada data pembayaran
 // yang dikumpulkan. Jangan menambahkan klaim fitur yang
@@ -31,7 +31,7 @@ export const POLICY_UPDATED = "29 Desember 2026";
 export const PRIVACY_POLICY: PolicyDocument = {
   title: "Kebijakan Privasi",
   description:
-    "Kebijakan Privasi AKSPEN RUSA: data akun dan login Google, konten novel dan komentar member, materi dan Tools Belajar, Tanya AI pihak ketiga, cookie sesi, moderasi, dan cara meminta penghapusan akun.",
+    "Kebijakan Privasi AKSPEN RUSA: data akun dan login Google, konten novel dan komentar member, materi dan Tools Belajar, Nara pihak ketiga, cookie sesi, moderasi, dan cara meminta penghapusan akun.",
   intro:
     "AKSPEN RUSA adalah komunitas belajar bahasa dan kepenulisan sastra. Di web ini Anda dapat membaca materi, memakai Tools Belajar, menulis di Studio Sastra, menerbitkan novel secara gratis untuk sesama member, serta berkomentar dan memberi rating. Kebijakan ini menjelaskan data apa yang kami kumpulkan, untuk apa data itu dipakai, dan bagaimana Anda dapat mengendalikannya.",
   sections: [
@@ -70,9 +70,9 @@ export const PRIVACY_POLICY: PolicyDocument = {
       ],
     },
     {
-      heading: "Tanya AI dan analisis berbasis AI",
+      heading: "Nara dan analisis berbasis AI",
       paragraphs: [
-        "Fitur Tanya AI dan analisis tulisan berbasis AI dijalankan melalui provider AI pihak ketiga yang dipilih oleh admin, dan provider tersebut dapat berganti sewaktu-waktu. Teks yang Anda kirimkan ke fitur tersebut diteruskan kepada provider untuk diproses menjadi jawaban, dan pemrosesannya mengikuti kebijakan privasi provider yang bersangkutan.",
+        "Fitur Nara dan analisis tulisan berbasis AI dijalankan melalui provider AI pihak ketiga yang dipilih oleh admin, dan provider tersebut dapat berganti sewaktu-waktu. Teks yang Anda kirimkan ke fitur tersebut diteruskan kepada provider untuk diproses menjadi jawaban, dan pemrosesannya mengikuti kebijakan privasi provider yang bersangkutan.",
         "Karena itu, jangan memasukkan data pribadi yang sensitif, kata sandi, atau karya orang lain yang belum diterbitkan ke dalam kolom AI. Riwayat pertanyaan Anda dapat kami simpan untuk menampilkan kembali percakapan, menerapkan kuota pemakaian, dan mencegah penyalahgunaan.",
       ],
     },
@@ -116,7 +116,7 @@ export const PRIVACY_POLICY: PolicyDocument = {
 export const TERMS_OF_SERVICE: PolicyDocument = {
   title: "Syarat & Ketentuan",
   description:
-    "Syarat & Ketentuan AKSPEN RUSA: akun dan login Google, novel dan komentar member, hak atas karya, materi dan Tools Belajar, Tanya AI, moderasi, dan layanan gratis tanpa koin atau pembayaran.",
+    "Syarat & Ketentuan AKSPEN RUSA: akun dan login Google, novel dan komentar member, hak atas karya, materi dan Tools Belajar, Nara, moderasi, dan layanan gratis tanpa koin atau pembayaran.",
   intro:
     "Selamat datang di AKSPEN RUSA, komunitas belajar bahasa dan kepenulisan sastra. Dengan membuat akun atau memakai layanan ini, Anda menyetujui syarat berikut. Layanan ini gratis: tidak ada koin, tidak ada bab berbayar, dan tidak ada pembayaran di dalam web ini.",
   sections: [
@@ -149,10 +149,10 @@ export const TERMS_OF_SERVICE: PolicyDocument = {
       ],
     },
     {
-      heading: "Materi, Tools Belajar, dan Tanya AI",
+      heading: "Materi, Tools Belajar, dan Nara",
       paragraphs: [
         "Materi belajar, soal, dan isi Tools Belajar disediakan untuk belajar di dalam komunitas. Hak atas materi tetap berada pada penulisnya atau pemegang hak yang sah; sumber data dan lisensinya dicantumkan pada halaman Kredit dan Lisensi.",
-        "Hasil Tools Belajar, Tanya AI, dan analisis berbasis AI adalah alat bantu yang dapat keliru atau belum lengkap, dan tidak menggantikan materi resmi maupun penilaian admin. Tanya AI dijalankan melalui provider AI pihak ketiga; jangan memasukkan data pribadi yang sensitif ke dalamnya. Pemakaian AI dapat dibatasi kuota oleh pengelola agar adil bagi seluruh member.",
+        "Hasil Tools Belajar, Nara, dan analisis berbasis AI adalah alat bantu yang dapat keliru atau belum lengkap, dan tidak menggantikan materi resmi maupun penilaian admin. Nara dijalankan melalui provider AI pihak ketiga; jangan memasukkan data pribadi yang sensitif ke dalamnya. Pemakaian AI dapat dibatasi kuota oleh pengelola agar adil bagi seluruh member.",
       ],
     },
     {

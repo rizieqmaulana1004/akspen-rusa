@@ -3,7 +3,7 @@
 // Wizard Novel AI premium (/novel-ai): tema -> genre -> judul
 // -> outline (tulis sendiri / dibuatkan AI lalu bisa diedit)
 // -> jumlah kata -> bab jadi. Satu aksi utama per langkah.
-// Login gate pola Tanya AI (useAuth + Masuk/Daftar ?next=).
+// Login gate pola Nara (useAuth + Masuk/Daftar ?next=).
 // Request outline/bab lewat lib/akspenNovelAi (timeout khusus
 // 300 detik); selama menunggu tampil popup solid berisi status
 // + penghitung waktu, karena bab bisa menit-an.

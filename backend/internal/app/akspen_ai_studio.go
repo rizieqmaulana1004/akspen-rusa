@@ -20,7 +20,7 @@ package app
 //            invalid_instruction
 //     -> 401 unauthorized, 403 forbidden (editor tamu),
 //        404 novel_not_found
-//     -> 429 ai_daily_limit_reached (kuota bersama Tanya AI)
+//     -> 429 ai_daily_limit_reached (kuota bersama Nara)
 //     -> 502 ai_upstream_error, 503 ai_not_configured
 //
 // Provider: rantai panel admin yang sama (termasuk adapter

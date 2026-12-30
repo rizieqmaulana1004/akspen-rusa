@@ -53,7 +53,7 @@ func TestAkspenBotAnalyzeKinds(t *testing.T) {
 	if got := akspenBotAnalyzeKinds["tanya-ai"].minRunes; got > 3 {
 		t.Errorf("tanya-ai minRunes=%d, pertanyaan pendek harus boleh", got)
 	}
-	// Tanya AI jawab natural langsung, tanpa format kaku
+	// Nara jawab natural langsung, tanpa format kaku
 	// Diagnosis/Langkah (keputusan Rizieq 2026-12-30).
 	tanya := akspenBotAnalyzeKinds["tanya-ai"].system
 	if !strings.Contains(tanya, "Jawab natural") ||

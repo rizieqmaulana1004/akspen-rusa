@@ -8,7 +8,7 @@
 //   Beranda/Materi/Tools/Nulis. Desktop: pojok kanan bawah.
 // - Bisa ditutup (X kecil), sembunyi 3 hari di perangkat itu.
 // - Sembunyi di /unduh sendiri, panel admin, auth, dan chat
-//   Tanya AI full layar; juga sembunyi kalau sudah jalan
+//   Nara full layar; juga sembunyi kalau sudah jalan
 //   sebagai aplikasi terinstal (PWA standalone).
 // - Terang/gelap ikut tema web; animasi mati di
 //   prefers-reduced-motion.

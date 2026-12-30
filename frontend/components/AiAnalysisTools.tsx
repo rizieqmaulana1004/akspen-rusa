@@ -498,8 +498,8 @@ function AnalysisSection({ kind, title, sub, placeholder }: {
             ? mode === "admin"
               ? "Kiriman masuk antrean admin dan tampil di Riwayat Analisis dengan status Menunggu. Hasil hanya penilaian, teksmu tidak diubah."
               : mode === "both"
-                ? "AI menilai sekarang (batas harian yang sama dengan Tanya AI), admin menyusul lewat antrean. Dua hasilnya bisa dibandingkan di Riwayat Analisis. Teksmu tidak diubah."
-                : "Penilaian AI memakai batas harian yang sama dengan Tanya AI dan tersimpan di Riwayat Analisis. Hasil hanya penilaian, teksmu tidak diubah."
+                ? "AI menilai sekarang (batas harian yang sama dengan Nara), admin menyusul lewat antrean. Dua hasilnya bisa dibandingkan di Riwayat Analisis. Teksmu tidak diubah."
+                : "Penilaian AI memakai batas harian yang sama dengan Nara dan tersimpan di Riwayat Analisis. Hasil hanya penilaian, teksmu tidak diubah."
             : "Hasil cepat (kata, kalimat, porsi dialog) tampil sebagai popup dan bisa dipakai tanpa masuk. Buat dinilai AI/admin, masuk dulu; teks, judul, dan catatan yang sudah kamu isi tersimpan di tab ini dan tetap ada setelah masuk."}
           {stats.words > 0 && stats.words < 10
             ? " Penilaian butuh minimal 10 kata."
@@ -710,7 +710,7 @@ export function PromptLatihanAi() {
           <Link href="/praktik" className="aks-btn-ghost">Lanjut ke Ujian Praktik</Link>
         </div>
         <p className="mt-2 text-[13px] text-ink/55 dark:text-white/55">
-          Prompt AI memakai batas harian yang sama dengan Tanya AI. Prompt cepat gratis, tanpa memakai jatah AI dan tanpa masuk.
+          Prompt AI memakai batas harian yang sama dengan Nara. Prompt cepat gratis, tanpa memakai jatah AI dan tanpa masuk.
         </p>
         {generated && !popupOpen ? (
           <button type="button" className="aks-btn-secondary mt-3"

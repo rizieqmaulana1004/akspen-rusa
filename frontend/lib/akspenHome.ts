@@ -1,6 +1,6 @@
 // Konfigurasi Beranda AKSPEN yang masih hidup (pivot belajar
 // 2026-12-25: novel dihapus total dari UI publik). Beranda
-// belajar (hero, materi terbaru, jalur badge, Tanya AI,
+// belajar (hero, materi terbaru, jalur badge, Nara,
 // praktik) dirender BerandaBelajar; dari config admin hanya
 // pengumuman yang masih tampil. Event dihapus total
 // (Rizieq, 2026-12-26). Field lama di backend

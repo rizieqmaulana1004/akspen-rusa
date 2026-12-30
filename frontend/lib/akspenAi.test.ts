@@ -1,4 +1,4 @@
-// Tanya AI + Konfigurasi AI admin: kontrak configured di
+// Nara + Konfigurasi AI admin: kontrak configured di
 // history dan daftar provider bebas urutan di panel admin.
 // Run: node --test lib/akspenAi.test.ts
 import assert from "node:assert/strict";

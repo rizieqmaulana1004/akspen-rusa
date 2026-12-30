@@ -240,7 +240,7 @@ const KIND_LABEL: Record<string, string> = {
   materi: "Materi",
   novel: "Novel Member",
   badge: "Jalur Badge",
-  tanya_ai: "Tanya AI",
+  tanya_ai: "Nara",
   praktik: "Praktik",
   tools: "Tools Belajar",
 };

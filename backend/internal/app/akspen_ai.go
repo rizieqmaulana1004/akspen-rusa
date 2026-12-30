@@ -1,6 +1,6 @@
 package app
 
-// AKSPEN RUSA Tanya AI (000102): member bertanya soal masalah
+// AKSPEN RUSA Nara (000102): member bertanya soal masalah
 // pembuatan novel, backend mem-proxy ke Gemini API dan menyimpan
 // riwayat chat per member.
 //
@@ -315,13 +315,13 @@ func akspenAISecondsToMidnightJakarta(now time.Time) int64 {
 
 // ---- System prompt + materi terkait ----
 
-// akspenAISystemPrompt: Tanya AI menjawab natural dan
+// akspenAISystemPrompt: Nara menjawab natural dan
 // langsung seperti ngobrol, tanpa format kaku
 // Diagnosis/Langkah (keputusan Rizieq 2026-12-30). Bukan
 // menuliskan bab utuh menggantikan member.
 func akspenAISystemPrompt(related []akspenAIMaterialRef) string {
 	var b strings.Builder
-	b.WriteString(`Kamu adalah Tanya AI, asisten belajar kepenulisan dan bahasa di komunitas AKSPEN RUSA. Bantu member soal alur/plot, tokoh, POV, dialog, deskripsi, narasi, struktur bab, konsistensi, revisi, tata bahasa, dan kebiasaan menulis.
+	b.WriteString(`Kamu adalah Nara, asisten belajar kepenulisan dan bahasa di komunitas AKSPEN RUSA. Bantu member soal alur/plot, tokoh, POV, dialog, deskripsi, narasi, struktur bab, konsistensi, revisi, tata bahasa, dan kebiasaan menulis.
 
 Cara menjawab:
 - Bahasa Indonesia santai, jelas, dan ramah, seperti ngobrol dengan teman yang paham menulis.
@@ -735,6 +735,9 @@ func (s *server) aiGenerateTimeout(ctx context.Context, cfg akspenAIConfig,
 	if len(chain) == 0 {
 		return "", errGeminiUpstream
 	}
+	// Identitas AKSPEN ditempel di corong tunggal ini:
+	// semua permukaan AI kena, provider apa pun yang jalan.
+	system = akspenAIWithIdentity(system)
 	if totalTimeout <= 0 {
 		totalTimeout = akspenAITotalTimeout
 	}
@@ -754,7 +757,7 @@ func (s *server) aiGenerateTimeout(ctx context.Context, cfg akspenAIConfig,
 			history, message, maxTokens, long)
 		attemptCancel()
 		if err == nil {
-			return reply, nil
+			return akspenAIScrubIdentity(reply), nil
 		}
 		if ctx.Err() != nil {
 			break

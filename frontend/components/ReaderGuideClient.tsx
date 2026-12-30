@@ -56,7 +56,7 @@ const CONTENT: GuideContent = {
       intro:
         "Seperangkat alat bantu untuk menemani Anda menulis — dari kamus hingga pendamping berpikir.",
       bullets: [
-        "**Tanya AI.** Pendamping belajar untuk alur yang macet, dialog yang kaku, atau tokoh yang terasa datar. Jawabannya dapat keliru; periksalah kembali pada materi resminya. Pemakaian harian dapat dibatasi pengelola.",
+        "**Nara.** Pendamping belajar untuk alur yang macet, dialog yang kaku, atau tokoh yang terasa datar. Jawabannya dapat keliru; periksalah kembali pada materi resminya. Pemakaian harian dapat dibatasi pengelola.",
         "**Kamus-kamus.** Cek KBBI & Kata Baku, Tesaurus, Kamus Bahasa Dunia, Translate, Kosakata Sastra, dan Kamus Istilah Kepenulisan. Setiap daftar dapat dicari, disaring, dan diurutkan; ketuk sebuah kata untuk melihat keterangannya dalam popup.",
         "**Alat analisis dan latihan.** Cek Ejaan, Hitung Kata, Analisis Bab/Dialog/Narasi, Generator Nama Tokoh, dan Prompt Latihan. Hasil analisis tampil ringkas: skor, kekuatan, masalah, dan saran.",
       ],

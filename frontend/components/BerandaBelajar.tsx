@@ -1,7 +1,7 @@
 "use client";
 
 // Beranda AKSPEN RUSA, arah belajar penuh (pivot 2026-12-25):
-// hero belajar, materi terbaru, jalur badge, Tanya AI, dan
+// hero belajar, materi terbaru, jalur badge, Nara, dan
 // praktik. Tanpa novel, tanpa peringkat, tanpa cover novel.
 // Section (termasuk Pengumuman) dirender sesuai konfigurasi
 // admin satu panel Beranda: isi, urutan, tampil/sembunyi.
@@ -425,7 +425,7 @@ function JalurBadge({ title = "Jalur Badge", limit = 4 }: { title?: string; limi
   );
 }
 
-function TanyaAi({ title = "Tanya AI" }: { title?: string }) {
+function TanyaAi({ title = "Nara" }: { title?: string }) {
   return (
     <section aria-label={title}>
       <Title>{title}</Title>

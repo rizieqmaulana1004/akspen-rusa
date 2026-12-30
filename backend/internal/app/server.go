@@ -36,7 +36,7 @@ type server struct {
 	cfg             config.Config
 	limiter         *rateLimiter
 	chapterVelocity *chapterVelocityLimiter
-	// aiStoreOverride mengganti store Tanya AI (akspen_ai.go)
+	// aiStoreOverride mengganti store Nara (akspen_ai.go)
 	// untuk unit test; nil = Postgres.
 	aiStoreOverride akspenAIStore
 	// Override config/client API Tools eksternal untuk unit
@@ -475,7 +475,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.With(s.requireAuth, s.rateLimit("akspen-novels-read", 300, time.Minute, userKey)).
 			Get("/me/following", s.listMyFollowing)
 
-		// Tanya AI AKSPEN (000102, akspen_ai.go): chat member
+		// Nara AKSPEN (000102, akspen_ai.go): chat member
 		// proxy Gemini + riwayatnya. Batas utama adalah kuota
 		// harian per member di handler; rate limit di sini hanya
 		// rem burst supaya satu member tidak menembak paralel.
@@ -484,7 +484,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.With(s.requireAuth, s.rateLimit("akspen-ai-chat", 10, time.Minute, userKey)).
 			Post("/akspen-ai/analyze", s.akspenAIAnalyze)
 		// Novel AI web (akspen_ai_novel.go): outline + bab
-		// utuh member login, kuota harian bersama Tanya AI;
+		// utuh member login, kuota harian bersama Nara;
 		// step bab beranggaran panjang (requestTimeoutForPath).
 		r.With(s.requireAuth, s.rateLimit("akspen-ai-chat", 10, time.Minute, userKey)).
 			Post("/akspen-ai/novel", s.akspenAINovel)
@@ -1619,9 +1619,9 @@ var errorMessagesID = map[string]string{
 	"invalid_phone":                    "Nomor WhatsApp tidak valid.",
 	"upload_quota_exceeded":            "Kuota unggahan sudah penuh. Hapus unggahan lama atau hubungi admin.",
 	"quiz_not_found":                   "Materi ini belum punya quiz.",
-	"ai_not_configured":                "Tanya AI belum aktif. Admin perlu mengatur GEMINI_API_KEY di server dulu.",
-	"ai_daily_limit_reached":           "Kuota Tanya AI hari ini sudah habis. Coba lagi besok.",
-	"ai_upstream_error":                "Tanya AI sedang tidak bisa menjawab. Coba lagi beberapa saat lagi.",
+	"ai_not_configured":                "Nara belum aktif. Admin perlu mengatur GEMINI_API_KEY di server dulu.",
+	"ai_daily_limit_reached":           "Kuota Nara hari ini sudah habis. Coba lagi besok.",
+	"ai_upstream_error":                "Nara sedang tidak bisa menjawab. Coba lagi beberapa saat lagi.",
 	"ai_image_unavailable":             "Generate cover sedang tidak bisa. Pakai prompt cover-nya untuk membuat gambar manual, atau coba lagi beberapa saat lagi.",
 	"invalid_cover_prompt":             "Bahan cover belum valid. Isi prompt, atau judul/sinopsis cerita, secukupnya.",
 	"invalid_message":                  "Pesan tidak boleh kosong dan maksimal 4000 karakter.",

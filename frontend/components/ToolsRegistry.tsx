@@ -370,7 +370,7 @@ export function ToolPage({ slug }: { slug: string }) {
       </div>
     );
   }
-  // Tanya AI full layar kayak WhatsApp (Rizieq, 2026-12-26):
+  // Nara full layar kayak WhatsApp (Rizieq, 2026-12-26):
   // tanpa wrapper, tanpa Tools Lainnya; AppShell juga melepas
   // navbar/footer/bottom nav di route ini.
   if (slug === "tanya-ai") return <>{tool.render()}</>;

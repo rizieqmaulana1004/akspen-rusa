@@ -1080,7 +1080,7 @@ export function AdminAiConfig() {
 
   return (
     <section className={card}>
-      <Head sub="Daftar provider Tanya AI bebas urutan, dicoba dari atas; yang gagal lanjut ke bawahnya. Kosongkan key untuk mempertahankan yang lama.">
+      <Head sub="Daftar provider Nara bebas urutan, dicoba dari atas; yang gagal lanjut ke bawahnya. Kosongkan key untuk mempertahankan yang lama.">
         Konfigurasi API AI
       </Head>
       {msg ? (

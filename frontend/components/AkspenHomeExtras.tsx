@@ -4,7 +4,7 @@
 // pengumuman, sesuai urutan + visibilitas
 // yang disimpan server-side. Pivot belajar 2026-12-25: section
 // novel pilihan member dihapus total; hero/materi terbaru/
-// jalur badge/Tanya AI/praktik dirender BerandaBelajar.
+// jalur badge/Nara/praktik dirender BerandaBelajar.
 // Config lama yang masih mengisi field sambutan/novel
 // dibersihkan normalizeAkspenHomeConfig sebelum sampai ke
 // sini, dan section di luar pengumuman tidak dirender.

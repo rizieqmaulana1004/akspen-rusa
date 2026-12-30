@@ -1,6 +1,6 @@
 package app
 
-// Unit test Tanya AI AKSPEN (000102): alur chat dengan mock
+// Unit test Nara AKSPEN (000102): alur chat dengan mock
 // Gemini (httptest) + store in-memory — sukses + materi terkait,
 // 503 tanpa GEMINI_API_KEY, batas harian, refund kuota saat
 // upstream gagal, dan riwayat. SQL kuota atomiknya sendiri

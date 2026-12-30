@@ -219,7 +219,7 @@ export function AiPromptCard({ reply }: { reply: string }) {
   );
 }
 
-// Teks AI umum (Tanya AI): judul jadi tebal, poin jadi daftar,
+// Teks AI umum (Nara): judul jadi tebal, poin jadi daftar,
 // simbol markdown mentah dibersihkan.
 export function CleanAiText({ text }: { text: string }) {
   const blocks: { heading?: string; points: string[]; paragraphs: string[] }[] = [];

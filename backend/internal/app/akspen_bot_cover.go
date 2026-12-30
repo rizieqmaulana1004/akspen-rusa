@@ -16,7 +16,7 @@ package app
 //        menampilkannya ke member (generate manual di tempat
 //        lain), bukan jalan buntu.
 //
-// Provider: rantai AI panel admin yang sama dengan Tanya AI
+// Provider: rantai AI panel admin yang sama dengan Nara
 // (effectiveAIConfig + aiProviderChain), hanya slot
 // OpenAI-compatible (provider "openai") yang dicoba, slot
 // yang modelnya dikenal bisa gambar didahulukan (slot teks
